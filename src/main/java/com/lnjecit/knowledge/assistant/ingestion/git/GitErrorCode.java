@@ -5,6 +5,7 @@ import lombok.Getter;
 
 @Getter
 public enum GitErrorCode implements ErrorCode {
+    ITEM_REVISION_CONFLICT(40910, "Git 导入明细已更新"),
     DISABLED(40410, "Git 仓库接入未启用"),
     FORBIDDEN(40310, "当前账号无权访问 Git 仓库"),
     SNAPSHOT_EXPIRED(41010, "Git 浏览快照已失效，请重新创建"),

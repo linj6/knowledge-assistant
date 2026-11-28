@@ -58,8 +58,12 @@ public class DocumentImportRepository {
                 .eq(Document::getContentHash, hash)
                 .isNull(Document::getDeletedAt));
         if (document == null) return null;
+        return findDocumentTask(document.getId());
+    }
+
+    public ImportTask findDocumentTask(Long documentId) {
         ImportTask task = tasks.selectOne(new LambdaQueryWrapper<ImportTask>()
-                .eq(ImportTask::getDocumentId, document.getId())
+                .eq(ImportTask::getDocumentId, documentId)
                 .orderByAsc(ImportTask::getCreatedAt)
                 .orderByAsc(ImportTask::getId)
                 .last("LIMIT 1"));

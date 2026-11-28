@@ -11,6 +11,15 @@ import com.lnjecit.knowledge.assistant.infrastructure.storage.OriginalFileStore;
 import com.lnjecit.knowledge.assistant.ingestion.chunk.ChunkingConfig;
 import com.lnjecit.knowledge.assistant.ingestion.chunk.ChunkingStrategy;
 import com.lnjecit.knowledge.assistant.ingestion.dto.ImportTaskResponse;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitBrowseSnapshotStore.View;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitImportRepository;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitImportRepository.Submission;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitImportService;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitRepositoryProperties;
+import com.lnjecit.knowledge.assistant.ingestion.git.LocalGitRepositoryService;
+import com.lnjecit.knowledge.assistant.ingestion.git.entity.GitImportBatch;
+import com.lnjecit.knowledge.assistant.ingestion.git.entity.GitImportBatchItem;
+import com.lnjecit.knowledge.assistant.ingestion.git.entity.GitImportStatus;
 import com.lnjecit.knowledge.assistant.ingestion.task.ClaimedTask;
 import com.lnjecit.knowledge.assistant.ingestion.task.TaskExecutionException;
 import com.lnjecit.knowledge.assistant.ingestion.task.TaskService;
@@ -18,6 +27,13 @@ import com.lnjecit.knowledge.assistant.ingestion.task.entity.ImportTask;
 import com.lnjecit.knowledge.assistant.ingestion.upload.DocumentImportRepository;
 import com.lnjecit.knowledge.assistant.ingestion.upload.DocumentImportService;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -90,6 +106,207 @@ class ImportPersistenceTests {
             if (failDelete.get()) throw new IllegalStateException("cleanup failure");
             objects.remove(key);
         }
+    }
+
+    @Test
+    void gitReceiptsSourcesAndObjectCompensation(@org.junit.jupiter.api.io.TempDir Path root) throws Exception {
+        SpringApplication app = new SpringApplication(
+                KnowledgeAssistantApplication.class, StorageConfig.class, BusinessHttpTestSecurity.class);
+        try (ConfigurableApplicationContext context = app.run(
+                "--spring.datasource.url=" + postgres.getJdbcUrl(),
+                "--spring.datasource.username=" + postgres.getUsername(),
+                "--spring.datasource.password=" + postgres.getPassword(),
+                "--server.port=0")) {
+            Long kb = context.getBean(KnowledgeBaseService.class)
+                    .create(42L, "git", null)
+                    .getId();
+            DocumentImportService service = context.getBean(DocumentImportService.class);
+            DocumentQueryService queries = context.getBean(DocumentQueryService.class);
+            GitImportRepository git = context.getBean(GitImportRepository.class);
+            TestStore store = context.getBean(TestStore.class);
+            JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+            byte[] first = {65};
+            byte[] second = {66};
+            gitCommand(root, "init", "-b", "main");
+            Files.write(root.resolve("one.md"), first);
+            gitCommand(root, "add", "one.md");
+            gitCommand(
+                    root,
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.test",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "-m",
+                    "initial");
+            GitRepositoryProperties properties = context.getBean(GitRepositoryProperties.class);
+            properties.setEnabled(true);
+            properties.setAllowedUserIds(Set.of(42L));
+            properties.setRepositories(Map.of("repo", new GitRepositoryProperties.Repository("Test", root.toString())));
+            View snapshot = context.getBean(LocalGitRepositoryService.class).createSnapshot(42L, "repo");
+            Submission original = batch(git, kb, "one.md", snapshot);
+            Files.write(root.resolve("one.md"), second);
+            gitCommand(root, "add", "one.md");
+            gitCommand(
+                    root,
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.test",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "-m",
+                    "changed");
+            DocumentImportService.GitOutcome created =
+                    context.getBean(GitImportService.class).submit(kb, 42L, original);
+            assertThat(created.status()).isEqualTo(GitImportStatus.CREATED);
+            Long document = created.outcome().task().documentId();
+            assertThat(service.receiveGit(kb, batch(git, kb, "one.md"), first)
+                            .outcome()
+                            .task()
+                            .documentId())
+                    .isEqualTo(document);
+            assertThat(service.receiveGit(kb, batch(git, kb, "other/two.md"), first)
+                            .status())
+                    .isEqualTo(GitImportStatus.REUSED);
+            DocumentImportService.Outcome uploaded = service.receive(kb, ImportTests.file("upload.md", second));
+            assertThat(service.receiveGit(kb, batch(git, kb, "upload-linked.md"), second)
+                            .outcome()
+                            .task()
+                            .documentId())
+                    .isEqualTo(uploaded.task().documentId());
+            assertThat(service.receiveGit(kb, batch(git, kb, "one.md"), second).status())
+                    .isEqualTo(GitImportStatus.SOURCE_CHANGED);
+            assertThat(queries.gitSources(kb, document, 42L)).hasSize(2);
+            assertThatThrownBy(() -> queries.gitSources(kb, document, 43L)).isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> service.receiveGit(kb, original, first)).isInstanceOf(BusinessException.class);
+
+            Submission left = batch(git, kb, "race.md");
+            Submission right = batch(git, kb, "race.md");
+            store.barrier = new CyclicBarrier(2);
+            try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+                Future<GitImportStatus> one = executor.submit(
+                        () -> service.receiveGit(kb, left, new byte[] {67}).status());
+                Future<GitImportStatus> two = executor.submit(
+                        () -> service.receiveGit(kb, right, new byte[] {68}).status());
+                assertThat(List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS)))
+                        .containsExactlyInAnyOrder(GitImportStatus.CREATED, GitImportStatus.SOURCE_CHANGED);
+            } finally {
+                store.barrier = null;
+            }
+            assertThat(store.objects).hasSize(3);
+
+            Submission shared = batch(git, kb, "shared.md");
+            store.barrier = new CyclicBarrier(2);
+            try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+                Callable<String> attempt = () -> {
+                    try {
+                        return service.receiveGit(kb, shared, new byte[] {69})
+                                .status()
+                                .name();
+                    } catch (BusinessException ex) {
+                        return ex.getErrorCode().toString();
+                    }
+                };
+                Future<String> one = executor.submit(attempt);
+                Future<String> two = executor.submit(attempt);
+                assertThat(List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS)))
+                        .containsExactlyInAnyOrder("CREATED", "ITEM_REVISION_CONFLICT");
+            } finally {
+                store.barrier = null;
+            }
+            assertThat(store.objects).hasSize(4);
+
+            Submission rollback = batch(git, kb, "rollback.md");
+            jdbc.execute("ALTER TABLE git_import_batch_item ADD CHECK (path <> 'rollback.md' OR revision = 0)");
+            assertThatThrownBy(() -> service.receiveGit(kb, rollback, new byte[] {70}))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            for (String table :
+                    List.of("document", "document_index_version", "document_import_task", "document_git_source")) {
+                long expected = table.equals("document_git_source") ? 5 : 4;
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table, Long.class))
+                        .isEqualTo(expected);
+            }
+            assertThat(store.objects).hasSize(4);
+            assertThat(git.requirePending(kb, rollback).item().getRevision()).isZero();
+
+            assertThatThrownBy(() -> jdbc.update(
+                            """
+                    INSERT INTO document_git_source(id, knowledge_base_id, document_id, repository_key, branch, path, commit_sha)
+                    SELECT -1, knowledge_base_id, document_id, repository_key, branch, path, commit_sha
+                    FROM document_git_source WHERE document_id = ? AND path = 'one.md'
+                    """,
+                            document))
+                    .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+            assertThatThrownBy(() -> jdbc.update(
+                            """
+                    INSERT INTO git_import_batch(id, knowledge_base_id, repository_key, branch, snapshot_id, commit_sha, request_id, created_at)
+                    SELECT -1, knowledge_base_id, repository_key, branch, snapshot_id, commit_sha, request_id, created_at
+                    FROM git_import_batch WHERE id = ?
+                    """,
+                            original.batchId()))
+                    .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+            assertThatThrownBy(() -> jdbc.update(
+                            """
+                    INSERT INTO git_import_batch_item(id, batch_id, path)
+                    SELECT -1, batch_id, path FROM git_import_batch_item WHERE id = ?
+                    """,
+                            original.itemId()))
+                    .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+
+            jdbc.update(
+                    """
+                    INSERT INTO document(id, knowledge_base_id, filename, content_hash, object_key)
+                    SELECT -n, ?, 'capacity.md', lpad(n::text, 64, '0'), 'capacity-' || n
+                    FROM generate_series(1, 996) n
+                    """,
+                    kb);
+            assertThat(service.receiveGit(kb, batch(git, kb, "full.md"), first).status())
+                    .isEqualTo(GitImportStatus.REUSED);
+            jdbc.update("DELETE FROM document WHERE knowledge_base_id=? AND id < 0", kb);
+
+            jdbc.update("UPDATE document_import_task SET status='FAILED' WHERE document_id=?", document);
+            queries.delete(kb, document, 42L);
+            assertThat(git.sourcesForDocument(kb, document)).isEmpty();
+            assertThat(jdbc.queryForObject(
+                            "SELECT document_id FROM git_import_batch_item WHERE id=?", Long.class, original.itemId()))
+                    .isEqualTo(document);
+            assertThat(service.receiveGit(kb, batch(git, kb, "one.md"), first).status())
+                    .isEqualTo(GitImportStatus.CREATED);
+        }
+    }
+
+    private void gitCommand(Path root, String... args) throws Exception {
+        List<String> command = new ArrayList<>(List.of("git", "-C", root.toString()));
+        command.addAll(List.of(args));
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        byte[] output = process.getInputStream().readAllBytes();
+        assertThat(process.waitFor())
+                .as(new String(output, java.nio.charset.StandardCharsets.UTF_8))
+                .isZero();
+    }
+
+    private Submission batch(GitImportRepository repository, Long kb, String path) {
+        return batch(
+                repository, kb, path, new View(UUID.randomUUID().toString(), "repo", "main", "0".repeat(40), null));
+    }
+
+    private Submission batch(GitImportRepository repository, Long kb, String path, View snapshot) {
+        GitImportBatch batch = new GitImportBatch();
+        batch.setKnowledgeBaseId(kb);
+        batch.setRepositoryKey(snapshot.repositoryKey());
+        batch.setBranch(snapshot.branch());
+        batch.setSnapshotId(snapshot.snapshotId());
+        batch.setRequestId(UUID.randomUUID().toString());
+        batch.setCommitSha(snapshot.commitSha());
+        batch.setCreatedAt(java.time.Instant.now());
+        GitImportBatchItem item = new GitImportBatchItem();
+        item.setPath(path);
+        repository.createBatch(42L, batch, List.of(item));
+        return new Submission(batch.getId(), item.getId(), 0);
     }
 
     @Test

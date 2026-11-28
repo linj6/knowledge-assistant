@@ -6,6 +6,7 @@ import com.lnjecit.knowledge.assistant.ingestion.git.GitBrowseSnapshotStore.Snap
 import com.lnjecit.knowledge.assistant.ingestion.git.GitBrowseSnapshotStore.View;
 import com.lnjecit.knowledge.assistant.ingestion.git.GitCommandRunner.Command;
 import com.lnjecit.knowledge.assistant.ingestion.git.GitRepositoryProperties.Repository;
+import com.lnjecit.knowledge.assistant.ingestion.git.entity.GitImportBatch;
 import com.lnjecit.knowledge.assistant.ingestion.upload.UploadProperties;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -107,7 +108,20 @@ public class LocalGitRepositoryService {
     }
 
     public byte[] readBlob(long userId, String snapshotId, String path) {
-        Snapshot snapshot = requireSnapshot(userId, snapshotId);
+        return readBlob(requireSnapshot(userId, snapshotId), path);
+    }
+
+    byte[] readBatchBlob(long userId, GitImportRepository.Selection selection) {
+        authorize(userId);
+        GitImportBatch batch = selection.batch();
+        View view = new View(
+                batch.getSnapshotId(), batch.getRepositoryKey(), batch.getBranch(), batch.getCommitSha(), null);
+        return readBlob(
+                new Snapshot(userId, repositoryRoot(batch.getRepositoryKey()), view),
+                selection.item().getPath());
+    }
+
+    private byte[] readBlob(Snapshot snapshot, String path) {
         TreeEntry file = resolve(snapshot, path, new LinkedHashMap<>());
         if (file.view().directory()) throw new BusinessException(GitErrorCode.INVALID_SELECTION);
         checkSize(file.view());

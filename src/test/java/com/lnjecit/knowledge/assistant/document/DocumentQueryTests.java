@@ -12,6 +12,7 @@ import com.lnjecit.knowledge.assistant.document.entity.IndexVersion;
 import com.lnjecit.knowledge.assistant.document.entity.IndexVersionStatus;
 import com.lnjecit.knowledge.assistant.document.repository.DocumentQueryRepository;
 import com.lnjecit.knowledge.assistant.document.service.DocumentQueryService;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitImportRepository;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -19,7 +20,10 @@ import org.junit.jupiter.api.Test;
 class DocumentQueryTests {
     private final DocumentQueryRepository repository = mock(DocumentQueryRepository.class);
     private final DocumentQueryService service = new DocumentQueryService(
-            repository, mock(KnowledgeBaseService.class), new tools.jackson.databind.json.JsonMapper());
+            repository,
+            mock(KnowledgeBaseService.class),
+            new tools.jackson.databind.json.JsonMapper(),
+            mock(GitImportRepository.class));
 
     @Test
     void invalidPagination() {

@@ -8,6 +8,7 @@ import com.lnjecit.knowledge.assistant.infrastructure.storage.MinioOriginalFileS
 import com.lnjecit.knowledge.assistant.infrastructure.storage.ObjectKeyPrefixes;
 import com.lnjecit.knowledge.assistant.infrastructure.storage.OriginalFileStore;
 import com.lnjecit.knowledge.assistant.ingestion.chunk.ChunkingProperties;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitImportRepository;
 import com.lnjecit.knowledge.assistant.ingestion.upload.DocumentImportRepository;
 import com.lnjecit.knowledge.assistant.ingestion.upload.DocumentImportService;
 import com.lnjecit.knowledge.assistant.ingestion.upload.UploadProperties;
@@ -114,7 +115,8 @@ class StorageImportIT {
                 c.getBean(ChunkingProperties.class),
                 c.getBean(tools.jackson.databind.json.JsonMapper.class),
                 c.getBean(ModelProperties.class),
-                manager);
+                manager,
+                c.getBean(GitImportRepository.class));
     }
 
     List<String> keys(io.minio.MinioClient client, String bucket) throws Exception {

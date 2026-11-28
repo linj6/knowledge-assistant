@@ -12,6 +12,8 @@ import com.lnjecit.knowledge.assistant.document.entity.IndexVersion;
 import com.lnjecit.knowledge.assistant.document.entity.IndexVersionStatus;
 import com.lnjecit.knowledge.assistant.document.repository.DocumentQueryRepository;
 import com.lnjecit.knowledge.assistant.ingestion.dto.ImportTaskResponse;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitImportRepository;
+import com.lnjecit.knowledge.assistant.ingestion.git.entity.DocumentGitSource;
 import com.lnjecit.knowledge.assistant.ingestion.task.entity.ImportTask;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import java.util.List;
@@ -30,11 +32,16 @@ import tools.jackson.databind.json.JsonMapper;
 public class DocumentQueryService {
     private static final Logger LOG = LoggerFactory.getLogger(DocumentQueryService.class);
     private final JsonMapper json;
+    private final GitImportRepository git;
     private final DocumentQueryRepository repository;
     private final KnowledgeBaseService knowledgeBases;
 
     public DocumentQueryService(
-            DocumentQueryRepository repository, KnowledgeBaseService knowledgeBases, JsonMapper json) {
+            DocumentQueryRepository repository,
+            KnowledgeBaseService knowledgeBases,
+            JsonMapper json,
+            GitImportRepository git) {
+        this.git = git;
         this.json = json;
         this.repository = repository;
         this.knowledgeBases = knowledgeBases;
@@ -158,6 +165,13 @@ public class DocumentQueryService {
         // 等待重试也属于未结束导入。普通读取任务状态，避免与任务领取互相等待。
         if (repository.hasActiveImport(documentId)) throw new BusinessException(CommonErrorCode.DOCUMENT_BUSY);
         if (!repository.markDeleted(kbId, documentId)) throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        git.deleteSources(kbId, documentId);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<DocumentGitSource> gitSources(Long kbId, Long documentId, long userId) {
+        ownedDocument(kbId, documentId, userId);
+        return git.sourcesForDocument(kbId, documentId);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

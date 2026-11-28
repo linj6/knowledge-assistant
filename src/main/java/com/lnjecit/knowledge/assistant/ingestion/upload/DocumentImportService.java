@@ -11,6 +11,11 @@ import com.lnjecit.knowledge.assistant.ingestion.chunk.ChunkingConfig;
 import com.lnjecit.knowledge.assistant.ingestion.chunk.ChunkingProperties;
 import com.lnjecit.knowledge.assistant.ingestion.chunk.ChunkingStrategy;
 import com.lnjecit.knowledge.assistant.ingestion.dto.ImportTaskResponse;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitImportRepository;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitImportRepository.Selection;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitImportRepository.Submission;
+import com.lnjecit.knowledge.assistant.ingestion.git.entity.DocumentGitSource;
+import com.lnjecit.knowledge.assistant.ingestion.git.entity.GitImportStatus;
 import com.lnjecit.knowledge.assistant.ingestion.task.ImportEvents;
 import com.lnjecit.knowledge.assistant.ingestion.task.entity.ImportTask;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
@@ -45,6 +50,7 @@ public class DocumentImportService {
     private final JsonMapper json;
     private final ModelProperties model;
     private final TransactionTemplate transaction;
+    private final GitImportRepository git;
 
     public DocumentImportService(
             DocumentImportRepository repository,
@@ -54,7 +60,9 @@ public class DocumentImportService {
             ChunkingProperties chunking,
             JsonMapper json,
             ModelProperties model,
-            PlatformTransactionManager manager) {
+            PlatformTransactionManager manager,
+            GitImportRepository git) {
+        this.git = git;
         this.repository = repository;
         this.knowledge = knowledge;
         this.store = store;
@@ -75,11 +83,42 @@ public class DocumentImportService {
     public Outcome receive(
             Long kbId, MultipartFile file, ChunkingStrategy strategy, Integer chunkSize, Integer chunkOverlap)
             throws Exception {
-        if (TransactionSynchronizationManager.isActualTransactionActive())
-            throw new IllegalStateException("Upload cannot execute inside transaction");
+        requireOutsideTransaction();
         long started = System.nanoTime();
         knowledge.get(kbId);
-        ValidatedUpload upload = validateAndRead(file);
+        ValidatedUpload fileContents = validateAndRead(file);
+        return receiveValidated(kbId, fileContents, strategy, chunkSize, chunkOverlap, null, started)
+                .outcome();
+    }
+
+    public record GitOutcome(GitImportStatus status, Outcome outcome) {}
+
+    /** 字节由内部调用方从批次固定提交读取，文件名取自已确认清单。 */
+    public GitOutcome receiveGit(Long kbId, Submission submission, byte[] bytes) throws Exception {
+        requireOutsideTransaction();
+        long started = System.nanoTime();
+        String path = git.requirePending(kbId, submission).item().getPath();
+        String filename = path.substring(path.lastIndexOf('/') + 1);
+        validateFilename(filename);
+        byte[] contents = bytes.clone();
+        validateBytes(contents);
+        return receiveValidated(kbId, new ValidatedUpload(filename, contents), null, null, null, submission, started);
+    }
+
+    private static void requireOutsideTransaction() {
+        if (TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Upload cannot execute inside transaction");
+    }
+
+    private GitOutcome receiveValidated(
+            Long kbId,
+            ValidatedUpload upload,
+            ChunkingStrategy strategy,
+            Integer chunkSize,
+            Integer chunkOverlap,
+            Submission submission,
+            long started)
+            throws Exception {
         // 每个缺省字段独立继承服务端配置，校验完整组合后再进入去重和上传流程。
         ChunkingConfig config;
         try {
@@ -91,8 +130,8 @@ public class DocumentImportService {
         byte[] bytes = upload.bytes();
         String hash =
                 HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        ImportTask existing = findExistingUnderLock(kbId, hash);
-        if (existing != null) return outcome(existing, true, started);
+        CreatedImport existing = findExistingUnderLock(kbId, hash, submission);
+        if (existing != null) return gitOutcome(existing, started);
         // 在上传前校验并捕获模型参数，后续配置变化不得改写该版本快照。
         String embeddingModel = model.getEmbeddingModel();
         Integer dimensions = model.getDimensions();
@@ -105,7 +144,8 @@ public class DocumentImportService {
         // 上传、复制和补偿均在 PG 事务之外；每个请求只处理自己的随机 Key。
         try {
             uploadOriginal(stagingKey, finalKey, bytes);
-            return createTask(kbId, filename, hash, finalKey, snapshot, embeddingModel, dimensions, started);
+            return createTask(
+                    kbId, filename, hash, finalKey, snapshot, embeddingModel, dimensions, submission, started);
         } finally {
             // 临时对象删除失败不改变已经提交的业务结果，残留交给 staging 生命周期规则。
             cleanup(stagingKey);
@@ -123,9 +163,9 @@ public class DocumentImportService {
         }
     }
 
-    private record CreatedImport(ImportTask task, boolean duplicate) {}
+    private record CreatedImport(ImportTask task, GitImportStatus status) {}
 
-    private Outcome createTask(
+    private GitOutcome createTask(
             Long kbId,
             String filename,
             String hash,
@@ -133,37 +173,72 @@ public class DocumentImportService {
             String snapshot,
             String embeddingModel,
             int dimensions,
+            Submission submission,
             long started) {
         try {
             CreatedImport result = transaction.execute(status -> {
                 // 同 KB 创建先锁知识库，锁内重复内容优先于容量拒绝。
                 repository.lockCapacity(kbId);
-                ImportTask existing = repository.findExisting(kbId, hash);
-                if (existing != null) return new CreatedImport(existing, true);
+                Selection selection = submission == null ? null : git.requirePending(kbId, submission);
+                CreatedImport existing = findExisting(kbId, hash, selection);
+                if (existing != null) return existing;
                 repository.checkCapacity(kbId);
-                return new CreatedImport(
-                        repository.create(kbId, filename, hash, finalKey, snapshot, embeddingModel, dimensions), false);
+                ImportTask task =
+                        repository.create(kbId, filename, hash, finalKey, snapshot, embeddingModel, dimensions);
+                if (selection != null) {
+                    git.link(selection, task.getDocumentId());
+                    git.complete(selection, GitImportStatus.CREATED, task);
+                }
+                return new CreatedImport(task, GitImportStatus.CREATED);
             });
             // 锁内去重的请求未使用自己的正式对象，提交后按原引用保护规则补偿。
-            if (result.duplicate()) cleanupUnreferencedOriginal(finalKey);
-            return outcome(result.task(), result.duplicate(), started);
+            if (result.status() != GitImportStatus.CREATED) cleanupUnreferencedOriginal(finalKey);
+            return gitOutcome(result, started);
         } catch (RuntimeException ex) {
             // 提交异常不等于已回滚，必须先查主库是否引用了对象，再决定是否删除。
             cleanupUnreferencedOriginal(finalKey);
             if (ex instanceof DuplicateKeyException) {
-                ImportTask winner = findExistingUnderLock(kbId, hash);
-                if (winner != null) return outcome(winner, true, started);
+                CreatedImport winner = findExistingUnderLock(kbId, hash, submission);
+                if (winner != null) return gitOutcome(winner, started);
             }
             throw ex;
         }
     }
 
-    private ImportTask findExistingUnderLock(Long kbId, String hash) {
+    private CreatedImport findExistingUnderLock(Long kbId, String hash, Submission submission) {
         return transaction.execute(status -> {
             // 文档删除也先锁知识库，锁内读取才能安全复用现有任务。
             repository.lockCapacity(kbId);
-            return repository.findExisting(kbId, hash);
+            Selection selection = submission == null ? null : git.requirePending(kbId, submission);
+            return findExisting(kbId, hash, selection);
         });
+    }
+
+    private CreatedImport findExisting(Long kbId, String hash, Selection selection) {
+        // 来源变更优先于内容去重，即使新正文已被其他文档导入也跳过。
+        DocumentGitSource source = selection == null ? null : git.findSource(selection);
+        ImportTask task;
+        if (source != null) {
+            Document document = repository.findDocument(source.getDocumentId());
+            if (!hash.equals(document.getContentHash())) {
+                git.complete(selection, GitImportStatus.SOURCE_CHANGED, null);
+                return new CreatedImport(null, GitImportStatus.SOURCE_CHANGED);
+            }
+            task = repository.findDocumentTask(document.getId());
+        } else {
+            task = repository.findExisting(kbId, hash);
+            if (task == null) return null;
+            if (selection != null) git.link(selection, task.getDocumentId());
+        }
+        if (selection != null) git.complete(selection, GitImportStatus.REUSED, task);
+        return new CreatedImport(task, GitImportStatus.REUSED);
+    }
+
+    private GitOutcome gitOutcome(CreatedImport result, long started) {
+        Outcome response = result.task() == null
+                ? null
+                : outcome(result.task(), result.status() == GitImportStatus.REUSED, started);
+        return new GitOutcome(result.status(), response);
     }
 
     private void cleanupUnreferencedOriginal(String finalKey) {
@@ -181,6 +256,18 @@ public class DocumentImportService {
 
     private ValidatedUpload validateAndRead(MultipartFile file) throws Exception {
         String filename = file.getOriginalFilename();
+        validateFilename(filename);
+        if (file.isEmpty() || file.getSize() > upload.getMaxFileBytes()) invalid();
+        byte[] bytes;
+        // 按上限读取，避免依赖上传方声明的大小；BOM 原样保留且纳入哈希。
+        try (InputStream stream = file.getInputStream()) {
+            bytes = stream.readNBytes(upload.getMaxFileBytes() + 1);
+        }
+        validateBytes(bytes);
+        return new ValidatedUpload(filename, bytes);
+    }
+
+    private static void validateFilename(String filename) {
         if (filename == null
                 || filename.isBlank()
                 || filename.length() > 255
@@ -189,12 +276,9 @@ public class DocumentImportService {
                 || filename.codePoints().anyMatch(Character::isISOControl)
                 || !(filename.toLowerCase(Locale.ROOT).endsWith(".md")
                         || filename.toLowerCase(Locale.ROOT).endsWith(".txt"))) invalid();
-        if (file.isEmpty() || file.getSize() > upload.getMaxFileBytes()) invalid();
-        byte[] bytes;
-        // 按上限读取，避免依赖上传方声明的大小；BOM 原样保留且纳入哈希。
-        try (InputStream stream = file.getInputStream()) {
-            bytes = stream.readNBytes(upload.getMaxFileBytes() + 1);
-        }
+    }
+
+    private void validateBytes(byte[] bytes) {
         if (bytes.length == 0 || bytes.length > upload.getMaxFileBytes()) invalid();
         try {
             StandardCharsets.UTF_8
@@ -205,7 +289,6 @@ public class DocumentImportService {
         } catch (CharacterCodingException ex) {
             invalid();
         }
-        return new ValidatedUpload(filename, bytes);
     }
 
     private Outcome outcome(ImportTask task, boolean duplicate, long started) {

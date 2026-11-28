@@ -98,11 +98,11 @@ class MybatisCompatibilityTests {
             jdbc.execute("CREATE TABLE compatibility_probe(id BIGINT PRIMARY KEY, content TEXT NOT NULL)");
             assertThat(context.getBean(org.flywaydb.core.Flyway.class).migrate().migrationsExecuted)
                     .isZero();
-            // 成功记录必须覆盖当前 V1～V13。
+            // 成功记录必须覆盖当前 V1～V14。
             assertThat(jdbc.queryForList(
                             "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank",
                             String.class))
-                    .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
+                    .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
             // 外键覆盖会话、消息和用户记忆。
             assertThat(jdbc.queryForList(
                             "SELECT conname FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace",

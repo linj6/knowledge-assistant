@@ -12,6 +12,7 @@ import com.lnjecit.knowledge.assistant.infrastructure.storage.OriginalFileStore;
 import com.lnjecit.knowledge.assistant.ingestion.chunk.ChunkingConfig;
 import com.lnjecit.knowledge.assistant.ingestion.chunk.ChunkingProperties;
 import com.lnjecit.knowledge.assistant.ingestion.chunk.ChunkingStrategy;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitImportRepository;
 import com.lnjecit.knowledge.assistant.ingestion.task.entity.ImportTask;
 import com.lnjecit.knowledge.assistant.ingestion.task.entity.ImportTaskStatus;
 import com.lnjecit.knowledge.assistant.ingestion.upload.DocumentImportRepository;
@@ -69,7 +70,8 @@ class ImportTests {
                 properties,
                 JsonMapper.builder().build(),
                 new com.lnjecit.knowledge.assistant.infrastructure.config.ModelProperties(),
-                mock(PlatformTransactionManager.class));
+                mock(PlatformTransactionManager.class),
+                mock(GitImportRepository.class));
         for (MockMultipartFile file : new MockMultipartFile[] {
             file("a.md", new byte[0]),
             file("a.txt", new byte[17]),
@@ -176,7 +178,8 @@ class ImportTests {
                 chunking,
                 JsonMapper.builder().build(),
                 model,
-                mock(PlatformTransactionManager.class));
+                mock(PlatformTransactionManager.class),
+                mock(GitImportRepository.class));
         assertThat(service.receive(1L, file("a.txt", new byte[] {65})).task().status())
                 .isEqualTo("RECEIVED");
         org.mockito.Mockito.verify(repository)
