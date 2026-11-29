@@ -170,3 +170,41 @@ assistant:
 | POST /api/v1/git-snapshots/{snapshotId}/manifest:preview | 请求体示例 `{"paths":["专题","说明.md"]}`。递归展开目录，按相对路径去重并返回文件清单。空字符串代表根目录，最多传 256 条选择。 |
 
 条目包含 path、directory 和 sizeBytes，目录的 sizeBytes 为 null。路径区分大小写，使用 / 分隔。浏览使用创建快照时的提交，分离 HEAD 时 branch 为 HEAD。预览最多包含 30 个 Markdown 文件，单文件大小沿用上传限制，默认为 2 MiB。快照存于应用内存，过期或重启后需重新创建。若固定提交已被外部 Git 操作清理，应用会返回仓库不可读。预览只生成清单。
+
+### IDEA 本地启动
+
+使用 Java 21，从项目根目录运行 `KnowledgeAssistantApplication`，在 Run Configuration 选用 `local` Profile。将上面的配置合并到个人 `config/application-local.yml` 的 `assistant` 节点，仓库路径填本机实际位置。在 IDEA 使用的环境中执行 `git --version`，也可显式配置 Git 可执行文件。重启后，用允许列表内的账号打开知识库文档页，检查「从 Git 导入」能列出仓库和 Markdown 文件。仅验证浏览时可保持模型与 Worker 关闭。
+
+### Docker 部署
+
+应用镜像包含 Git，以 UID/GID `10001:10001` 运行。进程需要遍历仓库目录并读取 `.git` 和 Git 对象。使用只读 bind mount，配置中的仓库路径填写容器路径。应用只对配置解析后的具体仓库路径设置信任，宿主仓库及全局 Git 配置无需改动。仅将管理员信任的仓库交给应用。
+
+在个人部署配置中给 app 服务增加以下 Compose 覆盖。将本地 `config/git/application-secrets.yml` 设为上面示例的配置并改用 `/repositories/interview-lab`。同时保留现有模型配置文件，按原部署的 Compose 项目名、环境文件及文件顺序操作，将个人覆盖文件放在最后。
+
+```yaml
+services:
+  app:
+    volumes:
+      - type: bind
+        source: ../backend-interview-lab
+        target: /repositories/interview-lab
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./config/git/application-secrets.yml
+        target: /run/ka/git-import.yml
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/run/ka/online.properties,file:/run/ka/git-import.yml
+```
+
+启用前可通过相同 Compose 参数运行 `run --rm --no-deps --entrypoint sh app -c 'id && git --version && git -c safe.directory=/repositories/interview-lab -C /repositories/interview-lab rev-parse --verify HEAD'`。确认应用账号可读后，重建 app 服务并检查允许账号能浏览仓库。如果已通过 `start.ps1` 启动一键部署，可在项目根目录执行下列命令，其中最后一个 `-f` 指向实际保存的个人覆盖文件。
+
+```powershell
+docker compose --project-name knowledge-assistant-onboarding --env-file .env.onboarding -f compose.yaml -f compose.onboarding.yaml -f compose.git.local.yaml up -d --build --no-deps app
+```
+
+保持 `assistant.git.enabled: false` 或省略个人 Git 覆盖即可使用默认关闭状态。

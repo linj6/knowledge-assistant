@@ -56,8 +56,15 @@ public class GitCommandRunner {
     }
 
     private byte[] execute(Path repository, Command command, List<String> arguments) {
-        List<String> invocation = new ArrayList<>(
-                List.of(properties.getExecutable(), "--no-pager", "--no-replace-objects", "-C", repository.toString()));
+        // 容器运行账号可能与只读仓库的宿主机所有者不同，仅信任服务端选定的仓库。
+        List<String> invocation = new ArrayList<>(List.of(
+                properties.getExecutable(),
+                "--no-pager",
+                "--no-replace-objects",
+                "-c",
+                "safe.directory=" + repository,
+                "-C",
+                repository.toString()));
         invocation.addAll(command.arguments);
         invocation.addAll(arguments);
         ProcessBuilder builder = new ProcessBuilder(invocation);
