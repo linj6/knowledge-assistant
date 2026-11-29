@@ -39,6 +39,20 @@ spring:
     enabled: true
     baseline-on-migrate: false
 assistant:
+  git:
+    # 默认关闭。启用 local Profile 时，可在 config/application-local.yml 中覆盖。
+    enabled: false
+    # 填写允许使用 Git 导入的登录账号用户 ID。
+    allowed-user-ids: []
+    # 每个唯一仓库键对应 name 和服务端可读取的绝对路径 path，仓库需包含自己的 .git 目录。
+    # 可选 github-url 用于生成来源链接。
+    repositories: {}
+    # 使用应用进程 PATH 中的 Git 命令名，或填写 Git 可执行文件绝对路径。
+    executable: git
+    command-timeout: 5s
+    max-output-bytes: 8388608
+    snapshot-ttl: 15m
+    snapshot-capacity: 256
   memory:
     recall:
       max-memories: 10

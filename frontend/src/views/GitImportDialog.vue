@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ElBreadcrumb, ElBreadcrumbItem, ElCheckbox, ElCheckboxGroup, ElProgress, ElTable, ElTableColumn, ElTag } from 'element-plus';
+import { FileText, Folder } from 'lucide-vue-next';
 import { computed, ref, watch, onScopeDispose } from 'vue';
 import { ApiError, errorMessage, request } from '../http';
 import { dateLabel } from '../model';
@@ -404,19 +406,26 @@ function retry(task: Task) {
                                 <div v-if="!directory && entries.length" class="git-entry">
                                     <el-checkbox value="">递归选择整个仓库</el-checkbox>
                                 </div>
-                                <div v-for="entry in entries" :key="entry.path" class="toolbar git-entry">
-                                    <el-checkbox :value="entry.path" :aria-label="'选择 ' + entry.path">
-                                        <span v-if="!entry.directory">{{ entry.path.split('/').at(-1) }}</span>
-                                        <span v-else>递归</span>
-                                    </el-checkbox>
+                                <div v-for="entry in entries" :key="entry.path" class="git-entry">
+                                    <el-checkbox
+                                        :value="entry.path"
+                                        :aria-label="(entry.directory ? '递归选择 ' : '选择 ') + entry.path"
+                                    />
                                     <el-button
                                         v-if="entry.directory"
+                                        class="git-directory"
                                         link
                                         type="primary"
                                         :disabled="busy"
                                         @click="run((signal) => browse(entry.path, signal))"
-                                        >{{ entry.path.split('/').at(-1) }}/</el-button
                                     >
+                                        <Folder :size="17" aria-hidden="true" />
+                                        <span>{{ entry.path.split('/').at(-1) }}/</span>
+                                    </el-button>
+                                    <span v-else class="git-file">
+                                        <FileText :size="17" aria-hidden="true" />
+                                        <span>{{ entry.path.split('/').at(-1) }}</span>
+                                    </span>
                                 </div>
                                 <p v-if="!entries.length" class="muted">此目录没有 Markdown 文件或子目录</p>
                             </div>
@@ -477,7 +486,34 @@ function retry(task: Task) {
     border-top: 1px solid var(--el-border-color-light);
 }
 .git-entry {
-    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    padding: 4px 10px;
     border-bottom: 1px solid var(--el-border-color-light);
+}
+.git-entry :deep(.el-checkbox) {
+    margin-right: 0;
+    flex: none;
+    --el-checkbox-input-border: 1px solid #71839e;
+    --el-checkbox-input-width: 16px;
+    --el-checkbox-input-height: 16px;
+}
+.git-directory > :deep(span),
+.git-file {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+.git-directory,
+.git-file {
+    min-width: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.git-entry svg {
+    flex: none;
 }
 </style>

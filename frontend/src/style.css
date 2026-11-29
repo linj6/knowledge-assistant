@@ -483,7 +483,7 @@ small {
     display: grid;
     gap: 15px;
 }
-.form label:not(.inline):not(.drop-zone),
+.form label:not(.inline):not(.drop-zone):not(.el-checkbox),
 .auth label {
     display: grid;
     gap: 6px;
