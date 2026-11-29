@@ -387,7 +387,7 @@ class ImportPersistenceTests {
                 model, context.getBean(EmbeddingRepository.class), context.getBean(EmbeddingProperties.class));
         EsIntegrityService es = mock(EsIntegrityService.class);
         when(es.verify(eq(kbId), eq(claim.documentId()), eq(claim.indexVersionId()), anyList()))
-                .thenReturn(new EsIntegrityService.Result(1, 1, 1));
+                .thenReturn(new EsIntegrityService.Result(1, 1));
         IngestionTaskProcessor processor = new IngestionTaskProcessor(
                 context.getBean(TaskProcessingRepository.class),
                 context.getBean(ChunkRepository.class),

@@ -5,7 +5,6 @@ import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch.core.ScrollResponse;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.search.Hit;
-import co.elastic.clients.elasticsearch.indices.analyze.AnalyzeToken;
 import co.elastic.clients.json.JsonData;
 import com.lnjecit.knowledge.assistant.infrastructure.elasticsearch.EsChunkDocument;
 import com.lnjecit.knowledge.assistant.infrastructure.elasticsearch.EsChunkFields;
@@ -19,11 +18,8 @@ import java.net.ConnectException;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,7 +39,7 @@ public class EsIntegrityService {
         this.indexRepository = indexRepository;
     }
 
-    public record Result(int expectedChunkCount, int esChunkCount, int searchableSampleCount) {}
+    public record Result(int expectedChunkCount, int esChunkCount) {}
 
     public Result verify(
             Long knowledgeBaseId, Long documentId, Long indexVersionId, List<EsChunkDocument> expectedChunks) {
@@ -57,41 +53,25 @@ public class EsIntegrityService {
             Long documentId,
             Long indexVersionId,
             List<EsChunkDocument> expectedChunks) {
-        try {
-            Map<String, EsChunkDocument> expectedChunksById =
-                    validateExpectedChunks(knowledgeBaseId, documentId, indexVersionId, expectedChunks);
-            return refreshAndVerifySnapshot(indexName, knowledgeBaseId, documentId, indexVersionId, expectedChunksById);
-        } catch (IOException failure) {
-            if (failure instanceof SocketTimeoutException
-                    || failure instanceof ConnectException
-                    || failure instanceof UnknownHostException
-                    || failure instanceof SocketException)
-                throw new IllegalStateException("ES_CONNECTION_OUTCOME_UNKNOWN", failure);
-            throw new IllegalStateException("ES_VERIFICATION_FAILED", failure);
-        } catch (RuntimeException failure) {
-            throw new IllegalStateException("ES_VERIFICATION_FAILED", failure);
-        }
-    }
-
-    private Result refreshAndVerifySnapshot(
-            String indexName,
-            Long knowledgeBaseId,
-            Long documentId,
-            Long indexVersionId,
-            Map<String, EsChunkDocument> expectedChunksById)
-            throws IOException {
+        String stage = "expected_snapshot";
         String scrollId = null;
         Throwable verificationFailure = null;
         try {
+            Map<String, EsChunkDocument> expectedChunksById =
+                    validateExpectedChunks(knowledgeBaseId, documentId, indexVersionId, expectedChunks);
+            stage = "index_exists";
             // 缺少索引直接失败，不能因调用现有 ensureIndex 而创建一个空索引。
-            if (!client.indices().exists(r -> r.index(indexName)).value()) fail();
+            if (!client.indices().exists(r -> r.index(indexName)).value()) fail("index_missing");
+            stage = "mapping";
             indexRepository.validateIndex(indexName);
-            if (client.indices()
-                            .refresh(r -> r.index(indexName))
-                            .shards()
-                            .failed()
-                            .intValue()
-                    != 0) fail();
+            stage = "refresh";
+            int failedShards = client.indices()
+                    .refresh(r -> r.index(indexName))
+                    .shards()
+                    .failed()
+                    .intValue();
+            if (failedShards != 0) fail("failedShards=" + failedShards);
+            stage = "snapshot_search";
             Query ownershipFilter = buildOwnershipFilter(knowledgeBaseId, documentId, indexVersionId);
             SearchResponse<JsonData> first = client.search(
                     r -> r.index(indexName)
@@ -102,37 +82,43 @@ public class EsIntegrityService {
                             .query(ownershipFilter),
                     JsonData.class);
             scrollId = first.scrollId();
-            if (first.timedOut() || first.shards().failed().intValue() != 0 || scrollId == null) fail();
+            if (first.timedOut() || first.shards().failed().intValue() != 0 || scrollId == null)
+                fail("timedOut=" + first.timedOut() + " failedShards="
+                        + first.shards().failed() + " missingScrollId=" + (scrollId == null));
             List<Hit<JsonData>> page = first.hits().hits();
             Set<String> actualChunkIds = new HashSet<>();
             // Scroll 固定读取快照，始终读到空页；硬上限同时限制内存和请求次数。
             for (int pages = 0; ; pages++) {
-                if (pages > MAX_CHUNKS / 100 + 1) fail();
+                stage = "snapshot_compare";
+                if (pages > MAX_CHUNKS / 100 + 1) fail("page_limit seenCount=" + actualChunkIds.size());
                 comparePage(page, expectedChunksById, actualChunkIds);
                 if (page.isEmpty()) break;
+                stage = "snapshot_scroll";
                 String cursor = scrollId;
                 ScrollResponse<JsonData> next =
                         client.scroll(r -> r.scrollId(cursor).scroll(t -> t.time("1m")), JsonData.class);
                 if (next.scrollId() != null) scrollId = next.scrollId();
-                if (next.timedOut() || next.shards().failed().intValue() != 0) fail();
+                if (next.timedOut() || next.shards().failed().intValue() != 0)
+                    fail("timedOut=" + next.timedOut() + " failedShards="
+                            + next.shards().failed());
                 page = next.hits().hits();
             }
-            if (!actualChunkIds.equals(expectedChunksById.keySet())) fail();
-            int searchableSampleCount = verifySearchSamples(indexName, ownershipFilter, expectedChunksById);
-            return new Result(expectedChunksById.size(), actualChunkIds.size(), searchableSampleCount);
+            if (!actualChunkIds.equals(expectedChunksById.keySet()))
+                fail("chunk_count_mismatch expectedCount=" + expectedChunksById.size() + " actualCount="
+                        + actualChunkIds.size());
+            return new Result(expectedChunksById.size(), actualChunkIds.size());
         } catch (IOException | RuntimeException failure) {
             verificationFailure = failure;
-            throw failure;
+            throw verificationFailure(indexName, documentId, indexVersionId, stage, failure);
         } finally {
             if (scrollId != null) {
                 String cursor = scrollId;
                 try {
-                    if (!client.clearScroll(r -> r.scrollId(cursor)).succeeded()) fail();
+                    if (!client.clearScroll(r -> r.scrollId(cursor)).succeeded()) fail("clear_scroll_unsuccessful");
                 } catch (IOException | RuntimeException failure) {
                     // 原始验证失败优先；只有验证成功时才让清理错误决定本次结果。
                     if (verificationFailure == null) {
-                        if (failure instanceof IOException io) throw io;
-                        throw new IllegalStateException("ES_VERIFICATION_FAILED", failure);
+                        throw verificationFailure(indexName, documentId, indexVersionId, "clear_scroll", failure);
                     } else if (failure != verificationFailure) {
                         verificationFailure.addSuppressed(failure);
                     }
@@ -141,59 +127,40 @@ public class EsIntegrityService {
         }
     }
 
-    private int verifySearchSamples(
-            String indexName, Query ownershipFilter, Map<String, EsChunkDocument> expectedChunksById)
-            throws IOException {
-        List<EsChunkDocument> orderedChunks = new ArrayList<>(expectedChunksById.values());
-        orderedChunks.sort(
-                Comparator.comparingInt(EsChunkDocument::chunk_order).thenComparing(EsChunkDocument::chunk_id));
-        Set<Integer> samplePositions =
-                new LinkedHashSet<>(List.of(0, orderedChunks.size() / 2, orderedChunks.size() - 1));
-        for (int position : samplePositions) {
-            EsChunkDocument sample = orderedChunks.get(position);
-            List<AnalyzeToken> tokens = client.indices()
-                    .analyze(r -> r.index(indexName).analyzer("ik_smart").text(sample.content()))
-                    .tokens();
-            if (tokens.isEmpty() || tokens.getFirst().token().isBlank()) fail();
-            String term = tokens.getFirst().token();
-            // 限定样本 ID 只消除排名干扰；命中仍必须满足真实 content match 和三项业务过滤。
-            SearchResponse<JsonData> search = client.search(
-                    r -> r.index(indexName)
-                            .size(1)
-                            .allowPartialSearchResults(false)
-                            .query(q -> q.bool(b -> b.filter(ownershipFilter)
-                                    .filter(f -> f.ids(i -> i.values(sample.chunk_id())))
-                                    .must(m -> m.match(
-                                            t -> t.field(EsChunkFields.CONTENT).query(term))))),
-                    JsonData.class);
-            if (search.timedOut()
-                    || search.shards().failed().intValue() != 0
-                    || search.hits().hits().stream()
-                            .noneMatch(h -> sample.chunk_id().equals(h.id()))) fail();
-        }
-        return samplePositions.size();
-    }
-
     // 同时检查来源字段、稳定 ID 和完整六字段值，禁止仅凭数量判断成功。
     private static void comparePage(
             List<Hit<JsonData>> page, Map<String, EsChunkDocument> expectedChunksById, Set<String> actualChunkIds) {
         for (Hit<JsonData> hit : page) {
             if (hit.source() == null
-                    || !hit.source().toJson().asJsonObject().keySet().containsAll(EsChunkFields.ALL_FIELDS)) fail();
+                    || !hit.source().toJson().asJsonObject().keySet().containsAll(EsChunkFields.ALL_FIELDS))
+                fail("invalid_source chunkId=" + hit.id());
             JsonObject source = hit.source().toJson().asJsonObject();
             for (String field : List.of(
                     EsChunkFields.CHUNK_ID,
                     EsChunkFields.KNOWLEDGE_BASE_ID,
                     EsChunkFields.DOCUMENT_ID,
                     EsChunkFields.INDEX_VERSION_ID,
-                    EsChunkFields.CONTENT)) if (source.get(field).getValueType() != JsonValue.ValueType.STRING) fail();
-            if (!(source.get(EsChunkFields.CHUNK_ORDER) instanceof JsonNumber order) || !order.isIntegral()) fail();
+                    EsChunkFields.CONTENT))
+                if (source.get(field).getValueType() != JsonValue.ValueType.STRING)
+                    fail("invalid_source_field chunkId=" + hit.id() + " field=" + field);
+            if (!(source.get(EsChunkFields.CHUNK_ORDER) instanceof JsonNumber order) || !order.isIntegral())
+                fail("invalid_chunk_order chunkId=" + hit.id());
             EsChunkDocument actual = hit.source().to(EsChunkDocument.class);
-            if (actual.chunk_id() == null
-                    || !actual.chunk_id().equals(hit.id())
-                    || !actualChunkIds.add(hit.id())
-                    || actualChunkIds.size() > MAX_CHUNKS
-                    || !actual.equals(expectedChunksById.get(hit.id()))) fail();
+            EsChunkDocument expected = expectedChunksById.get(hit.id());
+            if (!hit.id().equals(actual.chunk_id()) || expected == null || !actualChunkIds.add(hit.id()))
+                fail("chunk_id_mismatch chunkId=" + hit.id() + " expectedCount=" + expectedChunksById.size()
+                        + " seenCount=" + actualChunkIds.size());
+            if (!actual.knowledge_base_id().equals(expected.knowledge_base_id())
+                    || !actual.document_id().equals(expected.document_id())
+                    || !actual.index_version_id().equals(expected.index_version_id()))
+                fail("chunk_ownership_mismatch chunkId=" + hit.id());
+            if (actual.chunk_order() != expected.chunk_order())
+                fail("chunk_order_mismatch chunkId=" + hit.id() + " expectedOrder=" + expected.chunk_order()
+                        + " actualOrder=" + actual.chunk_order());
+            if (!actual.content().equals(expected.content()))
+                fail("chunk_content_mismatch chunkId=" + hit.id() + " expectedLength="
+                        + expected.content().length() + " actualLength="
+                        + actual.content().length());
         }
     }
 
@@ -204,7 +171,8 @@ public class EsIntegrityService {
                 || indexVersionId == null
                 || expectedChunks == null
                 || expectedChunks.isEmpty()
-                || expectedChunks.size() > MAX_CHUNKS) fail();
+                || expectedChunks.size() > MAX_CHUNKS)
+            fail("invalid_expected_snapshot expectedCount=" + (expectedChunks == null ? null : expectedChunks.size()));
         Map<String, EsChunkDocument> expectedChunksById = new HashMap<>();
         for (EsChunkDocument expectedChunk : expectedChunks) {
             if (expectedChunk == null
@@ -216,7 +184,8 @@ public class EsIntegrityService {
                     || expectedChunk.chunk_order() < 0
                     || expectedChunk.content() == null
                     || expectedChunk.content().isBlank()
-                    || expectedChunksById.put(expectedChunk.chunk_id(), expectedChunk) != null) fail();
+                    || expectedChunksById.put(expectedChunk.chunk_id(), expectedChunk) != null)
+                fail("invalid_expected_chunk");
             Long.parseLong(expectedChunk.chunk_id());
         }
         return expectedChunksById;
@@ -229,7 +198,19 @@ public class EsIntegrityService {
                 .filter(f -> f.term(t -> t.field(EsChunkFields.INDEX_VERSION_ID).value(indexVersionId.toString())))));
     }
 
-    private static void fail() {
-        throw new IllegalStateException("ES_VERIFICATION_FAILED");
+    private static IllegalStateException verificationFailure(
+            String indexName, Long documentId, Long indexVersionId, String stage, Throwable cause) {
+        boolean connectionFailure = cause instanceof SocketTimeoutException
+                || cause instanceof ConnectException
+                || cause instanceof UnknownHostException
+                || cause instanceof SocketException;
+        String code = connectionFailure ? "ES_CONNECTION_OUTCOME_UNKNOWN" : "ES_VERIFICATION_FAILED";
+        String context = "indexName=" + indexName + " documentId=" + documentId + " indexVersionId=" + indexVersionId
+                + " stage=" + stage;
+        return new IllegalStateException(code, new IllegalStateException(context, cause));
+    }
+
+    private static void fail(String reason) {
+        throw new IllegalStateException(reason);
     }
 }

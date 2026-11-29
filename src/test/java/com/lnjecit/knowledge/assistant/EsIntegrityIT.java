@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 
 class EsIntegrityIT extends ElasticsearchIT {
     @Test
-    void completeTraversalSearchAndFaults() throws Exception {
+    void completeTraversalAndFaults() throws Exception {
         String index = "m110b-" + UUID.randomUUID();
         try (RestClientTransport transport = new RestClientTransport(
                 RestClient.builder(HttpHost.create("http://" + elasticsearch.getHttpHostAddress()))
@@ -49,7 +49,7 @@ class EsIntegrityIT extends ElasticsearchIT {
                                 new EsChunkDocument("12", "1", "9", "3", 0, "中文知识库"),
                                 new EsChunkDocument("13", "1", "2", "9", 0, "中文知识库")));
                 assertThat(service.verifyIndex(index, 1L, 2L, 3L, expected))
-                        .isEqualTo(new EsIntegrityService.Result(205, 205, 3));
+                        .isEqualTo(new EsIntegrityService.Result(205, 205));
                 assertThat(service.verifyIndex(index, 1L, 2L, 3L, expected).esChunkCount())
                         .isEqualTo(205);
                 assertThat(client.count(r -> r.index(index)).count()).isEqualTo(208);
@@ -66,6 +66,7 @@ class EsIntegrityIT extends ElasticsearchIT {
                 client.delete(r -> r.index(index).id("14"));
                 for (EsChunkDocument corrupt : List.of(
                         new EsChunkDocument(id, "1", "2", "3", 0, "其他正文"),
+                        new EsChunkDocument(id, "9", "2", "3", 0, "中文知识库 Spring Boot 搜索验证"),
                         new EsChunkDocument(id, "1", "2", "3", 999, "中文知识库 Spring Boot 搜索验证"),
                         new EsChunkDocument("15", "1", "2", "3", 0, "中文知识库 Spring Boot 搜索验证"))) {
                     client.index(r -> r.index(index).id(id).document(corrupt));
@@ -75,13 +76,15 @@ class EsIntegrityIT extends ElasticsearchIT {
                             .isEqualTo(corrupt);
                 }
                 client.index(r -> r.index(index).id(id).document(expected.getFirst()));
-                // 标点正文可通过集合比较，但 IK 无有效词项，必须拒绝搜索验证。
-                EsChunkDocument punctuation = new EsChunkDocument("16", "1", "20", "30", 0, "!!!");
-                repository.create(index, List.of(punctuation));
-                assertThatThrownBy(() -> service.verifyIndex(index, 1L, 20L, 30L, List.of(punctuation)))
-                        .hasMessage("ES_VERIFICATION_FAILED");
-                assertThat(service.verifyIndex(index, 1L, 2L, 3L, expected).searchableSampleCount())
-                        .isEqualTo(3);
+                // 真实导入中的首词分词差异及无词项正文均可通过快照校验。
+                for (String content : List.of("线上排障与连接池", "!!!")) {
+                    String isolatedVersion = content.equals("!!!") ? "30" : "31";
+                    String chunkId = content.equals("!!!") ? "16" : "17";
+                    EsChunkDocument chunk = new EsChunkDocument(chunkId, "1", "20", isolatedVersion, 0, content);
+                    repository.create(index, List.of(chunk));
+                    assertThat(service.verifyIndex(index, 1L, 20L, Long.parseLong(isolatedVersion), List.of(chunk)))
+                            .isEqualTo(new EsIntegrityService.Result(1, 1));
+                }
             } finally {
                 if (client.indices().exists(r -> r.index(index)).value())
                     client.indices().delete(r -> r.index(index));

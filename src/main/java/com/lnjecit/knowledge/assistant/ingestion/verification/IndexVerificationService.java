@@ -21,7 +21,6 @@ public class IndexVerificationService {
             Long indexVersionId,
             int expectedChunkCount,
             int esChunkCount,
-            int searchableSampleCount,
             Instant verifiedAt,
             String verificationStatus) {}
 
@@ -43,7 +42,6 @@ public class IndexVerificationService {
                 indexVersionId,
                 snapshot.expectedChunkCount(),
                 esResult.esChunkCount(),
-                esResult.searchableSampleCount(),
                 Instant.now(),
                 "VERIFIED");
     }

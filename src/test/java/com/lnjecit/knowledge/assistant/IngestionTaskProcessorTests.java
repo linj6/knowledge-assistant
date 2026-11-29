@@ -77,7 +77,7 @@ class IngestionTaskProcessorTests {
         when(files.read(ObjectKeyPrefixes.ORIGINALS + "abc"))
                 .thenReturn("hello".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         when(verification.verify(2L, 3L))
-                .thenReturn(new IndexVerificationService.Result(2L, 3L, 1, 1, 1, null, "VERIFIED"));
+                .thenReturn(new IndexVerificationService.Result(2L, 3L, 1, 1, null, "VERIFIED"));
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -221,7 +221,7 @@ class IngestionTaskProcessorTests {
     void deadlineBeforePublish() {
         when(verification.verify(2L, 3L)).thenAnswer(invocation -> {
             clock.set(100);
-            return new IndexVerificationService.Result(2L, 3L, 1, 1, 1, null, "VERIFIED");
+            return new IndexVerificationService.Result(2L, 3L, 1, 1, null, "VERIFIED");
         });
         assertThatThrownBy(() -> processor.process(claim, context)).isInstanceOf(TaskExecutionException.class);
         verifyNoInteractions(publisher);

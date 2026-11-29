@@ -21,6 +21,8 @@
 | Redis | Spring Session 登录态 |
 | 文件系统 | 评估运行材料，默认位于 `data/evaluation` |
 
+发布前校验负责验证索引完整性。PGVector 校验检查 Chunk 和向量，ES 校验检查索引及 Mapping、Refresh 和分片状态，并完整比较 Chunk 的数量、ID、归属、顺序及正文。关键词检索能力由真实 ES 集成测试验证，检索质量由 [RAG 评估](evaluation.md) 衡量。
+
 ## 文档导入与索引发布
 
 ```mermaid
