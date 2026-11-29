@@ -1,0 +1,82 @@
+{
+  "caseId": "GIT-04",
+  "rankProvenance": "用户补充的原始检索 API 响应摘录，范围为下列五块。名次从 1 开始，null 表示未进入该阶段 Top 20。",
+  "knowledgeBaseId": "2127024483081752577",
+  "knowledgeBaseName": "backend-interview-lab",
+  "query": "MySQL 事务",
+  "strategy": "HYBRID_RRF",
+  "parameters": {
+    "vectorTopK": 20,
+    "bm25TopK": 20,
+    "rrfK": 60,
+    "fusionTopK": 20,
+    "finalTopK": 5
+  },
+  "source": {
+    "gitPath": "mysql/notes/02-transactions-mvcc-locks.md",
+    "gitCommitSha": "ee20bb48ce096ff8804b2f47f1087338fc313429",
+    "documentId": "2127035167421018114",
+    "indexVersionId": "2127035167421018115",
+    "documentHeading": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+    "chunkCount": 13,
+    "chunking": {
+      "version": 2,
+      "strategy": "FIXED_CODE_POINT",
+      "chunkSize": 800,
+      "chunkOverlap": 120
+    }
+  },
+  "sourceOffsetConvention": "Unicode 码点，含起点，不含终点。",
+  "chunks": [
+    {
+      "chunkOrder": 0,
+      "chunkId": "2127035324942299138",
+      "sourceStart": 0,
+      "sourceEnd": 800,
+      "bodyTopics": ["事务定义", "事务隔离目的", "ACID 表开头"],
+      "vectorRank": 3,
+      "bm25Rank": null,
+      "rrfRank": 10
+    },
+    {
+      "chunkOrder": 1,
+      "chunkId": "2127035324963270657",
+      "sourceStart": 680,
+      "sourceEnd": 1480,
+      "bodyTopics": ["ACID 表后半", "并发现象", "四级隔离表", "InnoDB 默认 RR"],
+      "vectorRank": 1,
+      "bm25Rank": null,
+      "rrfRank": 7
+    },
+    {
+      "chunkOrder": 2,
+      "chunkId": "2127035324971659266",
+      "sourceStart": 1360,
+      "sourceEnd": 2160,
+      "bodyTopics": ["RR 与串行化续文", "Undo 和 Read View"],
+      "vectorRank": null,
+      "bm25Rank": null,
+      "rrfRank": null
+    },
+    {
+      "chunkOrder": 6,
+      "chunkId": "2127035325009408002",
+      "sourceStart": 4080,
+      "sourceEnd": 4880,
+      "bodyTopics": ["长事务与 Purge 续文", "RC/RR 双连接实验开头"],
+      "vectorRank": null,
+      "bm25Rank": 1,
+      "rrfRank": 8
+    },
+    {
+      "chunkOrder": 12,
+      "chunkId": "2127035325068128258",
+      "sourceStart": 8160,
+      "sourceEnd": 8785,
+      "bodyTopics": ["外部调用与事务边界", "实验证据范围"],
+      "vectorRank": 9,
+      "bm25Rank": 4,
+      "rrfRank": 1
+    }
+  ]
+}
