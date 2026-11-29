@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.UriUtils;
 
 @Service
 public class LocalGitRepositoryService {
@@ -82,6 +83,20 @@ public class LocalGitRepositoryService {
         return tree(snapshot.root(), oid, false, path).stream()
                 .map(TreeEntry::view)
                 .toList();
+    }
+
+    View snapshotView(long userId, String id) {
+        return requireSnapshot(userId, id).view();
+    }
+
+    String versionUrl(View view, String path) {
+        String repository =
+                properties.getRepositories().get(view.repositoryKey()).githubUrl();
+        if (repository == null || !repository.matches("https://github[.]com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/?")) {
+            return null;
+        }
+        return repository.replaceFirst("/$", "") + "/blob/" + view.commitSha() + "/"
+                + UriUtils.encodePath(path, StandardCharsets.UTF_8);
     }
 
     public List<Entry> preview(long userId, String snapshotId, List<String> paths) {
@@ -231,7 +246,7 @@ public class LocalGitRepositoryService {
         return snapshot;
     }
 
-    private void authorize(long userId) {
+    void authorize(long userId) {
         if (!properties.isEnabled()) throw new BusinessException(GitErrorCode.DISABLED);
         if (!properties.getAllowedUserIds().contains(userId)) throw new BusinessException(GitErrorCode.FORBIDDEN);
     }

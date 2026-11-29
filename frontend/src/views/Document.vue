@@ -30,6 +30,15 @@ const libraryPath = computed(() => (route.params.doc ? librariesPath + '/' + rou
 const path = computed(() => (libraryPath.value ? libraryPath.value + '/documents/' + route.params.doc : ''));
 const { data: library } = useRead<Library>(libraryPath);
 const { data: doc, loading, error, reload } = useRead<DocumentRecord>(path);
+const gitSources = useRead<
+    {
+        repositoryKey: string;
+        branch: string;
+        path: string;
+        commitSha: string;
+        versionUrl: string | null;
+    }[]
+>(computed(() => (doc.value ? path.value + '/git-sources' : '')));
 const tab = ref('source');
 const page = ref(1);
 const pageSize = 4;
@@ -118,6 +127,25 @@ async function retry() {
                 <div>
                     <span>Chunk 数量</span><strong>{{ doc.chunkCount }}</strong>
                 </div>
+            </div>
+            <div v-if="gitSources.data.value?.length || gitSources.error.value" class="surface panel-body">
+                <strong>Git 来源</strong>
+                <div v-if="gitSources.error.value" class="error">
+                    {{ gitSources.error.value }} <el-button link @click="gitSources.reload">重新加载</el-button>
+                </div>
+                <article
+                    v-for="item in gitSources.data.value"
+                    :key="JSON.stringify([item.repositoryKey, item.branch, item.path])"
+                    class="evidence"
+                    style="overflow-wrap: anywhere"
+                >
+                    <strong>{{ item.repositoryKey }} · {{ item.branch }}</strong>
+                    <div>{{ item.path }}</div>
+                    <code>{{ item.commitSha }}</code>
+                    <div v-if="item.versionUrl">
+                        <a :href="item.versionUrl" target="_blank" rel="noopener noreferrer">在 GitHub 查看此版本</a>
+                    </div>
+                </article>
             </div>
             <div v-if="pollError || error" class="surface empty">
                 {{ pollError || error }} <el-button @click="resumePolling">重新加载</el-button>

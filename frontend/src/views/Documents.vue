@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { FileText, MessageSquare, Search, UploadCloud } from 'lucide-vue-next';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { ApiError, errorMessage, request } from '../http';
+import GitImportDialog from './GitImportDialog.vue';
 import { confirmDelete } from '../feedback';
 import { dateLabel } from '../model';
 import {
@@ -67,6 +68,17 @@ const tasks = computed(() => pageRecords.value.flatMap((doc) => (doc.importTask 
 const { pollError, resumePolling } = useTaskPolling(tasks, reload);
 
 const dialog = ref(false);
+const gitOpen = ref(false);
+watch(
+    libraryPath,
+    () => {
+        gitOpen.value = false;
+    },
+    { flush: 'sync' },
+);
+const { data: gitRepositories } = useRead<{ repositoryKey: string; name: string }[]>(
+    computed(() => (library.value ? '/api/v1/git-repositories' : '')),
+);
 const file = ref<File>();
 const strategy = ref<Strategy>();
 const size = ref<number>();
@@ -209,6 +221,7 @@ async function change(doc: DocumentRecord, retry = false) {
                     <RouterLink class="action-link" :to="{ path: '/chat', query: { library: library.id } }"
                         ><MessageSquare :size="16" />开始问答</RouterLink
                     >
+                    <el-button v-if="gitRepositories" @click="gitOpen = true">从本地 Git 导入</el-button>
                     <el-button type="primary" :icon="UploadCloud" @click="open">上传文档</el-button>
                 </div>
             </header>
@@ -299,6 +312,14 @@ async function change(doc: DocumentRecord, retry = false) {
                     layout="prev, pager, next, total"
                 />
             </div>
+            <GitImportDialog
+                v-if="gitRepositories"
+                :key="libraryPath"
+                v-model="gitOpen"
+                :base="libraryPath"
+                :repositories="gitRepositories"
+                @changed="reload"
+            />
             <el-dialog
                 v-model="dialog"
                 title="上传文档"

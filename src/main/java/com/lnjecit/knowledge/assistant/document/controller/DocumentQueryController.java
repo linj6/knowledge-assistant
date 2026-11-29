@@ -12,10 +12,12 @@ import com.lnjecit.knowledge.assistant.document.dto.DocumentSummaryResponse;
 import com.lnjecit.knowledge.assistant.document.entity.Document;
 import com.lnjecit.knowledge.assistant.document.service.DocumentQueryService;
 import com.lnjecit.knowledge.assistant.infrastructure.storage.OriginalFileStore;
+import com.lnjecit.knowledge.assistant.ingestion.git.entity.DocumentGitSource;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Positive;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -54,6 +56,25 @@ public class DocumentQueryController {
     public Result<DocumentSummaryResponse> detail(
             @PathVariable @Positive Long kbId, @PathVariable @Positive Long documentId, Authentication authentication) {
         return Result.success(service.detail(kbId, documentId, AuthPrincipal.requireUserId(authentication)));
+    }
+
+    public record GitSource(String repositoryKey, String branch, String path, String commitSha, String versionUrl) {
+        static GitSource from(DocumentGitSource source) {
+            return new GitSource(
+                    source.getRepositoryKey(),
+                    source.getBranch(),
+                    source.getPath(),
+                    source.getCommitSha(),
+                    source.getVersionUrl());
+        }
+    }
+
+    @GetMapping("/{documentId}/git-sources")
+    public Result<List<GitSource>> gitSources(
+            @PathVariable @Positive Long kbId, @PathVariable @Positive Long documentId, Authentication authentication) {
+        return Result.success(service.gitSources(kbId, documentId, AuthPrincipal.requireUserId(authentication)).stream()
+                .map(GitSource::from)
+                .toList());
     }
 
     @GetMapping("/{documentId}/content")

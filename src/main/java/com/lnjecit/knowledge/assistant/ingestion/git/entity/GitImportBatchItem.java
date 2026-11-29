@@ -29,4 +29,6 @@ public class GitImportBatchItem {
     private Long documentId;
     /** 新建或复用的导入任务标识，仅 CREATED 和 REUSED 状态有值。 */
     private Long taskId;
+
+    private String failureReason;
 }

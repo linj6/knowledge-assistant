@@ -43,6 +43,10 @@ public class GitImportRepository {
     @Transactional
     public void createBatch(long userId, GitImportBatch batch, List<GitImportBatchItem> manifest) {
         knowledge.lockOwnedActive(batch.getKnowledgeBaseId(), userId);
+        insertBatch(batch, manifest);
+    }
+
+    private void insertBatch(GitImportBatch batch, List<GitImportBatchItem> manifest) {
         batches.insert(batch);
         for (GitImportBatchItem item : manifest) {
             item.setBatchId(batch.getId());
@@ -50,6 +54,48 @@ public class GitImportRepository {
             item.setStatus(GitImportStatus.PENDING);
             items.insert(item);
         }
+    }
+
+    public GitImportBatch findBatch(Long kbId, String requestId) {
+        return batches.selectOne(new LambdaQueryWrapper<GitImportBatch>()
+                .eq(GitImportBatch::getKnowledgeBaseId, kbId)
+                .eq(GitImportBatch::getRequestId, requestId));
+    }
+
+    public List<GitImportBatch> recent(Long kbId) {
+        return batches.selectList(new LambdaQueryWrapper<GitImportBatch>()
+                .eq(GitImportBatch::getKnowledgeBaseId, kbId)
+                .orderByDesc(GitImportBatch::getCreatedAt, GitImportBatch::getId)
+                .last("LIMIT 20"));
+    }
+
+    public GitImportBatch requireBatch(Long kbId, Long id) {
+        GitImportBatch batch = batches.selectById(id);
+        if (batch == null || !kbId.equals(batch.getKnowledgeBaseId())) {
+            throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        }
+        return batch;
+    }
+
+    public List<GitImportBatchItem> manifest(Long batchId) {
+        return items.selectList(new LambdaQueryWrapper<GitImportBatchItem>()
+                .eq(GitImportBatchItem::getBatchId, batchId)
+                .orderByAsc(GitImportBatchItem::getId));
+    }
+
+    @Transactional
+    public GitImportBatch createOrFind(long userId, GitImportBatch batch, List<GitImportBatchItem> manifest) {
+        // 同库创建串行化，重提与并发请求共用持久化清单校验。
+        knowledge.lockOwnedActive(batch.getKnowledgeBaseId(), userId);
+        GitImportBatch existing = findBatch(batch.getKnowledgeBaseId(), batch.getRequestId());
+        if (existing != null) return existing;
+        insertBatch(batch, manifest);
+        return batch;
+    }
+
+    @Transactional
+    public void recordFailure(Selection selection, String reason) {
+        updateReceipt(selection, GitImportStatus.PENDING, null, reason);
     }
 
     public Selection requirePending(Long kbId, Submission submission) {
@@ -93,6 +139,10 @@ public class GitImportRepository {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void complete(Selection selection, GitImportStatus status, ImportTask task) {
+        updateReceipt(selection, status, task, null);
+    }
+
+    private void updateReceipt(Selection selection, GitImportStatus status, ImportTask task, String reason) {
         GitImportBatchItem item = selection.item();
         // 条件更新保护同一版本的回执，失败时同时回滚本次创建的文档和来源。
         if (items.update(
@@ -103,6 +153,7 @@ public class GitImportRepository {
                                 .eq(GitImportBatchItem::getStatus, GitImportStatus.PENDING)
                                 .set(GitImportBatchItem::getRevision, item.getRevision() + 1)
                                 .set(GitImportBatchItem::getStatus, status)
+                                .set(GitImportBatchItem::getFailureReason, reason)
                                 .set(GitImportBatchItem::getDocumentId, task == null ? null : task.getDocumentId())
                                 .set(GitImportBatchItem::getTaskId, task == null ? null : task.getId()))
                 != 1) {

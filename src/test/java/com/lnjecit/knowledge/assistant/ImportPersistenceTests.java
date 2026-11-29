@@ -2,15 +2,29 @@ package com.lnjecit.knowledge.assistant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.lnjecit.knowledge.assistant.common.error.BusinessException;
 import com.lnjecit.knowledge.assistant.common.error.CommonErrorCode;
 import com.lnjecit.knowledge.assistant.document.service.DocumentQueryService;
 import com.lnjecit.knowledge.assistant.infrastructure.BusinessHttpTestSecurity;
 import com.lnjecit.knowledge.assistant.infrastructure.storage.OriginalFileStore;
+import com.lnjecit.knowledge.assistant.ingestion.chunk.ChunkRepository;
+import com.lnjecit.knowledge.assistant.ingestion.chunk.ChunkService;
 import com.lnjecit.knowledge.assistant.ingestion.chunk.ChunkingConfig;
 import com.lnjecit.knowledge.assistant.ingestion.chunk.ChunkingStrategy;
 import com.lnjecit.knowledge.assistant.ingestion.dto.ImportTaskResponse;
+import com.lnjecit.knowledge.assistant.ingestion.embedding.EmbeddingProperties;
+import com.lnjecit.knowledge.assistant.ingestion.embedding.EmbeddingRepository;
+import com.lnjecit.knowledge.assistant.ingestion.embedding.EmbeddingService;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitBatchService;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitBatchService.CreateRequest;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitBatchService.Detail;
+import com.lnjecit.knowledge.assistant.ingestion.git.GitBatchService.Item;
 import com.lnjecit.knowledge.assistant.ingestion.git.GitBrowseSnapshotStore.View;
 import com.lnjecit.knowledge.assistant.ingestion.git.GitImportRepository;
 import com.lnjecit.knowledge.assistant.ingestion.git.GitImportRepository.Submission;
@@ -20,13 +34,25 @@ import com.lnjecit.knowledge.assistant.ingestion.git.LocalGitRepositoryService;
 import com.lnjecit.knowledge.assistant.ingestion.git.entity.GitImportBatch;
 import com.lnjecit.knowledge.assistant.ingestion.git.entity.GitImportBatchItem;
 import com.lnjecit.knowledge.assistant.ingestion.git.entity.GitImportStatus;
+import com.lnjecit.knowledge.assistant.ingestion.indexing.EsIndexService;
+import com.lnjecit.knowledge.assistant.ingestion.publish.IndexPublishService;
 import com.lnjecit.knowledge.assistant.ingestion.task.ClaimedTask;
+import com.lnjecit.knowledge.assistant.ingestion.task.IngestionTaskProcessor;
 import com.lnjecit.knowledge.assistant.ingestion.task.TaskExecutionException;
+import com.lnjecit.knowledge.assistant.ingestion.task.TaskProcessingRepository;
 import com.lnjecit.knowledge.assistant.ingestion.task.TaskService;
+import com.lnjecit.knowledge.assistant.ingestion.task.TaskWorker;
 import com.lnjecit.knowledge.assistant.ingestion.task.entity.ImportTask;
 import com.lnjecit.knowledge.assistant.ingestion.upload.DocumentImportRepository;
 import com.lnjecit.knowledge.assistant.ingestion.upload.DocumentImportService;
+import com.lnjecit.knowledge.assistant.ingestion.verification.EsIntegrityService;
+import com.lnjecit.knowledge.assistant.ingestion.verification.IndexVerificationService;
+import com.lnjecit.knowledge.assistant.ingestion.verification.PgIntegrityService;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -46,7 +72,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.embedding.Embedding;
+import org.springframework.ai.embedding.EmbeddingRequest;
+import org.springframework.ai.embedding.EmbeddingResponse;
+import org.springframework.ai.openai.OpenAiEmbeddingModel;
+import org.springframework.ai.openai.OpenAiEmbeddingOptions;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -58,6 +90,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @Testcontainers
 @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
@@ -129,7 +163,8 @@ class ImportPersistenceTests {
             byte[] second = {66};
             gitCommand(root, "init", "-b", "main");
             Files.write(root.resolve("one.md"), first);
-            gitCommand(root, "add", "one.md");
+            Files.write(root.resolve("same.md"), first);
+            gitCommand(root, "add", "one.md", "same.md");
             gitCommand(
                     root,
                     "-c",
@@ -144,9 +179,38 @@ class ImportPersistenceTests {
             GitRepositoryProperties properties = context.getBean(GitRepositoryProperties.class);
             properties.setEnabled(true);
             properties.setAllowedUserIds(Set.of(42L));
-            properties.setRepositories(Map.of("repo", new GitRepositoryProperties.Repository("Test", root.toString())));
+            properties.setRepositories(Map.of(
+                    "repo",
+                    new GitRepositoryProperties.Repository(
+                            "Test", root.toString(), "https://github.com/example/notes")));
             View snapshot = context.getBean(LocalGitRepositoryService.class).createSnapshot(42L, "repo");
-            Submission original = batch(git, kb, "one.md", snapshot);
+            GitBatchService batches = context.getBean(GitBatchService.class);
+            GitImportService imports = context.getBean(GitImportService.class);
+            CreateRequest request = new CreateRequest("confirmed", snapshot.snapshotId(), List.of("one.md", "same.md"));
+            String base = "/knowledge-bases/" + kb;
+            String batchPath = base + "/git-import-batches";
+            JsonNode createdBatch = gitApi(context, batchPath, request);
+            Long batchId = Long.valueOf(createdBatch.path("batch").path("id").asString());
+            assertThat(batches.create(kb, 42L, request)).isEqualTo(batchId);
+            assertThat(batches.recent(kb, 42L))
+                    .extracting(GitBatchService.Batch::id)
+                    .containsExactly(batchId);
+            Long otherKb = context.getBean(KnowledgeBaseService.class)
+                    .create(42L, "other", null)
+                    .getId();
+            assertThatThrownBy(() -> batches.detail(otherKb, 42L, batchId)).isInstanceOf(BusinessException.class);
+            Item pending = batches.detail(kb, 42L, batchId).items().getFirst();
+            Submission original = new Submission(batchId, pending.id(), pending.revision());
+            // 配置暂时移除，固定提交仍可在恢复仓库后用最新回执重试。
+            Map<String, GitRepositoryProperties.Repository> configured = properties.getRepositories();
+            properties.setRepositories(Map.of());
+            assertThatThrownBy(() -> imports.submit(kb, 42L, original)).isInstanceOf(BusinessException.class);
+            Item failed = batches.detail(kb, 42L, batchId).items().getFirst();
+            assertThat(failed.failureReason()).startsWith("读取文件失败");
+            assertThat(failed.revision()).isEqualTo(1L);
+            properties.setRepositories(configured);
+            assertThatThrownBy(() -> imports.submit(kb, 42L, original)).isInstanceOf(BusinessException.class);
+            String submitPath = batchPath + "/" + batchId + "/items/" + failed.id() + ":submit";
             Files.write(root.resolve("one.md"), second);
             gitCommand(root, "add", "one.md");
             gitCommand(
@@ -160,10 +224,35 @@ class ImportPersistenceTests {
                     "commit",
                     "-m",
                     "changed");
-            DocumentImportService.GitOutcome created =
-                    context.getBean(GitImportService.class).submit(kb, 42L, original);
-            assertThat(created.status()).isEqualTo(GitImportStatus.CREATED);
-            Long document = created.outcome().task().documentId();
+            JsonNode receipt = gitApi(
+                    context, submitPath, Map.of("revision", failed.revision().toString()));
+            assertThat(receipt.path("items").get(0).path("status").asString()).isEqualTo("CREATED");
+            Long document =
+                    Long.valueOf(receipt.path("items").get(0).path("documentId").asString());
+            Detail accepted = batches.detail(kb, 42L, batchId);
+            JsonNode sources = gitApi(context, base + "/documents/" + document + "/git-sources", null);
+            assertThat(sources.get(0).path("versionUrl").asString())
+                    .isEqualTo("https://github.com/example/notes/blob/" + snapshot.commitSha() + "/one.md");
+            properties.setEnabled(false);
+            assertThat(gitApi(context, base + "/documents/" + document + "/git-sources", null))
+                    .isEqualTo(sources);
+            properties.setEnabled(true);
+            assertThat(accepted.submitted()).isOne();
+            assertThat(accepted.indexing()).isOne();
+            assertThat(accepted.submissionFailed()).isZero();
+            Item remaining = accepted.items().get(1);
+            JsonNode reused = gitApi(
+                    context,
+                    batchPath + "/" + batchId + "/items/" + remaining.id() + ":submit",
+                    Map.of("revision", remaining.revision().toString()));
+            assertThat(reused.path("items").get(1).path("status").asString()).isEqualTo("REUSED");
+            assertThat(reused.path("submitted").asInt()).isEqualTo(2);
+            assertThat(reused.path("indexing").asInt()).isOne();
+            publishOffline(context, kb, accepted.items().getFirst().task().importTaskId());
+            JsonNode published = gitApi(context, batchPath + "/" + batchId, null);
+            assertThat(published.path("published").asInt()).isOne();
+            assertThat(published.path("items").get(1).path("documentStatus").asString())
+                    .isEqualTo("PUBLISHED");
             assertThat(service.receiveGit(kb, batch(git, kb, "one.md"), first)
                             .outcome()
                             .task()
@@ -180,7 +269,7 @@ class ImportPersistenceTests {
                     .isEqualTo(uploaded.task().documentId());
             assertThat(service.receiveGit(kb, batch(git, kb, "one.md"), second).status())
                     .isEqualTo(GitImportStatus.SOURCE_CHANGED);
-            assertThat(queries.gitSources(kb, document, 42L)).hasSize(2);
+            assertThat(queries.gitSources(kb, document, 42L)).hasSize(3);
             assertThatThrownBy(() -> queries.gitSources(kb, document, 43L)).isInstanceOf(BusinessException.class);
             assertThatThrownBy(() -> service.receiveGit(kb, original, first)).isInstanceOf(BusinessException.class);
 
@@ -226,7 +315,7 @@ class ImportPersistenceTests {
                     .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
             for (String table :
                     List.of("document", "document_index_version", "document_import_task", "document_git_source")) {
-                long expected = table.equals("document_git_source") ? 5 : 4;
+                long expected = table.equals("document_git_source") ? 6 : 4;
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table, Long.class))
                         .isEqualTo(expected);
             }
@@ -268,15 +357,62 @@ class ImportPersistenceTests {
                     .isEqualTo(GitImportStatus.REUSED);
             jdbc.update("DELETE FROM document WHERE knowledge_base_id=? AND id < 0", kb);
 
-            jdbc.update("UPDATE document_import_task SET status='FAILED' WHERE document_id=?", document);
             queries.delete(kb, document, 42L);
             assertThat(git.sourcesForDocument(kb, document)).isEmpty();
+            assertThat(batches.detail(kb, 42L, batchId).items().getFirst().documentStatus())
+                    .isEqualTo("DELETED");
             assertThat(jdbc.queryForObject(
                             "SELECT document_id FROM git_import_batch_item WHERE id=?", Long.class, original.itemId()))
                     .isEqualTo(document);
             assertThat(service.receiveGit(kb, batch(git, kb, "one.md"), first).status())
                     .isEqualTo(GitImportStatus.CREATED);
         }
+    }
+
+    private void publishOffline(ConfigurableApplicationContext context, Long kbId, Long taskId) {
+        TaskService tasks = context.getBean(TaskService.class);
+        ClaimedTask claim = tasks.claimById(taskId, "git-offline-test").orElseThrow();
+        // 仅替代模型和 ES 的外部调用，实际执行 Worker、切分、向量入库和发布事务。
+        OpenAiEmbeddingModel model = mock(OpenAiEmbeddingModel.class);
+        when(model.getOptions())
+                .thenReturn(OpenAiEmbeddingOptions.builder()
+                        .model("text-embedding-v4")
+                        .dimensions(1024)
+                        .build());
+        float[] vector = new float[1024];
+        vector[0] = 1;
+        when(model.call(any(EmbeddingRequest.class)))
+                .thenReturn(new EmbeddingResponse(List.of(new Embedding(vector, 0))));
+        EmbeddingService embedding = new EmbeddingService(
+                model, context.getBean(EmbeddingRepository.class), context.getBean(EmbeddingProperties.class));
+        EsIntegrityService es = mock(EsIntegrityService.class);
+        when(es.verify(eq(kbId), eq(claim.documentId()), eq(claim.indexVersionId()), anyList()))
+                .thenReturn(new EsIntegrityService.Result(1, 1, 1));
+        IngestionTaskProcessor processor = new IngestionTaskProcessor(
+                context.getBean(TaskProcessingRepository.class),
+                context.getBean(ChunkRepository.class),
+                context.getBean(TestStore.class),
+                context.getBean(ChunkService.class),
+                embedding,
+                mock(EsIndexService.class),
+                new IndexVerificationService(context.getBean(PgIntegrityService.class), es),
+                context.getBean(IndexPublishService.class));
+        new TaskWorker(tasks, processor).execute(claim);
+    }
+
+    private JsonNode gitApi(ConfigurableApplicationContext context, String path, Object body) throws Exception {
+        int port = ((WebServerApplicationContext) context).getWebServer().getPort();
+        JsonMapper json = context.getBean(JsonMapper.class);
+        HttpRequest.Builder request =
+                BusinessHttpTestSecurity.request(context, URI.create("http://localhost:" + port + "/api/v1" + path));
+        if (body != null) {
+            request.header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
+        }
+        HttpResponse<String> response =
+                HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return json.readTree(response.body()).path("data");
     }
 
     private void gitCommand(Path root, String... args) throws Exception {

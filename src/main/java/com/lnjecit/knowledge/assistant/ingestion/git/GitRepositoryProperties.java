@@ -23,7 +23,14 @@ public class GitRepositoryProperties implements InitializingBean {
     private Duration snapshotTtl = Duration.ofMinutes(15);
     private int snapshotCapacity = 256;
 
-    public record Repository(String name, String path) {}
+    public record Repository(String name, String path, String githubUrl) {
+        @org.springframework.boot.context.properties.bind.ConstructorBinding
+        public Repository {}
+
+        public Repository(String name, String path) {
+            this(name, path, null);
+        }
+    }
 
     @Override
     public void afterPropertiesSet() {
