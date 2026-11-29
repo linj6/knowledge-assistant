@@ -41,6 +41,7 @@ Knowledge Assistant 是一个基于 Java / Spring AI 的个人知识库与 RAG �
 | [代码风格与验证](docs/code-style.md) | 格式化、变更验证和提交规则 |
 | [Java 包结构](docs/package-structure.md) | 模块职责、类的归属和依赖 |
 | [历史资料](docs/archive/README.md) | 开发过程与阶段验证记录 |
+| [P2.6 实施与验收](docs/archive/p2.6/p2.6-implementation.md) | 本地 Git 导入实施与 GIT-04 验收记录 |
 
 ## 当前限制
 
