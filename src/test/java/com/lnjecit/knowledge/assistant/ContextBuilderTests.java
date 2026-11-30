@@ -287,7 +287,7 @@ class ContextBuilderTests {
                         new com.lnjecit.knowledge.assistant.rag.generation.AnswerGenerator.GenerationException(
                                 RagError.MODEL_TIMEOUT, new java.net.SocketTimeoutException()))
                 .when(generator)
-                .generate(any(), any());
+                .generate(any(), any(), any(), any(), any());
         assertThat(rag.answer(1L, "q", null, null).error()).isEqualTo(RagError.MODEL_TIMEOUT);
     }
 }

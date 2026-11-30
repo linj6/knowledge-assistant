@@ -76,7 +76,7 @@ class EvaluationServiceTests {
                                 List.of(),
                                 null));
         when(retrieval.search(any(), any(), any(), any())).thenReturn(List.of(result));
-        when(generator.generate(any(), any()))
+        when(generator.generate(any(), any(), any(), any(), any()))
                 .thenReturn(new com.lnjecit.knowledge.assistant.rag.generation.RawGenerationResult(
                         "{\"answerable\":false,\"answer\":\"材料不足\",\"citations\":[]}",
                         "stub",
@@ -96,7 +96,7 @@ class EvaluationServiceTests {
                 .withProperty("assistant.model.chat-model", "stub");
         if (scenario.equals("cost")) env.setProperty("assistant.model.online-authorized", "false");
         if (scenario.equals("failure"))
-            when(generator.generate(any(), any())).thenThrow(new IllegalStateException("stub"));
+            when(generator.generate(any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("stub"));
         EvaluationService service = new EvaluationService(rag, snapshots, documents, env, root);
         org.springframework.test.web.servlet.MockMvc mvc =
                 org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
@@ -142,7 +142,7 @@ class EvaluationServiceTests {
         verify(retrieval, times(1)).search(any(), any(), any(), any());
         org.mockito.ArgumentCaptor<com.lnjecit.knowledge.assistant.rag.context.AssembledContext> context =
                 org.mockito.ArgumentCaptor.forClass(com.lnjecit.knowledge.assistant.rag.context.AssembledContext.class);
-        verify(generator, times(1)).generate(any(), context.capture());
+        verify(generator, times(1)).generate(any(), context.capture(), any(), any(), any());
         assertEquals("证据", context.getValue().selectedEvidence().getFirst().content());
     }
 }

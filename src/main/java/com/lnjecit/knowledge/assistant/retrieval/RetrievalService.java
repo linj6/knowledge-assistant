@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
@@ -68,6 +69,15 @@ public class RetrievalService {
 
     public List<RetrievalResult> search(
             Long knowledgeBaseId, String query, List<RetrievalStrategy> strategies, RetrievalParameters parameters) {
+        return search(knowledgeBaseId, query, strategies, parameters, null);
+    }
+
+    public List<RetrievalResult> search(
+            Long knowledgeBaseId,
+            String query,
+            List<RetrievalStrategy> strategies,
+            RetrievalParameters parameters,
+            BiConsumer<Phase, List<RankedChunk>> candidateObserver) {
         validate(knowledgeBaseId, query, strategies, parameters);
         List<RetrievalStrategy> requested = List.copyOf(strategies);
         PublishedVersionSnapshot snapshot;
@@ -100,21 +110,35 @@ public class RetrievalService {
         if (requested.contains(RetrievalStrategy.VECTOR) || hybrid) {
             RetrievalStrategy strategy = hybrid ? RetrievalStrategy.HYBRID_RRF : RetrievalStrategy.VECTOR;
             vector = vector(query, parameters, snapshot, strategy);
+            observe(candidateObserver, Phase.VECTOR, vector);
         }
         Output keyword = empty;
         if (requested.contains(RetrievalStrategy.BM25) || hybrid) {
             RetrievalStrategy strategy = hybrid ? RetrievalStrategy.HYBRID_RRF : RetrievalStrategy.BM25;
             keyword = keyword(query, parameters, snapshot, strategy);
+            observe(candidateObserver, Phase.BM25, keyword);
         }
         Output fused = hybrid ? fuse(vector, keyword, parameters) : empty;
+        if (hybrid) observe(candidateObserver, Phase.FUSION, fused);
         Output reranked =
                 requested.contains(RetrievalStrategy.HYBRID_RERANK) ? rerank(query, fused, parameters) : empty;
+        if (requested.contains(RetrievalStrategy.HYBRID_RERANK) && reranked != fused)
+            observe(candidateObserver, Phase.RERANK, reranked);
         return results(
                 knowledgeBaseId,
                 requested,
                 parameters,
                 snapshot.snapshotHash(),
                 new StrategyOutputs(vector, keyword, fused, reranked));
+    }
+
+    private static void observe(BiConsumer<Phase, List<RankedChunk>> observer, Phase phase, Output output) {
+        if (observer == null) return;
+        try {
+            observer.accept(phase, output.chunks());
+        } catch (RuntimeException failure) {
+            // 诊断消费者故障不影响排序和返回。
+        }
     }
 
     private static void validate(

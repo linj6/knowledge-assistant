@@ -10,6 +10,8 @@ import com.lnjecit.knowledge.assistant.memory.dto.MemoryTrace;
 import com.lnjecit.knowledge.assistant.memory.dto.RecalledMemory;
 import com.lnjecit.knowledge.assistant.rag.context.AssembledContext;
 import com.lnjecit.knowledge.assistant.rag.model.RagError;
+import com.lnjecit.knowledge.assistant.rag.trace.RagTrace;
+import com.lnjecit.knowledge.assistant.rag.trace.RagTraceCapture;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -78,6 +80,11 @@ public class AnswerGenerator {
 
     /** history 按时间从旧到新排列。 */
     public Prompt prompt(String question, AssembledContext context, ChatModel model, List<HistoryTurn> history) {
+        return prepareHistoryPrompt(question, context, model, history).prompt();
+    }
+
+    private PreparedPrompt prepareHistoryPrompt(
+            String question, AssembledContext context, ChatModel model, List<HistoryTurn> history) {
         if (!history.isEmpty()) {
             ObjectNode userData = mapper.createObjectNode();
             ArrayNode historyData = userData.putArray("history");
@@ -88,11 +95,16 @@ public class AnswerGenerator {
             // 每次移除最旧的完整轮次，用实际序列化后的消息重新估算。
             for (int oldest = 0; oldest < history.size(); oldest++) {
                 String user = mapper.writeValueAsString(userData);
-                if (fitsBudget(historyContract, user)) return buildPrompt(historyContract, user, model);
+                if (fitsBudget(historyContract, user))
+                    return new PreparedPrompt(
+                            buildPrompt(historyContract, user, model),
+                            HISTORY_PROMPT_VERSION,
+                            MemoryTrace.from(List.of()),
+                            history.size() - oldest);
                 historyData.remove(0);
             }
         }
-        return prompt(question, context, model);
+        return new PreparedPrompt(prompt(question, context, model), PROMPT_VERSION, MemoryTrace.from(List.of()), 0);
     }
 
     private PreparedPrompt preparePrompt(
@@ -115,20 +127,16 @@ public class AnswerGenerator {
                     return new PreparedPrompt(
                             buildPrompt(memoryContract, user, model),
                             MEMORY_PROMPT_VERSION,
-                            MemoryTrace.from(memory.subList(0, count)));
+                            MemoryTrace.from(memory.subList(0, count)),
+                            history.size());
                 }
                 memoryData.remove(count - 1);
             }
         }
-        Prompt request = prompt(question, context, model, history);
-        String version =
-                historyContract.equals(request.getInstructions().getFirst().getText())
-                        ? HISTORY_PROMPT_VERSION
-                        : PROMPT_VERSION;
-        return new PreparedPrompt(request, version, MemoryTrace.from(List.of()));
+        return prepareHistoryPrompt(question, context, model, history);
     }
 
-    private record PreparedPrompt(Prompt prompt, String version, MemoryTrace trace) {}
+    private record PreparedPrompt(Prompt prompt, String version, MemoryTrace trace, int historyCount) {}
 
     private boolean fitsBudget(String system, String user) {
         return estimator.estimate(system + user).estimatedTokens() + MAX_OUTPUT_TOKENS <= REQUEST_BUDGET;
@@ -161,6 +169,15 @@ public class AnswerGenerator {
 
     public RawGenerationResult generate(
             String question, AssembledContext context, List<HistoryTurn> history, List<RecalledMemory> memory) {
+        return generate(question, context, history, memory, null);
+    }
+
+    public RawGenerationResult generate(
+            String question,
+            AssembledContext context,
+            List<HistoryTurn> history,
+            List<RecalledMemory> memory,
+            RagTraceCapture trace) {
         long started = System.nanoTime();
         RagError error = null;
         String modelId = "unavailable";
@@ -176,7 +193,24 @@ public class AnswerGenerator {
             Prompt request = prepared.prompt();
             promptVersion = prepared.version();
             injectedCount = prepared.trace().injectedCount();
-            ChatResponse response = ModelCallCancellation.duringModelCall(() -> model.call(request));
+            String configuredModel = modelId;
+            ChatResponse response = ModelCallCancellation.duringModelCall(() -> trace == null
+                    ? model.call(request)
+                    : trace.modelCall(
+                            RagTrace.Phase.GENERATION,
+                            configuredModel,
+                            prepared.version(),
+                            request,
+                            estimator,
+                            REQUEST_BUDGET,
+                            MAX_OUTPUT_TOKENS,
+                            history.size(),
+                            prepared.historyCount(),
+                            memory.size(),
+                            prepared.trace().memories().stream()
+                                    .map(MemoryTrace.Item::id)
+                                    .toList(),
+                            () -> model.call(request)));
             RawGenerationResult.Usage usage = null;
             if (response != null && response.getMetadata() != null) {
                 if (response.getMetadata().getModel() != null)

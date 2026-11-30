@@ -1,6 +1,8 @@
 package com.lnjecit.knowledge.assistant.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -12,6 +14,7 @@ import com.lnjecit.knowledge.assistant.infrastructure.storage.OriginalFileStore;
 import com.lnjecit.knowledge.assistant.rag.RagService;
 import com.lnjecit.knowledge.assistant.rag.model.RagAnswer;
 import com.lnjecit.knowledge.assistant.rag.model.RagStatus;
+import com.lnjecit.knowledge.assistant.rag.trace.RagTrace;
 import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
@@ -200,7 +203,15 @@ class AuthBusinessHttpTests {
                 """.formatted(turnId);
         RagService rag = app.getBean(RagService.class);
         RetrievalStrategy strategy = RetrievalStrategy.HYBRID_RRF;
-        when(rag.answer(Long.valueOf(aliceKb), "missing evidence", strategy, null, List.of(), List.of()))
+        when(rag.answer(
+                        eq(Long.valueOf(aliceKb)),
+                        eq("missing evidence"),
+                        eq(strategy),
+                        eq(null),
+                        eq(List.of()),
+                        eq(List.of()),
+                        eq(RagTrace.Mode.BASIC),
+                        any()))
                 .thenReturn(new RagAnswer(
                         RagStatus.INSUFFICIENT_EVIDENCE, null, List.of(), strategy, strategy, false, null, null));
         assertThat(send(app, "POST", path + "/turns", aliceSession, aliceToken, body)
@@ -231,7 +242,16 @@ class AuthBusinessHttpTests {
         assertThat(send(app, "POST", path + "/turns", aliceSession, aliceToken, body)
                         .statusCode())
                 .isEqualTo(202);
-        verify(rag).answer(Long.valueOf(aliceKb), "missing evidence", strategy, null, List.of(), List.of());
+        verify(rag)
+                .answer(
+                        eq(Long.valueOf(aliceKb)),
+                        eq("missing evidence"),
+                        eq(strategy),
+                        eq(null),
+                        eq(List.of()),
+                        eq(List.of()),
+                        eq(RagTrace.Mode.BASIC),
+                        any());
     }
 
     private void verifySearchAndAnswerOwnership(

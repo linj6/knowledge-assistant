@@ -12,6 +12,8 @@ import com.lnjecit.knowledge.assistant.memory.dto.RecalledMemory;
 import com.lnjecit.knowledge.assistant.memory.service.MemoryRecallService;
 import com.lnjecit.knowledge.assistant.rag.RagService;
 import com.lnjecit.knowledge.assistant.rag.model.RagAnswer;
+import com.lnjecit.knowledge.assistant.rag.trace.RagTrace;
+import com.lnjecit.knowledge.assistant.rag.trace.RagTraceCapture;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -24,6 +26,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
@@ -72,19 +75,32 @@ public class TurnExecutor {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public synchronized MessageStatus dispatch(
             long userId, Long knowledgeBaseId, Long conversationId, TurnResponse turn) {
+        return dispatch(userId, knowledgeBaseId, conversationId, turn, RagTrace.Mode.BASIC, trace -> {});
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public synchronized MessageStatus dispatch(
+            long userId,
+            Long knowledgeBaseId,
+            Long conversationId,
+            TurnResponse turn,
+            RagTrace.Mode mode,
+            Consumer<RagTrace> traceConsumer) {
         Long assistantId = turn.assistantMessageId();
         // 投递与取消互斥。若取消先于投递，已提交的状态会阻止任务启动。
         MessageStatus status = repository.turnStatus(assistantId);
         if (status != MessageStatus.PROCESSING) {
             return status;
         }
-        TurnTask task = new TurnTask(userId, knowledgeBaseId, conversationId, turn, RequestIdContext.current());
+        TurnTask task = new TurnTask(
+                userId, knowledgeBaseId, conversationId, turn, RequestIdContext.current(), mode, traceConsumer);
         tasks.put(assistantId, task);
         try {
             executor.execute(task);
             return MessageStatus.PROCESSING;
         } catch (RejectedExecutionException rejected) {
             tasks.remove(assistantId, task);
+            task.finishWithoutRag(rejected);
             log.warn("event=TURN_TASK_REJECTED assistantMessageId={}", assistantId);
             if (repository.completeTurn(assistantId, failed("TURN_EXECUTOR_REJECTED"))) {
                 return MessageStatus.FAILED;
@@ -102,6 +118,7 @@ public class TurnExecutor {
                 return;
             }
             tasks.remove(assistantId, task);
+            task.finishWithoutRag(new CancellationException());
         }
         finishCancellation(assistantId);
     }
@@ -125,14 +142,41 @@ public class TurnExecutor {
         private final Long conversationId;
         private final TurnResponse turn;
         private final String requestId;
+        private final RagTrace.Mode mode;
+        private final Consumer<RagTrace> traceConsumer;
+        private final long submitted = System.nanoTime();
+        private boolean traceDelivered;
         private final ModelCallCancellation cancellation = new ModelCallCancellation();
 
-        private TurnTask(long userId, Long knowledgeBaseId, Long conversationId, TurnResponse turn, String requestId) {
+        private TurnTask(
+                long userId,
+                Long knowledgeBaseId,
+                Long conversationId,
+                TurnResponse turn,
+                String requestId,
+                RagTrace.Mode mode,
+                Consumer<RagTrace> traceConsumer) {
             this.userId = userId;
             this.knowledgeBaseId = knowledgeBaseId;
             this.conversationId = conversationId;
             this.turn = turn;
             this.requestId = requestId;
+            this.mode = mode;
+            this.traceConsumer = traceConsumer;
+        }
+
+        private void deliverTrace(RagTrace trace) {
+            traceDelivered = true;
+            traceConsumer.accept(trace);
+        }
+
+        private void finishWithoutRag(RuntimeException failure) {
+            if (traceDelivered) return;
+            try {
+                deliverTrace(new RagTraceCapture(mode).snapshot(null, failure, submitted));
+            } catch (RuntimeException captureFailure) {
+                // 未进入 RAG 的轮次也沿用同一 Trace 结构，采集故障不影响轮次终态。
+            }
         }
 
         @Override
@@ -142,13 +186,19 @@ public class TurnExecutor {
             }
             try {
                 cancellation.run(() -> {
-                    if (repository.turnStatus(turn.assistantMessageId()) == MessageStatus.PROCESSING) {
-                        execute(userId, knowledgeBaseId, conversationId, turn);
+                    MessageStatus status = repository.turnStatus(turn.assistantMessageId());
+                    if (status == MessageStatus.PROCESSING) {
+                        execute(this);
+                    } else if (status == MessageStatus.CANCEL_REQUESTED || status == MessageStatus.CANCELLED) {
+                        finishWithoutRag(new CancellationException());
                     }
                     return null;
                 });
             } catch (CancellationException cancelled) {
-                // 出队后、执行前收到取消时，不进入 RAG。
+                finishWithoutRag(cancelled);
+            } catch (RuntimeException failure) {
+                finishWithoutRag(failure);
+                throw failure;
             } finally {
                 Long assistantId = turn.assistantMessageId();
                 tasks.remove(assistantId, this);
@@ -168,17 +218,18 @@ public class TurnExecutor {
         }
     }
 
-    private void execute(long userId, Long knowledgeBaseId, Long conversationId, TurnResponse turn) {
+    private void execute(TurnTask task) {
+        TurnResponse turn = task.turn;
         Message result;
         try {
             // 提交后在工作线程读取历史，读完再进入检索和生成。
             ModelCallCancellation.checkpoint();
-            List<HistoryTurn> history = historyService.select(conversationId, turn.turnId());
+            List<HistoryTurn> history = historyService.select(task.conversationId, turn.turnId());
             ModelCallCancellation.checkpoint();
             // 使用提交事务中已校验会话归属的用户 ID，工作线程无需安全上下文。
             List<RecalledMemory> memory;
             try {
-                memory = memoryRecall.recall(userId, turn.question());
+                memory = memoryRecall.recall(task.userId, turn.question());
             } catch (MemoryRecallService.StorageUnavailableException failure) {
                 log.warn(
                         "event=TURN_MEMORY_RECALL_DEGRADED assistantMessageId={} failureType={}",
@@ -187,8 +238,15 @@ public class TurnExecutor {
                 memory = List.of();
             }
             ModelCallCancellation.checkpoint();
-            RagAnswer answer =
-                    rag.answer(knowledgeBaseId, turn.question(), RetrievalStrategy.HYBRID_RRF, null, history, memory);
+            RagAnswer answer = rag.answer(
+                    task.knowledgeBaseId,
+                    turn.question(),
+                    RetrievalStrategy.HYBRID_RRF,
+                    null,
+                    history,
+                    memory,
+                    task.mode,
+                    task::deliverTrace);
             result = new Message();
             result.setStatus(MessageStatus.valueOf(answer.status().name()));
             result.setContent(answer.answer());
@@ -202,6 +260,7 @@ public class TurnExecutor {
         } catch (CancellationException cancelled) {
             throw cancelled;
         } catch (RuntimeException failure) {
+            task.finishWithoutRag(failure);
             log.error(
                     "event=TURN_EXECUTION_FAILED assistantMessageId={} failureType={}",
                     turn.assistantMessageId(),

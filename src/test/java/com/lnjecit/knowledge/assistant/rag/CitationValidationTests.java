@@ -243,7 +243,7 @@ class CitationValidationTests {
         when(retrieval.search(any(), any(), any(), any())).thenReturn(List.of(result()));
         AnswerGenerator generator = mock(AnswerGenerator.class);
         RawGenerationResult.Usage usage = new RawGenerationResult.Usage(11, 7, 18);
-        when(generator.generate(any(), any()))
+        when(generator.generate(any(), any(), any(), any(), any()))
                 .thenReturn(new RawGenerationResult(json(true, "[\"E1\"]"), "fake", "v1", usage, "stop", 1));
         RagAnswer answer = new RagService(retrieval, new ContextBuilder(new ContextProperties()), generator)
                 .answer(1L, "q", null, null);

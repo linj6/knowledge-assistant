@@ -17,6 +17,9 @@ import com.lnjecit.knowledge.assistant.rag.model.RagCitation;
 import com.lnjecit.knowledge.assistant.rag.model.RagError;
 import com.lnjecit.knowledge.assistant.rag.model.RagStatus;
 import com.lnjecit.knowledge.assistant.rag.rewrite.QueryRewriter;
+import com.lnjecit.knowledge.assistant.rag.trace.RagTrace;
+import com.lnjecit.knowledge.assistant.rag.trace.RagTrace.Phase;
+import com.lnjecit.knowledge.assistant.rag.trace.RagTraceCapture;
 import com.lnjecit.knowledge.assistant.rag.validation.CitationValidator;
 import com.lnjecit.knowledge.assistant.rag.validation.StructuredOutputParser;
 import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
@@ -86,13 +89,49 @@ public class RagService {
             RetrievalParameters parameters,
             List<HistoryTurn> history,
             List<RecalledMemory> memory) {
-        Observation observation = new Observation();
+        return answer(
+                knowledgeBaseId, question, strategy, parameters, history, memory, RagTrace.Mode.BASIC, trace -> {});
+    }
+
+    /** 共用执行流程，并在成功、失败或取消离开时交付本轮快照。 */
+    public RagAnswer answer(
+            Long knowledgeBaseId,
+            String question,
+            RetrievalStrategy strategy,
+            RetrievalParameters parameters,
+            List<HistoryTurn> history,
+            List<RecalledMemory> memory,
+            RagTrace.Mode mode,
+            Consumer<RagTrace> traceConsumer) {
+        Observation observation = new Observation(mode);
+        return run(knowledgeBaseId, question, strategy, parameters, history, memory, observation, traceConsumer);
+    }
+
+    private RagAnswer run(
+            Long knowledgeBaseId,
+            String question,
+            RetrievalStrategy strategy,
+            RetrievalParameters parameters,
+            List<HistoryTurn> history,
+            List<RecalledMemory> memory,
+            Observation observation,
+            Consumer<RagTrace> traceConsumer) {
         long started = System.nanoTime();
         RagAnswer outcome = null;
+        RuntimeException error = null;
         try {
             outcome = execute(knowledgeBaseId, question, strategy, parameters, history, memory, observation);
             return outcome;
+        } catch (RuntimeException failure) {
+            error = failure;
+            throw failure;
         } finally {
+            try {
+                observation.trace = observation.capture.snapshot(outcome, error, started);
+                traceConsumer.accept(observation.trace);
+            } catch (RuntimeException captureFailure) {
+                // Trace 消费者故障不改变业务结果，也不记录可能含有用户原文的异常。
+            }
             // 程序缺陷继续传播，全局处理器负责唯一的 ERROR 堆栈。
             try {
                 log.info(
@@ -125,26 +164,49 @@ public class RagService {
             RetrievalStrategy strategy,
             RetrievalParameters parameters,
             Consumer<RetrievalResult> retrievalCheck) {
-        Observation observation = new Observation();
+        return executeWithTrace(knowledgeBaseId, question, strategy, parameters, retrievalCheck, RagTrace.Mode.BASIC);
+    }
+
+    public RagExecutionResult executeWithTrace(
+            Long knowledgeBaseId,
+            String question,
+            RetrievalStrategy strategy,
+            RetrievalParameters parameters,
+            Consumer<RetrievalResult> retrievalCheck,
+            RagTrace.Mode mode) {
+        Observation observation = new Observation(mode);
         observation.retrievalCheck = retrievalCheck;
         try {
-            RagAnswer answer =
-                    execute(knowledgeBaseId, question, strategy, parameters, List.of(), List.of(), observation);
-            return new RagExecutionResult(observation.retrieval, observation.context, answer, null);
+            RagAnswer answer = run(
+                    knowledgeBaseId, question, strategy, parameters, List.of(), List.of(), observation, trace -> {});
+            return new RagExecutionResult(observation.retrieval, observation.context, answer, null, observation.trace);
         } catch (RuntimeException failure) {
             // 只记录异常类型，不把供应商异常中的凭据或敏感原文带入评估产物。
             return new RagExecutionResult(
                     observation.retrieval,
                     observation.context,
                     null,
-                    failure.getClass().getSimpleName());
+                    failure.getClass().getSimpleName(),
+                    observation.trace);
         }
     }
 
     public record RagExecutionResult(
-            RetrievalResult retrieval, AssembledContext context, RagAnswer answer, String failureType) {}
+            RetrievalResult retrieval, AssembledContext context, RagAnswer answer, String failureType, RagTrace trace) {
+        public RagExecutionResult(
+                RetrievalResult retrieval, AssembledContext context, RagAnswer answer, String failureType) {
+            this(retrieval, context, answer, failureType, null);
+        }
+    }
 
     private static final class Observation {
+        private final RagTraceCapture capture;
+        private RagTrace trace;
+
+        private Observation(RagTrace.Mode mode) {
+            capture = new RagTraceCapture(mode);
+        }
+
         private Consumer<RetrievalResult> retrievalCheck = result -> {};
         private int selectedCount;
         private RetrievalResult retrieval;
@@ -177,23 +239,31 @@ public class RagService {
             throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
         }
         // 改写结果只用于检索，生成仍接收原始问题和会话历史。
-        String retrievalQuery = retrievalQuery(question, history);
+        RagTraceCapture capture = observation.capture;
+        capture.query(new RagTrace.Query(question, null, null));
+        String retrievalQuery = capture.measure(Phase.QUERY, () -> retrievalQuery(question, history, capture));
+        capture.retrieval(new RagTrace.Retrieval(requested, resolved, null, List.of()));
         // timed 在进入检索前检查取消，包括改写刚完成时收到的取消。
-        RetrievalResult result = timed("RETRIEVAL", () -> retrieval
-                .search(knowledgeBaseId, retrievalQuery, List.of(requested), resolved)
+        RetrievalResult result = timed("RETRIEVAL", capture, Phase.RETRIEVAL, () -> (capture.detailed()
+                        ? retrieval.search(
+                                knowledgeBaseId, retrievalQuery, List.of(requested), resolved, capture::candidates)
+                        : retrieval.search(knowledgeBaseId, retrievalQuery, List.of(requested), resolved))
                 .getFirst());
         observation.retrieval = result;
+        capture.retrieval(result);
         observation.retrievalCheck.accept(result);
         RetrievalDiagnostics diagnostics = result.diagnostics();
         if (diagnostics.status() == RetrievalStatus.EMPTY_RESULT)
             return response(result, RagStatus.INSUFFICIENT_EVIDENCE, null, List.of(), null, null);
-        if (diagnostics.status() == RetrievalStatus.FAILED)
+        if (diagnostics.status() == RetrievalStatus.FAILED) {
+            capture.failed(Phase.RETRIEVAL);
             return response(result, RagStatus.FAILED, null, List.of(), RagError.RETRIEVAL_FAILED, null);
+        }
 
         // 同次请求只构建一次上下文，后续校验沿用这一份证据映射。
         AssembledContext context;
         try {
-            context = timed("CONTEXT_BUILD", () -> contexts.build(result.chunks()));
+            context = timed("CONTEXT_BUILD", capture, Phase.CONTEXT, () -> contexts.build(result.chunks()));
         } catch (ContextBuilder.InconsistentEvidenceException failure) {
             logContextFailure(RagError.CONTEXT_DATA_INCONSISTENT, failure);
             return response(result, RagStatus.FAILED, null, List.of(), RagError.CONTEXT_DATA_INCONSISTENT, null);
@@ -202,25 +272,30 @@ public class RagService {
             return response(result, RagStatus.FAILED, null, List.of(), RagError.CONTEXT_BUILD_FAILED, null);
         }
         observation.context = context;
+        capture.context(context);
         observation.selectedCount = context.selectedCount();
-        if (context.selectedCount() == 0)
+        if (context.selectedCount() == 0) {
+            capture.failed(Phase.CONTEXT);
             return response(result, RagStatus.FAILED, null, List.of(), RagError.CONTEXT_BUDGET_EXCEEDED, null);
+        }
         RawGenerationResult raw;
         try {
-            raw = timed("GENERATION", () -> {
-                // 长期记忆只交给生成阶段，检索和引用校验沿用本轮证据。
-                if (!memory.isEmpty()) return generator.generate(question, context, history, memory);
-                return history.isEmpty()
-                        ? generator.generate(question, context)
-                        : generator.generate(question, context, history);
-            });
+            raw = timed(
+                    "GENERATION",
+                    capture,
+                    Phase.GENERATION,
+                    () -> generator.generate(question, context, history, memory, capture));
         } catch (AnswerGenerator.GenerationException failure) {
             return response(result, RagStatus.FAILED, null, List.of(), failure.error(), failure.usage());
         }
         try {
-            StructuredOutputParser.ParsedOutput parsed = timed("OUTPUT_PARSE", () -> parser.parse(raw));
-            List<RagCitation> citations =
-                    timed("CITATION_VALIDATE", () -> validator.validate(parsed, knowledgeBaseId, context, result));
+            StructuredOutputParser.ParsedOutput parsed =
+                    timed("OUTPUT_PARSE", capture, Phase.VALIDATION, () -> parser.parse(raw));
+            List<RagCitation> citations = timed(
+                    "CITATION_VALIDATE",
+                    capture,
+                    Phase.VALIDATION,
+                    () -> validator.validate(parsed, knowledgeBaseId, context, result));
             return response(
                     result,
                     parsed.answerable() ? RagStatus.ANSWERED : RagStatus.INSUFFICIENT_EVIDENCE,
@@ -252,13 +327,13 @@ public class RagService {
         }
     }
 
-    private String retrievalQuery(String question, List<HistoryTurn> history) {
+    private String retrievalQuery(String question, List<HistoryTurn> history, RagTraceCapture capture) {
         QueryRewriter.Status status = QueryRewriter.Status.SKIPPED;
         String query = question;
         long elapsedMillis = 0;
         if (queryRewriteEnabled && !history.isEmpty()) {
             long started = System.nanoTime();
-            QueryRewriter.Result result = rewriter.rewrite(question, history);
+            QueryRewriter.Result result = rewriter.rewrite(question, history, capture);
             elapsedMillis = (System.nanoTime() - started) / 1_000_000;
             status = result.status();
             if (status == QueryRewriter.Status.REWRITTEN) query = result.retrievalQuery();
@@ -274,14 +349,15 @@ public class RagService {
         } catch (RuntimeException loggingFailure) {
             // 日志后端故障不影响检索。
         }
+        capture.query(new RagTrace.Query(question, query, status));
         return query;
     }
 
-    private <T> T timed(String stage, Supplier<T> action) {
+    private <T> T timed(String stage, RagTraceCapture capture, Phase phase, Supplier<T> action) {
         ModelCallCancellation.checkpoint();
         long started = System.nanoTime();
         try {
-            return action.get();
+            return capture.measure(phase, action);
         } finally {
             try {
                 log.info(

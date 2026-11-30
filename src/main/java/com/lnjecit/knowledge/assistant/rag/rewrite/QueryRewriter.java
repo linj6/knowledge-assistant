@@ -5,6 +5,8 @@ import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
 import com.lnjecit.knowledge.assistant.rag.RagService;
+import com.lnjecit.knowledge.assistant.rag.trace.RagTrace;
+import com.lnjecit.knowledge.assistant.rag.trace.RagTraceCapture;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -53,6 +55,10 @@ public class QueryRewriter {
 
     /** history 按时间从旧到新排列，最多使用最近三轮。 */
     public Result rewrite(String question, List<HistoryTurn> history) {
+        return rewrite(question, history, null);
+    }
+
+    public Result rewrite(String question, List<HistoryTurn> history, RagTraceCapture trace) {
         ModelCallCancellation.checkpoint();
         if (history.isEmpty()) return new Result(question, Status.SKIPPED);
 
@@ -80,7 +86,21 @@ public class QueryRewriter {
 
         ChatResponse response;
         try {
-            response = ModelCallCancellation.duringModelCall(() -> model.call(request));
+            response = ModelCallCancellation.duringModelCall(() -> trace == null
+                    ? model.call(request)
+                    : trace.modelCall(
+                            RagTrace.Phase.QUERY,
+                            options.getModel(),
+                            "query-rewrite-v1",
+                            request,
+                            estimator,
+                            REQUEST_BUDGET,
+                            MAX_OUTPUT_TOKENS,
+                            history.size(),
+                            recent.size(),
+                            0,
+                            List.of(),
+                            () -> model.call(request)));
         } catch (RuntimeException failure) {
             // HTTP 取消可能先表现为连接异常，先检查本轮取消状态。
             ModelCallCancellation.checkpoint();
