@@ -157,3 +157,8 @@ P2.6 已并入 main。本计划基于 `1de5c242b795ec2438a8e6d32d47b8d7331fe266`
 
 - 实验审核通过，归档 [实验报告、汇总和逐题数据](../../../evaluation/p3-ret-02/README.md)。语义标注继续待独立人工确认。
 - Final 5 / 4k 下，VECTOR、Rerank、RRF 的 Context Gold Recall 分别为 32.00%、20.83%、7.00%。VECTOR Final 20 / 8k 为 42.33%。RET-03 使用两档 VECTOR 与已归档基线比较真实回答。
+
+### RET-03 实施记录
+
+- 实验审核通过，保留[报告、逐题回答和审核草案](../../../evaluation/p3-ret-03/README.md)。原始模型消息和响应继续保存在本机运行目录，独立人工确认待完成。
+- VECTOR / Final 5 / Evidence 4,000 获准受控落地。MYSQL-02、08、10 的初召回缺口和报告中的错误泛化、有据遗漏继续跟踪，本轮不开展新参数组合实验。

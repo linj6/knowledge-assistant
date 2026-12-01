@@ -1,0 +1,172 @@
+{
+  "P3-MYSQL-01": {
+    "A": {
+      "answerFacts": "MMM",
+      "evidenceFacts": "PCM",
+      "note": "A 拒答过宽，E2 已支持 ACID。"
+    },
+    "B": {
+      "answerFacts": "CCP",
+      "evidenceFacts": "CCC",
+      "note": "E1/E3 支持定义与矩阵，回答把 SQL 标准 RR 的幻读许可直接用于 InnoDB，且省略 RU、RC。"
+    },
+    "C": {
+      "answerFacts": "CCC",
+      "evidenceFacts": "CCC",
+      "note": "E1/E3/E5 支持 ACID 和隔离对比，区分标准与 InnoDB，锁定读范围仍宜注明访问路径。"
+    }
+  },
+  "P3-MYSQL-02": {
+    "A": {
+      "answerFacts": "MMMM",
+      "evidenceFacts": "MPMP",
+      "note": "A 说明系统性证据缺口，但可先解释已有 MVCC 与锁片段。"
+    },
+    "B": {
+      "answerFacts": "MPPP",
+      "evidenceFacts": "PPPP",
+      "note": "E1/E3 支持 ACID 概览，未支持把 Undo 单独归为崩溃恢复机制；把快照时点说成事务开始，缺 Read View、旧版本与延迟刷脏页。"
+    },
+    "C": {
+      "answerFacts": "MPPP",
+      "evidenceFacts": "PPPP",
+      "note": "E1/E3/E5 支持概览，额外 E4 支持部分锁生命周期；回答仍误写快照时点，未串起写入、Read View、提交和回滚。"
+    }
+  },
+  "P3-MYSQL-03": {
+    "A": {
+      "answerFacts": "CCPP",
+      "evidenceFacts": "CCCP",
+      "note": "等价训练证据支持 ACID，漏隔离级别约束及持久性限定。"
+    },
+    "B": {
+      "answerFacts": "CCCP",
+      "evidenceFacts": "CCCC",
+      "note": "E2/E3 支持按级别隔离及 redo/刷盘，提到 binlog 协调，漏存储可靠性。"
+    },
+    "C": {
+      "answerFacts": "CCCP",
+      "evidenceFacts": "CCCC",
+      "note": "E2/E3 支持主要定义，补刷盘参数名，存储可靠性仅出现在证据复述中，未整合进结论。"
+    }
+  },
+  "P3-MYSQL-04": {
+    "A": {
+      "answerFacts": "P",
+      "evidenceFacts": "P",
+      "note": "四级框架有据，串行化措辞过宽。"
+    },
+    "B": {
+      "answerFacts": "P",
+      "evidenceFacts": "C",
+      "note": "E1/E2 支持四级矩阵及读类型，纠正串行化，但未解释三种现象定义和混读差异。"
+    },
+    "C": {
+      "answerFacts": "P",
+      "evidenceFacts": "C",
+      "note": "E1/E2/E5/E6 支持矩阵及读类型，仍省略三现象定义和混读。"
+    }
+  },
+  "P3-MYSQL-05": {
+    "A": {
+      "answerFacts": "CCC",
+      "evidenceFacts": "CCC",
+      "note": "训练证据支持三项。"
+    },
+    "B": {
+      "answerFacts": "CCC",
+      "evidenceFacts": "CCC",
+      "note": "E1 单独支持版本链、可见性和视图刷新。"
+    },
+    "C": {
+      "answerFacts": "CCC",
+      "evidenceFacts": "CCC",
+      "note": "E1/E5 支持同样三项，无实质改善。"
+    }
+  },
+  "P3-MYSQL-06": {
+    "A": {
+      "answerFacts": "CCPCM",
+      "evidenceFacts": "CMMMC",
+      "note": "把上界解释为最大已提交 ID，漏不可见时沿 Undo 查找。"
+    },
+    "B": {
+      "answerFacts": "CCCCM",
+      "evidenceFacts": "CCCCC",
+      "note": "E1/E2 支持上下界和活跃集，修正上界，正文漏 Undo 后续及空活跃集边界。"
+    },
+    "C": {
+      "answerFacts": "CCCCM",
+      "evidenceFacts": "CCCCC",
+      "note": "E1/E2 同样修正上界，仍漏 Undo 后续及空活跃集边界。"
+    }
+  },
+  "P3-MYSQL-07": {
+    "A": {
+      "answerFacts": "CC",
+      "evidenceFacts": "CC",
+      "note": "两个必要用途均有据，漏刷盘限定。"
+    },
+    "B": {
+      "answerFacts": "CC",
+      "evidenceFacts": "CC",
+      "note": "E1/E2/E3 支持两类日志用途，漏刷盘限定，Undo 的一致性归因过宽。"
+    },
+    "C": {
+      "answerFacts": "CC",
+      "evidenceFacts": "CC",
+      "note": "E1/E3/E6 支持两类用途，MVCC 表述更准，仍漏刷盘限定。"
+    }
+  },
+  "P3-MYSQL-08": {
+    "A": {
+      "answerFacts": "CPM",
+      "evidenceFacts": "CCC",
+      "note": "覆盖快照及范围保护，遗漏混读及实际路径限定。"
+    },
+    "B": {
+      "answerFacts": "PPM",
+      "evidenceFacts": "CPC",
+      "note": "E1 支持 MVCC 与范围锁概述，未说明复用、访问路径及混读。"
+    },
+    "C": {
+      "answerFacts": "CPC",
+      "evidenceFacts": "CCC",
+      "note": "E1/E2/E3/E5/E6 支持快照与当前读差异，E5 已给出访问路径限定，答案仍未利用。"
+    }
+  },
+  "P3-MYSQL-09": {
+    "A": {
+      "answerFacts": "PMM",
+      "evidenceFacts": "CCC",
+      "note": "引用已含唯一全键命中例外，答案却把范围锁示例套到主键等值命中。"
+    },
+    "B": {
+      "answerFacts": "PMP",
+      "evidenceFacts": "CCC",
+      "note": "E1/E2/E3 支持典型范围及未命中 Gap，回答省略 RR、锁定读及唯一命中例外，隐含路径但没有限定。"
+    },
+    "C": {
+      "answerFacts": "PMP",
+      "evidenceFacts": "CCC",
+      "note": "E1/E2/E3 支持范围案例，却与等值未命中升级说法冲突；E6 有路径与唯一命中例外，答案未利用。"
+    }
+  },
+  "P3-MYSQL-10": {
+    "A": {
+      "answerFacts": "CPC",
+      "evidenceFacts": "CCC",
+      "note": "引用支持阻塞链及视图，提醒确认影响，未提出缩短事务。"
+    },
+    "B": {
+      "answerFacts": "CMC",
+      "evidenceFacts": "CPC",
+      "note": "E1/E2/E3 支持事务、阻塞和索引观察，未提出处置。"
+    },
+    "C": {
+      "answerFacts": "CPC",
+      "evidenceFacts": "CCC",
+      "note": "E1/E3/E5/E6 支持排查与事务生命周期，定位代码入口有帮助，仍未明确确认影响后缩短或结束。"
+    }
+  }
+}
