@@ -1,0 +1,30 @@
+import type { TraceText } from './trace';
+
+type Entry = Record<string, unknown>;
+
+function isEntry(value: unknown): value is Entry {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function readContextSnapshot(snapshot?: TraceText) {
+    if (!snapshot) return { state: 'missing' } as const;
+    if (snapshot.truncated) return { state: 'truncated' } as const;
+    try {
+        const value: unknown = JSON.parse(snapshot.value);
+        if (isEntry(value) && typeof value.question === 'string' && Array.isArray(value.evidence)) {
+            return {
+                state: 'ready',
+                evidence: value.evidence.filter(isEntry),
+                history: Array.isArray(value.history) ? value.history.filter(isEntry) : undefined,
+                memory: Array.isArray(value.memory) ? value.memory.filter(isEntry) : undefined,
+            } as const;
+        }
+    } catch {
+        // 脱敏可能改变 JSON 语法，原始消息仍可从模型页签查看。
+    }
+    return { state: 'invalid' } as const;
+}
+
+export function contextText(value: unknown): TraceText | undefined {
+    return typeof value === 'string' ? { value, truncated: false } : undefined;
+}

@@ -3,6 +3,7 @@ import { ElTabs, ElTabPane } from 'element-plus';
 import { ref, toRef, watch } from 'vue';
 import { useTrace } from '../trace';
 import TraceCandidates from './TraceCandidates.vue';
+import TraceContext from './TraceContext.vue';
 import TraceText from './TraceText.vue';
 
 const props = defineProps<{ path: string }>();
@@ -84,26 +85,7 @@ const states: Record<string, string> = {
                 <p v-else class="muted">未记录检索结果。</p>
             </el-tab-pane>
             <el-tab-pane label="上下文" name="context" lazy>
-                <template v-if="trace.context">
-                    <p>Evidence {{ trace.context.evidence.length }} 条 · 因预算排除 {{ trace.context.excludedByBudget }} 条</p>
-                    <p>估算 {{ trace.context.estimatedTokens }} Token · 预算 {{ trace.context.tokenBudget }} Token / {{ trace.context.characterBudget }} 字符</p>
-                    <ul>
-                        <li v-for="item in trace.context.evidence" :key="item.evidenceId">
-                            {{ item.evidenceId }} · Chunk {{ item.chunkId }} · 文档 {{ item.documentId }} · 版本 {{ item.indexVersionId }}
-                        </li>
-                    </ul>
-                </template>
-                <p v-else class="muted">未记录 Evidence 上下文。</p>
-                <div v-for="(call, index) in trace.modelCalls" :key="index">
-                    <h4>{{ phases[call.phase] }} · 调用 {{ index + 1 }}</h4>
-                    <p>History 注入 {{ call.injectedHistory }} / {{ call.availableHistory }} 条</p>
-                    <p>Memory 注入 {{ call.injectedMemoryIds.length }} / {{ call.availableMemory }} 条</p>
-                    <p v-if="call.injectedMemoryIds.length">注入记忆 ID {{ call.injectedMemoryIds.join('、') }}</p>
-                    <p>估算输入 {{ call.estimatedInputTokens }} Token · 请求预算 {{ call.requestBudget }} Token · 输出预留 {{ call.outputReserve }} Token</p>
-                </div>
-                <el-button v-if="trace.modelCalls.some(call => call.messages.length)" text @click="tab = 'model'">
-                    查看包含实际注入内容的请求消息快照
-                </el-button>
+                <TraceContext :trace="trace" @model="tab = 'model'" />
             </el-tab-pane>
             <el-tab-pane label="模型" name="model" lazy>
                 <p>校验阶段 · {{ states[trace.stages.VALIDATION.state] }} · 引用 {{ trace.overall.citationCount }} 条</p>
