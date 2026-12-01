@@ -6,6 +6,8 @@ import { confirmDelete, copy, showError } from '../feedback';
 import { ApiError, errorMessage, request } from '../http';
 import { librariesPath, useRead, type Chunk, type Library } from '../management';
 import Markdown from '../Markdown.vue';
+import { useDetailedTrace } from '../trace';
+import TraceDetails from './TraceDetails.vue';
 import { headingLabel, isGlobal, memoryTypes, type MemoryType } from '../model';
 
 type Conversation = { id: string; knowledgeBaseId: string; title: string };
@@ -15,6 +17,7 @@ type Turn = {
     turnId: string;
     status: Status;
     question: string;
+    assistantMessageId?: string;
     answer?: string | null;
     citations?: Citation[] | null;
     memoryTrace?: {
@@ -24,10 +27,11 @@ type Turn = {
     errorCode?: string | null;
 };
 type Message = Pick<Turn, 'turnId' | 'status' | 'citations' | 'memoryTrace' | 'errorCode'> & {
+    id: string;
     role: 'USER' | 'ASSISTANT';
     content: string | null;
 };
-type Submission = { turnId: string; question: string };
+type Submission = { turnId: string; question: string; detailedTrace: boolean };
 
 const path = '/api/v1/conversations';
 const route = useRoute();
@@ -46,6 +50,17 @@ const cancelling = ref(false);
 const evidenceTurn = ref<Turn>();
 const selectedCitation = ref<Citation>();
 const drawer = ref(false);
+const detailedTrace = useDetailedTrace();
+const traceAssistantId = ref('');
+const traceDrawer = computed({
+    get: () => Boolean(traceAssistantId.value),
+    set: (open) => {
+        if (!open) traceAssistantId.value = '';
+    },
+});
+const tracePath = computed(() => chatPath.value && traceAssistantId.value
+    ? chatPath.value + '/messages/' + traceAssistantId.value + '/trace'
+    : '');
 const scroll = ref<HTMLElement>();
 
 const { data: libraries } = useRead<Library[]>(computed(() => librariesPath));
@@ -97,6 +112,7 @@ watch(
     (current, previous, cleanup) => {
         if (previous) drafts.set(previous, draft.value);
         draft.value = drafts.get(current) ?? '';
+        traceAssistantId.value = '';
         drawer.value = false;
         turns.value = [];
         busy.value = false;
@@ -137,7 +153,16 @@ watch(
                     if (role === 'USER') records.set(turnId, { turnId, question: content ?? '', status });
                     else {
                         const turn = records.get(turnId);
-                        if (turn) Object.assign(turn, { status, answer: content, citations, memoryTrace, errorCode });
+                        if (turn) {
+                            Object.assign(turn, {
+                                assistantMessageId: item.id,
+                                status,
+                                answer: content,
+                                citations,
+                                memoryTrace,
+                                errorCode,
+                            });
+                        }
                     }
                 }
                 hasNext = response.hasNext;
@@ -282,7 +307,7 @@ async function send(question = draft.value) {
         showError(new Error('上次提交结果未知，请先用原问题重试。'));
         return;
     }
-    const submission = previous ?? { turnId: crypto.randomUUID(), question: text };
+    const submission = previous ?? { turnId: crypto.randomUUID(), question: text, detailedTrace: detailedTrace.value };
     submissions.set(current, submission);
     busy.value = true;
     try {
@@ -334,7 +359,12 @@ async function cancel() {
         if (!signal.aborted) cancelling.value = false;
     }
 }
+function openTrace(assistantId: string) {
+    drawer.value = false;
+    traceAssistantId.value = assistantId;
+}
 function openEvidence(turn: Turn, citation = turn.citations?.[0]) {
+    traceAssistantId.value = '';
     evidenceTurn.value = turn;
     selectedCitation.value = citation;
     drawer.value = true;
@@ -494,6 +524,12 @@ function enter(event: KeyboardEvent) {
                                         >重新提问</el-button
                                     >
                                 </template>
+                                <el-button
+                                    v-if="!running(turn.status) && turn.assistantMessageId"
+                                    text
+                                    :icon="FileText"
+                                    @click="openTrace(turn.assistantMessageId)"
+                                >执行详情</el-button>
                             </div>
                         </div>
                     </article>
@@ -510,6 +546,11 @@ function enter(event: KeyboardEvent) {
                         @keydown.enter="enter"
                     />
                     <div class="heading-row" style="justify-content: flex-end">
+                        <el-switch
+                            v-model="detailedTrace"
+                            aria-label="详细 Trace（仅影响后续问答）"
+                            active-text="详细 Trace（仅后续问答）"
+                        />
                         <el-button
                             v-if="pending"
                             :disabled="cancelling || pending.status === 'CANCEL_REQUESTED'"
@@ -554,6 +595,9 @@ function enter(event: KeyboardEvent) {
                 </div>
             </form>
         </el-dialog>
+        <el-drawer v-model="traceDrawer" title="执行详情" size="min(640px, 100%)">
+            <TraceDetails :path="tracePath" />
+        </el-drawer>
         <el-drawer v-model="drawer" title="引用证据" size="460px">
             <div class="toolbar">
                 <el-button
