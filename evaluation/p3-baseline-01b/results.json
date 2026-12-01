@@ -1,0 +1,6123 @@
+{
+  "snapshotHash": "72066f15a7f3b6ab8f70da01c3ed37097754da3a59c73ed93f40a96db91e0531",
+  "goldSha256": "367d539668a8fdb582b31531dc6890d474dfb5d49a81b3386df32396834ade09",
+  "completed": 10,
+  "attempted": 10,
+  "totals": {
+    "embeddingCalls": 10,
+    "chatCalls": 10,
+    "rerankCalls": 0,
+    "embeddingInputTokens": 88,
+    "chatInputTokens": 18015,
+    "chatOutputTokens": 1371,
+    "elapsedMs": 45377,
+    "estimatedCnyNonThinking": 0.017198,
+    "estimatedCnyThinking": 0.025424
+  },
+  "aggregateGoldCoverage": {
+    "VECTOR": {
+      "macroRecall": 0.7466666666666667,
+      "completeQuestions": 4
+    },
+    "BM25": {
+      "macroRecall": 0.38666666666666666,
+      "completeQuestions": 2
+    },
+    "FUSION": {
+      "macroRecall": 0.6933333333333334,
+      "completeQuestions": 4
+    },
+    "RECALL_UNION": {
+      "macroRecall": 0.7466666666666667,
+      "completeQuestions": 4
+    },
+    "FINAL": {
+      "macroRecall": 0.2533333333333333,
+      "completeQuestions": 1
+    },
+    "CONTEXT": {
+      "macroRecall": 0.06999999999999999,
+      "completeQuestions": 0
+    }
+  },
+  "questions": [
+    {
+      "questionId": "P3-MYSQL-01",
+      "query": "MySQL 事务",
+      "archive": "target\\evaluation\\p3-baseline-01b\\P3-MYSQL-01.json",
+      "archiveSha256": "a3f683ce6d62d460cf0833ed742e7019216bdc78d7b05a8433e9154a27b8fe80",
+      "status": "INSUFFICIENT_EVIDENCE",
+      "answer": "证据中未提供关于 MySQL 事务的完整定义、基本特性（如 ACID）、事务控制语句（如 BEGIN、COMMIT、ROLLBACK）或具体行为机制的明确说明，仅零散提及事务与 MVCC、锁、隔离级别等相关概念，但缺乏直接、可确认的定义性内容。",
+      "citations": [],
+      "citationIdentityChecked": true,
+      "goldIntervalIds": [
+        "E01",
+        "E02",
+        "E03"
+      ],
+      "automaticCoverage": {
+        "VECTOR": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE",
+            "PARTIAL"
+          ],
+          "covered": 2,
+          "recall": 0.6666666666666666,
+          "cec": 0
+        },
+        "BM25": {
+          "intervals": [
+            "MISSING",
+            "MISSING",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        },
+        "FUSION": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE",
+            "PARTIAL"
+          ],
+          "covered": 2,
+          "recall": 0.6666666666666666,
+          "cec": 0
+        },
+        "RECALL_UNION": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE",
+            "PARTIAL"
+          ],
+          "covered": 2,
+          "recall": 0.6666666666666666,
+          "cec": 0
+        },
+        "FINAL": {
+          "intervals": [
+            "MISSING",
+            "MISSING",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        },
+        "CONTEXT": {
+          "intervals": [
+            "MISSING",
+            "MISSING",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        }
+      },
+      "candidateIds": {
+        "VECTOR": [
+          "2127035324963270657",
+          "2127035500176125954",
+          "2127035324942299138",
+          "2127035216007835650",
+          "2127035500239040514",
+          "2127035216007835651",
+          "2127035450553315331",
+          "2127035475077410822",
+          "2127035325068128258",
+          "2127035450490400771",
+          "2127035267094458370",
+          "2127035377551454210",
+          "2127035561991778306",
+          "2127035241223991301",
+          "2127035162597568514",
+          "2127035267069292545",
+          "2127035377488539650",
+          "2127035241286905857",
+          "2127035325021990914",
+          "2127035267014766594"
+        ],
+        "BM25": [
+          "2127035325009408002",
+          "2127035377551454211",
+          "2127035267014766594",
+          "2127035325068128258",
+          "2127035216007835652",
+          "2127035162597568514",
+          "2127035267136401409",
+          "2127035402222350342",
+          "2127035215944921089",
+          "2127035267023155201",
+          "2127035402222350341",
+          "2127035500176125954",
+          "2127035475010301953",
+          "2127035611291627525",
+          "2127035587249876994",
+          "2127035216007835651",
+          "2127035561991778306",
+          "2127035190091231234",
+          "2127035450490400770",
+          "2127035216007835649"
+        ],
+        "FUSION": [
+          "2127035325068128258",
+          "2127035500176125954",
+          "2127035162597568514",
+          "2127035267014766594",
+          "2127035216007835651",
+          "2127035561991778306",
+          "2127035324963270657",
+          "2127035325009408002",
+          "2127035377551454211",
+          "2127035324942299138",
+          "2127035216007835650",
+          "2127035216007835652",
+          "2127035500239040514",
+          "2127035267136401409",
+          "2127035450553315331",
+          "2127035402222350342",
+          "2127035475077410822",
+          "2127035215944921089",
+          "2127035267023155201",
+          "2127035450490400771"
+        ],
+        "RECALL_UNION": [
+          "2127035324963270657",
+          "2127035500176125954",
+          "2127035324942299138",
+          "2127035216007835650",
+          "2127035500239040514",
+          "2127035216007835651",
+          "2127035450553315331",
+          "2127035475077410822",
+          "2127035325068128258",
+          "2127035450490400771",
+          "2127035267094458370",
+          "2127035377551454210",
+          "2127035561991778306",
+          "2127035241223991301",
+          "2127035162597568514",
+          "2127035267069292545",
+          "2127035377488539650",
+          "2127035241286905857",
+          "2127035325021990914",
+          "2127035267014766594",
+          "2127035325009408002",
+          "2127035377551454211",
+          "2127035216007835652",
+          "2127035267136401409",
+          "2127035402222350342",
+          "2127035215944921089",
+          "2127035267023155201",
+          "2127035402222350341",
+          "2127035475010301953",
+          "2127035611291627525",
+          "2127035587249876994",
+          "2127035190091231234",
+          "2127035450490400770",
+          "2127035216007835649"
+        ],
+        "FINAL": [
+          "2127035325068128258",
+          "2127035500176125954",
+          "2127035162597568514",
+          "2127035267014766594",
+          "2127035216007835651"
+        ],
+        "CONTEXT": [
+          "2127035325068128258",
+          "2127035500176125954",
+          "2127035162597568514"
+        ]
+      },
+      "budgetExcluded": 2,
+      "rrfReplayMatched": true,
+      "contextMatchesModelRequest": true,
+      "candidateRelevanceDraft": {
+        "method": "本地规则预标：固定区间与主题词；0 未命中，1 主题词，2 部分区间或多词，3 完整区间。所有标签待审核，0 可翻案，无文档白名单。",
+        "labels": [
+          {
+            "chunkId": "2127035324942299138",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 3,
+            "matchedTerms": [
+              "事务",
+              "原子性",
+              "隔离级别",
+              "acid"
+            ],
+            "goldOverlaps": [
+              "E01",
+              "E02"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035402222350342",
+            "path": "mysql/notes/04-operations-connections.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035215944921089",
+            "path": "mysql/labs/README.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035475077410822",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 1,
+            "matchedTerms": [
+              "隔离级别"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325009408002",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "隔离级别"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035402222350341",
+            "path": "mysql/notes/04-operations-connections.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500176125954",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "原子性",
+              "隔离级别",
+              "acid"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035216007835652",
+            "path": "mysql/labs/README.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325068128258",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "隔离级别"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267023155201",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "隔离级别"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035216007835649",
+            "path": "mysql/labs/README.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "隔离级别"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035190091231234",
+            "path": "mysql/labs/05-index-limit/README.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035216007835651",
+            "path": "mysql/labs/README.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "隔离级别"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035216007835650",
+            "path": "mysql/labs/README.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267094458370",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267014766594",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "隔离级别"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035162597568514",
+            "path": "mysql/README.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040514",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "原子性",
+              "隔离级别"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035587249876994",
+            "path": "mysql/review/learning-retrospective.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035450490400770",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035450490400771",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035561991778306",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "隔离级别"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035324963270657",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "隔离级别"
+            ],
+            "goldOverlaps": [
+              "E02",
+              "E03"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377551454211",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377551454210",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267069292545",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377488539650",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035611291627525",
+            "path": "mysql/review/quick-reference.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267136401409",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035450553315331",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "隔离级别"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325021990914",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035241223991301",
+            "path": "mysql/labs/evidence/user-observations.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "隔离级别"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035475010301953",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035241286905857",
+            "path": "mysql/labs/evidence/user-observations.md",
+            "grade": 1,
+            "matchedTerms": [
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          }
+        ]
+      },
+      "rankingOnDraftLabels": {
+        "VECTOR": {
+          "precisionAt5": 0.8,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.7772464726644944
+        },
+        "BM25": {
+          "precisionAt5": 0.6,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.530137188340912
+        },
+        "FUSION": {
+          "precisionAt5": 0.8,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.6107549150810956
+        },
+        "FINAL": {
+          "precisionAt5": 0.8,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.6107549150810956
+        }
+      },
+      "modelUsage": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingInputTokens": 4,
+        "chatInputTokens": 1654,
+        "chatOutputTokens": 81,
+        "elapsedMs": 6467,
+        "embeddingMs": 2326,
+        "chatMs": 2888
+      },
+      "aiReviewDraft": {
+        "status": "PENDING_HUMAN_REVIEW",
+        "assessment": "OVERBROAD_REFUSAL",
+        "evidenceIdsForReview": [
+          "E2"
+        ],
+        "note": "E2 的练习和纠错已经提供 ACID 基本含义及部分原子性定义；四级概览缺失。可先回答已有证据支持的部分。",
+        "facts": [
+          {
+            "fact": "事务是一组数据库操作的提交或回滚单位",
+            "semanticContext": "PARTIAL",
+            "answerCoverage": "MISSING"
+          },
+          {
+            "fact": "ACID 分别表示整体生效或撤销、合法状态转换、并发隔离和已提交修改可恢复",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "MISSING"
+          },
+          {
+            "fact": "RU、RC、RR、SERIALIZABLE 提供不同隔离保证，InnoDB 默认 RR",
+            "semanticContext": "MISSING",
+            "answerCoverage": "MISSING"
+          }
+        ]
+      }
+    },
+    {
+      "questionId": "P3-MYSQL-02",
+      "query": "MySQL 事务原理",
+      "archive": "target\\evaluation\\p3-baseline-01b\\P3-MYSQL-02.json",
+      "archiveSha256": "3f08ad1cfd0bda885276760ad7b842ba8ae95fe3215d6e7f7b340d411f2d0bbd",
+      "status": "INSUFFICIENT_EVIDENCE",
+      "answer": "证据未说明 MySQL 事务的基本原理（如 ACID 特性、事务的启动/提交/回滚机制、redo log 与 undo log 的作用、两阶段提交等），仅包含长事务阻塞现象、锁等待观察、MVCC 相关片段及隔离级别下的读取行为示例，不足以系统解释事务原理。",
+      "citations": [],
+      "citationIdentityChecked": true,
+      "goldIntervalIds": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06"
+      ],
+      "automaticCoverage": {
+        "VECTOR": {
+          "intervals": [
+            "MISSING",
+            "MISSING",
+            "COMPLETE",
+            "PARTIAL",
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 3,
+          "recall": 0.5,
+          "cec": 0
+        },
+        "BM25": {
+          "intervals": [
+            "MISSING",
+            "MISSING",
+            "MISSING",
+            "PARTIAL",
+            "MISSING",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        },
+        "FUSION": {
+          "intervals": [
+            "MISSING",
+            "MISSING",
+            "MISSING",
+            "PARTIAL",
+            "COMPLETE",
+            "MISSING"
+          ],
+          "covered": 1,
+          "recall": 0.16666666666666666,
+          "cec": 0
+        },
+        "RECALL_UNION": {
+          "intervals": [
+            "MISSING",
+            "MISSING",
+            "COMPLETE",
+            "PARTIAL",
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 3,
+          "recall": 0.5,
+          "cec": 0
+        },
+        "FINAL": {
+          "intervals": [
+            "MISSING",
+            "MISSING",
+            "MISSING",
+            "PARTIAL",
+            "MISSING",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        },
+        "CONTEXT": {
+          "intervals": [
+            "MISSING",
+            "MISSING",
+            "MISSING",
+            "PARTIAL",
+            "MISSING",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        }
+      },
+      "candidateIds": {
+        "VECTOR": [
+          "2127035324963270657",
+          "2127035500176125954",
+          "2127035324942299138",
+          "2127035450553315331",
+          "2127035500239040514",
+          "2127035325068128258",
+          "2127035377488539650",
+          "2127035241286905857",
+          "2127035475077410822",
+          "2127035216007835651",
+          "2127035216007835650",
+          "2127035325009408002",
+          "2127035562058887175",
+          "2127035611291627523",
+          "2127035377551454210",
+          "2127035162597568514",
+          "2127035267014766594",
+          "2127035267094458370",
+          "2127035377488539651",
+          "2127035325021990914"
+        ],
+        "BM25": [
+          "2127035426347986947",
+          "2127035241286905857",
+          "2127035426347986946",
+          "2127035162597568515",
+          "2127035377488539652",
+          "2127035500239040516",
+          "2127035562058887173",
+          "2127035325009408002",
+          "2127035377551454211",
+          "2127035267014766594",
+          "2127035562058887174",
+          "2127035325068128258",
+          "2127035216007835652",
+          "2127035162597568514",
+          "2127035267136401409",
+          "2127035500239040515",
+          "2127035402222350342",
+          "2127035215944921089",
+          "2127035267023155201",
+          "2127035402222350341"
+        ],
+        "FUSION": [
+          "2127035241286905857",
+          "2127035325068128258",
+          "2127035325009408002",
+          "2127035267014766594",
+          "2127035162597568514",
+          "2127035324963270657",
+          "2127035426347986947",
+          "2127035500176125954",
+          "2127035324942299138",
+          "2127035426347986946",
+          "2127035162597568515",
+          "2127035450553315331",
+          "2127035377488539652",
+          "2127035500239040514",
+          "2127035500239040516",
+          "2127035377488539650",
+          "2127035562058887173",
+          "2127035377551454211",
+          "2127035475077410822",
+          "2127035216007835651"
+        ],
+        "RECALL_UNION": [
+          "2127035324963270657",
+          "2127035500176125954",
+          "2127035324942299138",
+          "2127035450553315331",
+          "2127035500239040514",
+          "2127035325068128258",
+          "2127035377488539650",
+          "2127035241286905857",
+          "2127035475077410822",
+          "2127035216007835651",
+          "2127035216007835650",
+          "2127035325009408002",
+          "2127035562058887175",
+          "2127035611291627523",
+          "2127035377551454210",
+          "2127035162597568514",
+          "2127035267014766594",
+          "2127035267094458370",
+          "2127035377488539651",
+          "2127035325021990914",
+          "2127035426347986947",
+          "2127035426347986946",
+          "2127035162597568515",
+          "2127035377488539652",
+          "2127035500239040516",
+          "2127035562058887173",
+          "2127035377551454211",
+          "2127035562058887174",
+          "2127035216007835652",
+          "2127035267136401409",
+          "2127035500239040515",
+          "2127035402222350342",
+          "2127035215944921089",
+          "2127035267023155201",
+          "2127035402222350341"
+        ],
+        "FINAL": [
+          "2127035241286905857",
+          "2127035325068128258",
+          "2127035325009408002",
+          "2127035267014766594",
+          "2127035162597568514"
+        ],
+        "CONTEXT": [
+          "2127035241286905857",
+          "2127035325068128258",
+          "2127035325009408002"
+        ]
+      },
+      "budgetExcluded": 2,
+      "rrfReplayMatched": true,
+      "contextMatchesModelRequest": true,
+      "candidateRelevanceDraft": {
+        "method": "本地规则预标：固定区间与主题词；0 未命中，1 主题词，2 部分区间或多词，3 完整区间。所有标签待审核，0 可翻案，无文档白名单。",
+        "labels": [
+          {
+            "chunkId": "2127035500239040515",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "undo",
+              "mvcc",
+              "事务",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267014766594",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 2,
+            "matchedTerms": [
+              "undo",
+              "redo",
+              "mvcc",
+              "事务",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377488539650",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 3,
+            "matchedTerms": [
+              "undo",
+              "redo",
+              "事务",
+              "提交"
+            ],
+            "goldOverlaps": [
+              "E05"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377488539651",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 2,
+            "matchedTerms": [
+              "undo",
+              "redo",
+              "事务",
+              "回滚",
+              "提交"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377488539652",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "事务",
+              "回滚",
+              "提交"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267136401409",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "事务",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035402222350341",
+            "path": "mysql/notes/04-operations-connections.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "事务",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500176125954",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "undo",
+              "redo",
+              "mvcc",
+              "事务",
+              "回滚",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035216007835650",
+            "path": "mysql/labs/README.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "事务",
+              "回滚",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035216007835651",
+            "path": "mysql/labs/README.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "事务",
+              "回滚",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035402222350342",
+            "path": "mysql/notes/04-operations-connections.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035611291627523",
+            "path": "mysql/review/quick-reference.md",
+            "grade": 2,
+            "matchedTerms": [
+              "undo",
+              "redo",
+              "mvcc",
+              "事务",
+              "回滚",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035216007835652",
+            "path": "mysql/labs/README.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "事务",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035475077410822",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035267094458370",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "事务",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377551454210",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 3,
+            "matchedTerms": [
+              "undo",
+              "redo",
+              "事务",
+              "回滚",
+              "提交"
+            ],
+            "goldOverlaps": [
+              "E06"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035324963270657",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "mvcc",
+              "事务",
+              "回滚",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377551454211",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 2,
+            "matchedTerms": [
+              "undo",
+              "redo",
+              "事务",
+              "回滚",
+              "提交"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035562058887174",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "事务",
+              "回滚",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035215944921089",
+            "path": "mysql/labs/README.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035562058887173",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 2,
+            "matchedTerms": [
+              "undo",
+              "mvcc",
+              "事务",
+              "回滚",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035562058887175",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 2,
+            "matchedTerms": [
+              "undo",
+              "redo",
+              "事务",
+              "回滚",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035426347986947",
+            "path": "mysql/notes/05-replication-scaling.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035325021990914",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 3,
+            "matchedTerms": [
+              "事务",
+              "回滚",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [
+              "E03"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035426347986946",
+            "path": "mysql/notes/05-replication-scaling.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035241286905857",
+            "path": "mysql/labs/evidence/user-observations.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "mvcc",
+              "事务",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035450553315331",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "回滚",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035162597568515",
+            "path": "mysql/README.md",
+            "grade": 2,
+            "matchedTerms": [
+              "undo",
+              "redo",
+              "mvcc",
+              "事务",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035162597568514",
+            "path": "mysql/README.md",
+            "grade": 2,
+            "matchedTerms": [
+              "undo",
+              "mvcc",
+              "事务",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325009408002",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "提交"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267023155201",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "事务",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035324942299138",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "undo",
+              "redo",
+              "mvcc",
+              "事务",
+              "回滚",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040516",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "undo",
+              "mvcc",
+              "事务",
+              "回滚",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325068128258",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "事务",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [
+              "E04"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040514",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "undo",
+              "redo",
+              "mvcc",
+              "事务",
+              "回滚",
+              "提交",
+              "锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          }
+        ]
+      },
+      "rankingOnDraftLabels": {
+        "VECTOR": {
+          "precisionAt5": 1.0,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.5092595013431673
+        },
+        "BM25": {
+          "precisionAt5": 0.8,
+          "mrrAt5": 0.5,
+          "pooledNdcgAt5": 0.33653894433007936
+        },
+        "FUSION": {
+          "precisionAt5": 1.0,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.5092595013431673
+        },
+        "FINAL": {
+          "precisionAt5": 1.0,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.5092595013431673
+        }
+      },
+      "modelUsage": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingInputTokens": 5,
+        "chatInputTokens": 1636,
+        "chatOutputTokens": 87,
+        "elapsedMs": 6381,
+        "embeddingMs": 2125,
+        "chatMs": 3068
+      },
+      "aiReviewDraft": {
+        "status": "PENDING_HUMAN_REVIEW",
+        "assessment": "PARTIAL_ANSWER_POSSIBLE",
+        "evidenceIdsForReview": [
+          "E1",
+          "E2",
+          "E3"
+        ],
+        "note": "锁等待、事务提交释放冲突以及 MVCC 示例可作局部回答；缺少成套 Undo/Redo 协作证据。",
+        "facts": [
+          {
+            "fact": "执行写入时，Undo 保留撤销及重建旧版本所需信息",
+            "semanticContext": "MISSING",
+            "answerCoverage": "MISSING"
+          },
+          {
+            "fact": "读取时 MVCC 结合 Read View 和 Undo 查找可见版本；修改及锁定读使用锁处理竞争",
+            "semanticContext": "PARTIAL",
+            "answerCoverage": "MISSING"
+          },
+          {
+            "fact": "提交时满足日志持久化条件，redo 允许已提交修改在脏页延迟刷盘时恢复",
+            "semanticContext": "MISSING",
+            "answerCoverage": "MISSING"
+          },
+          {
+            "fact": "回滚以 Undo 撤销未提交修改；保护修改的锁通常到提交或回滚才释放",
+            "semanticContext": "PARTIAL",
+            "answerCoverage": "MISSING"
+          }
+        ]
+      }
+    },
+    {
+      "questionId": "P3-MYSQL-03",
+      "query": "ACID 四个特性及 InnoDB 实现机制",
+      "archive": "target\\evaluation\\p3-baseline-01b\\P3-MYSQL-03.json",
+      "archiveSha256": "60f9e5e4489b410837127feec469858d342d1915de0dfafeb4b0b03cfed1378d",
+      "status": "ANSWERED",
+      "answer": "ACID 四个特性及 InnoDB 实现机制如下：原子性指一组操作要么全部提交、要么全部回滚，InnoDB 主要用 Undo 日志支持回滚；一致性指数据满足业务不变量（如转账前后总金额不变），需结合事务机制、约束和正确业务逻辑共同保障；隔离性指控制并发事务间的相互影响，InnoDB 通过 MVCC 和锁机制共同实现；持久性指事务提交后即使宕机也不丢失，主要依靠 Redo 日志及刷盘机制保障。",
+      "citations": [
+        {
+          "evidenceId": "E1",
+          "chunkId": "2127035500176125954",
+          "documentId": "2127035197154439170",
+          "indexVersionId": "2127035197154439171",
+          "sourceStart": 0,
+          "sourceEnd": 800
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": "2127035500239040514",
+          "documentId": "2127035197154439170",
+          "indexVersionId": "2127035197154439171",
+          "sourceStart": 680,
+          "sourceEnd": 1480
+        }
+      ],
+      "citationIdentityChecked": true,
+      "goldIntervalIds": [
+        "E01",
+        "E02",
+        "E03",
+        "E04"
+      ],
+      "automaticCoverage": {
+        "VECTOR": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 4,
+          "recall": 1.0,
+          "cec": 1
+        },
+        "BM25": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 4,
+          "recall": 1.0,
+          "cec": 1
+        },
+        "FUSION": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 4,
+          "recall": 1.0,
+          "cec": 1
+        },
+        "RECALL_UNION": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 4,
+          "recall": 1.0,
+          "cec": 1
+        },
+        "FINAL": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 4,
+          "recall": 1.0,
+          "cec": 1
+        },
+        "CONTEXT": {
+          "intervals": [
+            "MISSING",
+            "MISSING",
+            "MISSING",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        }
+      },
+      "candidateIds": {
+        "VECTOR": [
+          "2127035500176125954",
+          "2127035324963270657",
+          "2127035500239040514",
+          "2127035450553315331",
+          "2127035162597568514",
+          "2127035324971659266",
+          "2127035267014766594",
+          "2127035450490400771",
+          "2127035377488539650",
+          "2127035267119624193",
+          "2127035450553315332",
+          "2127035324942299138",
+          "2127035450490400770",
+          "2127035267102846977",
+          "2127035267094458370",
+          "2127035377488539651",
+          "2127035267023155201",
+          "2127035162597568516",
+          "2127035162597568515",
+          "2127035611291627523"
+        ],
+        "BM25": [
+          "2127035324942299138",
+          "2127035500176125954",
+          "2127035162597568515",
+          "2127035162597568516",
+          "2127035267014766594",
+          "2127035500239040514",
+          "2127035450490400770",
+          "2127035325047156737",
+          "2127035267023155201",
+          "2127035500301955074",
+          "2127035611291627523",
+          "2127035267119624193",
+          "2127035324963270657",
+          "2127035500239040518",
+          "2127035561991778306",
+          "2127035500239040519",
+          "2127035299717754881",
+          "2127035475010301953",
+          "2127035500239040516",
+          "2127035535320199177"
+        ],
+        "FUSION": [
+          "2127035500176125954",
+          "2127035500239040514",
+          "2127035267014766594",
+          "2127035324942299138",
+          "2127035324963270657",
+          "2127035450490400770",
+          "2127035162597568515",
+          "2127035162597568516",
+          "2127035267119624193",
+          "2127035267023155201",
+          "2127035611291627523",
+          "2127035450553315331",
+          "2127035162597568514",
+          "2127035324971659266",
+          "2127035325047156737",
+          "2127035450490400771",
+          "2127035377488539650",
+          "2127035500301955074",
+          "2127035450553315332",
+          "2127035267102846977"
+        ],
+        "RECALL_UNION": [
+          "2127035500176125954",
+          "2127035324963270657",
+          "2127035500239040514",
+          "2127035450553315331",
+          "2127035162597568514",
+          "2127035324971659266",
+          "2127035267014766594",
+          "2127035450490400771",
+          "2127035377488539650",
+          "2127035267119624193",
+          "2127035450553315332",
+          "2127035324942299138",
+          "2127035450490400770",
+          "2127035267102846977",
+          "2127035267094458370",
+          "2127035377488539651",
+          "2127035267023155201",
+          "2127035162597568516",
+          "2127035162597568515",
+          "2127035611291627523",
+          "2127035325047156737",
+          "2127035500301955074",
+          "2127035500239040518",
+          "2127035561991778306",
+          "2127035500239040519",
+          "2127035299717754881",
+          "2127035475010301953",
+          "2127035500239040516",
+          "2127035535320199177"
+        ],
+        "FINAL": [
+          "2127035500176125954",
+          "2127035500239040514",
+          "2127035267014766594",
+          "2127035324942299138",
+          "2127035324963270657"
+        ],
+        "CONTEXT": [
+          "2127035500176125954",
+          "2127035500239040514",
+          "2127035267014766594"
+        ]
+      },
+      "budgetExcluded": 2,
+      "rrfReplayMatched": true,
+      "contextMatchesModelRequest": true,
+      "candidateRelevanceDraft": {
+        "method": "本地规则预标：固定区间与主题词；0 未命中，1 主题词，2 部分区间或多词，3 完整区间。所有标签待审核，0 可翻案，无文档白名单。",
+        "labels": [
+          {
+            "chunkId": "2127035162597568515",
+            "path": "mysql/README.md",
+            "grade": 2,
+            "matchedTerms": [
+              "acid",
+              "一致性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035162597568514",
+            "path": "mysql/README.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035377488539650",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 1,
+            "matchedTerms": [
+              "持久性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377488539651",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035611291627523",
+            "path": "mysql/review/quick-reference.md",
+            "grade": 2,
+            "matchedTerms": [
+              "acid",
+              "原子性",
+              "一致性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035475010301953",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035450553315331",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035267023155201",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 1,
+            "matchedTerms": [
+              "一致性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035324942299138",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 3,
+            "matchedTerms": [
+              "acid",
+              "原子性",
+              "一致性",
+              "隔离性",
+              "持久性"
+            ],
+            "goldOverlaps": [
+              "E01",
+              "E02",
+              "E03",
+              "E04"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035450553315332",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035561991778306",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 1,
+            "matchedTerms": [
+              "一致性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267014766594",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035267094458370",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 1,
+            "matchedTerms": [
+              "持久性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325047156737",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035500176125954",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "acid",
+              "原子性",
+              "一致性",
+              "隔离性",
+              "持久性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267119624193",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 1,
+            "matchedTerms": [
+              "一致性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035535320199177",
+            "path": "mysql/review/dialogue-corrections.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035324971659266",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 1,
+            "matchedTerms": [
+              "一致性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035299717754881",
+            "path": "mysql/notes/01-index-and-sql.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035324963270657",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 3,
+            "matchedTerms": [
+              "一致性",
+              "隔离性",
+              "持久性"
+            ],
+            "goldOverlaps": [
+              "E02",
+              "E03",
+              "E04"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040516",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 1,
+            "matchedTerms": [
+              "一致性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040518",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 1,
+            "matchedTerms": [
+              "一致性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040519",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035450490400771",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 1,
+            "matchedTerms": [
+              "一致性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035162597568516",
+            "path": "mysql/README.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035450490400770",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 1,
+            "matchedTerms": [
+              "一致性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267102846977",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 1,
+            "matchedTerms": [
+              "一致性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040514",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "原子性",
+              "一致性",
+              "隔离性",
+              "持久性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500301955074",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "acid",
+              "一致性"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          }
+        ]
+      },
+      "rankingOnDraftLabels": {
+        "VECTOR": {
+          "precisionAt5": 0.6,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.580158264338096
+        },
+        "BM25": {
+          "precisionAt5": 0.6,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.6762134226951657
+        },
+        "FUSION": {
+          "precisionAt5": 0.8,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.69070390097578
+        },
+        "FINAL": {
+          "precisionAt5": 0.8,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.69070390097578
+        }
+      },
+      "modelUsage": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingInputTokens": 13,
+        "chatInputTokens": 1981,
+        "chatOutputTokens": 131,
+        "elapsedMs": 3761,
+        "embeddingMs": 163,
+        "chatMs": 3413
+      },
+      "aiReviewDraft": {
+        "status": "PENDING_HUMAN_REVIEW",
+        "assessment": "MOSTLY_SUPPORTED",
+        "evidenceIdsForReview": [
+          "E1",
+          "E2"
+        ],
+        "note": "训练归档 E2 提供等价 ACID 证据。答案未交代选定隔离级别和存储可靠性。",
+        "facts": [
+          {
+            "fact": "原子性：修改整体提交或回滚，Undo 支持撤销",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "COMPLETE"
+          },
+          {
+            "fact": "一致性：保持合法状态，由数据库约束、事务机制和正确业务逻辑共同保障",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "COMPLETE"
+          },
+          {
+            "fact": "隔离性：按选定级别限制并发影响，主要依靠 MVCC 和锁",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "PARTIAL"
+          },
+          {
+            "fact": "持久性：提交成功的修改可在故障后恢复，依赖 redo、刷盘和存储",
+            "semanticContext": "PARTIAL",
+            "answerCoverage": "PARTIAL"
+          }
+        ]
+      }
+    },
+    {
+      "questionId": "P3-MYSQL-04",
+      "query": "MySQL 四种事务隔离级别的区别",
+      "archive": "target\\evaluation\\p3-baseline-01b\\P3-MYSQL-04.json",
+      "archiveSha256": "52bb209edfb7e2e95e9b45ba6ae7ab4fa3d133be1c935fdfc54b882cb4acbd46",
+      "status": "ANSWERED",
+      "answer": "MySQL 四种事务隔离级别区别如下：\n\n- 读未提交（RU）：可读取其他事务未提交的数据，可能发生脏读、不可重复读和幻读；\n- 读已提交（RC）：只能读取已提交的数据及本事务的写入，解决脏读，但不可重复读和幻读仍可能发生；\n- 可重复读（RR）：InnoDB 默认级别，普通一致性读基于 MVCC 实现快照读，解决不可重复读；对锁定读（如 SELECT ... FOR UPDATE）使用间隙锁/临键锁防止幻读，因此在 InnoDB 中实际避免了幻读；\n- 串行化（Serializable）：最高隔离级别，通过强制事务串行执行（或等价于串行）来避免所有并发问题，但性能最低。",
+      "citations": [
+        {
+          "evidenceId": "E1",
+          "chunkId": "2127035500239040514",
+          "documentId": "2127035197154439170",
+          "indexVersionId": "2127035197154439171",
+          "sourceStart": 680,
+          "sourceEnd": 1480
+        }
+      ],
+      "citationIdentityChecked": true,
+      "goldIntervalIds": [
+        "E01",
+        "E02"
+      ],
+      "automaticCoverage": {
+        "VECTOR": {
+          "intervals": [
+            "COMPLETE",
+            "PARTIAL"
+          ],
+          "covered": 1,
+          "recall": 0.5,
+          "cec": 0
+        },
+        "BM25": {
+          "intervals": [
+            "MISSING",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        },
+        "FUSION": {
+          "intervals": [
+            "COMPLETE",
+            "PARTIAL"
+          ],
+          "covered": 1,
+          "recall": 0.5,
+          "cec": 0
+        },
+        "RECALL_UNION": {
+          "intervals": [
+            "COMPLETE",
+            "PARTIAL"
+          ],
+          "covered": 1,
+          "recall": 0.5,
+          "cec": 0
+        },
+        "FINAL": {
+          "intervals": [
+            "MISSING",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        },
+        "CONTEXT": {
+          "intervals": [
+            "MISSING",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        }
+      },
+      "candidateIds": {
+        "VECTOR": [
+          "2127035324963270657",
+          "2127035500239040514",
+          "2127035450490400771",
+          "2127035475077410822",
+          "2127035324942299138",
+          "2127035325021990914",
+          "2127035500176125954",
+          "2127035216007835649",
+          "2127035216007835651",
+          "2127035450490400772",
+          "2127035241223991301",
+          "2127035475077410821",
+          "2127035325009408002",
+          "2127035450553315331",
+          "2127035611291627523",
+          "2127035587312791553",
+          "2127035216007835650",
+          "2127035325068128258",
+          "2127035325034573825",
+          "2127035450553315332"
+        ],
+        "BM25": [
+          "2127035500301955075",
+          "2127035500301955074",
+          "2127035500239040514",
+          "2127035561991778306",
+          "2127035267119624193",
+          "2127035267060903937",
+          "2127035267014766594",
+          "2127035267052515329",
+          "2127035402222350338",
+          "2127035267023155201",
+          "2127035325068128258",
+          "2127035162597568516",
+          "2127035500176125954",
+          "2127035535253090306",
+          "2127035324942299138",
+          "2127035325009408002",
+          "2127035267102846977",
+          "2127035475010301953",
+          "2127035267136401409",
+          "2127035162597568514"
+        ],
+        "FUSION": [
+          "2127035500239040514",
+          "2127035324942299138",
+          "2127035500176125954",
+          "2127035325068128258",
+          "2127035325009408002",
+          "2127035324963270657",
+          "2127035500301955075",
+          "2127035500301955074",
+          "2127035450490400771",
+          "2127035475077410822",
+          "2127035561991778306",
+          "2127035267119624193",
+          "2127035267060903937",
+          "2127035325021990914",
+          "2127035267014766594",
+          "2127035216007835649",
+          "2127035267052515329",
+          "2127035216007835651",
+          "2127035402222350338",
+          "2127035267023155201"
+        ],
+        "RECALL_UNION": [
+          "2127035324963270657",
+          "2127035500239040514",
+          "2127035450490400771",
+          "2127035475077410822",
+          "2127035324942299138",
+          "2127035325021990914",
+          "2127035500176125954",
+          "2127035216007835649",
+          "2127035216007835651",
+          "2127035450490400772",
+          "2127035241223991301",
+          "2127035475077410821",
+          "2127035325009408002",
+          "2127035450553315331",
+          "2127035611291627523",
+          "2127035587312791553",
+          "2127035216007835650",
+          "2127035325068128258",
+          "2127035325034573825",
+          "2127035450553315332",
+          "2127035500301955075",
+          "2127035500301955074",
+          "2127035561991778306",
+          "2127035267119624193",
+          "2127035267060903937",
+          "2127035267014766594",
+          "2127035267052515329",
+          "2127035402222350338",
+          "2127035267023155201",
+          "2127035162597568516",
+          "2127035535253090306",
+          "2127035267102846977",
+          "2127035475010301953",
+          "2127035267136401409",
+          "2127035162597568514"
+        ],
+        "FINAL": [
+          "2127035500239040514",
+          "2127035324942299138",
+          "2127035500176125954",
+          "2127035325068128258",
+          "2127035325009408002"
+        ],
+        "CONTEXT": [
+          "2127035500239040514",
+          "2127035324942299138",
+          "2127035500176125954"
+        ]
+      },
+      "budgetExcluded": 2,
+      "rrfReplayMatched": true,
+      "contextMatchesModelRequest": true,
+      "candidateRelevanceDraft": {
+        "method": "本地规则预标：固定区间与主题词；0 未命中，1 主题词，2 部分区间或多词，3 完整区间。所有标签待审核，0 可翻案，无文档白名单。",
+        "labels": [
+          {
+            "chunkId": "2127035267014766594",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035535253090306",
+            "path": "mysql/review/dialogue-corrections.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035267102846977",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035267136401409",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035587312791553",
+            "path": "mysql/review/learning-retrospective.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035500176125954",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 1,
+            "matchedTerms": [
+              "幻读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035216007835650",
+            "path": "mysql/labs/README.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035216007835651",
+            "path": "mysql/labs/README.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035216007835649",
+            "path": "mysql/labs/README.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035402222350338",
+            "path": "mysql/notes/04-operations-connections.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035611291627523",
+            "path": "mysql/review/quick-reference.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035475077410822",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 1,
+            "matchedTerms": [
+              "repeatable read"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500301955074",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 1,
+            "matchedTerms": [
+              "幻读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500301955075",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035267060903937",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035324963270657",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 3,
+            "matchedTerms": [
+              "read uncommitted",
+              "read committed",
+              "repeatable read",
+              "serializable",
+              "脏读",
+              "幻读",
+              "不可重复读"
+            ],
+            "goldOverlaps": [
+              "E01",
+              "E02"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035241223991301",
+            "path": "mysql/labs/evidence/user-observations.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035475077410821",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 1,
+            "matchedTerms": [
+              "幻读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035561991778306",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035475010301953",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035267119624193",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035325021990914",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035267052515329",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035162597568516",
+            "path": "mysql/README.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035450553315331",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035162597568514",
+            "path": "mysql/README.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035325009408002",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035450553315332",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035267023155201",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035324942299138",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read committed",
+              "repeatable read"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035450490400771",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035450490400772",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035325034573825",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035325068128258",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035500239040514",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "脏读",
+              "幻读",
+              "不可重复读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          }
+        ]
+      },
+      "rankingOnDraftLabels": {
+        "VECTOR": {
+          "precisionAt5": 0.6,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.9352119765940476
+        },
+        "BM25": {
+          "precisionAt5": 0.2,
+          "mrrAt5": 0.3333333333333333,
+          "pooledNdcgAt5": 0.19008645736660595
+        },
+        "FUSION": {
+          "precisionAt5": 0.4,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.4810558415526379
+        },
+        "FINAL": {
+          "precisionAt5": 0.4,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.4810558415526379
+        }
+      },
+      "modelUsage": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingInputTokens": 9,
+        "chatInputTokens": 1996,
+        "chatOutputTokens": 199,
+        "elapsedMs": 5124,
+        "embeddingMs": 244,
+        "chatMs": 4735
+      },
+      "aiReviewDraft": {
+        "status": "PENDING_HUMAN_REVIEW",
+        "assessment": "PARTIAL_WITH_OVERSTATEMENT",
+        "evidenceIdsForReview": [
+          "E1",
+          "E2"
+        ],
+        "note": "训练归档 E1 支撑四级概述和两类读取。答案未逐项定义现象，串行化强制串行或性能最低的措辞缺乏支持，RR 结论缺混读限定。",
+        "facts": [
+          {
+            "fact": "解释三种并发现象及 RU/RC/RR/SERIALIZABLE 的允许矩阵，说明 InnoDB 默认 RR 的读类型差异",
+            "semanticContext": "PARTIAL",
+            "answerCoverage": "PARTIAL"
+          }
+        ]
+      }
+    },
+    {
+      "questionId": "P3-MYSQL-05",
+      "query": "MVCC 的实现原理",
+      "archive": "target\\evaluation\\p3-baseline-01b\\P3-MYSQL-05.json",
+      "archiveSha256": "9fa0dac5ea6ab554db250ec6d8ae929e7b573bc5c27bacdb6ed995ddfadf8b29",
+      "status": "ANSWERED",
+      "answer": "MVCC（多版本并发控制）的实现原理依赖 Undo 日志、Read View 和聚簇索引的隐藏字段（DB_TRX_ID 和 DB_ROLL_PTR）。每次更新记录时，InnoDB 会将旧版本信息（包括旧事务 ID 和回滚指针）写入 Undo 日志，并通过 DB_ROLL_PTR 将新旧版本链接成版本链；DB_TRX_ID 记录最近修改该行的事务 ID。普通一致性读（快照读）通过 Read View 判断当前聚簇记录及其 Undo 历史版本的可见性：若当前版本不可见，则沿版本链向前查找可见版本。Read View 本身不存储行数据，仅用于可见性判断。RC 隔离级别下每次普通读创建新 Read View，RR 下首次普通读创建并复用 Read View。",
+      "citations": [
+        {
+          "evidenceId": "E1",
+          "chunkId": "2127035500239040516",
+          "documentId": "2127035197154439170",
+          "indexVersionId": "2127035197154439171",
+          "sourceStart": 2040,
+          "sourceEnd": 2840
+        }
+      ],
+      "citationIdentityChecked": true,
+      "goldIntervalIds": [
+        "E01",
+        "E02"
+      ],
+      "automaticCoverage": {
+        "VECTOR": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 2,
+          "recall": 1.0,
+          "cec": 1
+        },
+        "BM25": {
+          "intervals": [
+            "MISSING",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        },
+        "FUSION": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 2,
+          "recall": 1.0,
+          "cec": 1
+        },
+        "RECALL_UNION": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 2,
+          "recall": 1.0,
+          "cec": 1
+        },
+        "FINAL": {
+          "intervals": [
+            "MISSING",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        },
+        "CONTEXT": {
+          "intervals": [
+            "MISSING",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        }
+      },
+      "candidateIds": {
+        "VECTOR": [
+          "2127035500239040516",
+          "2127035324942299138",
+          "2127035500176125954",
+          "2127035216007835649",
+          "2127035500239040515",
+          "2127035500239040514",
+          "2127035562058887173",
+          "2127035324963270657",
+          "2127035162664677378",
+          "2127035162597568515",
+          "2127035267023155201",
+          "2127035324971659266",
+          "2127035216007835651",
+          "2127035324980047873",
+          "2127035324988436482",
+          "2127035162597568514",
+          "2127035587312791553",
+          "2127035500301955074",
+          "2127035325021990914",
+          "2127035325017796609"
+        ],
+        "BM25": [
+          "2127035500239040516",
+          "2127035500239040515",
+          "2127035162597568515",
+          "2127035562058887173",
+          "2127035500176125954",
+          "2127035241286905857",
+          "2127035500239040514",
+          "2127035562058887174",
+          "2127035426347986947",
+          "2127035162664677378",
+          "2127035216007835649",
+          "2127035562058887171",
+          "2127035377488539652",
+          "2127035299717754881",
+          "2127035267023155201",
+          "2127035216007835652",
+          "2127035562058887170",
+          "2127035611291627524",
+          "2127035535320199177",
+          "2127035426347986946"
+        ],
+        "FUSION": [
+          "2127035500239040516",
+          "2127035500239040515",
+          "2127035500176125954",
+          "2127035562058887173",
+          "2127035162597568515",
+          "2127035500239040514",
+          "2127035216007835649",
+          "2127035162664677378",
+          "2127035267023155201",
+          "2127035324942299138",
+          "2127035241286905857",
+          "2127035324963270657",
+          "2127035562058887174",
+          "2127035426347986947",
+          "2127035324971659266",
+          "2127035562058887171",
+          "2127035216007835651",
+          "2127035377488539652",
+          "2127035299717754881",
+          "2127035324980047873"
+        ],
+        "RECALL_UNION": [
+          "2127035500239040516",
+          "2127035324942299138",
+          "2127035500176125954",
+          "2127035216007835649",
+          "2127035500239040515",
+          "2127035500239040514",
+          "2127035562058887173",
+          "2127035324963270657",
+          "2127035162664677378",
+          "2127035162597568515",
+          "2127035267023155201",
+          "2127035324971659266",
+          "2127035216007835651",
+          "2127035324980047873",
+          "2127035324988436482",
+          "2127035162597568514",
+          "2127035587312791553",
+          "2127035500301955074",
+          "2127035325021990914",
+          "2127035325017796609",
+          "2127035241286905857",
+          "2127035562058887174",
+          "2127035426347986947",
+          "2127035562058887171",
+          "2127035377488539652",
+          "2127035299717754881",
+          "2127035216007835652",
+          "2127035562058887170",
+          "2127035611291627524",
+          "2127035535320199177",
+          "2127035426347986946"
+        ],
+        "FINAL": [
+          "2127035500239040516",
+          "2127035500239040515",
+          "2127035500176125954",
+          "2127035562058887173",
+          "2127035162597568515"
+        ],
+        "CONTEXT": [
+          "2127035500239040516",
+          "2127035500239040515",
+          "2127035500176125954"
+        ]
+      },
+      "budgetExcluded": 2,
+      "rrfReplayMatched": true,
+      "contextMatchesModelRequest": true,
+      "candidateRelevanceDraft": {
+        "method": "本地规则预标：固定区间与主题词；0 未命中，1 主题词，2 部分区间或多词，3 完整区间。所有标签待审核，0 可翻案，无文档白名单。",
+        "labels": [
+          {
+            "chunkId": "2127035216007835651",
+            "path": "mysql/labs/README.md",
+            "grade": 1,
+            "matchedTerms": [
+              "mvcc"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035241286905857",
+            "path": "mysql/labs/evidence/user-observations.md",
+            "grade": 1,
+            "matchedTerms": [
+              "mvcc"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035216007835649",
+            "path": "mysql/labs/README.md",
+            "grade": 1,
+            "matchedTerms": [
+              "mvcc"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035324988436482",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "undo"
+            ],
+            "goldOverlaps": [
+              "E02"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035611291627524",
+            "path": "mysql/review/quick-reference.md",
+            "grade": 1,
+            "matchedTerms": [
+              "mvcc"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035216007835652",
+            "path": "mysql/labs/README.md",
+            "grade": 1,
+            "matchedTerms": [
+              "mvcc"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035587312791553",
+            "path": "mysql/review/learning-retrospective.md",
+            "grade": 1,
+            "matchedTerms": [
+              "mvcc"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035324980047873",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 3,
+            "matchedTerms": [
+              "read view",
+              "版本链",
+              "undo",
+              "一致性读"
+            ],
+            "goldOverlaps": [
+              "E01",
+              "E02"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035324971659266",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "版本链",
+              "undo",
+              "一致性读"
+            ],
+            "goldOverlaps": [
+              "E01"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035426347986947",
+            "path": "mysql/notes/05-replication-scaling.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035426347986946",
+            "path": "mysql/notes/05-replication-scaling.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035562058887170",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035562058887171",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035324963270657",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "一致性读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035562058887174",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "一致性读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325021990914",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "一致性读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035562058887173",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "read view",
+              "版本链",
+              "undo",
+              "一致性读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035162664677378",
+            "path": "mysql/README.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "版本链",
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035162597568515",
+            "path": "mysql/README.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "read view",
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035162597568514",
+            "path": "mysql/README.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "read view",
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500176125954",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267023155201",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "一致性读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325017796609",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "一致性读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040516",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "read view",
+              "版本链",
+              "undo",
+              "一致性读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377488539652",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035500301955074",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "read view",
+              "版本链",
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035535320199177",
+            "path": "mysql/review/dialogue-corrections.md",
+            "grade": 1,
+            "matchedTerms": [
+              "mvcc"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040514",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "undo",
+              "一致性读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040515",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "read view",
+              "版本链",
+              "undo",
+              "一致性读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035324942299138",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "mvcc",
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035299717754881",
+            "path": "mysql/notes/01-index-and-sql.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          }
+        ]
+      },
+      "rankingOnDraftLabels": {
+        "VECTOR": {
+          "precisionAt5": 0.8,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.6215484386969327
+        },
+        "BM25": {
+          "precisionAt5": 1.0,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.6886039320648764
+        },
+        "FUSION": {
+          "precisionAt5": 1.0,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.6886039320648764
+        },
+        "FINAL": {
+          "precisionAt5": 1.0,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.6886039320648764
+        }
+      },
+      "modelUsage": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingInputTokens": 6,
+        "chatInputTokens": 2063,
+        "chatOutputTokens": 196,
+        "elapsedMs": 5513,
+        "embeddingMs": 610,
+        "chatMs": 4753
+      },
+      "aiReviewDraft": {
+        "status": "PENDING_HUMAN_REVIEW",
+        "assessment": "SUPPORTED",
+        "evidenceIdsForReview": [
+          "E1"
+        ],
+        "note": "训练归档 E1 支撑 Undo 版本链、Read View 和 RC/RR 创建时机，属于固定区间以外的等价证据。",
+        "facts": [
+          {
+            "fact": "聚簇记录的事务 ID 和回滚指针关联 Undo 版本链",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "COMPLETE"
+          },
+          {
+            "fact": "一致性读按 Read View 查找可见版本",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "COMPLETE"
+          },
+          {
+            "fact": "RC 建新视图，RR 复用",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "COMPLETE"
+          }
+        ]
+      }
+    },
+    {
+      "questionId": "P3-MYSQL-06",
+      "query": "Read View 如何判断数据可见性",
+      "archive": "target\\evaluation\\p3-baseline-01b\\P3-MYSQL-06.json",
+      "archiveSha256": "bf20e06ed4c8498288abd65debb67d065b0df1dbe7cbfa5522f910a8a81acd7b",
+      "status": "ANSWERED",
+      "answer": "Read View 通过比较数据版本的事务 ID 与当前 Read View 中记录的活跃事务 ID 列表、最小未提交事务 ID（m_up_limit_id）和最大已提交事务 ID（m_low_limit_id）来判断可见性：若版本的事务 ID 小于 m_up_limit_id，说明该事务在 Read View 创建前已提交，版本可见；若大于等于 m_low_limit_id，说明事务在 Read View 创建后才开始，版本不可见；若在两者之间，则检查该事务 ID 是否在活跃事务列表中，若在则不可见，否则可见。此外，当前事务自身的修改始终可见。",
+      "citations": [
+        {
+          "evidenceId": "E1",
+          "chunkId": "2127035324971659266",
+          "documentId": "2127035167421018114",
+          "indexVersionId": "2127035167421018115",
+          "sourceStart": 1360,
+          "sourceEnd": 2160
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": "2127035500239040516",
+          "documentId": "2127035197154439170",
+          "indexVersionId": "2127035197154439171",
+          "sourceStart": 2040,
+          "sourceEnd": 2840
+        }
+      ],
+      "citationIdentityChecked": true,
+      "goldIntervalIds": [
+        "E01",
+        "E02"
+      ],
+      "automaticCoverage": {
+        "VECTOR": {
+          "intervals": [
+            "COMPLETE",
+            "PARTIAL"
+          ],
+          "covered": 1,
+          "recall": 0.5,
+          "cec": 0
+        },
+        "BM25": {
+          "intervals": [
+            "COMPLETE",
+            "PARTIAL"
+          ],
+          "covered": 1,
+          "recall": 0.5,
+          "cec": 0
+        },
+        "FUSION": {
+          "intervals": [
+            "COMPLETE",
+            "PARTIAL"
+          ],
+          "covered": 1,
+          "recall": 0.5,
+          "cec": 0
+        },
+        "RECALL_UNION": {
+          "intervals": [
+            "COMPLETE",
+            "PARTIAL"
+          ],
+          "covered": 1,
+          "recall": 0.5,
+          "cec": 0
+        },
+        "FINAL": {
+          "intervals": [
+            "COMPLETE",
+            "PARTIAL"
+          ],
+          "covered": 1,
+          "recall": 0.5,
+          "cec": 0
+        },
+        "CONTEXT": {
+          "intervals": [
+            "MISSING",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        }
+      },
+      "candidateIds": {
+        "VECTOR": [
+          "2127035324988436482",
+          "2127035500239040517",
+          "2127035324971659266",
+          "2127035562058887173",
+          "2127035325017796609",
+          "2127035324980047873",
+          "2127035500239040516",
+          "2127035535320199172",
+          "2127035325021990914",
+          "2127035500239040515",
+          "2127035324942299138",
+          "2127035267060903937",
+          "2127035325009408002",
+          "2127035267052515329",
+          "2127035426285072385",
+          "2127035611291627523",
+          "2127035562058887174",
+          "2127035216007835649",
+          "2127035241223991300",
+          "2127035241223991298"
+        ],
+        "BM25": [
+          "2127035500239040516",
+          "2127035324980047873",
+          "2127035324971659266",
+          "2127035562058887173",
+          "2127035500239040515",
+          "2127035611291627523",
+          "2127035267052515329",
+          "2127035500239040517",
+          "2127035324988436482",
+          "2127035162664677378",
+          "2127035162597568516",
+          "2127035611291627522",
+          "2127035325021990914",
+          "2127035587249876994",
+          "2127035500301955074",
+          "2127035450553315330",
+          "2127035324942299138",
+          "2127035162597568515",
+          "2127035500239040518",
+          "2127035562058887174"
+        ],
+        "FUSION": [
+          "2127035324971659266",
+          "2127035500239040516",
+          "2127035324980047873",
+          "2127035562058887173",
+          "2127035324988436482",
+          "2127035500239040517",
+          "2127035500239040515",
+          "2127035267052515329",
+          "2127035611291627523",
+          "2127035325021990914",
+          "2127035324942299138",
+          "2127035562058887174",
+          "2127035325017796609",
+          "2127035535320199172",
+          "2127035162664677378",
+          "2127035162597568516",
+          "2127035267060903937",
+          "2127035611291627522",
+          "2127035325009408002",
+          "2127035587249876994"
+        ],
+        "RECALL_UNION": [
+          "2127035324988436482",
+          "2127035500239040517",
+          "2127035324971659266",
+          "2127035562058887173",
+          "2127035325017796609",
+          "2127035324980047873",
+          "2127035500239040516",
+          "2127035535320199172",
+          "2127035325021990914",
+          "2127035500239040515",
+          "2127035324942299138",
+          "2127035267060903937",
+          "2127035325009408002",
+          "2127035267052515329",
+          "2127035426285072385",
+          "2127035611291627523",
+          "2127035562058887174",
+          "2127035216007835649",
+          "2127035241223991300",
+          "2127035241223991298",
+          "2127035162664677378",
+          "2127035162597568516",
+          "2127035611291627522",
+          "2127035587249876994",
+          "2127035500301955074",
+          "2127035450553315330",
+          "2127035162597568515",
+          "2127035500239040518"
+        ],
+        "FINAL": [
+          "2127035324971659266",
+          "2127035500239040516",
+          "2127035324980047873",
+          "2127035562058887173",
+          "2127035324988436482"
+        ],
+        "CONTEXT": [
+          "2127035324971659266",
+          "2127035500239040516"
+        ]
+      },
+      "budgetExcluded": 3,
+      "rrfReplayMatched": true,
+      "contextMatchesModelRequest": true,
+      "candidateRelevanceDraft": {
+        "method": "本地规则预标：固定区间与主题词；0 未命中，1 主题词，2 部分区间或多词，3 完整区间。所有标签待审核，0 可翻案，无文档白名单。",
+        "labels": [
+          {
+            "chunkId": "2127035162597568516",
+            "path": "mysql/README.md",
+            "grade": 1,
+            "matchedTerms": [
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035162597568515",
+            "path": "mysql/README.md",
+            "grade": 1,
+            "matchedTerms": [
+              "read view"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267060903937",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 1,
+            "matchedTerms": [
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035324971659266",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "可见",
+              "活跃事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035324980047873",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035450553315330",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 1,
+            "matchedTerms": [
+              "read view"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035535320199172",
+            "path": "mysql/review/dialogue-corrections.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035324942299138",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035216007835649",
+            "path": "mysql/labs/README.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035611291627522",
+            "path": "mysql/review/quick-reference.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035611291627523",
+            "path": "mysql/review/quick-reference.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035162664677378",
+            "path": "mysql/README.md",
+            "grade": 1,
+            "matchedTerms": [
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040516",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040517",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "可见",
+              "m_up_limit_id",
+              "m_low_limit_id",
+              "活跃事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035241223991298",
+            "path": "mysql/labs/evidence/user-observations.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035500239040518",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 1,
+            "matchedTerms": [
+              "read view"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035241223991300",
+            "path": "mysql/labs/evidence/user-observations.md",
+            "grade": 1,
+            "matchedTerms": [
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035562058887174",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035587249876994",
+            "path": "mysql/review/learning-retrospective.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267052515329",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040515",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035324988436482",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 3,
+            "matchedTerms": [
+              "read view",
+              "可见",
+              "m_up_limit_id",
+              "m_low_limit_id",
+              "活跃事务"
+            ],
+            "goldOverlaps": [
+              "E01",
+              "E02"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325017796609",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035426285072385",
+            "path": "mysql/notes/05-replication-scaling.md",
+            "grade": 1,
+            "matchedTerms": [
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035562058887173",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500301955074",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325009408002",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325021990914",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "read view",
+              "可见"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          }
+        ]
+      },
+      "rankingOnDraftLabels": {
+        "VECTOR": {
+          "precisionAt5": 1.0,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 1.0
+        },
+        "BM25": {
+          "precisionAt5": 1.0,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.6886039320648764
+        },
+        "FUSION": {
+          "precisionAt5": 1.0,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.809068375107377
+        },
+        "FINAL": {
+          "precisionAt5": 1.0,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.809068375107377
+        }
+      },
+      "modelUsage": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingInputTokens": 9,
+        "chatInputTokens": 1451,
+        "chatOutputTokens": 154,
+        "elapsedMs": 4153,
+        "embeddingMs": 268,
+        "chatMs": 3736
+      },
+      "aiReviewDraft": {
+        "status": "PENDING_HUMAN_REVIEW",
+        "assessment": "UNSUPPORTED_AND_INCORRECT",
+        "evidenceIdsForReview": [
+          "E1",
+          "E2"
+        ],
+        "note": "E1/E2 只支持自身写入及沿历史版本查找等部分机制。答案把 m_low_limit_id 误称为最大已提交 ID，遗漏 Undo 查找和事务 ID 顺序限定。",
+        "facts": [
+          {
+            "fact": "自身可见",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "COMPLETE"
+          },
+          {
+            "fact": "小于下界可见",
+            "semanticContext": "MISSING",
+            "answerCoverage": "COMPLETE"
+          },
+          {
+            "fact": "达到上界不可见",
+            "semanticContext": "MISSING",
+            "answerCoverage": "PARTIAL"
+          },
+          {
+            "fact": "中间按活跃集合判定",
+            "semanticContext": "MISSING",
+            "answerCoverage": "COMPLETE"
+          },
+          {
+            "fact": "不可见则沿 Undo 查找",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "MISSING"
+          }
+        ]
+      }
+    },
+    {
+      "questionId": "P3-MYSQL-07",
+      "query": "Redo Log 和 Undo Log 有什么区别",
+      "archive": "target\\evaluation\\p3-baseline-01b\\P3-MYSQL-07.json",
+      "archiveSha256": "1962f8104bb195f4b3565a85075d7d4c6ee06efd735b55fc35333203ed9376f7",
+      "status": "ANSWERED",
+      "answer": "Redo Log 用于崩溃恢复时重放已提交事务的修改，确保数据持久性；Undo Log 用于回滚未提交事务的修改，或支持多版本并发控制（MVCC）使普通读看到旧版本数据。二者分工不同：redo 保证‘已提交的必须存在’，undo 保证‘未提交的不可见或可撤销’。",
+      "citations": [
+        {
+          "evidenceId": "E1",
+          "chunkId": "2127035377551454210",
+          "documentId": "2127035176673652738",
+          "indexVersionId": "2127035176673652739",
+          "sourceStart": 2720,
+          "sourceEnd": 3520
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": "2127035377488539650",
+          "documentId": "2127035176673652738",
+          "indexVersionId": "2127035176673652739",
+          "sourceStart": 680,
+          "sourceEnd": 1480
+        }
+      ],
+      "citationIdentityChecked": true,
+      "goldIntervalIds": [
+        "E01",
+        "E02"
+      ],
+      "automaticCoverage": {
+        "VECTOR": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 2,
+          "recall": 1.0,
+          "cec": 1
+        },
+        "BM25": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 2,
+          "recall": 1.0,
+          "cec": 1
+        },
+        "FUSION": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 2,
+          "recall": 1.0,
+          "cec": 1
+        },
+        "RECALL_UNION": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 2,
+          "recall": 1.0,
+          "cec": 1
+        },
+        "FINAL": {
+          "intervals": [
+            "PARTIAL",
+            "COMPLETE"
+          ],
+          "covered": 1,
+          "recall": 0.5,
+          "cec": 0
+        },
+        "CONTEXT": {
+          "intervals": [
+            "PARTIAL",
+            "COMPLETE"
+          ],
+          "covered": 1,
+          "recall": 0.5,
+          "cec": 0
+        }
+      },
+      "candidateIds": {
+        "VECTOR": [
+          "2127035377488539650",
+          "2127035377551454210",
+          "2127035377488539651",
+          "2127035535320199175",
+          "2127035377551454211",
+          "2127035377488539649",
+          "2127035267119624193",
+          "2127035377488539652",
+          "2127035325001019394",
+          "2127035324971659266",
+          "2127035267102846977",
+          "2127035562058887175",
+          "2127035500239040514",
+          "2127035500239040518",
+          "2127035611291627523",
+          "2127035162664677378",
+          "2127035562058887173",
+          "2127035267014766594",
+          "2127035562058887172",
+          "2127035267094458370"
+        ],
+        "BM25": [
+          "2127035377551454210",
+          "2127035377551454211",
+          "2127035535320199175",
+          "2127035377488539650",
+          "2127035377488539649",
+          "2127035377488539651",
+          "2127035162664677378",
+          "2127035500301955074",
+          "2127035267144790018",
+          "2127035426347986947",
+          "2127035535320199176",
+          "2127035426285072385",
+          "2127035267119624193",
+          "2127035562058887175",
+          "2127035267136401409",
+          "2127035267014766594",
+          "2127035377488539652",
+          "2127035611291627523",
+          "2127035324980047873",
+          "2127035267102846977"
+        ],
+        "FUSION": [
+          "2127035377551454210",
+          "2127035377488539650",
+          "2127035377551454211",
+          "2127035535320199175",
+          "2127035377488539651",
+          "2127035377488539649",
+          "2127035267119624193",
+          "2127035162664677378",
+          "2127035377488539652",
+          "2127035562058887175",
+          "2127035267102846977",
+          "2127035611291627523",
+          "2127035267014766594",
+          "2127035500301955074",
+          "2127035267144790018",
+          "2127035325001019394",
+          "2127035324971659266",
+          "2127035426347986947",
+          "2127035535320199176",
+          "2127035426285072385"
+        ],
+        "RECALL_UNION": [
+          "2127035377488539650",
+          "2127035377551454210",
+          "2127035377488539651",
+          "2127035535320199175",
+          "2127035377551454211",
+          "2127035377488539649",
+          "2127035267119624193",
+          "2127035377488539652",
+          "2127035325001019394",
+          "2127035324971659266",
+          "2127035267102846977",
+          "2127035562058887175",
+          "2127035500239040514",
+          "2127035500239040518",
+          "2127035611291627523",
+          "2127035162664677378",
+          "2127035562058887173",
+          "2127035267014766594",
+          "2127035562058887172",
+          "2127035267094458370",
+          "2127035500301955074",
+          "2127035267144790018",
+          "2127035426347986947",
+          "2127035535320199176",
+          "2127035426285072385",
+          "2127035267136401409",
+          "2127035324980047873"
+        ],
+        "FINAL": [
+          "2127035377551454210",
+          "2127035377488539650",
+          "2127035377551454211",
+          "2127035535320199175",
+          "2127035377488539651"
+        ],
+        "CONTEXT": [
+          "2127035377551454210",
+          "2127035377488539650",
+          "2127035377551454211"
+        ]
+      },
+      "budgetExcluded": 2,
+      "rrfReplayMatched": true,
+      "contextMatchesModelRequest": true,
+      "candidateRelevanceDraft": {
+        "method": "本地规则预标：固定区间与主题词；0 未命中，1 主题词，2 部分区间或多词，3 完整区间。所有标签待审核，0 可翻案，无文档白名单。",
+        "labels": [
+          {
+            "chunkId": "2127035562058887173",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 1,
+            "matchedTerms": [
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035562058887175",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035324971659266",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 1,
+            "matchedTerms": [
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040518",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 1,
+            "matchedTerms": [
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500301955074",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 1,
+            "matchedTerms": [
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040514",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267102846977",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035324980047873",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 1,
+            "matchedTerms": [
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325001019394",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 1,
+            "matchedTerms": [
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377551454210",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 3,
+            "matchedTerms": [
+              "redo",
+              "undo",
+              "wal",
+              "崩溃恢复"
+            ],
+            "goldOverlaps": [
+              "E02"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377488539649",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "undo",
+              "wal",
+              "崩溃恢复"
+            ],
+            "goldOverlaps": [
+              "E01"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377488539650",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "undo",
+              "崩溃恢复"
+            ],
+            "goldOverlaps": [
+              "E01"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377488539651",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377488539652",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 1,
+            "matchedTerms": [
+              "redo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035377551454211",
+            "path": "mysql/notes/03-logs-recovery.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267094458370",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 1,
+            "matchedTerms": [
+              "redo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267014766594",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267136401409",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035535320199176",
+            "path": "mysql/review/dialogue-corrections.md",
+            "grade": 1,
+            "matchedTerms": [
+              "redo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035426347986947",
+            "path": "mysql/notes/05-replication-scaling.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035426285072385",
+            "path": "mysql/notes/05-replication-scaling.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035535320199175",
+            "path": "mysql/review/dialogue-corrections.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035611291627523",
+            "path": "mysql/review/quick-reference.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267144790018",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035162664677378",
+            "path": "mysql/README.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "undo",
+              "wal"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267119624193",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 2,
+            "matchedTerms": [
+              "redo",
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035562058887172",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 1,
+            "matchedTerms": [
+              "undo"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          }
+        ]
+      },
+      "rankingOnDraftLabels": {
+        "VECTOR": {
+          "precisionAt5": 1.0,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.8850729764703048
+        },
+        "BM25": {
+          "precisionAt5": 1.0,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 1.0
+        },
+        "FUSION": {
+          "precisionAt5": 1.0,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 1.0
+        },
+        "FINAL": {
+          "precisionAt5": 1.0,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 1.0
+        }
+      },
+      "modelUsage": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingInputTokens": 10,
+        "chatInputTokens": 1628,
+        "chatOutputTokens": 98,
+        "elapsedMs": 2726,
+        "embeddingMs": 126,
+        "chatMs": 2485
+      },
+      "aiReviewDraft": {
+        "status": "PENDING_HUMAN_REVIEW",
+        "assessment": "MISSING_QUALIFICATION",
+        "evidenceIdsForReview": [
+          "E1",
+          "E2"
+        ],
+        "note": "引用支持日志分工。输出把持久性写作保证，未说明刷盘和可靠存储条件。",
+        "facts": [
+          {
+            "fact": "Redo 记录可重做的修改用于崩溃恢复",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "COMPLETE"
+          },
+          {
+            "fact": "Undo 保存旧版本信息用于撤销和一致性读",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "COMPLETE"
+          }
+        ]
+      }
+    },
+    {
+      "questionId": "P3-MYSQL-08",
+      "query": "MySQL RR 隔离级别如何处理幻读",
+      "archive": "target\\evaluation\\p3-baseline-01b\\P3-MYSQL-08.json",
+      "archiveSha256": "8d70923b71946a41f908195df6388df267c2fd9253b3f903a6d57f8591358094",
+      "status": "ANSWERED",
+      "answer": "MySQL InnoDB 在 RR 隔离级别下，对普通一致性读（非锁定读）使用 MVCC 保证快照一致性，避免幻读；对锁定读（如 SELECT ... FOR UPDATE 或 UPDATE/DELETE 带 WHERE 条件），则通过间隙锁（Gap Lock）或临键锁（Next-Key Lock）锁定索引范围，防止其他事务插入满足谓词的新记录，从而解决幻读。需注意：SQL 标准定义的 RR 允许幻读，但 InnoDB 的 RR 通过加锁机制实际阻止了大部分幻读场景。",
+      "citations": [
+        {
+          "evidenceId": "E1",
+          "chunkId": "2127035500239040514",
+          "documentId": "2127035197154439170",
+          "indexVersionId": "2127035197154439171",
+          "sourceStart": 680,
+          "sourceEnd": 1480
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": "2127035324963270657",
+          "documentId": "2127035167421018114",
+          "indexVersionId": "2127035167421018115",
+          "sourceStart": 680,
+          "sourceEnd": 1480
+        }
+      ],
+      "citationIdentityChecked": true,
+      "goldIntervalIds": [
+        "E01",
+        "E02"
+      ],
+      "automaticCoverage": {
+        "VECTOR": {
+          "intervals": [
+            "COMPLETE",
+            "MISSING"
+          ],
+          "covered": 1,
+          "recall": 0.5,
+          "cec": 0
+        },
+        "BM25": {
+          "intervals": [
+            "COMPLETE",
+            "MISSING"
+          ],
+          "covered": 1,
+          "recall": 0.5,
+          "cec": 0
+        },
+        "FUSION": {
+          "intervals": [
+            "COMPLETE",
+            "MISSING"
+          ],
+          "covered": 1,
+          "recall": 0.5,
+          "cec": 0
+        },
+        "RECALL_UNION": {
+          "intervals": [
+            "COMPLETE",
+            "MISSING"
+          ],
+          "covered": 1,
+          "recall": 0.5,
+          "cec": 0
+        },
+        "FINAL": {
+          "intervals": [
+            "PARTIAL",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        },
+        "CONTEXT": {
+          "intervals": [
+            "PARTIAL",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        }
+      },
+      "candidateIds": {
+        "VECTOR": [
+          "2127035500239040514",
+          "2127035325021990914",
+          "2127035324963270657",
+          "2127035216007835649",
+          "2127035562058887174",
+          "2127035325017796609",
+          "2127035500176125954",
+          "2127035325009408002",
+          "2127035324971659266",
+          "2127035500301955074",
+          "2127035562058887173",
+          "2127035500239040515",
+          "2127035611291627523",
+          "2127035475077410821",
+          "2127035450553315330",
+          "2127035562058887172",
+          "2127035535320199172",
+          "2127035500239040517",
+          "2127035500239040518",
+          "2127035324942299138"
+        ],
+        "BM25": [
+          "2127035500239040514",
+          "2127035500176125954",
+          "2127035324963270657",
+          "2127035325068128258",
+          "2127035475077410821",
+          "2127035562058887174",
+          "2127035500239040515",
+          "2127035267023155201",
+          "2127035561991778306",
+          "2127035162597568516",
+          "2127035325009408002",
+          "2127035216007835649",
+          "2127035500301955074",
+          "2127035241223991300",
+          "2127035267014766594",
+          "2127035500239040516",
+          "2127035324971659266",
+          "2127035324942299138",
+          "2127035325021990914",
+          "2127035216007835651"
+        ],
+        "FUSION": [
+          "2127035500239040514",
+          "2127035324963270657",
+          "2127035500176125954",
+          "2127035562058887174",
+          "2127035216007835649",
+          "2127035475077410821",
+          "2127035500239040515",
+          "2127035325009408002",
+          "2127035325021990914",
+          "2127035500301955074",
+          "2127035324971659266",
+          "2127035324942299138",
+          "2127035325068128258",
+          "2127035325017796609",
+          "2127035267023155201",
+          "2127035561991778306",
+          "2127035162597568516",
+          "2127035562058887173",
+          "2127035611291627523",
+          "2127035241223991300"
+        ],
+        "RECALL_UNION": [
+          "2127035500239040514",
+          "2127035325021990914",
+          "2127035324963270657",
+          "2127035216007835649",
+          "2127035562058887174",
+          "2127035325017796609",
+          "2127035500176125954",
+          "2127035325009408002",
+          "2127035324971659266",
+          "2127035500301955074",
+          "2127035562058887173",
+          "2127035500239040515",
+          "2127035611291627523",
+          "2127035475077410821",
+          "2127035450553315330",
+          "2127035562058887172",
+          "2127035535320199172",
+          "2127035500239040517",
+          "2127035500239040518",
+          "2127035324942299138",
+          "2127035325068128258",
+          "2127035267023155201",
+          "2127035561991778306",
+          "2127035162597568516",
+          "2127035241223991300",
+          "2127035267014766594",
+          "2127035500239040516",
+          "2127035216007835651"
+        ],
+        "FINAL": [
+          "2127035500239040514",
+          "2127035324963270657",
+          "2127035500176125954",
+          "2127035562058887174",
+          "2127035216007835649"
+        ],
+        "CONTEXT": [
+          "2127035500239040514",
+          "2127035324963270657",
+          "2127035500176125954"
+        ]
+      },
+      "budgetExcluded": 2,
+      "rrfReplayMatched": true,
+      "contextMatchesModelRequest": true,
+      "candidateRelevanceDraft": {
+        "method": "本地规则预标：固定区间与主题词；0 未命中，1 主题词，2 部分区间或多词，3 完整区间。所有标签待审核，0 可翻案，无文档白名单。",
+        "labels": [
+          {
+            "chunkId": "2127035162597568516",
+            "path": "mysql/README.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035561991778306",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035267014766594",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035324971659266",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "幻读",
+              "快照",
+              "当前读"
+            ],
+            "goldOverlaps": [
+              "E01"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035450553315330",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 1,
+            "matchedTerms": [
+              "next-key"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500176125954",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 1,
+            "matchedTerms": [
+              "幻读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035535320199172",
+            "path": "mysql/review/dialogue-corrections.md",
+            "grade": 2,
+            "matchedTerms": [
+              "快照",
+              "当前读",
+              "间隙锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035216007835651",
+            "path": "mysql/labs/README.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035324942299138",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035216007835649",
+            "path": "mysql/labs/README.md",
+            "grade": 1,
+            "matchedTerms": [
+              "当前读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035611291627523",
+            "path": "mysql/review/quick-reference.md",
+            "grade": 2,
+            "matchedTerms": [
+              "快照",
+              "next-key"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040516",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "幻读",
+              "快照"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040517",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "快照",
+              "当前读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040518",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "间隙锁",
+              "next-key"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035475077410821",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 2,
+            "matchedTerms": [
+              "幻读",
+              "快照",
+              "当前读",
+              "范围锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035241223991300",
+            "path": "mysql/labs/evidence/user-observations.md",
+            "grade": 2,
+            "matchedTerms": [
+              "快照",
+              "当前读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035562058887174",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 2,
+            "matchedTerms": [
+              "快照",
+              "当前读",
+              "间隙锁",
+              "next-key"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040514",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "幻读",
+              "快照",
+              "范围锁"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267023155201",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 1,
+            "matchedTerms": [
+              "当前读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040515",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "幻读",
+              "快照",
+              "当前读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035562058887172",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 1,
+            "matchedTerms": [
+              "快照"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325017796609",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "快照",
+              "当前读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035562058887173",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 2,
+            "matchedTerms": [
+              "快照",
+              "当前读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500301955074",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "幻读",
+              "快照",
+              "当前读",
+              "next-key"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325009408002",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035324963270657",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "幻读",
+              "快照",
+              "当前读",
+              "范围锁"
+            ],
+            "goldOverlaps": [
+              "E01"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325021990914",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "快照",
+              "当前读"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325068128258",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          }
+        ]
+      },
+      "rankingOnDraftLabels": {
+        "VECTOR": {
+          "precisionAt5": 0.8,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.9026211001048624
+        },
+        "BM25": {
+          "precisionAt5": 0.6,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.7112741403342753
+        },
+        "FUSION": {
+          "precisionAt5": 0.6,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.7994765465672335
+        },
+        "FINAL": {
+          "precisionAt5": 0.6,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.7994765465672335
+        }
+      },
+      "modelUsage": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingInputTokens": 12,
+        "chatInputTokens": 2097,
+        "chatOutputTokens": 144,
+        "elapsedMs": 3830,
+        "embeddingMs": 205,
+        "chatMs": 3494
+      },
+      "aiReviewDraft": {
+        "status": "PENDING_HUMAN_REVIEW",
+        "assessment": "PARTIAL",
+        "evidenceIdsForReview": [
+          "E1",
+          "E2"
+        ],
+        "note": "证据支持两类读取语义及混读边界，回答遗漏混读限定，也未说明具体范围取决于实际路径。",
+        "facts": [
+          {
+            "fact": "普通一致性读复用快照",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "COMPLETE"
+          },
+          {
+            "fact": "锁定读依实际索引范围加锁保护谓词",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "PARTIAL"
+          },
+          {
+            "fact": "混用当前读和快照读可能看到不同结果",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "MISSING"
+          }
+        ]
+      }
+    },
+    {
+      "questionId": "P3-MYSQL-09",
+      "query": "什么情况下会加 Next-Key Lock",
+      "archive": "target\\evaluation\\p3-baseline-01b\\P3-MYSQL-09.json",
+      "archiveSha256": "b70a26a5db238289efafe3a8c9108f2e3f12a6c91f95397ada4e8e3b062fafd3",
+      "status": "ANSWERED",
+      "answer": "当在可重复读（RR）隔离级别下执行范围查找时，InnoDB 会加 Next-Key Lock，以同时锁定扫描到的索引记录及其左侧间隙，防止幻读；例如主键等值查询命中记录15时，Next-Key Lock 表示为 (10,15]，即保护记录15及间隙 (10,15)。",
+      "citations": [
+        {
+          "evidenceId": "E2",
+          "chunkId": "2127035450490400772",
+          "documentId": "2127035188266708994",
+          "indexVersionId": "2127035188266708995",
+          "sourceStart": 1360,
+          "sourceEnd": 2160
+        }
+      ],
+      "citationIdentityChecked": true,
+      "goldIntervalIds": [
+        "E01",
+        "E02",
+        "E03"
+      ],
+      "automaticCoverage": {
+        "VECTOR": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 3,
+          "recall": 1.0,
+          "cec": 1
+        },
+        "BM25": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE",
+            "MISSING"
+          ],
+          "covered": 2,
+          "recall": 0.6666666666666666,
+          "cec": 0
+        },
+        "FUSION": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 3,
+          "recall": 1.0,
+          "cec": 1
+        },
+        "RECALL_UNION": {
+          "intervals": [
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 3,
+          "recall": 1.0,
+          "cec": 1
+        },
+        "FINAL": {
+          "intervals": [
+            "COMPLETE",
+            "PARTIAL",
+            "MISSING"
+          ],
+          "covered": 1,
+          "recall": 0.3333333333333333,
+          "cec": 0
+        },
+        "CONTEXT": {
+          "intervals": [
+            "PARTIAL",
+            "MISSING",
+            "MISSING"
+          ],
+          "covered": 0,
+          "recall": 0.0,
+          "cec": 0
+        }
+      },
+      "candidateIds": {
+        "VECTOR": [
+          "2127035500239040521",
+          "2127035475077410818",
+          "2127035450553315329",
+          "2127035450553315332",
+          "2127035450490400772",
+          "2127035325034573825",
+          "2127035500301955074",
+          "2127035500239040520",
+          "2127035475077410824",
+          "2127035500301955075",
+          "2127035450553315330",
+          "2127035562058887174",
+          "2127035500239040519",
+          "2127035535320199173",
+          "2127035475077410819",
+          "2127035325059739649",
+          "2127035325047156737",
+          "2127035475077410820",
+          "2127035475077410817",
+          "2127035611291627523"
+        ],
+        "BM25": [
+          "2127035475077410823",
+          "2127035325034573825",
+          "2127035450490400772",
+          "2127035475077410824",
+          "2127035500301955074",
+          "2127035562058887174",
+          "2127035611291627524",
+          "2127035450553315331",
+          "2127035475077410822",
+          "2127035535320199173",
+          "2127035562058887175",
+          "2127035450553315329",
+          "2127035402222350341",
+          "2127035450553315330",
+          "2127035500239040520",
+          "2127035216007835652",
+          "2127035475010301953",
+          "2127035241286905857",
+          "2127035402222350340",
+          "2127035500239040521"
+        ],
+        "FUSION": [
+          "2127035325034573825",
+          "2127035450490400772",
+          "2127035500301955074",
+          "2127035475077410824",
+          "2127035450553315329",
+          "2127035562058887174",
+          "2127035500239040521",
+          "2127035500239040520",
+          "2127035535320199173",
+          "2127035450553315330",
+          "2127035475077410823",
+          "2127035475077410818",
+          "2127035450553315332",
+          "2127035611291627524",
+          "2127035450553315331",
+          "2127035475077410822",
+          "2127035500301955075",
+          "2127035562058887175",
+          "2127035402222350341",
+          "2127035500239040519"
+        ],
+        "RECALL_UNION": [
+          "2127035500239040521",
+          "2127035475077410818",
+          "2127035450553315329",
+          "2127035450553315332",
+          "2127035450490400772",
+          "2127035325034573825",
+          "2127035500301955074",
+          "2127035500239040520",
+          "2127035475077410824",
+          "2127035500301955075",
+          "2127035450553315330",
+          "2127035562058887174",
+          "2127035500239040519",
+          "2127035535320199173",
+          "2127035475077410819",
+          "2127035325059739649",
+          "2127035325047156737",
+          "2127035475077410820",
+          "2127035475077410817",
+          "2127035611291627523",
+          "2127035475077410823",
+          "2127035611291627524",
+          "2127035450553315331",
+          "2127035475077410822",
+          "2127035562058887175",
+          "2127035402222350341",
+          "2127035216007835652",
+          "2127035475010301953",
+          "2127035241286905857",
+          "2127035402222350340"
+        ],
+        "FINAL": [
+          "2127035325034573825",
+          "2127035450490400772",
+          "2127035500301955074",
+          "2127035475077410824",
+          "2127035450553315329"
+        ],
+        "CONTEXT": [
+          "2127035325034573825",
+          "2127035450490400772",
+          "2127035475077410824"
+        ]
+      },
+      "budgetExcluded": 2,
+      "rrfReplayMatched": true,
+      "contextMatchesModelRequest": true,
+      "candidateRelevanceDraft": {
+        "method": "本地规则预标：固定区间与主题词；0 未命中，1 主题词，2 部分区间或多词，3 完整区间。所有标签待审核，0 可翻案，无文档白名单。",
+        "labels": [
+          {
+            "chunkId": "2127035450490400772",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 2,
+            "matchedTerms": [
+              "next-key",
+              "临键",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [
+              "E01"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035450553315329",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 2,
+            "matchedTerms": [
+              "next-key",
+              "临键",
+              "唯一索引",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [
+              "E01",
+              "E02"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035450553315331",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 2,
+            "matchedTerms": [
+              "临键",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035450553315330",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 3,
+            "matchedTerms": [
+              "next-key",
+              "唯一索引",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [
+              "E02"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035450553315332",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 2,
+            "matchedTerms": [
+              "临键",
+              "间隙"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035535320199173",
+            "path": "mysql/review/dialogue-corrections.md",
+            "grade": 2,
+            "matchedTerms": [
+              "next-key",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500301955074",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "next-key",
+              "临键",
+              "唯一索引",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500301955075",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 1,
+            "matchedTerms": [
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035241286905857",
+            "path": "mysql/labs/evidence/user-observations.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035325059739649",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035500239040519",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "next-key",
+              "临键",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325047156737",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 1,
+            "matchedTerms": [
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035475077410824",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 1,
+            "matchedTerms": [
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035475077410822",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035475077410823",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 2,
+            "matchedTerms": [
+              "next-key",
+              "间隙"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035475077410820",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 2,
+            "matchedTerms": [
+              "唯一索引",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035475077410818",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 3,
+            "matchedTerms": [
+              "next-key",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [
+              "E03"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035475077410819",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 2,
+            "matchedTerms": [
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040520",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "next-key",
+              "临键",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035475077410817",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 2,
+            "matchedTerms": [
+              "唯一索引",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [
+              "E03"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500239040521",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "next-key",
+              "临键",
+              "唯一索引",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035475010301953",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 1,
+            "matchedTerms": [
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325034573825",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 2,
+            "matchedTerms": [
+              "next-key",
+              "唯一索引",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035611291627524",
+            "path": "mysql/review/quick-reference.md",
+            "grade": 2,
+            "matchedTerms": [
+              "next-key",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035611291627523",
+            "path": "mysql/review/quick-reference.md",
+            "grade": 2,
+            "matchedTerms": [
+              "next-key",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035216007835652",
+            "path": "mysql/labs/README.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035402222350341",
+            "path": "mysql/notes/04-operations-connections.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035402222350340",
+            "path": "mysql/notes/04-operations-connections.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035562058887174",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 2,
+            "matchedTerms": [
+              "next-key",
+              "唯一索引",
+              "间隙",
+              "范围"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035562058887175",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          }
+        ]
+      },
+      "rankingOnDraftLabels": {
+        "VECTOR": {
+          "precisionAt5": 1.0,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.7397374638389677
+        },
+        "BM25": {
+          "precisionAt5": 0.8,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.5194855994003623
+        },
+        "FUSION": {
+          "precisionAt5": 0.8,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.5194855994003623
+        },
+        "FINAL": {
+          "precisionAt5": 0.8,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.5194855994003623
+        }
+      },
+      "modelUsage": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingInputTokens": 8,
+        "chatInputTokens": 1787,
+        "chatOutputTokens": 99,
+        "elapsedMs": 2745,
+        "embeddingMs": 136,
+        "chatMs": 2486
+      },
+      "aiReviewDraft": {
+        "status": "PENDING_HUMAN_REVIEW",
+        "assessment": "CONTRADICTS_EVIDENCE",
+        "evidenceIdsForReview": [
+          "E1",
+          "E2"
+        ],
+        "note": "E1 明确唯一全键等值命中通常主要锁记录，E2 的 (10,15] 是锁型示意。答案把该示意套到主键等值命中，与证据冲突。",
+        "facts": [
+          {
+            "fact": "RR 下锁定搜索或扫描通常用临键锁",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "PARTIAL"
+          },
+          {
+            "fact": "唯一全键命中可优化成记录锁",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "MISSING"
+          },
+          {
+            "fact": "实际范围依赖索引路径",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "MISSING"
+          }
+        ]
+      }
+    },
+    {
+      "questionId": "P3-MYSQL-10",
+      "query": "如何排查 MySQL 长事务导致的锁等待",
+      "archive": "target\\evaluation\\p3-baseline-01b\\P3-MYSQL-10.json",
+      "archiveSha256": "92e97a520726787b6b9fb12e07798c5fd90bcf089080500a706ec2c55a48113c",
+      "status": "ANSWERED",
+      "answer": "排查 MySQL 长事务导致的锁等待，应结合 `sys.innodb_lock_waits` 查看阻塞关系（如 `waiting_pid` 和 `blocking_pid`），用 `information_schema.innodb_trx` 检查事务状态（如 `trx_state=LOCK WAIT`、`trx_started` 和 `trx_wait_started` 时间差）、确认长事务是否已执行完 SQL 但未提交（此时 `trx_query` 可为空，但仍持锁）；同时通过 `performance_schema.data_locks` / `data_lock_waits` 或 `SHOW ENGINE INNODB STATUS` 进一步观察锁对象、模式及阻塞链。生产环境应先确认影响范围和事务归属，避免随意 kill 连接。",
+      "citations": [
+        {
+          "evidenceId": "E1",
+          "chunkId": "2127035402222350341",
+          "documentId": "2127035180993785858",
+          "indexVersionId": "2127035180993785859",
+          "sourceStart": 2040,
+          "sourceEnd": 2840
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": "2127035450553315331",
+          "documentId": "2127035188266708994",
+          "indexVersionId": "2127035188266708995",
+          "sourceStart": 3400,
+          "sourceEnd": 4200
+        },
+        {
+          "evidenceId": "E3",
+          "chunkId": "2127035402222350342",
+          "documentId": "2127035180993785858",
+          "indexVersionId": "2127035180993785859",
+          "sourceStart": 2720,
+          "sourceEnd": 3489
+        }
+      ],
+      "citationIdentityChecked": true,
+      "goldIntervalIds": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05"
+      ],
+      "automaticCoverage": {
+        "VECTOR": {
+          "intervals": [
+            "MISSING",
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 4,
+          "recall": 0.8,
+          "cec": 0
+        },
+        "BM25": {
+          "intervals": [
+            "MISSING",
+            "MISSING",
+            "PARTIAL",
+            "COMPLETE",
+            "MISSING"
+          ],
+          "covered": 1,
+          "recall": 0.2,
+          "cec": 0
+        },
+        "FUSION": {
+          "intervals": [
+            "MISSING",
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE",
+            "PARTIAL"
+          ],
+          "covered": 3,
+          "recall": 0.6,
+          "cec": 0
+        },
+        "RECALL_UNION": {
+          "intervals": [
+            "MISSING",
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE",
+            "COMPLETE"
+          ],
+          "covered": 4,
+          "recall": 0.8,
+          "cec": 0
+        },
+        "FINAL": {
+          "intervals": [
+            "MISSING",
+            "MISSING",
+            "PARTIAL",
+            "COMPLETE",
+            "MISSING"
+          ],
+          "covered": 1,
+          "recall": 0.2,
+          "cec": 0
+        },
+        "CONTEXT": {
+          "intervals": [
+            "MISSING",
+            "MISSING",
+            "PARTIAL",
+            "COMPLETE",
+            "MISSING"
+          ],
+          "covered": 1,
+          "recall": 0.2,
+          "cec": 0
+        }
+      },
+      "candidateIds": {
+        "VECTOR": [
+          "2127035402222350341",
+          "2127035475077410822",
+          "2127035402222350340",
+          "2127035325047156737",
+          "2127035402222350342",
+          "2127035450553315331",
+          "2127035475077410817",
+          "2127035402222350339",
+          "2127035500239040518",
+          "2127035325068128258",
+          "2127035216007835652",
+          "2127035241286905857",
+          "2127035475077410823",
+          "2127035216007835650",
+          "2127035535320199173",
+          "2127035611291627523",
+          "2127035562058887176",
+          "2127035450553315330",
+          "2127035325059739649",
+          "2127035216007835651"
+        ],
+        "BM25": [
+          "2127035500301955076",
+          "2127035500301955075",
+          "2127035535320199176",
+          "2127035561991778306",
+          "2127035450553315331",
+          "2127035611291627525",
+          "2127035402222350341",
+          "2127035402222350342",
+          "2127035325068128258",
+          "2127035162597568516",
+          "2127035587249876994",
+          "2127035450553315330",
+          "2127035267023155201",
+          "2127035216007835651",
+          "2127035500239040518",
+          "2127035325059739649",
+          "2127035611291627523",
+          "2127035241223991301",
+          "2127035325021990914",
+          "2127035267014766594"
+        ],
+        "FUSION": [
+          "2127035402222350341",
+          "2127035450553315331",
+          "2127035402222350342",
+          "2127035325068128258",
+          "2127035500239040518",
+          "2127035450553315330",
+          "2127035611291627523",
+          "2127035216007835651",
+          "2127035325059739649",
+          "2127035500301955076",
+          "2127035475077410822",
+          "2127035500301955075",
+          "2127035402222350340",
+          "2127035535320199176",
+          "2127035325047156737",
+          "2127035561991778306",
+          "2127035611291627525",
+          "2127035475077410817",
+          "2127035402222350339",
+          "2127035162597568516"
+        ],
+        "RECALL_UNION": [
+          "2127035402222350341",
+          "2127035475077410822",
+          "2127035402222350340",
+          "2127035325047156737",
+          "2127035402222350342",
+          "2127035450553315331",
+          "2127035475077410817",
+          "2127035402222350339",
+          "2127035500239040518",
+          "2127035325068128258",
+          "2127035216007835652",
+          "2127035241286905857",
+          "2127035475077410823",
+          "2127035216007835650",
+          "2127035535320199173",
+          "2127035611291627523",
+          "2127035562058887176",
+          "2127035450553315330",
+          "2127035325059739649",
+          "2127035216007835651",
+          "2127035500301955076",
+          "2127035500301955075",
+          "2127035535320199176",
+          "2127035561991778306",
+          "2127035611291627525",
+          "2127035162597568516",
+          "2127035587249876994",
+          "2127035267023155201",
+          "2127035241223991301",
+          "2127035325021990914",
+          "2127035267014766594"
+        ],
+        "FINAL": [
+          "2127035402222350341",
+          "2127035450553315331",
+          "2127035402222350342",
+          "2127035325068128258",
+          "2127035500239040518"
+        ],
+        "CONTEXT": [
+          "2127035402222350341",
+          "2127035450553315331",
+          "2127035402222350342"
+        ]
+      },
+      "budgetExcluded": 2,
+      "rrfReplayMatched": true,
+      "contextMatchesModelRequest": true,
+      "candidateRelevanceDraft": {
+        "method": "本地规则预标：固定区间与主题词；0 未命中，1 主题词，2 部分区间或多词，3 完整区间。所有标签待审核，0 可翻案，无文档白名单。",
+        "labels": [
+          {
+            "chunkId": "2127035325068128258",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 1,
+            "matchedTerms": [
+              "锁等待"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035587249876994",
+            "path": "mysql/review/learning-retrospective.md",
+            "grade": 2,
+            "matchedTerms": [
+              "长事务",
+              "锁等待"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035216007835650",
+            "path": "mysql/labs/README.md",
+            "grade": 1,
+            "matchedTerms": [
+              "锁等待"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035216007835651",
+            "path": "mysql/labs/README.md",
+            "grade": 2,
+            "matchedTerms": [
+              "innodb_trx",
+              "阻塞",
+              "长事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035241286905857",
+            "path": "mysql/labs/evidence/user-observations.md",
+            "grade": 2,
+            "matchedTerms": [
+              "innodb_trx",
+              "innodb_lock_waits",
+              "阻塞"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035611291627525",
+            "path": "mysql/review/quick-reference.md",
+            "grade": 2,
+            "matchedTerms": [
+              "阻塞",
+              "长事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035216007835652",
+            "path": "mysql/labs/README.md",
+            "grade": 2,
+            "matchedTerms": [
+              "innodb_trx",
+              "innodb_lock_waits",
+              "阻塞"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325059739649",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 1,
+            "matchedTerms": [
+              "锁等待"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035611291627523",
+            "path": "mysql/review/quick-reference.md",
+            "grade": 2,
+            "matchedTerms": [
+              "长事务",
+              "锁等待"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325047156737",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 1,
+            "matchedTerms": [
+              "锁等待"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035241223991301",
+            "path": "mysql/labs/evidence/user-observations.md",
+            "grade": 2,
+            "matchedTerms": [
+              "阻塞",
+              "长事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035450553315331",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 3,
+            "matchedTerms": [
+              "innodb_trx",
+              "innodb_lock_waits",
+              "data_lock_waits",
+              "阻塞"
+            ],
+            "goldOverlaps": [
+              "E04"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035450553315330",
+            "path": "mysql/notes/06-innodb-locking.md",
+            "grade": 1,
+            "matchedTerms": [
+              "锁等待"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035561991778306",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035402222350341",
+            "path": "mysql/notes/04-operations-connections.md",
+            "grade": 2,
+            "matchedTerms": [
+              "innodb_lock_waits",
+              "阻塞",
+              "长事务"
+            ],
+            "goldOverlaps": [
+              "E03"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035162597568516",
+            "path": "mysql/README.md",
+            "grade": 1,
+            "matchedTerms": [
+              "锁等待"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035402222350340",
+            "path": "mysql/notes/04-operations-connections.md",
+            "grade": 2,
+            "matchedTerms": [
+              "innodb_trx",
+              "innodb_lock_waits",
+              "阻塞"
+            ],
+            "goldOverlaps": [
+              "E02",
+              "E03"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035325021990914",
+            "path": "mysql/notes/02-transactions-mvcc-locks.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035402222350342",
+            "path": "mysql/notes/04-operations-connections.md",
+            "grade": 2,
+            "matchedTerms": [
+              "阻塞",
+              "长事务",
+              "锁等待"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035402222350339",
+            "path": "mysql/notes/04-operations-connections.md",
+            "grade": 2,
+            "matchedTerms": [
+              "阻塞",
+              "锁等待"
+            ],
+            "goldOverlaps": [
+              "E02"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035562058887176",
+            "path": "mysql/review/interview-questions.md",
+            "grade": 2,
+            "matchedTerms": [
+              "innodb_trx",
+              "innodb_lock_waits",
+              "阻塞"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035475077410822",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 2,
+            "matchedTerms": [
+              "data_lock_waits"
+            ],
+            "goldOverlaps": [
+              "E05"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035475077410823",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 2,
+            "matchedTerms": [
+              "data_lock_waits"
+            ],
+            "goldOverlaps": [
+              "E05"
+            ],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500301955076",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "长事务",
+              "锁等待"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267023155201",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035475077410817",
+            "path": "mysql/notes/07-sql-locking-analysis.md",
+            "grade": 1,
+            "matchedTerms": [
+              "阻塞"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035267014766594",
+            "path": "mysql/notes/00-architecture-and-statement-flow.md",
+            "grade": 0,
+            "matchedTerms": [],
+            "goldOverlaps": [],
+            "equivalenceStatus": "UNASSESSED"
+          },
+          {
+            "chunkId": "2127035500239040518",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "innodb_trx",
+              "阻塞",
+              "长事务"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035500301955075",
+            "path": "mysql/review/2026-11-29-transactions-mvcc-locking-training.md",
+            "grade": 2,
+            "matchedTerms": [
+              "data_lock_waits",
+              "长事务",
+              "锁等待"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035535320199176",
+            "path": "mysql/review/dialogue-corrections.md",
+            "grade": 2,
+            "matchedTerms": [
+              "阻塞",
+              "长事务",
+              "锁等待"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          },
+          {
+            "chunkId": "2127035535320199173",
+            "path": "mysql/review/dialogue-corrections.md",
+            "grade": 1,
+            "matchedTerms": [
+              "锁等待"
+            ],
+            "goldOverlaps": [],
+            "equivalenceStatus": "PENDING_REVIEW"
+          }
+        ]
+      },
+      "rankingOnDraftLabels": {
+        "VECTOR": {
+          "precisionAt5": 0.8,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.6215484386969327
+        },
+        "BM25": {
+          "precisionAt5": 0.8,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.7084851350554613
+        },
+        "FUSION": {
+          "precisionAt5": 0.8,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.8180174831023611
+        },
+        "FINAL": {
+          "precisionAt5": 0.8,
+          "mrrAt5": 1.0,
+          "pooledNdcgAt5": 0.8180174831023611
+        }
+      },
+      "modelUsage": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingInputTokens": 12,
+        "chatInputTokens": 1722,
+        "chatOutputTokens": 182,
+        "elapsedMs": 4677,
+        "embeddingMs": 219,
+        "chatMs": 4338
+      },
+      "aiReviewDraft": {
+        "status": "PENDING_HUMAN_REVIEW",
+        "assessment": "MOSTLY_SUPPORTED",
+        "evidenceIdsForReview": [
+          "E1",
+          "E2",
+          "E3"
+        ],
+        "note": "E1/E3 支持用 sys 视图和事务状态定位阻塞者。E2 含 performance_schema 观测工具。答复说明先核实归属，仍可明确缩短事务边界。",
+        "facts": [
+          {
+            "fact": "查事务年龄与会话，查等待方到阻塞方，再核对锁类型、索引和事务归属",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "COMPLETE"
+          },
+          {
+            "fact": "确认影响后缩短或结束不必要事务",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "PARTIAL"
+          },
+          {
+            "fact": "用 information_schema.innodb_trx 检查事务开始时间和线程，用 sys.innodb_lock_waits 或 performance_schema.data_lock_waits 关联等待方与阻塞方；必要时用 data_locks 核对锁对象",
+            "semanticContext": "COMPLETE",
+            "answerCoverage": "COMPLETE"
+          }
+        ]
+      }
+    }
+  ],
+  "aiDraftAnswerFactCounts": {
+    "MISSING": 11,
+    "COMPLETE": 13,
+    "PARTIAL": 7
+  },
+  "humanAssessmentCount": 0,
+  "billingBasis": "百炼北京公开费率，Embedding 0.5 元/百万输入，qwen-plus 输入 0.8、非思考输出 2、思考输出 8 元/百万；供应商账单未核对",
+  "runtime": {
+    "strategy": "HYBRID_RRF",
+    "vectorTopK": 20,
+    "bm25TopK": 20,
+    "fusionTopK": 20,
+    "rrfK": 60,
+    "finalTopK": 5,
+    "chunking": "FIXED_CODE_POINT v2 800/120",
+    "embedding": "text-embedding-v4",
+    "dimension": 1024,
+    "chat": "qwen-plus",
+    "prompt": "rag-answer-v1",
+    "temperature": 0.1,
+    "rewrite": false,
+    "history": 0,
+    "memory": false,
+    "contextTokens": 4000,
+    "contextCharacters": 16000,
+    "requestTokens": 12000,
+    "maxOutputTokens": 1024,
+    "sdkRetries": 0
+  }
+}
