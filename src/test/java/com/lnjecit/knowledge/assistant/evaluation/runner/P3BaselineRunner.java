@@ -141,8 +141,21 @@ public final class P3BaselineRunner {
                     case HYBRID_RRF -> new RrfFusionService().fuse(vector, bm25, requested);
                     default -> throw new IllegalArgumentException("P3_UNSUPPORTED_REPLAY_STRATEGY");
                 };
+        return finalPrefix(ranked, requested.finalTopK());
+    }
+
+    static List<RankedChunk> fusedPool(RagTrace trace, Map<Long, RankedChunk> chunks) {
+        RetrievalParameters parameters = RetrievalParameters.defaults();
+        return new RrfFusionService()
+                .fuse(
+                        channel(trace, Phase.VECTOR, parameters.vectorTopK(), chunks),
+                        channel(trace, Phase.BM25, parameters.bm25TopK(), chunks),
+                        parameters);
+    }
+
+    static List<RankedChunk> finalPrefix(List<RankedChunk> ranked, int topK) {
         List<RankedChunk> result = new java.util.ArrayList<>();
-        for (RankedChunk chunk : ranked.subList(0, Math.min(requested.finalTopK(), ranked.size())))
+        for (RankedChunk chunk : ranked.subList(0, Math.min(topK, ranked.size())))
             result.add(new RankedChunk(
                     chunk.chunkId(),
                     chunk.documentId(),
@@ -157,7 +170,7 @@ public final class P3BaselineRunner {
                     chunk.bm25Rank(),
                     chunk.bm25Score(),
                     chunk.rrfScore(),
-                    null,
+                    chunk.rerankScore(),
                     result.size() + 1));
         return List.copyOf(result);
     }

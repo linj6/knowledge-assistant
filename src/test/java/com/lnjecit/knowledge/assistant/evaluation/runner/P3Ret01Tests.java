@@ -36,7 +36,7 @@ class P3Ret01Tests {
     private static final Path OUTPUT = Path.of("target/evaluation/p3-ret-01");
     private static final ContextBuilder BUILDER = new ContextBuilder(new ContextProperties());
 
-    private record Input(
+    record Input(
             Question question,
             JsonNode baseline,
             RagTrace trace,
@@ -47,9 +47,38 @@ class P3Ret01Tests {
     @EnabledIfSystemProperty(named = "p3.ret01", matches = "true")
     void replayFrozenMatrix() throws Exception {
         JsonNode baseline = read(Path.of("evaluation/p3-baseline-01b/results.json"));
-        Path goldFile = GOLD.resolve("gold.json");
-        assertEquals(baseline.path("goldSha256").asText(), sha256(Files.readAllBytes(goldFile)));
-        List<Source> sources = read(GOLD.resolve("published-snapshot.json"))
+        List<Input> inputs = loadInputs(baseline);
+        List<Source> sources = sources();
+        // 十题基准全部通过后，才执行其他配置。
+        ObjectNode output = LiveEvaluationRunner.JSON.createObjectNode();
+        output.put("snapshotHash", baseline.path("snapshotHash").asText());
+        output.put("goldSha256", baseline.path("goldSha256").asText());
+        ObjectNode hashes = output.putObject("archiveHashes");
+        for (Input input : inputs) {
+            hashes.put(
+                    input.question().questionId(),
+                    input.baseline().path("archiveSha256").asText());
+        }
+        ArrayNode configs = output.putArray("configurations");
+        configs.add(run(inputs, sources, RetrievalStrategy.HYBRID_RRF, 60, 5, true));
+        for (RetrievalStrategy strategy :
+                List.of(RetrievalStrategy.VECTOR, RetrievalStrategy.BM25, RetrievalStrategy.HYBRID_RRF)) {
+            for (int rrfK : strategy == RetrievalStrategy.HYBRID_RRF ? List.of(20, 60) : List.of(60)) {
+                for (int topK : List.of(5, 10, 15, 20)) {
+                    if (strategy == RetrievalStrategy.HYBRID_RRF && rrfK == 60 && topK == 5) continue;
+                    configs.add(run(inputs, sources, strategy, rrfK, topK, false));
+                }
+            }
+        }
+        assertEquals(16, configs.size());
+        Files.createDirectories(OUTPUT);
+        LiveEvaluationRunner.JSON
+                .writerWithDefaultPrettyPrinter()
+                .writeValue(OUTPUT.resolve("replay.json").toFile(), output);
+    }
+
+    static List<Source> sources() throws Exception {
+        return read(GOLD.resolve("published-snapshot.json"))
                 .path("documents")
                 .valueStream()
                 .map(doc -> new Source(
@@ -58,6 +87,11 @@ class P3Ret01Tests {
                         doc.path("path").asText(),
                         doc.path("sourceSha256").asText()))
                 .toList();
+    }
+
+    static List<Input> loadInputs(JsonNode baseline) throws Exception {
+        Path goldFile = GOLD.resolve("gold.json");
+        assertEquals(baseline.path("goldSha256").asText(), sha256(Files.readAllBytes(goldFile)));
         List<Question> questions = P3BaselineRunner.load(goldFile).questions();
         assertEquals(10, questions.size());
         List<Input> inputs = new ArrayList<>();
@@ -104,32 +138,7 @@ class P3Ret01Tests {
             inputs.add(new Input(question, expected, trace, chunks, execution.path("context")));
         }
 
-        // 十题基准全部通过后，才执行其他配置。
-        ObjectNode output = LiveEvaluationRunner.JSON.createObjectNode();
-        output.put("snapshotHash", baseline.path("snapshotHash").asText());
-        output.put("goldSha256", baseline.path("goldSha256").asText());
-        ObjectNode hashes = output.putObject("archiveHashes");
-        for (Input input : inputs) {
-            hashes.put(
-                    input.question().questionId(),
-                    input.baseline().path("archiveSha256").asText());
-        }
-        ArrayNode configs = output.putArray("configurations");
-        configs.add(run(inputs, sources, RetrievalStrategy.HYBRID_RRF, 60, 5, true));
-        for (RetrievalStrategy strategy :
-                List.of(RetrievalStrategy.VECTOR, RetrievalStrategy.BM25, RetrievalStrategy.HYBRID_RRF)) {
-            for (int rrfK : strategy == RetrievalStrategy.HYBRID_RRF ? List.of(20, 60) : List.of(60)) {
-                for (int topK : List.of(5, 10, 15, 20)) {
-                    if (strategy == RetrievalStrategy.HYBRID_RRF && rrfK == 60 && topK == 5) continue;
-                    configs.add(run(inputs, sources, strategy, rrfK, topK, false));
-                }
-            }
-        }
-        assertEquals(16, configs.size());
-        Files.createDirectories(OUTPUT);
-        LiveEvaluationRunner.JSON
-                .writerWithDefaultPrettyPrinter()
-                .writeValue(OUTPUT.resolve("replay.json").toFile(), output);
+        return List.copyOf(inputs);
     }
 
     private static ObjectNode run(
@@ -199,11 +208,11 @@ class P3Ret01Tests {
         return config;
     }
 
-    private static JsonNode read(Path path) throws Exception {
+    static JsonNode read(Path path) throws Exception {
         return LiveEvaluationRunner.JSON.readTree(Files.readAllBytes(path));
     }
 
-    private static String sha256(byte[] bytes) throws Exception {
+    static String sha256(byte[] bytes) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
     }
 }
