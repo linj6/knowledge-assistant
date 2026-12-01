@@ -20,9 +20,31 @@
     </insert>
 
     <select id="findTrace" resultType="java.lang.String">
-        SELECT t.trace::text
+        SELECT (CASE WHEN sources.metadata IS NULL THEN t.trace
+                     ELSE t.trace || jsonb_build_object('candidateSources', sources.metadata)
+                END)::text
         FROM rag_trace t
         JOIN chat_message m ON m.id = t.assistant_message_id
+        JOIN chat_conversation conv ON conv.id = m.conversation_id
+        LEFT JOIN LATERAL (
+            SELECT jsonb_object_agg(chunk.id::text,
+                       jsonb_build_object('filename', doc.filename, 'headingPath', chunk.heading_path)) AS metadata
+            FROM (
+                SELECT DISTINCT value #&gt;&gt; '{}' AS id
+                FROM jsonb_path_query(t.trace,
+                    '$.retrieval.diagnostics.stages[*].candidates[*].chunkId') AS value
+                UNION
+                SELECT value #&gt;&gt; '{}' FROM jsonb_path_query(t.trace, '$.retrieval.finalChunkIds[*]') AS value
+                UNION
+                SELECT value #&gt;&gt; '{}' FROM jsonb_path_query(t.trace, '$.context.evidence[*].chunkId') AS value
+            ) ids
+            JOIN document_chunk chunk ON chunk.id = CASE
+                WHEN ids.id ~ '^[0-9]{1,19}$' AND ids.id::numeric &lt;= 9223372036854775807
+                THEN ids.id::bigint END
+                AND chunk.knowledge_base_id = conv.knowledge_base_id
+            JOIN document doc ON doc.id = chunk.document_id
+                AND doc.knowledge_base_id = conv.knowledge_base_id AND doc.deleted_at IS NULL
+        ) sources ON TRUE
         WHERE m.id = #{assistantId}
           AND m.conversation_id = #{conversationId}
           AND m.role = 'ASSISTANT'

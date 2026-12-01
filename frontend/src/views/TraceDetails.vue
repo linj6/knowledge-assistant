@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ElTabs, ElTabPane } from 'element-plus';
-import { computed, ref, toRef, watch } from 'vue';
+import { ref, toRef, watch } from 'vue';
 import { useTrace } from '../trace';
+import TraceCandidates from './TraceCandidates.vue';
 import TraceText from './TraceText.vue';
 
 const props = defineProps<{ path: string }>();
@@ -23,11 +24,6 @@ const states: Record<string, string> = {
     FAILED: '失败',
     CANCELLED: '已取消',
 };
-const candidateTexts = computed(() =>
-    new Map(Object.entries(trace.value?.candidateTexts ?? {}).map(([phase, candidates]) =>
-        [phase, new Map(candidates.map(({ chunkId, content }) => [chunkId, content]))],
-    )),
-);
 </script>
 
 <template>
@@ -83,20 +79,7 @@ const candidateTexts = computed(() =>
                             <dt>{{ key }}</dt><dd>{{ value ?? '—' }}</dd>
                         </template>
                     </dl>
-                    <p>最终候选 {{ trace.retrieval.finalChunkIds.join('、') || '无' }}</p>
-                    <details v-for="stage in trace.retrieval.diagnostics?.stages" :key="stage.phase">
-                        <summary>{{ stage.phase }} · {{ stage.elapsedMillis }} ms · {{ stage.candidates.length }} 项</summary>
-                        <ol class="trace-candidates">
-                            <li v-for="candidate in stage.candidates" :key="candidate.chunkId">
-                                排名 {{ candidate.rank }} · Chunk {{ candidate.chunkId }} · 分数 {{ candidate.score ?? '未记录' }}
-                                <TraceText
-                                    v-if="candidateTexts.get(stage.phase)?.has(candidate.chunkId)"
-                                    label="候选正文快照"
-                                    :snapshot="candidateTexts.get(stage.phase)!.get(candidate.chunkId)!"
-                                />
-                            </li>
-                        </ol>
-                    </details>
+                    <TraceCandidates :trace="trace" />
                 </template>
                 <p v-else class="muted">未记录检索结果。</p>
             </el-tab-pane>
@@ -155,10 +138,6 @@ const candidateTexts = computed(() =>
 .trace-fields dd {
     margin: 0;
 }
-.trace-candidates {
-    padding-left: 20px;
-}
-.trace-candidates li,
 article {
     margin-block: 8px;
 }

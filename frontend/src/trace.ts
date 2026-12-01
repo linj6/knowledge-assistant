@@ -50,6 +50,7 @@ export type RagTrace = {
     } | null;
     modelCalls: ModelCall[];
     overall: { status: string | null; error: string | null; failureType: string | null; citationCount: number };
+    candidateSources?: Record<string, { filename: string; headingPath: string | null }>;
     candidateTexts: Record<string, { chunkId: Id; content: TraceText }[]>;
 };
 
