@@ -120,14 +120,29 @@ public final class P3BaselineRunner {
 
     public static List<RankedChunk> replay(
             RagTrace trace, Map<Long, RankedChunk> sourceChunks, RetrievalParameters requested) {
+        return replay(trace, sourceChunks, RetrievalStrategy.HYBRID_RRF, requested);
+    }
+
+    static List<RankedChunk> replay(
+            RagTrace trace,
+            Map<Long, RankedChunk> sourceChunks,
+            RetrievalStrategy strategy,
+            RetrievalParameters requested) {
+        requested.validate(strategy);
         RetrievalParameters recorded = trace.retrieval().parameters();
         if (requested.vectorTopK() > recorded.vectorTopK() || requested.bm25TopK() > recorded.bm25TopK())
             throw new IllegalArgumentException("P3_REPLAY_DEPTH_EXCEEDS_CAPTURE");
         List<RankedChunk> vector = channel(trace, Phase.VECTOR, requested.vectorTopK(), sourceChunks);
         List<RankedChunk> bm25 = channel(trace, Phase.BM25, requested.bm25TopK(), sourceChunks);
-        List<RankedChunk> fused = new RrfFusionService().fuse(vector, bm25, requested);
+        List<RankedChunk> ranked =
+                switch (strategy) {
+                    case VECTOR -> vector;
+                    case BM25 -> bm25;
+                    case HYBRID_RRF -> new RrfFusionService().fuse(vector, bm25, requested);
+                    default -> throw new IllegalArgumentException("P3_UNSUPPORTED_REPLAY_STRATEGY");
+                };
         List<RankedChunk> result = new java.util.ArrayList<>();
-        for (RankedChunk chunk : fused.subList(0, Math.min(requested.finalTopK(), fused.size())))
+        for (RankedChunk chunk : ranked.subList(0, Math.min(requested.finalTopK(), ranked.size())))
             result.add(new RankedChunk(
                     chunk.chunkId(),
                     chunk.documentId(),
