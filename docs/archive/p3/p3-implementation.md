@@ -153,3 +153,7 @@ P2.6 已并入 main。本计划基于 `1de5c242b795ec2438a8e6d32d47b8d7331fe266`
 
 - 已验收十题冻结候选的 16 组对照。原配置逐题复现通过。保留 [汇总、逐题数据和复算入口](../../../evaluation/p3-ret-01/README.md)，语义草案继续待独立人工确认。
 - VECTOR Final 5 的 Context Gold Recall 为 32%，原基线为 7%。增加 Final 深度未提高注入区间覆盖。下一轮在相同候选和预算上比较 Rerank，再测 Evidence 预算敏感性。
+### RET-02 实施记录
+
+- 实验审核通过，归档 [实验报告、汇总和逐题数据](../../../evaluation/p3-ret-02/README.md)。语义标注继续待独立人工确认。
+- Final 5 / 4k 下，VECTOR、Rerank、RRF 的 Context Gold Recall 分别为 32.00%、20.83%、7.00%。VECTOR Final 20 / 8k 为 42.33%。RET-03 使用两档 VECTOR 与已归档基线比较真实回答。
