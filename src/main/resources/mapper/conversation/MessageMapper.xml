@@ -8,6 +8,26 @@
         <result property="memoryTrace" column="memory_trace" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
     </resultMap>
 
+    <insert id="insertTrace">
+        INSERT INTO rag_trace (assistant_message_id, trace)
+        SELECT id, CAST(#{trace} AS jsonb)
+        FROM chat_message
+        WHERE id = #{assistantId}
+          AND role = 'ASSISTANT'
+          AND status = #{status}
+          AND status IN ('ANSWERED', 'INSUFFICIENT_EVIDENCE', 'FAILED', 'CANCELLED')
+        ON CONFLICT (assistant_message_id) DO NOTHING
+    </insert>
+
+    <select id="findTrace" resultType="java.lang.String">
+        SELECT t.trace::text
+        FROM rag_trace t
+        JOIN chat_message m ON m.id = t.assistant_message_id
+        WHERE m.id = #{assistantId}
+          AND m.conversation_id = #{conversationId}
+          AND m.role = 'ASSISTANT'
+    </select>
+
     <select id="selectRecentAnsweredTurns"
             resultType="com.lnjecit.knowledge.assistant.conversation.dto.HistoryTurn">
         SELECT question.content AS question, answer.content AS answer
