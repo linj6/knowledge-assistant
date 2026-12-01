@@ -14,7 +14,6 @@ import com.lnjecit.knowledge.assistant.rag.RagService;
 import com.lnjecit.knowledge.assistant.rag.model.RagAnswer;
 import com.lnjecit.knowledge.assistant.rag.trace.RagTrace;
 import com.lnjecit.knowledge.assistant.rag.trace.RagTraceCapture;
-import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
@@ -306,14 +305,7 @@ public class TurnExecutor {
             }
             ModelCallCancellation.checkpoint();
             RagAnswer answer = rag.answer(
-                    task.knowledgeBaseId,
-                    turn.question(),
-                    RetrievalStrategy.HYBRID_RRF,
-                    null,
-                    history,
-                    memory,
-                    task.mode,
-                    task::deliverTrace);
+                    task.knowledgeBaseId, turn.question(), null, null, history, memory, task.mode, task::deliverTrace);
             result = new Message();
             result.setStatus(MessageStatus.valueOf(answer.status().name()));
             result.setContent(answer.answer());

@@ -47,11 +47,21 @@ public class RagService {
     private final AnswerGenerator generator;
     private final QueryRewriter rewriter;
     private final boolean queryRewriteEnabled;
+    private final RetrievalStrategy defaultStrategy;
     private final StructuredOutputParser parser = new StructuredOutputParser();
     private final CitationValidator validator = new CitationValidator();
 
     public RagService(RetrievalService retrieval, ContextBuilder contexts, AnswerGenerator generator) {
         this(retrieval, contexts, generator, null, false);
+    }
+
+    public RagService(
+            RetrievalService retrieval,
+            ContextBuilder contexts,
+            AnswerGenerator generator,
+            QueryRewriter rewriter,
+            boolean queryRewriteEnabled) {
+        this(retrieval, contexts, generator, rewriter, queryRewriteEnabled, RetrievalStrategy.HYBRID_RRF);
     }
 
     @Autowired
@@ -60,12 +70,14 @@ public class RagService {
             ContextBuilder contexts,
             AnswerGenerator generator,
             QueryRewriter rewriter,
-            @Value("${assistant.rag.query-rewrite.enabled:false}") boolean queryRewriteEnabled) {
+            @Value("${assistant.rag.query-rewrite.enabled:false}") boolean queryRewriteEnabled,
+            @Value("${assistant.retrieval.default-strategy:HYBRID_RRF}") RetrievalStrategy defaultStrategy) {
         this.retrieval = retrieval;
         this.contexts = contexts;
         this.generator = generator;
         this.rewriter = rewriter;
         this.queryRewriteEnabled = queryRewriteEnabled;
+        this.defaultStrategy = defaultStrategy;
     }
 
     public RagAnswer answer(
@@ -231,7 +243,7 @@ public class RagService {
             throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
         }
         validateQuestion(question);
-        RetrievalStrategy requested = strategy == null ? RetrievalStrategy.HYBRID_RRF : strategy;
+        RetrievalStrategy requested = strategy == null ? defaultStrategy : strategy;
         RetrievalParameters resolved = parameters == null ? RetrievalParameters.defaults() : parameters;
         try {
             resolved.validate(requested);

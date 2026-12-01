@@ -14,7 +14,7 @@ import java.util.List;
 public record RetrievalSearchRequest(
         @NotNull @Positive Long knowledgeBaseId,
         @NotBlank String query,
-        @NotNull @Size(min = 1, max = 4) List<@NotNull RetrievalStrategy> strategies,
+        @Size(min = 1, max = 4) List<@NotNull RetrievalStrategy> strategies,
         @Valid Parameters parameters) {
     public record Parameters(
             @NotNull Integer vectorTopK,

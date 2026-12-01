@@ -39,6 +39,8 @@ spring:
     enabled: true
     baseline-on-migrate: false
 assistant:
+  retrieval:
+    default-strategy: HYBRID_RRF
   git:
     # 默认关闭。启用 local Profile 时，可在 config/application-local.yml 中覆盖。
     enabled: false

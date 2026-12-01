@@ -53,7 +53,7 @@ watch(
 const query = ref('');
 const topK = ref(5);
 const compare = ref(false);
-const strategy = ref<Strategy>('HYBRID_RRF');
+const strategy = ref<Strategy | 'default'>('default');
 const selected = ref<Strategy[]>(['VECTOR', 'BM25', 'HYBRID_RRF']);
 const busy = ref(false);
 const results = ref<Result[]>([]);
@@ -68,8 +68,8 @@ async function run() {
         topK.value > 100
     )
         return;
-    const modes = compare.value ? [...selected.value] : [strategy.value];
-    if (!modes.length) return;
+    const modes = compare.value ? [...selected.value] : strategy.value === 'default' ? undefined : [strategy.value];
+    if (compare.value && !modes?.length) return;
     const current = library.value;
     const question = query.value.trim();
     const limit = topK.value;
@@ -131,7 +131,8 @@ async function run() {
             </div>
             <label v-if="!compare"
                 >检索策略<el-select v-model="strategy"
-                    ><el-option v-for="mode in strategies" :key="mode" :value="mode" :label="mode" /></el-select
+                    ><el-option value="default" label="服务端默认" />
+                    <el-option v-for="mode in strategies" :key="mode" :value="mode" :label="mode" /></el-select
             ></label>
             <div v-else class="toolbar">
                 <label v-for="mode in strategies" :key="mode" class="inline pill"

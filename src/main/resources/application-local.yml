@@ -5,6 +5,8 @@ spring:
     username: ka
     password: replace-with-local-password
 assistant:
+  retrieval:
+    default-strategy: VECTOR
   worker:
     enabled: false
   elasticsearch:
