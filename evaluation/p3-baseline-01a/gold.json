@@ -1,0 +1,550 @@
+{
+  "schemaVersion": 1,
+  "gitCommit": "ee20bb48ce096ff8804b2f47f1087338fc313429",
+  "knowledgeBaseId": "2127024483081752577",
+  "snapshotHash": "72066f15a7f3b6ab8f70da01c3ed37097754da3a59c73ed93f40a96db91e0531",
+  "sources": [
+    {
+      "path": "mysql/notes/02-transactions-mvcc-locks.md",
+      "sha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+      "indexVersionId": "2127035167421018115",
+      "publicationStatus": "VERIFIED",
+      "documentId": "2127035167421018114"
+    },
+    {
+      "path": "mysql/notes/03-logs-recovery.md",
+      "sha256": "64348d2ff393b3878d1677e658ef29ca5059342fb23613f1e6f2cd800b122ae8",
+      "indexVersionId": "2127035176673652739",
+      "publicationStatus": "VERIFIED",
+      "documentId": "2127035176673652738"
+    },
+    {
+      "path": "mysql/notes/06-innodb-locking.md",
+      "sha256": "c910ecbe518f911bffd85f8977a803d44975eb157919d218a2c84c710c7f847d",
+      "indexVersionId": "2127035188266708995",
+      "publicationStatus": "VERIFIED",
+      "documentId": "2127035188266708994"
+    },
+    {
+      "path": "mysql/notes/07-sql-locking-analysis.md",
+      "sha256": "83e85c79850eea14c49333844d4c1298533c6af074238b7cb0ac1b9ceb1124ec",
+      "indexVersionId": "2127035192507150339",
+      "publicationStatus": "VERIFIED",
+      "documentId": "2127035192507150338"
+    },
+    {
+      "path": "mysql/notes/04-operations-connections.md",
+      "sha256": "a7a493148fafae10f33b69dd92e3f74e7dadd1f4cdc0948eed40463ebb3ddac8",
+      "indexVersionId": "2127035180993785859",
+      "publicationStatus": "VERIFIED",
+      "documentId": "2127035180993785858"
+    }
+  ],
+  "questions": [
+    {
+      "questionId": "P3-MYSQL-01",
+      "query": "MySQL 事务",
+      "requiredFacts": [
+        "事务是一组数据库操作的提交或回滚单位",
+        "ACID 分别表示整体生效或撤销、合法状态转换、并发隔离和已提交修改可恢复",
+        "RU、RC、RR、SERIALIZABLE 提供不同隔离保证，InnoDB 默认 RR"
+      ],
+      "optionalFacts": [
+        "可简述 Undo、redo、MVCC 和锁"
+      ],
+      "conditions": "概览即可；业务一致性仍依赖正确逻辑与约束，不要求深入解释内部机制",
+      "expectedAnswerability": "ANSWERABLE_FROM_FROZEN_SOURCE",
+      "publishedAnswerability": "EXPECTED_ANSWERABLE",
+      "reviewStatus": "FROZEN",
+      "evidence": [
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 199,
+          "sourceEnd": 343,
+          "lineStart": 7,
+          "lineEnd": 7,
+          "quote": "事务把一组数据库操作当作提交或回滚的单位。原子性保证这组**已经正确写出的**数据库修改整体生效或撤销；它不会自动证明“转账两边金额恰好相等”之类的业务不变量。比如程序仅对付款方减 10 后提交，数据库可完全原子地提交一个业务错误；程序必须同时写收款方并检查结果，必要时用约束和幂等控制。",
+          "evidenceId": "E01"
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 609,
+          "sourceEnd": 826,
+          "lineStart": 15,
+          "lineEnd": 18,
+          "quote": "| A 原子性 | 事务中的修改整体提交或回滚；Undo 支持撤销，崩溃恢复也依赖日志与事务状态 |\n| C 一致性 | 从一个符合约束和业务规则的状态变到另一个合法状态；数据库约束、事务机制和正确业务逻辑共同保障 |\n| I 隔离性 | 并发事务按照选定隔离级别限制相互影响；主要依靠 MVCC 和锁 |\n| D 持久性 | 成功提交的修改在故障后可恢复；依赖 redo、正确刷盘及存储可靠性，启用 binlog 时还需协调提交 |",
+          "evidenceId": "E02"
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 1054,
+          "sourceEnd": 1505,
+          "lineStart": 26,
+          "lineEnd": 33,
+          "quote": "| SQL 标准隔离级别 | 脏读 | 不可重复读 | 幻读 |\n| --- | --- | --- | --- |\n| READ UNCOMMITTED (RU) | 允许 | 允许 | 允许 |\n| READ COMMITTED (RC) | 禁止 | 允许 | 允许 |\n| REPEATABLE READ (RR) | 禁止 | 禁止 | 允许 |\n| SERIALIZABLE | 禁止 | 禁止 | 禁止 |\n\nInnoDB 默认 RR：普通一致性读复用快照，锁定读依靠索引范围锁保护谓词；不能把二者混用视作同一快照，也不能据此声称 RR 等同串行化。例如 A 首次普通读查不到 id=15，B 插入 15 并提交，A 当前读可以看到 15；若 A 更新该行，之后普通读还能看见自己的修改。这里是不同读取语义及自身写入可见性，并非同一固定快照自动更新。串行化要求结果等价于某个串行顺序，不是一次只能运行一个事务；InnoDB 在该级别下显式事务中的普通 SELECT 通常转换成共享锁定读。",
+          "evidenceId": "E03"
+        }
+      ]
+    },
+    {
+      "questionId": "P3-MYSQL-02",
+      "query": "MySQL 事务原理",
+      "requiredFacts": [
+        "执行写入时，Undo 保留撤销及重建旧版本所需信息",
+        "读取时 MVCC 结合 Read View 和 Undo 查找可见版本；修改及锁定读使用锁处理竞争",
+        "提交时满足日志持久化条件，redo 允许已提交修改在脏页延迟刷盘时恢复",
+        "回滚以 Undo 撤销未提交修改；保护修改的锁通常到提交或回滚才释放"
+      ],
+      "optionalFacts": [
+        "WAL 原因及启用 binlog 时的提交协调"
+      ],
+      "conditions": "限 MySQL 8.0 InnoDB 逻辑流程；持久性依赖刷盘与可靠存储，原文未实测断电",
+      "expectedAnswerability": "ANSWERABLE_FROM_FROZEN_SOURCE",
+      "publishedAnswerability": "EXPECTED_ANSWERABLE",
+      "reviewStatus": "FROZEN",
+      "evidence": [
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 1849,
+          "sourceEnd": 2027,
+          "lineStart": 47,
+          "lineEnd": 47,
+          "quote": "Undo 不只是“出错时回滚”的工具：一致性读还用它找到对本次读取可见的旧版本。Read View 是一次一致性读判断**哪些其他事务的版本可见**的视图。可直观理解为：建视图时已经提交的其他事务通常可见，当时仍活跃的事务不可见；本事务自己的修改可读。实际判断还依据版本的事务 ID、活跃事务集合及其上下界。面试第一轮应会按时间线判断，不必死记这些字段名。",
+          "evidenceId": "E01"
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 2405,
+          "sourceEnd": 2539,
+          "lineStart": 59,
+          "lineEnd": 59,
+          "quote": "假设事务100插入 age=20，事务200更新为25，事务300更新为30。每次更新先保留恢复旧版本所需的 Undo 信息（包含旧事务信息和旧回滚指针），当前聚簇记录写入新值及事务信息。以下是逻辑版本而非 Undo 文件物理布局；历史版本是否尚在取决于 Purge。",
+          "evidenceId": "E02"
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 5808,
+          "sourceEnd": 6016,
+          "lineStart": 150,
+          "lineEnd": 150,
+          "quote": "若 B 更新 70 **尚未提交**，A 的普通 SELECT 通常不必等这条记录的 X 锁，依旧读可见的旧版本 100；A 的 `FOR UPDATE` 则必须等 B 释放冲突锁，B 提交后通常见 70，若 B 回滚则重新按当时状态判断。所谓“当前读”也不能承诺无等待，且不能把它简单等同于在旧 RR 快照上加锁。当前读与此前快照读混用时可能看到不同时间的状态；设计业务逻辑时需明确要锁定哪条记录及竞争时如何处理。",
+          "evidenceId": "E03"
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 8058,
+          "sourceEnd": 8235,
+          "lineStart": 187,
+          "lineEnd": 187,
+          "quote": "用于保护修改及 RR 锁定读的锁通常持有到事务提交或回滚；RC 下非匹配记录锁可能提前释放，特殊语句锁也有不同生命周期。事务内等待 10 秒第三方服务，即使 UPDATE 自身只花几毫秒，也会延长其他请求的锁等待。将外部调用从数据库事务中移出时，必须明确“数据库提交了但第三方失败”如何用状态、幂等重试或可靠消息补偿，不能假设外部系统和本地事务天然原子。",
+          "evidenceId": "E04"
+        },
+        {
+          "path": "mysql/notes/03-logs-recovery.md",
+          "sourceSha256": "64348d2ff393b3878d1677e658ef29ca5059342fb23613f1e6f2cd800b122ae8",
+          "sourceStart": 880,
+          "sourceEnd": 1098,
+          "lineStart": 17,
+          "lineEnd": 17,
+          "quote": "简化流程是“内存修改 → 写必要的 redo/undo 信息 → 提交协同与日志持久化 → 给客户端成功 → 日后刷脏页”。实际缓存、组提交和 IO 调度比此图复杂，面试不必把这条逻辑顺序当成逐条同步物理写顺序。若提交所需日志已可靠保存，崩溃后即使数据文件仍是 100，也可通过 redo 使已提交的 90 恢复；未提交修改则用 Undo 撤销或使其不可见。持久性承诺来自**可恢复的持久日志及提交状态**，不是要求每次提交立即刷整页。",
+          "evidenceId": "E05"
+        },
+        {
+          "path": "mysql/notes/03-logs-recovery.md",
+          "sourceSha256": "64348d2ff393b3878d1677e658ef29ca5059342fb23613f1e6f2cd800b122ae8",
+          "sourceStart": 3079,
+          "sourceEnd": 3255,
+          "lineStart": 70,
+          "lineEnd": 70,
+          "quote": "主动 `ROLLBACK` 要撤销事务未提交的逻辑修改，主要依靠 Undo；已提交但脏页未刷的意外宕机靠 redo 重放并判定提交状态；误删数据后要回到历史业务时点，通常从可用备份恢复再应用需要范围的 binlog。binlog 单独不能从零凭空还原没有备份的所有历史状态。也不要把“Undo 让普通读看到旧版本”描述为每次查询先把数据库真实数据回滚。",
+          "evidenceId": "E06"
+        }
+      ]
+    },
+    {
+      "questionId": "P3-MYSQL-03",
+      "query": "ACID 四个特性及 InnoDB 实现机制",
+      "requiredFacts": [
+        "原子性：修改整体提交或回滚，Undo 支持撤销",
+        "一致性：保持合法状态，由数据库约束、事务机制和正确业务逻辑共同保障",
+        "隔离性：按选定级别限制并发影响，主要依靠 MVCC 和锁",
+        "持久性：提交成功的修改可在故障后恢复，依赖 redo、刷盘和存储"
+      ],
+      "optionalFacts": [
+        "启用 binlog 时协调提交"
+      ],
+      "conditions": "正确业务逻辑及可靠刷盘不可省略",
+      "expectedAnswerability": "ANSWERABLE_FROM_FROZEN_SOURCE",
+      "publishedAnswerability": "EXPECTED_ANSWERABLE",
+      "reviewStatus": "FROZEN",
+      "evidence": [
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 609,
+          "sourceEnd": 659,
+          "lineStart": 15,
+          "lineEnd": 15,
+          "quote": "| A 原子性 | 事务中的修改整体提交或回滚；Undo 支持撤销，崩溃恢复也依赖日志与事务状态 |",
+          "evidenceId": "E01"
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 660,
+          "sourceEnd": 718,
+          "lineStart": 16,
+          "lineEnd": 16,
+          "quote": "| C 一致性 | 从一个符合约束和业务规则的状态变到另一个合法状态；数据库约束、事务机制和正确业务逻辑共同保障 |",
+          "evidenceId": "E02"
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 719,
+          "sourceEnd": 762,
+          "lineStart": 17,
+          "lineEnd": 17,
+          "quote": "| I 隔离性 | 并发事务按照选定隔离级别限制相互影响；主要依靠 MVCC 和锁 |",
+          "evidenceId": "E03"
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 763,
+          "sourceEnd": 826,
+          "lineStart": 18,
+          "lineEnd": 18,
+          "quote": "| D 持久性 | 成功提交的修改在故障后可恢复；依赖 redo、正确刷盘及存储可靠性，启用 binlog 时还需协调提交 |",
+          "evidenceId": "E04"
+        }
+      ]
+    },
+    {
+      "questionId": "P3-MYSQL-04",
+      "query": "MySQL 四种事务隔离级别的区别",
+      "requiredFacts": [
+        "解释三种并发现象及 RU/RC/RR/SERIALIZABLE 的允许矩阵，说明 InnoDB 默认 RR 的读类型差异"
+      ],
+      "optionalFacts": [
+        "串行化不要求事务物理串行",
+        "InnoDB 具体锁边界依赖索引和访问计划"
+      ],
+      "conditions": "区分 SQL 标准与 InnoDB 行为",
+      "expectedAnswerability": "ANSWERABLE_FROM_FROZEN_SOURCE",
+      "publishedAnswerability": "EXPECTED_ANSWERABLE",
+      "reviewStatus": "FROZEN",
+      "evidence": [
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 894,
+          "sourceEnd": 1264,
+          "lineStart": 22,
+          "lineEnd": 32,
+          "quote": "- 脏读：读到其他事务尚未提交的修改，后续可能回滚。\n- 不可重复读：再次读取原有记录时，其他事务已提交的修改导致原值变化或记录消失。\n- 幻读：重复执行同一谓词查询，其他事务的修改使满足条件的记录集合发生变化。INSERT、DELETE 或 UPDATE 使记录进入/退出查询范围均可能导致；不必表现为总行数变化。\n\n| SQL 标准隔离级别 | 脏读 | 不可重复读 | 幻读 |\n| --- | --- | --- | --- |\n| READ UNCOMMITTED (RU) | 允许 | 允许 | 允许 |\n| READ COMMITTED (RC) | 禁止 | 允许 | 允许 |\n| REPEATABLE READ (RR) | 禁止 | 禁止 | 允许 |\n| SERIALIZABLE | 禁止 | 禁止 | 禁止 |",
+          "evidenceId": "E01"
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 1266,
+          "sourceEnd": 1505,
+          "lineStart": 33,
+          "lineEnd": 33,
+          "quote": "InnoDB 默认 RR：普通一致性读复用快照，锁定读依靠索引范围锁保护谓词；不能把二者混用视作同一快照，也不能据此声称 RR 等同串行化。例如 A 首次普通读查不到 id=15，B 插入 15 并提交，A 当前读可以看到 15；若 A 更新该行，之后普通读还能看见自己的修改。这里是不同读取语义及自身写入可见性，并非同一固定快照自动更新。串行化要求结果等价于某个串行顺序，不是一次只能运行一个事务；InnoDB 在该级别下显式事务中的普通 SELECT 通常转换成共享锁定读。",
+          "evidenceId": "E02"
+        }
+      ]
+    },
+    {
+      "questionId": "P3-MYSQL-05",
+      "query": "MVCC 的实现原理",
+      "requiredFacts": [
+        "聚簇记录的事务 ID 和回滚指针关联 Undo 版本链",
+        "一致性读按 Read View 查找可见版本",
+        "RC 建新视图，RR 复用"
+      ],
+      "optionalFacts": [
+        "可补充 Purge 生命周期"
+      ],
+      "conditions": "限普通一致性读；Read View 不保存行数据",
+      "expectedAnswerability": "ANSWERABLE_FROM_FROZEN_SOURCE",
+      "publishedAnswerability": "EXPECTED_ANSWERABLE",
+      "reviewStatus": "FROZEN",
+      "evidence": [
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 1849,
+          "sourceEnd": 2232,
+          "lineStart": 47,
+          "lineEnd": 49,
+          "quote": "Undo 不只是“出错时回滚”的工具：一致性读还用它找到对本次读取可见的旧版本。Read View 是一次一致性读判断**哪些其他事务的版本可见**的视图。可直观理解为：建视图时已经提交的其他事务通常可见，当时仍活跃的事务不可见；本事务自己的修改可读。实际判断还依据版本的事务 ID、活跃事务集合及其上下界。面试第一轮应会按时间线判断，不必死记这些字段名。\n\n在 RC 下，同一事务的每次普通一致性读通常新建 Read View；在 RR 下首次普通一致性读建立视图，后续普通读复用它。单纯 `START TRANSACTION` 并不必然当场建立首次普通读快照；显式 `START TRANSACTION WITH CONSISTENT SNAPSHOT` 是不同的选择，本文时间线不使用它。不要把“会读自己的写入”误认为旧快照整体更新：本事务的版本有特殊可见性。",
+          "evidenceId": "E01"
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 2256,
+          "sourceEnd": 2771,
+          "lineStart": 53,
+          "lineEnd": 67,
+          "quote": "| 聚簇索引系统字段 | 含义 |\n| --- | --- |\n| DB_TRX_ID | 最近插入或修改该记录的事务 ID |\n| DB_ROLL_PTR | 指向 Undo 记录的回滚指针，不是事务 ID |\n| DB_ROW_ID | 没有合适主键或全列非空唯一索引时，作为隐藏聚簇键 |\n\n假设事务100插入 age=20，事务200更新为25，事务300更新为30。每次更新先保留恢复旧版本所需的 Undo 信息（包含旧事务信息和旧回滚指针），当前聚簇记录写入新值及事务信息。以下是逻辑版本而非 Undo 文件物理布局；历史版本是否尚在取决于 Purge。\n\n```mermaid\nflowchart LR\n  R[\"聚簇记录 age=30 trx=300\"] --> U[\"Undo 重建 age=25 trx=200\"]\n  U --> V[\"Undo 重建 age=20 trx=100\"]\n```\n\n普通一致性读先检查当前版本的事务 ID；不可见就沿回滚指针重建更旧版本并重复判断。若没有可见版本或可见版本已被删除，则记录不返回。Read View 本身不保存行数据；读取历史版本也不等于把数据库中的当前行回滚。",
+          "evidenceId": "E02"
+        }
+      ]
+    },
+    {
+      "questionId": "P3-MYSQL-06",
+      "query": "Read View 如何判断数据可见性",
+      "requiredFacts": [
+        "自身可见",
+        "小于下界可见",
+        "达到上界不可见",
+        "中间按活跃集合判定",
+        "不可见则沿 Undo 查找"
+      ],
+      "optionalFacts": [
+        "使用 99、100、105、108 示例"
+      ],
+      "conditions": "事务 ID 分配顺序不等于提交顺序",
+      "expectedAnswerability": "ANSWERABLE_FROM_FROZEN_SOURCE",
+      "publishedAnswerability": "EXPECTED_ANSWERABLE",
+      "reviewStatus": "FROZEN",
+      "evidence": [
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 2843,
+          "sourceEnd": 3306,
+          "lineStart": 73,
+          "lineEnd": 92,
+          "quote": "| 字段 | 语义 |\n| --- | --- |\n| m_creator_trx_id | 创建者事务 ID（只读事务可能还未分配读写事务 ID） |\n| m_ids | 快照创建时其他活跃读写事务 ID 集合 |\n| m_up_limit_id | 可见区间下界，通常为集合中最小 ID；空集合时取上界 |\n| m_low_limit_id | 创建快照时的下一事务 ID 边界 |\n\n简化推演：创建者105，其他活跃事务100、102，下一待分配ID为108。\n\n```mermaid\nflowchart TD\n  A[\"取版本的 DB_TRX_ID\"] --> B{\"是否为自己\"}\n  B -->|是| V[\"可见\"]\n  B -->|否| C{\"小于最小活跃 ID\"}\n  C -->|是| V\n  C -->|否| D{\"大于等于下一待分配 ID\"}\n  D -->|是| N[\"不可见：沿 Undo 找旧版本\"]\n  D -->|否| E{\"在活跃集合中\"}\n  E -->|是| N\n  E -->|否| V",
+          "evidenceId": "E01"
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 3374,
+          "sourceEnd": 3600,
+          "lineStart": 98,
+          "lineEnd": 103,
+          "quote": "| 100、102 | 不可见 | 创建快照时仍活跃 |\n| 101、107 | 可见 | 两个边界之间且不在活跃集合 |\n| 105 | 可见 | 自己的修改 |\n| 108、109 | 不可见 | 快照后才可能分配，即使后来提交也不改变这个视图 |\n\n这里假定给出的版本确实存在；事务 ID 分配顺序不等于提交顺序，也不能仅凭某个 ID 推断它实际修改了什么。RC 的下一次一致性读可建立新视图，RR 已有视图则保持其可见性边界。当前读不会刷新它。",
+          "evidenceId": "E02"
+        }
+      ]
+    },
+    {
+      "questionId": "P3-MYSQL-07",
+      "query": "Redo Log 和 Undo Log 有什么区别",
+      "requiredFacts": [
+        "Redo 记录可重做的修改用于崩溃恢复",
+        "Undo 保存旧版本信息用于撤销和一致性读"
+      ],
+      "optionalFacts": [
+        "可补充 WAL 及 binlog 用途"
+      ],
+      "conditions": "持久性结论限原文假设的事务表、可靠存储和正确刷盘；启用 binlog 的示例要求 innodb_flush_log_at_trx_commit=1 与 sync_binlog=1；无断电实测",
+      "expectedAnswerability": "ANSWERABLE_FROM_FROZEN_SOURCE",
+      "publishedAnswerability": "EXPECTED_ANSWERABLE",
+      "reviewStatus": "FROZEN",
+      "evidence": [
+        {
+          "path": "mysql/notes/03-logs-recovery.md",
+          "sourceSha256": "64348d2ff393b3878d1677e658ef29ca5059342fb23613f1e6f2cd800b122ae8",
+          "sourceStart": 582,
+          "sourceEnd": 878,
+          "lineStart": 11,
+          "lineEnd": 16,
+          "quote": "| Buffer Pool | 当前内存页余额 90，脏页待写回 | 掉电后内存消失 |\n| Undo | 可撤销修改，也支持一致性读找到旧值 100 | 不能单独保证已提交修改重做 |\n| Redo buffer / redo log | 记录可重做的页修改与事务相关状态，满足刷盘条件后供崩溃恢复 | 不替代 binlog 的复制、时间点恢复用途 |\n| Binlog | 服务器层的事务变更记录，可供复制与配合备份做时间点恢复 | 不替代 InnoDB 页级崩溃恢复 |\n| 数据文件 | 某一时刻的页内容，可能暂时仍是 100，也可能写过未提交效果 | 需要日志判断恢复后应是什么 |",
+          "evidenceId": "E01"
+        },
+        {
+          "path": "mysql/notes/03-logs-recovery.md",
+          "sourceSha256": "64348d2ff393b3878d1677e658ef29ca5059342fb23613f1e6f2cd800b122ae8",
+          "sourceStart": 3054,
+          "sourceEnd": 3377,
+          "lineStart": 68,
+          "lineEnd": 72,
+          "quote": "## 3. 回滚、崩溃恢复与时间点恢复并不相同\n\n主动 `ROLLBACK` 要撤销事务未提交的逻辑修改，主要依靠 Undo；已提交但脏页未刷的意外宕机靠 redo 重放并判定提交状态；误删数据后要回到历史业务时点，通常从可用备份恢复再应用需要范围的 binlog。binlog 单独不能从零凭空还原没有备份的所有历史状态。也不要把“Undo 让普通读看到旧版本”描述为每次查询先把数据库真实数据回滚。\n\n这一主题在本轮只有理论问答。可参见[真实纠错](../review/dialogue-corrections.md)中关于 WAL 过于抽象和“最多丢一秒”的讨论，及[考前速查](../review/quick-reference.md)。",
+          "evidenceId": "E02"
+        }
+      ],
+      "qualificationEvidence": [
+        {
+          "path": "mysql/notes/03-logs-recovery.md",
+          "sourceSha256": "64348d2ff393b3878d1677e658ef29ca5059342fb23613f1e6f2cd800b122ae8",
+          "sourceStart": 30,
+          "sourceEnd": 200,
+          "lineStart": 3,
+          "lineEnd": 3,
+          "quote": "本篇讲本轮学过的工程模型，**没有实际断电恢复实验**。示例假设 MySQL 8.0、InnoDB、binlog 已启用、修改只涉及事务表；刷盘承诺还要求 `innodb_flush_log_at_trx_commit=1`、`sync_binlog=1`、存储设备正确履行持久化写入。其他配置或操作系统/断电故障类型下，不能直接套用结果。"
+        }
+      ]
+    },
+    {
+      "questionId": "P3-MYSQL-08",
+      "query": "MySQL RR 隔离级别如何处理幻读",
+      "requiredFacts": [
+        "普通一致性读复用快照",
+        "锁定读依实际索引范围加锁保护谓词",
+        "混用当前读和快照读可能看到不同结果"
+      ],
+      "optionalFacts": [
+        "举新插入记录与自身更新的例子"
+      ],
+      "conditions": "限 InnoDB；RR 不等同串行化",
+      "expectedAnswerability": "ANSWERABLE_FROM_FROZEN_SOURCE",
+      "publishedAnswerability": "EXPECTED_ANSWERABLE",
+      "reviewStatus": "FROZEN",
+      "evidence": [
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 1266,
+          "sourceEnd": 1505,
+          "lineStart": 33,
+          "lineEnd": 33,
+          "quote": "InnoDB 默认 RR：普通一致性读复用快照，锁定读依靠索引范围锁保护谓词；不能把二者混用视作同一快照，也不能据此声称 RR 等同串行化。例如 A 首次普通读查不到 id=15，B 插入 15 并提交，A 当前读可以看到 15；若 A 更新该行，之后普通读还能看见自己的修改。这里是不同读取语义及自身写入可见性，并非同一固定快照自动更新。串行化要求结果等价于某个串行顺序，不是一次只能运行一个事务；InnoDB 在该级别下显式事务中的普通 SELECT 通常转换成共享锁定读。",
+          "evidenceId": "E01"
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 6288,
+          "sourceEnd": 7086,
+          "lineStart": 158,
+          "lineEnd": 164,
+          "quote": "InnoDB 的行级锁作用在**索引记录**上。记录锁控制已有记录；gap lock 控制两条索引记录之间的插入位置；next-key lock 可理解为记录及相邻间隙的组合。假设索引键有 10、20，间隙 `(10,20)` 中插入 15 可能被相应 gap lock 阻止；**边界 20 不是这个开区间的成员**。若键本来有 15，则 15 当然不在 `(15,20)` 的内部；判断一条插入是否等待须先弄清实际被锁的索引及开闭边界。不能用 WHERE 文本凭空画锁区间。\n\n唯一索引全列等值命中已有记录时，通常主要锁该记录；范围查找在 RR 下可能锁住扫描到的索引记录和间隙以防相关幻影，实际范围受索引、访问计划、数据、条件和隔离级别影响。在 RC 下通常关闭用于搜索/索引扫描的 gap lock（外键与重复键检查等仍可能用）；因此不要把 RR 的范围锁规则直接套到 RC。普通一致性读与锁定读也不同。表级意向锁 IX 表示事务拟对表内部分记录持有 X 锁，不意味着整张表每一行都不能被其他事务访问。\n\n举例：`WHERE user_id=42 AND status=1 FOR UPDATE`，如果只使用 `idx_user(user_id)`，可能访问用户 42 的 10,000 个候选后才检查 status；若使用 `idx_user_status(user_id,status)`，可能仅访问 100 个候选。最终返回 100 不足以推断前者只检查或锁住 100；实际锁细节还取决于执行方式和隔离级别。应观察实际索引访问路径和等待，不要机械说“结果多少行就锁多少行”。\n\n完整锁分类、兼容矩阵及机制见[InnoDB 锁机制](06-innodb-locking.md)，逐条 SQL 加锁范围推演见[SQL 加锁分析](07-sql-locking-analysis.md)。",
+          "evidenceId": "E02"
+        }
+      ]
+    },
+    {
+      "questionId": "P3-MYSQL-09",
+      "query": "什么情况下会加 Next-Key Lock",
+      "requiredFacts": [
+        "RR 下锁定搜索或扫描通常用临键锁",
+        "唯一全键命中可优化成记录锁",
+        "实际范围依赖索引路径"
+      ],
+      "optionalFacts": [
+        "普通索引等值及范围示例"
+      ],
+      "conditions": "排除将普通快照读视为锁定读；边界及未命中需实测",
+      "expectedAnswerability": "ANSWERABLE_FROM_FROZEN_SOURCE",
+      "publishedAnswerability": "EXPECTED_ANSWERABLE",
+      "reviewStatus": "FROZEN",
+      "evidence": [
+        {
+          "path": "mysql/notes/06-innodb-locking.md",
+          "sourceSha256": "c910ecbe518f911bffd85f8977a803d44975eb157919d218a2c84c710c7f847d",
+          "sourceStart": 1912,
+          "sourceEnd": 2262,
+          "lineStart": 64,
+          "lineEnd": 68,
+          "quote": "| Record | 已存在的索引记录 | S/X 协调现有记录访问；主键等值命中15的 FOR UPDATE |\n| Gap | 相邻索引键之间的开区间 | 禁止其他事务把新索引键插入间隙；主键等值查询不存在的12，保护 (10,15) |\n| Next-key | 记录及其左侧间隙 | 同时控制现有记录及插入；排他临键锁 (10,15] 保护15和间隙 |\n\n最小键之前及最大键之后也有间隙；supremum 是伪记录，不是业务行，保护最后一个键之后的间隙。普通 S/X 记录锁兼容规则不能直接套给纯 Gap：不同事务可同时持有同一间隙的 Gap 锁，即使模式显示 X；它只抑制插入，不独占已有端点。更新端点的非索引列通常不被这个纯 Gap 阻塞，但若更新索引键需要插入受保护间隙，仍可能等待。",
+          "evidenceId": "E01"
+        },
+        {
+          "path": "mysql/notes/06-innodb-locking.md",
+          "sourceSha256": "c910ecbe518f911bffd85f8977a803d44975eb157919d218a2c84c710c7f847d",
+          "sourceStart": 2724,
+          "sourceEnd": 3213,
+          "lineStart": 78,
+          "lineEnd": 91,
+          "quote": "## 6. 为什么锁依赖索引\n\n二级非唯一索引项可按 (索引键, 主键) 理解。若 age=25 对应 id=5、15，它们是不同索引记录。FOR UPDATE 若通过该二级索引查找，除了扫描涉及的二级索引记录及范围，还会对对应聚簇记录加 X 锁。UPDATE 改索引键时还需维护旧、新索引项，可能获得额外锁。唯一二级索引全列非空等值命中可以优化为记录锁，但并非只有一把锁：排他访问还涉及聚簇记录。联合唯一索引只匹配前缀不构成唯一定位。\n\n## 7. RR 与 RC 的差异与生命周期\n\n| 对比 | RR | RC |\n| --- | --- | --- |\n| 普通一致性读 | 通常复用首个 Read View | 每次一致性读新视图 |\n| 锁定搜索 | 通常用 Next-key，唯一全键命中可优化 | 常规搜索/扫描用记录锁 |\n| 不存在的主键等值锁定查询 | 通常保护对应间隙 | 通常不保护该间隙 |\n| 不满足 WHERE 的扫描记录 | 可能保留扫描锁 | 判断不匹配后通常释放 |\n| 例外 | 需结合执行路径 | 外键/重复键检查仍可能使用 Gap |",
+          "evidenceId": "E02"
+        },
+        {
+          "path": "mysql/notes/07-sql-locking-analysis.md",
+          "sourceSha256": "83e85c79850eea14c49333844d4c1298533c6af074238b7cb0ac1b9ceb1124ec",
+          "sourceStart": 1379,
+          "sourceEnd": 2026,
+          "lineStart": 50,
+          "lineEnd": 66,
+          "quote": "### 3.1 唯一定位命中\n\nA: SELECT * FROM pk_lab WHERE id=15 FOR UPDATE;\n\n预期主键 X 记录锁 {15}，表 IX。B 更新15的 age、删除15、对15做 FOR SHARE 等待；普通 SELECT 15、更新20、插入12/16 不因 A 的记录锁等待。\n\n### 3.2 唯一定位未命中\n\nA: SELECT * FROM pk_lab WHERE id=18 FOR UPDATE;\n\n预期纯 Gap (15,20)，表 IX。B 插入16、19等待；插入21、更新15或20的 age 不因该 Gap 等待；B 对不存在17做 FOR UPDATE 通常可同时获得该 Gap。不是锁住18这一虚构行，也不是锁住端点20。RC 下相同未命中查询通常不保护这个间隙。\n\n### 3.3 主键范围\n\nA: SELECT * FROM pk_lab WHERE id>=10 AND id<20 FOR UPDATE;\n\n符合条件的已有行10、15需要保护，同时要防其他事务插入范围中的新键（如12、18）。边界处可能采用记录锁、Gap 或 Next-key 优化，某些扫描路径会涉及第一个不匹配记录；不能只从数学谓词精确断言 id=5、20 或范围外间隙的实际锁。观察 EXPLAIN 和 data_locks 后分别探测更新5、10、15、20与插入8、12、18、21。范围上界越过最大键时，还需考虑 supremum 间隙。",
+          "evidenceId": "E03"
+        }
+      ]
+    },
+    {
+      "questionId": "P3-MYSQL-10",
+      "query": "如何排查 MySQL 长事务导致的锁等待",
+      "requiredFacts": [
+        "查事务年龄与会话，查等待方到阻塞方，再核对锁类型、索引和事务归属",
+        "确认影响后缩短或结束不必要事务",
+        "用 information_schema.innodb_trx 检查事务开始时间和线程，用 sys.innodb_lock_waits 或 performance_schema.data_lock_waits 关联等待方与阻塞方；必要时用 data_locks 核对锁对象"
+      ],
+      "optionalFacts": [
+        "可辅以最近死锁、MDL 和历史列表趋势"
+      ],
+      "conditions": "事务年龄和 History list length 单独不足以归因；权限和采样影响可见性",
+      "expectedAnswerability": "ANSWERABLE_FROM_FROZEN_SOURCE",
+      "publishedAnswerability": "EXPECTED_ANSWERABLE",
+      "reviewStatus": "FROZEN",
+      "evidence": [
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 3785,
+          "sourceEnd": 4200,
+          "lineStart": 109,
+          "lineEnd": 113,
+          "quote": "- update undo 历史积压、undo 表空间可能增长，重建旧版本的访问成本可能上升。\n- DELETE 标记及相应索引历史的物理清理可能推迟。\n- 显式长事务通常持续占用连接；写事务或锁定读还可能持有行锁；普通 SELECT 在事务中也可能持有阻塞 DDL 的 MDL。\n- 观察 `information_schema.innodb_trx` 的事务年龄，结合 `SHOW ENGINE INNODB STATUS\\G` 的 History list length（历史列表长度，不是字节数、也不是历史行数）及变化趋势；还可查询 `information_schema.innodb_metrics` 中的 `trx_rseg_history_len`。不能只看一次指标就断定某事务是原因。\n- 结束不必要的事务、缩短数据库事务边界；不要未经确认直接杀生产连接。长事务结束后清理异步推进，空间也不一定立即归还操作系统。",
+          "evidenceId": "E01"
+        },
+        {
+          "path": "mysql/notes/04-operations-connections.md",
+          "sourceSha256": "a7a493148fafae10f33b69dd92e3f74e7dadd1f4cdc0948eed40463ebb3ddac8",
+          "sourceStart": 1151,
+          "sourceEnd": 1890,
+          "lineStart": 22,
+          "lineEnd": 34,
+          "quote": "## 2. 从症状到证据链\n\n先按请求 ID 把接口分段：线程等待取连接、SQL 开始/结束、第三方调用、提交/响应。同步看连接池 active、idle、pending 和超时数、请求并发与线程池积压；再到数据库核对活跃事务开始时间和锁等待。若某 SQL 本身慢，检查调用量是否突增、参数与数据分布、`EXPLAIN` 与 `EXPLAIN ANALYZE` 的访问区间、实际扫描/排序节点、回表代价，并结合 CPU/IO。若大量会话在等待某条记录，优先找到**阻塞者及它的事务边界**，而不是盲目增加池上限或新增索引。\n\n| 证据 | 能回答 | 不能单独证明 |\n| --- | --- | --- |\n| Java trace 与分段计时 | 慢在哪一段、是否在事务内等待外部调用 | 数据库具体锁对象 |\n| 连接池 active/pending/timeout | 物理连接是否被占满、请求是否在取连接排队 | 占连接原因一定是慢 SQL |\n| `information_schema.innodb_trx` | 活跃事务、线程 ID、开始与等待时间、当前 SQL | 历史每一条 SQL 的完整调用链 |\n| `sys.innodb_lock_waits` | 谁等待谁、锁定表和索引、等待时长 | 阻塞事务当前没有 SQL 就必然已释放锁 |\n| 执行计划和访问量 | 查询访问、过滤、排序的服务器路径 | Java 总耗时或客户端网络成本 |\n\n可以运行[实验 04](../labs/README.md)中的两条诊断 SQL。不同环境的权限和 performance_schema/sys 配置会影响可见数据；有些信息需要相应权限，命令输出也只是采样瞬间。",
+          "evidenceId": "E02"
+        },
+        {
+          "path": "mysql/notes/04-operations-connections.md",
+          "sourceSha256": "a7a493148fafae10f33b69dd92e3f74e7dadd1f4cdc0948eed40463ebb3ddac8",
+          "sourceStart": 1911,
+          "sourceEnd": 2358,
+          "lineStart": 38,
+          "lineEnd": 38,
+          "quote": "用户在 MySQL 8.0.46 的专用实验库中观察：A 的 **连接 ID 17**，`trx_state=RUNNING`，`trx_started=2026-10-18 13:30:47`，`trx_query` 为空；B 的 **连接 ID 18**，`trx_state=LOCK WAIT`，`trx_started=13:31:07`、`trx_wait_started=13:31:07`，当前 SQL 为 `UPDATE inventory_lab SET stock=stock-1 WHERE sku_id=1`。`sys.innodb_lock_waits` 显示 `waiting_pid=18`、`blocking_pid=17`、`wait_age_secs=95`、锁定 `mysql_interview_mvcc_lab.inventory_lab` 的 `PRIMARY`。这些 ID 是 MySQL 连接/线程标识，**不是 InnoDB 事务 ID**。",
+          "evidenceId": "E03"
+        },
+        {
+          "path": "mysql/notes/06-innodb-locking.md",
+          "sourceSha256": "c910ecbe518f911bffd85f8977a803d44975eb157919d218a2c84c710c7f847d",
+          "sourceStart": 3714,
+          "sourceEnd": 4022,
+          "lineStart": 100,
+          "lineEnd": 100,
+          "quote": "第三连接 C 用 performance_schema.data_locks / data_lock_waits 查看索引、模式、状态、数据和阻塞关系；用 sys.innodb_lock_waits、information_schema.innodb_trx 查看事务与连接；SHOW ENGINE INNODB STATUS 查看最近一次死锁和历史列表长度；MDL 使用 performance_schema.metadata_locks。完整查询及双连接例子见[SQL 加锁分析](07-sql-locking-analysis.md#6-用数据库验证而不是背口诀)。生产排障先确认影响和事务归属，不随意杀连接。",
+          "evidenceId": "E04"
+        },
+        {
+          "path": "mysql/notes/07-sql-locking-analysis.md",
+          "sourceSha256": "83e85c79850eea14c49333844d4c1298533c6af074238b7cb0ac1b9ceb1124ec",
+          "sourceStart": 4676,
+          "sourceEnd": 5217,
+          "lineStart": 139,
+          "lineEnd": 150,
+          "quote": "       r.THREAD_ID AS waiting_thread,b.THREAD_ID AS blocking_thread,\n       b.LOCK_MODE AS blocking_mode,b.LOCK_DATA AS blocking_data\nFROM performance_schema.data_lock_waits w\nJOIN performance_schema.data_locks r\n  ON r.ENGINE=w.ENGINE AND r.ENGINE_LOCK_ID=w.REQUESTING_ENGINE_LOCK_ID\nJOIN performance_schema.data_locks b\n  ON b.ENGINE=w.ENGINE AND b.ENGINE_LOCK_ID=w.BLOCKING_ENGINE_LOCK_ID\nWHERE r.OBJECT_SCHEMA='mysql_lock_theory_lab';\n\nSELECT THREAD_ID,PROCESSLIST_ID FROM performance_schema.threads\nWHERE PROCESSLIST_ID IS NOT NULL;\n```",
+          "evidenceId": "E05"
+        }
+      ]
+    }
+  ],
+  "editorialStatus": "FROZEN_FOR_BASELINE",
+  "reviewBasis": "按 BASELINE-01B 用户逐项审核意见及冻结原文定稿；没有独立人工评分"
+}
