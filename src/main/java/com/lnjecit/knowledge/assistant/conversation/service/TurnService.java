@@ -9,6 +9,7 @@ import com.lnjecit.knowledge.assistant.conversation.entity.MessageRole;
 import com.lnjecit.knowledge.assistant.conversation.entity.MessageStatus;
 import com.lnjecit.knowledge.assistant.conversation.repository.ConversationRepository;
 import com.lnjecit.knowledge.assistant.rag.RagService;
+import com.lnjecit.knowledge.assistant.rag.trace.RagTrace;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -39,6 +40,11 @@ public class TurnService {
     }
 
     public TurnResponse.Accepted submit(long userId, Long conversationId, UUID turnId, String question) {
+        return submit(userId, conversationId, turnId, question, false);
+    }
+
+    public TurnResponse.Accepted submit(
+            long userId, Long conversationId, UUID turnId, String question, boolean detailedTrace) {
         RagService.validateQuestion(question);
         Submission result;
         try {
@@ -56,7 +62,10 @@ public class TurnService {
         // 只有创建这轮消息的请求会在事务提交后投递任务。
         MessageStatus status = result.turn().status();
         if (result.knowledgeBaseId() != null) {
-            status = executor.dispatch(userId, result.knowledgeBaseId(), conversationId, result.turn());
+            status = detailedTrace
+                    ? executor.dispatch(
+                            userId, result.knowledgeBaseId(), conversationId, result.turn(), RagTrace.Mode.DETAILED)
+                    : executor.dispatch(userId, result.knowledgeBaseId(), conversationId, result.turn());
         }
         return new TurnResponse.Accepted(turnId, status);
     }
@@ -79,6 +88,15 @@ public class TurnService {
     public TurnResponse get(long userId, Long conversationId, UUID turnId) {
         conversations.requireOwned(userId, conversationId);
         return requireTurn(conversationId, turnId);
+    }
+
+    public String getTrace(long userId, Long conversationId, Long assistantId) {
+        conversations.requireOwned(userId, conversationId);
+        String trace = repository.findTrace(conversationId, assistantId);
+        if (trace == null) {
+            throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        }
+        return trace;
     }
 
     private TurnResponse requireTurn(Long conversationId, UUID turnId) {

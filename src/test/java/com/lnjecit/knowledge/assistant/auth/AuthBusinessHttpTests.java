@@ -15,6 +15,7 @@ import com.lnjecit.knowledge.assistant.rag.RagService;
 import com.lnjecit.knowledge.assistant.rag.model.RagAnswer;
 import com.lnjecit.knowledge.assistant.rag.model.RagStatus;
 import com.lnjecit.knowledge.assistant.rag.trace.RagTrace;
+import com.lnjecit.knowledge.assistant.rag.trace.RagTraceCapture;
 import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
@@ -25,6 +26,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
@@ -199,8 +201,9 @@ class AuthBusinessHttpTests {
         String turnPath = path + "/turns/" + turnId;
         String body =
                 """
-                {"turnId":"%s","question":"missing evidence"}
-                """.formatted(turnId);
+                {"turnId":"%s","question":"missing evidence","detailedTrace":true}
+                """
+                        .formatted(turnId);
         RagService rag = app.getBean(RagService.class);
         RetrievalStrategy strategy = RetrievalStrategy.HYBRID_RRF;
         when(rag.answer(
@@ -210,10 +213,15 @@ class AuthBusinessHttpTests {
                         eq(null),
                         eq(List.of()),
                         eq(List.of()),
-                        eq(RagTrace.Mode.BASIC),
+                        eq(RagTrace.Mode.DETAILED),
                         any()))
-                .thenReturn(new RagAnswer(
-                        RagStatus.INSUFFICIENT_EVIDENCE, null, List.of(), strategy, strategy, false, null, null));
+                .thenAnswer(call -> {
+                    RagAnswer answer = new RagAnswer(
+                            RagStatus.INSUFFICIENT_EVIDENCE, null, List.of(), strategy, strategy, false, null, null);
+                    Consumer<RagTrace> capture = call.getArgument(7);
+                    capture.accept(new RagTraceCapture(call.getArgument(6)).snapshot(answer, null, System.nanoTime()));
+                    return answer;
+                });
         assertThat(send(app, "POST", path + "/turns", aliceSession, aliceToken, body)
                         .statusCode())
                 .isEqualTo(202);
@@ -229,16 +237,34 @@ class AuthBusinessHttpTests {
                 .isEqualTo(404);
         long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
         String status;
+        JsonNode turn;
         do {
             HttpResponse<String> response = send(app, "GET", turnPath, aliceSession, null, null);
             assertThat(response.statusCode()).isEqualTo(200);
-            status = json.readTree(response.body()).path("data").path("status").asString();
+            turn = json.readTree(response.body()).path("data");
+            status = turn.path("status").asString();
             if (!status.equals("PROCESSING")) {
                 break;
             }
             Thread.sleep(20);
         } while (System.nanoTime() < deadline);
         assertThat(status).isEqualTo("INSUFFICIENT_EVIDENCE");
+        String tracePath = path + "/messages/" + turn.path("assistantMessageId").asString() + "/trace";
+        HttpResponse<String> trace;
+        do {
+            trace = send(app, "GET", tracePath, aliceSession, null, null);
+            if (trace.statusCode() == 200) break;
+            assertThat(trace.statusCode()).isEqualTo(404);
+            Thread.sleep(20);
+        } while (System.nanoTime() < deadline);
+        assertThat(trace.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(trace.body()).path("data").path("mode").asString())
+                .isEqualTo("DETAILED");
+        assertThat(send(app, "GET", tracePath, bobSession, null, null).statusCode())
+                .isEqualTo(404);
+        assertThat(send(app, "GET", path + "/messages", aliceSession, null, null)
+                        .body())
+                .doesNotContain("modelCalls", "schemaVersion");
         assertThat(send(app, "POST", path + "/turns", aliceSession, aliceToken, body)
                         .statusCode())
                 .isEqualTo(202);
@@ -250,7 +276,7 @@ class AuthBusinessHttpTests {
                         eq(null),
                         eq(List.of()),
                         eq(List.of()),
-                        eq(RagTrace.Mode.BASIC),
+                        eq(RagTrace.Mode.DETAILED),
                         any());
     }
 

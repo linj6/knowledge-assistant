@@ -98,6 +98,14 @@ P2.6 已并入 main。本计划基于 `1de5c242b795ec2438a8e6d32d47b8d7331fe266`
 - Offline/LIVE Runner 当前入口绑定 M4 冻结输入。P3 复用数据类型、评分及运行逻辑，以最小改动独立适配新题集和候选，保护 M4 冻结数据及复算能力。BASELINE-01 使用重新采集的完整候选计算结果。GIT-04 部分排名仅用于历史诊断。
 - Trace 的具体大小上限及详细开关的保存范围在 P3.1 接口设计中确定。历史资料中的旧技术版本以当前 POM 为准。[包结构](../../package-structure.md) · [代码风格与验证](../../code-style.md)
 
+### TRACE-02 实施记录
+
+- Flyway V16 创建 `rag_trace`，以 `assistant_message_id` 作为主键并引用 `chat_message.id`。单列 JSONB 存储带 `schemaVersion` 的 `RagTrace` 快照。基础与详细模式共用结构，写入时校验助手角色和已提交的终态。重复写入保留首份记录。
+- `POST /api/v1/conversations/{id}/turns` 接受可选布尔字段 `detailedTrace`，默认关闭。同一 Turn ID 幂等重提沿用初次提交的模式。详细模式保存 TRACE-01 采集的实际模型请求和响应，沿用既有脱敏和 `truncated` 标识。模型负载和候选正文分别沿用 TRACE-01 的 262,144 字符预算。
+- `GET /api/v1/conversations/{id}/messages/{assistantId}/trace` 复用会话和知识库的归属校验。存在 Trace 时返回标准响应，`data` 为快照对象。历史无 Trace、仍在执行、写入失败、消息与会话不匹配等场景返回 404。普通消息分页继续使用原响应。
+- 问答终态先提交，随后执行独立的 Trace 插入。取消赢得竞争时，保留已经采集的阶段和模型负载，并将总体阶段标为取消。Trace 写入失败仅记录消息 ID 和异常类型。写入无重试，两个写入之间存在短暂的回查窗口，进程中断或数据库故障可能留下无 Trace 的终态消息。单轮与评估入口继续在执行期间采集。
+- 定向验证共通过 23 项，包含 `AuthBusinessHttpTests`、`ConversationApiTests`、`TurnTraceTests`、`RagTraceTests` 和 6 项真实 PostgreSQL `DatabaseIT`。使用模型桩验证实际采集的输入输出，覆盖空库与存量迁移、终态竞争、写入失败和历史授权。未运行全量回归或在线模型。
+
 ## 验收标准
 
 - **产品质量**　真实学习问题可定位到固定版本的引用，技术结论受当轮证据支持，部分可答能说明缺口，不可答能合理拒答。追问参考相应历史，记忆只用于个性化。Trace 可回查、可复制、权限正确且不干扰问答。

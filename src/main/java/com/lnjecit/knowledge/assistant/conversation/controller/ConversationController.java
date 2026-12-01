@@ -31,6 +31,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @RestController
 @RequestMapping("/v1/conversations")
@@ -39,9 +41,12 @@ public class ConversationController {
 
     private final TurnService turns;
 
-    public ConversationController(ConversationService service, TurnService turns) {
+    private final JsonMapper json;
+
+    public ConversationController(ConversationService service, TurnService turns, JsonMapper json) {
         this.service = service;
         this.turns = turns;
+        this.json = json;
     }
 
     @PostMapping("/{id}/turns")
@@ -50,8 +55,12 @@ public class ConversationController {
             @PathVariable @Positive Long id,
             @Valid @RequestBody SubmitTurnRequest request,
             Authentication authentication) {
-        return Result.success(
-                turns.submit(AuthPrincipal.requireUserId(authentication), id, request.turnId(), request.question()));
+        return Result.success(turns.submit(
+                AuthPrincipal.requireUserId(authentication),
+                id,
+                request.turnId(),
+                request.question(),
+                Boolean.TRUE.equals(request.detailedTrace())));
     }
 
     @PostMapping("/{id}/turns/{turnId}/cancel")
@@ -115,6 +124,13 @@ public class ConversationController {
     public Result<Void> delete(@PathVariable @Positive Long id, Authentication authentication) {
         service.delete(AuthPrincipal.requireUserId(authentication), id);
         return Result.success(null);
+    }
+
+    @GetMapping("/{id}/messages/{assistantId}/trace")
+    public Result<JsonNode> trace(
+            @PathVariable @Positive Long id, @PathVariable @Positive Long assistantId, Authentication authentication) {
+        return Result.success(
+                json.readTree(turns.getTrace(AuthPrincipal.requireUserId(authentication), id, assistantId)));
     }
 
     @GetMapping("/{id}/messages")

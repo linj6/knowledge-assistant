@@ -42,6 +42,8 @@ import com.lnjecit.knowledge.assistant.rag.model.RagAnswer;
 import com.lnjecit.knowledge.assistant.rag.model.RagCitation;
 import com.lnjecit.knowledge.assistant.rag.model.RagError;
 import com.lnjecit.knowledge.assistant.rag.model.RagStatus;
+import com.lnjecit.knowledge.assistant.rag.trace.RagTrace;
+import com.lnjecit.knowledge.assistant.rag.trace.RagTraceCapture;
 import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
 import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics;
@@ -61,6 +63,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -124,6 +127,9 @@ class DatabaseIT {
                     .isEqualTo("0.8.0");
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM flyway_schema_history WHERE version='1' AND success", Integer.class))
+                    .isEqualTo(1);
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM flyway_schema_history WHERE version='16' AND success", Integer.class))
                     .isEqualTo(1);
             assertThat(flyway.migrate().migrationsExecuted).isZero();
             try (Connection connection = dataSource.getConnection();
@@ -198,34 +204,51 @@ class DatabaseIT {
                         assertThat(repository.findTurn(conversationId, turnId)).hasSize(2);
                         entered.countDown();
                         assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
-                        return new RagAnswer(
-                                RagStatus.ANSWERED,
-                                "回答",
-                                List.of(new RagCitation("E1", 9L, 10L, 11L, 0, 2)),
-                                strategy,
-                                strategy,
-                                false,
-                                null,
-                                null);
+                        return tracedAnswer(
+                                call.getArgument(6),
+                                call.getArgument(7),
+                                new RagAnswer(
+                                        RagStatus.ANSWERED,
+                                        "回答",
+                                        List.of(new RagCitation("E1", 9L, 10L, 11L, 0, 2)),
+                                        strategy,
+                                        strategy,
+                                        false,
+                                        null,
+                                        null));
                     });
             when(rag.answer(eq(3L), eq("无证据"), eq(strategy), isNull(), anyList(), anyList(), any(), any()))
-                    .thenReturn(new RagAnswer(
-                            RagStatus.INSUFFICIENT_EVIDENCE, null, List.of(), strategy, strategy, false, null, null));
+                    .thenAnswer(call -> tracedAnswer(
+                            call.getArgument(6),
+                            call.getArgument(7),
+                            new RagAnswer(
+                                    RagStatus.INSUFFICIENT_EVIDENCE,
+                                    null,
+                                    List.of(),
+                                    strategy,
+                                    strategy,
+                                    false,
+                                    null,
+                                    null)));
             when(rag.answer(eq(3L), eq("模型失败"), eq(strategy), isNull(), anyList(), anyList(), any(), any()))
-                    .thenReturn(new RagAnswer(
-                            RagStatus.FAILED,
-                            null,
-                            List.of(),
-                            strategy,
-                            strategy,
-                            false,
-                            RagError.MODEL_TIMEOUT,
-                            null));
+                    .thenAnswer(call -> tracedAnswer(
+                            call.getArgument(6),
+                            call.getArgument(7),
+                            new RagAnswer(
+                                    RagStatus.FAILED,
+                                    null,
+                                    List.of(),
+                                    strategy,
+                                    strategy,
+                                    false,
+                                    RagError.MODEL_TIMEOUT,
+                                    null)));
             when(rag.answer(eq(3L), eq("执行异常"), eq(strategy), isNull(), anyList(), anyList(), any(), any()))
                     .thenThrow(new IllegalStateException("private payload"));
 
             try {
-                assertThat(turns.submit(1L, conversationId, turnId, question).status())
+                assertThat(turns.submit(1L, conversationId, turnId, question, true)
+                                .status())
                         .isEqualTo(MessageStatus.PROCESSING);
                 assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
                 TurnResponse pending = turns.get(1L, conversationId, turnId);
@@ -234,6 +257,9 @@ class DatabaseIT {
                 assertThat(pending.createdAt()).isNotNull();
                 assertThat(pending.completedAt()).isNull();
                 assertThat(pending.citations()).isEqualTo("[]");
+                repository.insertTrace(pending.assistantMessageId(), MessageStatus.ANSWERED, "{}");
+                assertThat(repository.findTrace(conversationId, pending.assistantMessageId()))
+                        .isNull();
                 Conversation stored = conversations.requireOwned(1L, conversationId);
                 assertThat(stored.getTitle()).isEqualTo("原始问题");
                 assertThat(stored.getUpdatedAt()).isEqualTo(pending.createdAt());
@@ -260,10 +286,30 @@ class DatabaseIT {
                 TurnResponse insufficient = awaitTurn(turns, otherConversation, parallelTurn);
                 assertThat(insufficient.status()).isEqualTo(MessageStatus.INSUFFICIENT_EVIDENCE);
                 assertThat(insufficient.memoryTrace()).isNull();
+                assertThat(awaitTrace(repository, otherConversation, insufficient.assistantMessageId()))
+                        .contains("BASIC", "INSUFFICIENT_EVIDENCE");
                 release.countDown();
                 TurnResponse answered = awaitTurn(turns, conversationId, turnId);
                 assertThat(answered.status()).isEqualTo(MessageStatus.ANSWERED);
                 assertThat(answered.answer()).isEqualTo("回答");
+                Long assistantId = answered.assistantMessageId();
+                String trace = awaitTrace(repository, conversationId, assistantId);
+                assertThat(trace).contains("DETAILED", "ANSWERED");
+                assertThat(turns.getTrace(1L, conversationId, assistantId)).isEqualTo(trace);
+                assertThatThrownBy(() -> turns.getTrace(2L, conversationId, assistantId))
+                        .isInstanceOf(BusinessException.class);
+                assertThatThrownBy(() -> turns.getTrace(1L, otherConversation, assistantId))
+                        .isInstanceOf(BusinessException.class);
+                assertThatThrownBy(() -> turns.getTrace(1L, conversationId, answered.userMessageId()))
+                        .isInstanceOf(BusinessException.class);
+                repository.insertTrace(assistantId, MessageStatus.ANSWERED, "{}");
+                repository.insertTrace(assistantId, MessageStatus.CANCELLED, "{}");
+                assertThat(turns.getTrace(1L, conversationId, assistantId)).isEqualTo(trace);
+                assertThat(jdbc.queryForObject(
+                                "SELECT jsonb_typeof(trace) FROM rag_trace WHERE assistant_message_id = ?",
+                                String.class,
+                                assistantId))
+                        .isEqualTo("object");
                 assertThat(answered.citations()).contains("E1");
                 assertThat(answered.completedAt()).isAfterOrEqualTo(answered.createdAt());
                 assertThat(turns.submit(1L, conversationId, turnId, question).status())
@@ -277,6 +323,8 @@ class DatabaseIT {
                 assertThat(failed.status()).isEqualTo(MessageStatus.FAILED);
                 assertThat(failed.errorCode()).isEqualTo("MODEL_TIMEOUT");
                 assertThat(failed.memoryTrace()).isNull();
+                assertThat(awaitTrace(repository, conversationId, failed.assistantMessageId()))
+                        .contains("MODEL_TIMEOUT");
 
                 UUID exceptionalTurn = UUID.randomUUID();
                 turns.submit(1L, conversationId, exceptionalTurn, "执行异常");
@@ -285,6 +333,12 @@ class DatabaseIT {
 
                 assertConcurrentSubmissions(turns, repository, rag, conversationId, strategy);
 
+                conversations.delete(1L, otherConversation);
+                assertThatThrownBy(() -> turns.getTrace(1L, otherConversation, insufficient.assistantMessageId()))
+                        .isInstanceOf(BusinessException.class);
+
+                // 强制 JSONB 写入失败，验证已提交的消息终态仍可读取。
+                jdbc.execute("ALTER TABLE rag_trace ADD CONSTRAINT reject_new_traces CHECK (false) NOT VALID");
                 executor.shutdown();
                 UUID rejectedTurn = UUID.randomUUID();
                 assertThat(turns.submit(1L, conversationId, rejectedTurn, "拒绝").status())
@@ -292,6 +346,8 @@ class DatabaseIT {
                 TurnResponse rejected = turns.get(1L, conversationId, rejectedTurn);
                 assertThat(rejected.errorCode()).isEqualTo("TURN_EXECUTOR_REJECTED");
                 assertThat(rejected.completedAt()).isNotNull();
+                assertThat(repository.findTrace(conversationId, rejected.assistantMessageId()))
+                        .isNull();
                 verify(rag, times(0))
                         .answer(eq(3L), eq("拒绝"), eq(strategy), isNull(), anyList(), anyList(), any(), any());
             } finally {
@@ -299,6 +355,21 @@ class DatabaseIT {
                 executor.shutdown();
             }
         }
+    }
+
+    private static RagAnswer tracedAnswer(RagTrace.Mode mode, Consumer<RagTrace> capture, RagAnswer answer) {
+        capture.accept(new RagTraceCapture(mode).snapshot(answer, null, System.nanoTime()));
+        return answer;
+    }
+
+    private static String awaitTrace(ConversationRepository repository, Long conversationId, Long assistantId)
+            throws InterruptedException {
+        for (int i = 0; i < 100; i++) {
+            String trace = repository.findTrace(conversationId, assistantId);
+            if (trace != null) return trace;
+            Thread.sleep(50);
+        }
+        throw new AssertionError("助手消息缺少 Trace: " + assistantId);
     }
 
     private static void assertConcurrentSubmissions(
@@ -451,17 +522,33 @@ class DatabaseIT {
                     long chunkId = 200L + round;
                     RankedChunk evidence =
                             new RankedChunk(chunkId, 2L, 3L, 3L, "当前证据", 0, 4, null, 1, .1, null, null, null, null, 1);
-                    when(retrieval.search(3L, question, List.of(strategy), parameters))
-                            .thenReturn(List.of(new RetrievalResult(List.of(evidence), diagnostics)));
+                    List<RetrievalResult> results = List.of(new RetrievalResult(List.of(evidence), diagnostics));
+                    if (round == 5) {
+                        when(retrieval.search(eq(3L), eq(question), eq(List.of(strategy)), eq(parameters), any()))
+                                .thenReturn(results);
+                    } else {
+                        when(retrieval.search(3L, question, List.of(strategy), parameters))
+                                .thenReturn(results);
+                    }
                     UUID turnId = UUID.randomUUID();
-                    turns.submit(1L, conversation, turnId, question);
+                    turns.submit(1L, conversation, turnId, question, round == 5);
                     TurnResponse persisted = awaitTurn(turns, conversation, turnId);
                     assertThat(persisted.status()).isEqualTo(MessageStatus.ANSWERED);
                     assertThat(persisted.answer()).isEqualTo("模型回答");
+                    String ragTrace = awaitTrace(repository, conversation, persisted.assistantMessageId());
+                    if (round == 5) {
+                        assertThat(ragTrace).contains("DETAILED", "模型回答", "当前证据", "原始问题 5");
+                    } else {
+                        assertThat(ragTrace).contains("BASIC").doesNotContain("模型回答", "当前证据");
+                    }
                     JsonNode citations = json.readTree(persisted.citations());
                     assertThat(citations.size()).isEqualTo(1);
                     assertThat(citations.get(0).get("chunkId").asString()).isEqualTo(Long.toString(chunkId));
-                    verify(retrieval).search(3L, question, List.of(strategy), parameters);
+                    if (round == 5) {
+                        verify(retrieval).search(eq(3L), eq(question), eq(List.of(strategy)), eq(parameters), any());
+                    } else {
+                        verify(retrieval).search(3L, question, List.of(strategy), parameters);
+                    }
                     verify(memory).recall(1L, question);
                     JsonNode trace = json.readTree(persisted.memoryTrace());
                     assertThat(trace.path("injectedCount").asInt()).isEqualTo(round == 5 ? 1 : 0);
@@ -724,7 +811,7 @@ class DatabaseIT {
                     .thenAnswer(call -> {
                         entered.countDown();
                         assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
-                        return answer;
+                        return tracedAnswer(call.getArgument(6), call.getArgument(7), answer);
                     });
             when(rag.answer(eq(3L), eq("下一轮"), eq(strategy), isNull(), anyList(), anyList(), any(), any()))
                     .thenReturn(answer);
@@ -739,7 +826,7 @@ class DatabaseIT {
                     turns.submit(1L, conversations.create(1L, 3L).getId(), UUID.randomUUID(), "运行中");
                 }
                 assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
-                turns.submit(1L, queued, queuedId, "排队中");
+                turns.submit(1L, queued, queuedId, "排队中", true);
                 assertThatThrownBy(() -> turns.cancel(2L, queued, queuedId)).isInstanceOf(BusinessException.class);
                 assertThat(turns.cancel(1L, queued, queuedId).status()).isEqualTo(MessageStatus.CANCELLED);
                 assertThat(turns.cancel(1L, queued, queuedId).status()).isEqualTo(MessageStatus.CANCELLED);
@@ -752,6 +839,13 @@ class DatabaseIT {
                 assertThat(cancelled.status()).isEqualTo(MessageStatus.CANCELLED);
                 assertThat(cancelled.answer()).isNull();
                 assertThat(cancelled.memoryTrace()).isNull();
+                assertThat(awaitTrace(repository, running, cancelled.assistantMessageId()))
+                        .contains("CANCELLED")
+                        .doesNotContain("ANSWERED");
+                Long queuedAssistant = turns.get(1L, queued, queuedId).assistantMessageId();
+                assertThat(awaitTrace(repository, queued, queuedAssistant)).contains("CANCELLED", "DETAILED");
+                repository.insertTrace(queuedAssistant, MessageStatus.ANSWERED, "{}");
+                assertThat(repository.findTrace(queued, queuedAssistant)).contains("CANCELLED");
                 turns.submit(1L, running, nextId, "下一轮");
                 assertThat(awaitTurn(turns, running, nextId).status()).isEqualTo(MessageStatus.ANSWERED);
                 assertThat(turns.cancel(1L, running, nextId).status()).isEqualTo(MessageStatus.ANSWERED);
@@ -914,6 +1008,9 @@ class DatabaseIT {
             Conversation legacy = repository.findOwnedConversation(19L, 1L);
             assertThat(legacy.getDeletedAt()).isNull();
             assertThat(legacy.getTitleManuallyEdited()).isFalse();
+            TurnService turns = context.getBean(TurnService.class);
+            Long legacyAssistant = turns.get(1L, 19L, legacyTurn).assistantMessageId();
+            assertThatThrownBy(() -> turns.getTrace(1L, 19L, legacyAssistant)).isInstanceOf(BusinessException.class);
             assertThat(repository.findTurn(19L, legacyTurn))
                     .hasSize(2)
                     .allSatisfy(message -> assertThat(message.getMemoryTrace()).isNull());

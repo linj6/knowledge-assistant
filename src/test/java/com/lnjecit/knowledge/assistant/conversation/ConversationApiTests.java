@@ -55,7 +55,7 @@ class ConversationApiTests {
         JsonMapper.Builder builder = JsonMapper.builder();
         new ApiJacksonConfiguration().longAsString().customize(builder);
         ConversationService service = new ConversationService(repository, new KnowledgeBaseService(knowledgeBases));
-        mvc = MockMvcBuilders.standaloneSetup(new ConversationController(service, turns))
+        mvc = MockMvcBuilders.standaloneSetup(new ConversationController(service, turns, builder.build()))
                 .defaultRequest(get("/").servletPath("/api").principal(principal(42L)))
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .setControllerAdvice(new ApiExceptionHandler())
@@ -79,7 +79,7 @@ class ConversationApiTests {
         String body = """
                 {"turnId":"%s","question":"原始问题"}
                 """.formatted(turnId);
-        when(turns.submit(42L, ID, turnId, "原始问题"))
+        when(turns.submit(42L, ID, turnId, "原始问题", false))
                 .thenReturn(new TurnResponse.Accepted(turnId, MessageStatus.PROCESSING))
                 .thenThrow(new BusinessException(CommonErrorCode.TURN_ID_CONFLICT));
         when(turns.get(42L, ID, turnId))

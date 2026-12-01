@@ -18,7 +18,9 @@ import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -75,7 +77,13 @@ public class TurnExecutor {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public synchronized MessageStatus dispatch(
             long userId, Long knowledgeBaseId, Long conversationId, TurnResponse turn) {
-        return dispatch(userId, knowledgeBaseId, conversationId, turn, RagTrace.Mode.BASIC, trace -> {});
+        return dispatch(userId, knowledgeBaseId, conversationId, turn, RagTrace.Mode.BASIC);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public synchronized MessageStatus dispatch(
+            long userId, Long knowledgeBaseId, Long conversationId, TurnResponse turn, RagTrace.Mode mode) {
+        return dispatch(userId, knowledgeBaseId, conversationId, turn, mode, trace -> {});
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -87,13 +95,19 @@ public class TurnExecutor {
             RagTrace.Mode mode,
             Consumer<RagTrace> traceConsumer) {
         Long assistantId = turn.assistantMessageId();
-        // 投递与取消互斥。若取消先于投递，已提交的状态会阻止任务启动。
-        MessageStatus status = repository.turnStatus(assistantId);
-        if (status != MessageStatus.PROCESSING) {
-            return status;
-        }
         TurnTask task = new TurnTask(
                 userId, knowledgeBaseId, conversationId, turn, RequestIdContext.current(), mode, traceConsumer);
+        // 投递与取消互斥。取消先于投递时，由提交请求保留本轮的采集模式。
+        MessageStatus status = repository.turnStatus(assistantId);
+        if (status == MessageStatus.CANCEL_REQUESTED && finishCancellation(assistantId)) {
+            status = MessageStatus.CANCELLED;
+        }
+        if (status != MessageStatus.PROCESSING) {
+            if (status == MessageStatus.CANCELLED) {
+                task.persistCancellation();
+            }
+            return status;
+        }
         tasks.put(assistantId, task);
         try {
             executor.execute(task);
@@ -103,12 +117,18 @@ public class TurnExecutor {
             task.finishWithoutRag(rejected);
             log.warn("event=TURN_TASK_REJECTED assistantMessageId={}", assistantId);
             if (repository.completeTurn(assistantId, failed("TURN_EXECUTOR_REJECTED"))) {
+                persistTrace(assistantId, MessageStatus.FAILED, task.trace);
                 return MessageStatus.FAILED;
+            }
+            if (finishCancellation(assistantId)) {
+                task.persistCancellation();
+                return MessageStatus.CANCELLED;
             }
             return repository.turnStatus(assistantId);
         }
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public synchronized void cancel(Long assistantId) {
         TurnTask task = tasks.get(assistantId);
         if (task != null) {
@@ -120,17 +140,34 @@ public class TurnExecutor {
             tasks.remove(assistantId, task);
             task.finishWithoutRag(new CancellationException());
         }
-        finishCancellation(assistantId);
+        if (finishCancellation(assistantId) && task != null) {
+            task.persistCancellation();
+        }
     }
 
-    private void finishCancellation(Long assistantId) {
+    private boolean finishCancellation(Long assistantId) {
         try {
             if (repository.completeCancellation(assistantId)) {
                 log.info("event=TURN_CANCELLED assistantMessageId={}", assistantId);
+                return true;
             }
         } catch (RuntimeException failure) {
             log.error(
                     "event=TURN_CANCEL_WRITE_FAILED assistantMessageId={} failureType={}",
+                    assistantId,
+                    failure.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    private void persistTrace(Long assistantId, MessageStatus status, RagTrace trace) {
+        if (trace == null) return;
+        try {
+            // 终态更新已经提交。写入失败只记录异常类型，避免泄漏 Trace 正文。
+            repository.insertTrace(assistantId, status, json.writeValueAsString(trace));
+        } catch (RuntimeException failure) {
+            log.warn(
+                    "event=TURN_TRACE_WRITE_FAILED assistantMessageId={} failureType={}",
                     assistantId,
                     failure.getClass().getSimpleName());
         }
@@ -145,7 +182,7 @@ public class TurnExecutor {
         private final RagTrace.Mode mode;
         private final Consumer<RagTrace> traceConsumer;
         private final long submitted = System.nanoTime();
-        private boolean traceDelivered;
+        private RagTrace trace;
         private final ModelCallCancellation cancellation = new ModelCallCancellation();
 
         private TurnTask(
@@ -166,17 +203,41 @@ public class TurnExecutor {
         }
 
         private void deliverTrace(RagTrace trace) {
-            traceDelivered = true;
+            this.trace = trace;
             traceConsumer.accept(trace);
         }
 
         private void finishWithoutRag(RuntimeException failure) {
-            if (traceDelivered) return;
+            if (trace != null) return;
             try {
                 deliverTrace(new RagTraceCapture(mode).snapshot(null, failure, submitted));
             } catch (RuntimeException captureFailure) {
                 // 未进入 RAG 的轮次也沿用同一 Trace 结构，采集故障不影响轮次终态。
             }
+        }
+
+        private void persistCancellation() {
+            finishWithoutRag(new CancellationException());
+            if (trace == null) return;
+            // 取消可能晚于模型返回，但仍早于终态写入。保留已采集的阶段及模型负载。
+            Map<RagTrace.Phase, RagTrace.Stage> stages = new EnumMap<>(RagTrace.Phase.class);
+            stages.putAll(trace.stages());
+            stages.put(
+                    RagTrace.Phase.OVERALL,
+                    new RagTrace.Stage(
+                            RagTrace.State.CANCELLED, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - submitted)));
+            RagTrace cancelled = new RagTrace(
+                    trace.schemaVersion(),
+                    trace.mode(),
+                    Map.copyOf(stages),
+                    trace.captureFailures(),
+                    trace.query(),
+                    trace.retrieval(),
+                    trace.context(),
+                    trace.modelCalls(),
+                    new RagTrace.Overall(null, null, CancellationException.class.getSimpleName(), 0),
+                    trace.candidateTexts());
+            persistTrace(turn.assistantMessageId(), MessageStatus.CANCELLED, cancelled);
         }
 
         @Override
@@ -201,10 +262,16 @@ public class TurnExecutor {
                 throw failure;
             } finally {
                 Long assistantId = turn.assistantMessageId();
-                tasks.remove(assistantId, this);
                 try {
-                    if (repository.turnStatus(assistantId) == MessageStatus.CANCEL_REQUESTED) {
-                        finishCancellation(assistantId);
+                    boolean cancelled;
+                    synchronized (TurnExecutor.this) {
+                        // 清理任务与确认取消互斥，运行过的任务优先保留其实际采集结果。
+                        tasks.remove(assistantId, this);
+                        cancelled = repository.turnStatus(assistantId) == MessageStatus.CANCEL_REQUESTED
+                                && finishCancellation(assistantId);
+                    }
+                    if (cancelled) {
+                        persistCancellation();
                     }
                 } catch (RuntimeException failure) {
                     log.error(
@@ -268,7 +335,9 @@ public class TurnExecutor {
             result = failed("TURN_EXECUTION_FAILED");
         }
         try {
-            if (!repository.completeTurn(turn.assistantMessageId(), result)) {
+            if (repository.completeTurn(turn.assistantMessageId(), result)) {
+                persistTrace(turn.assistantMessageId(), result.getStatus(), task.trace);
+            } else {
                 log.debug("event=TURN_RESULT_DISCARDED assistantMessageId={}", turn.assistantMessageId());
             }
         } catch (RuntimeException failure) {

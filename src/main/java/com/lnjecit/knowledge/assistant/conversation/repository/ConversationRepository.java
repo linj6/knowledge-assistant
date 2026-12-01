@@ -100,6 +100,14 @@ public class ConversationRepository {
                 .set(Conversation::getDeletedAt, Instant.now()));
     }
 
+    public void insertTrace(Long assistantId, MessageStatus status, String trace) {
+        messageMapper.insertTrace(assistantId, status.name(), trace);
+    }
+
+    public String findTrace(Long conversationId, Long assistantId) {
+        return messageMapper.findTrace(conversationId, assistantId);
+    }
+
     public boolean completeTurn(Long assistantId, Message result) {
         return messageMapper.update(
                         result,
