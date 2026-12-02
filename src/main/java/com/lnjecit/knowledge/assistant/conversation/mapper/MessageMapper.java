@@ -18,6 +18,9 @@ public interface MessageMapper extends BaseMapper<Message> {
     List<HistoryTurn> selectRecentAnsweredTurns(
             @Param("conversationId") Long conversationId, @Param("currentTurnId") UUID currentTurnId);
 
+    List<HistoryTurn> selectRecentRewriteTurns(
+            @Param("conversationId") Long conversationId, @Param("currentTurnId") UUID currentTurnId);
+
     List<Message> selectHistory(
             @Param("conversationId") Long conversationId, @Param("limit") int limit, @Param("offset") long offset);
 }

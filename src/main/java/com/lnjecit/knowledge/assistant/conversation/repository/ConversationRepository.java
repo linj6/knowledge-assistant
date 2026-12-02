@@ -57,6 +57,10 @@ public class ConversationRepository {
         return messageMapper.selectRecentAnsweredTurns(conversationId, currentTurnId);
     }
 
+    public List<HistoryTurn> findRecentRewriteTurns(Long conversationId, UUID currentTurnId) {
+        return messageMapper.selectRecentRewriteTurns(conversationId, currentTurnId);
+    }
+
     public boolean hasActiveTurn(Long conversationId) {
         return messageMapper.exists(new LambdaQueryWrapper<Message>()
                 .eq(Message::getConversationId, conversationId)

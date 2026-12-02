@@ -88,7 +88,8 @@ public final class RagTraceCapture {
                 () -> query = new RagTrace.Query(
                         FailureLog.redact(value.original()),
                         value.effective() == null ? null : FailureLog.redact(value.effective()),
-                        value.rewriteStatus()));
+                        value.rewriteStatus(),
+                        value.skipReason()));
     }
 
     public void retrieval(RagTrace.Retrieval value) {

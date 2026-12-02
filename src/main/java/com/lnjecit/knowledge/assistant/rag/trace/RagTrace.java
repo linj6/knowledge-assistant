@@ -46,7 +46,17 @@ public record RagTrace(
 
     public record Stage(State state, long elapsedMillis) {}
 
-    public record Query(String original, String effective, QueryRewriter.Status rewriteStatus) {}
+    public record Query(
+            String original, String effective, QueryRewriter.Status rewriteStatus, RewriteSkipReason skipReason) {
+        public Query(String original, String effective, QueryRewriter.Status rewriteStatus) {
+            this(original, effective, rewriteStatus, null);
+        }
+    }
+
+    public enum RewriteSkipReason {
+        DISABLED,
+        EMPTY_HISTORY
+    }
 
     public record Retrieval(
             RetrievalStrategy strategy,

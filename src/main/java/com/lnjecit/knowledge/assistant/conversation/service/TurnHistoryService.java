@@ -26,13 +26,22 @@ public class TurnHistoryService {
     }
 
     public List<HistoryTurn> select(Long conversationId, UUID currentTurnId) {
-        if (tokenBudget == 0) {
-            return List.of();
-        }
+        return tokenBudget == 0
+                ? List.of()
+                : withinBudget(repository.findRecentAnsweredTurns(conversationId, currentTurnId));
+    }
+
+    public List<HistoryTurn> selectForRewrite(Long conversationId, UUID currentTurnId) {
+        return tokenBudget == 0
+                ? List.of()
+                : withinBudget(repository.findRecentRewriteTurns(conversationId, currentTurnId));
+    }
+
+    private List<HistoryTurn> withinBudget(List<HistoryTurn> candidates) {
         List<HistoryTurn> selected = new ArrayList<>();
         long remaining = tokenBudget;
         // 优先分配预算给较新的整轮；超预算的轮次跳过，继续检查更早的轮次。
-        for (HistoryTurn turn : repository.findRecentAnsweredTurns(conversationId, currentTurnId)) {
+        for (HistoryTurn turn : candidates) {
             long cost = estimator.estimate(turn.question()).estimatedTokens()
                     + estimator.estimate(turn.answer()).estimatedTokens();
             if (cost <= remaining) {

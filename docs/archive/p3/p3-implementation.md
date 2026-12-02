@@ -190,3 +190,10 @@ Spring 文档为 04-transaction-boundaries-and-propagation.md。后续先确认�
 - CTX-01 固定 Evidence 对照为 1 改善、3 基本持平、4 退化，新增技术错误。CTX-02 将部分可答组由 2/3 提升至 3/3，但出现无依据的具体连接超时建议。两项候选 Prompt 均不采纳，保留候选、原始归档和待独立人工确认的标注，生产 Prompt 和回答协议沿用现行版本。[CTX-01 设计](../../../evaluation/p3-ctx-01a/README.md) · [CTX-01 结果](../../../evaluation/p3-ctx-01b/README.md) · [CTX-02](../../../evaluation/p3-ctx-02/README.md)
 - CTX-03 审核通过，归档 12 题逐题对照、重放脚本及待独立人工确认的语义草案。直接相邻补充未改变实际注入，本阶段不实施。原文区间去重及 5,000 预算各恢复 JAVA-01 的同一 Gold 区间，该区间补强已有事实。暂不实施区间去重，Evidence 预算保留 4,000，5,000 作为实验候选。历史完整请求的供应商用量缺少 Evidence 独立分词数据，暂不修改 TokenEstimator。[CTX-03 报告与数据](../../../evaluation/p3-ctx-03/README.md)
 - CTX-04 无独立生产落地内容，产品验收并入 P3.5。进入 P3.4 后先诊断 RAG-Q04 的多轮 History 与 Query Rewrite。
+
+### QUERY-01B 实施记录
+
+- [QUERY-01A 诊断与落地对照](query-01a-diagnosis.md)已归档。多轮会话分别选择 Rewrite 和 Generation History，各自先筛选最近三轮再应用现有 2,000 Token 估算预算。生成历史仍只保留正常问答，拒答轮仅向 Rewrite 提供用户问题。Memory 在 Rewrite 前用原问题召回，改写结果只用于检索。
+- Query Trace 增加可空的跳过原因，关闭开关与历史为空分别记录。QUERY 和 GENERATION 沿用各自的注入计数与详细请求快照，旧 Trace 可读取。两种 Prompt 沿用现行版本。
+- RAG-Q04 用模型桩和检索桩复现。基线因空历史直接检索代词原句，修复路径向 Rewrite 注入两条「MySQL 事务」，用桩返回的完整问题检索，生成仍收到原始追问。真实改写质量和召回收益待验证。
+- Maven 离线定向测试 46 项通过，包含 4 项使用本地 PostgreSQL Testcontainers 的会话集成测试。Spotless 与 Git 空白检查通过。未调用在线模型、重建索引或执行全量回归。

@@ -105,6 +105,10 @@ public class RagService {
                 knowledgeBaseId, question, strategy, parameters, history, memory, RagTrace.Mode.BASIC, trace -> {});
     }
 
+    public boolean isQueryRewriteEnabled() {
+        return queryRewriteEnabled;
+    }
+
     /** 共用执行流程，并在成功、失败或取消离开时交付本轮快照。 */
     public RagAnswer answer(
             Long knowledgeBaseId,
@@ -115,8 +119,30 @@ public class RagService {
             List<RecalledMemory> memory,
             RagTrace.Mode mode,
             Consumer<RagTrace> traceConsumer) {
+        return answer(knowledgeBaseId, question, strategy, parameters, history, history, memory, mode, traceConsumer);
+    }
+
+    public RagAnswer answer(
+            Long knowledgeBaseId,
+            String question,
+            RetrievalStrategy strategy,
+            RetrievalParameters parameters,
+            List<HistoryTurn> rewriteHistory,
+            List<HistoryTurn> generationHistory,
+            List<RecalledMemory> memory,
+            RagTrace.Mode mode,
+            Consumer<RagTrace> traceConsumer) {
         Observation observation = new Observation(mode);
-        return run(knowledgeBaseId, question, strategy, parameters, history, memory, observation, traceConsumer);
+        return run(
+                knowledgeBaseId,
+                question,
+                strategy,
+                parameters,
+                rewriteHistory,
+                generationHistory,
+                memory,
+                observation,
+                traceConsumer);
     }
 
     private RagAnswer run(
@@ -124,7 +150,8 @@ public class RagService {
             String question,
             RetrievalStrategy strategy,
             RetrievalParameters parameters,
-            List<HistoryTurn> history,
+            List<HistoryTurn> rewriteHistory,
+            List<HistoryTurn> generationHistory,
             List<RecalledMemory> memory,
             Observation observation,
             Consumer<RagTrace> traceConsumer) {
@@ -132,7 +159,15 @@ public class RagService {
         RagAnswer outcome = null;
         RuntimeException error = null;
         try {
-            outcome = execute(knowledgeBaseId, question, strategy, parameters, history, memory, observation);
+            outcome = execute(
+                    knowledgeBaseId,
+                    question,
+                    strategy,
+                    parameters,
+                    rewriteHistory,
+                    generationHistory,
+                    memory,
+                    observation);
             return outcome;
         } catch (RuntimeException failure) {
             error = failure;
@@ -190,7 +225,15 @@ public class RagService {
         observation.retrievalCheck = retrievalCheck;
         try {
             RagAnswer answer = run(
-                    knowledgeBaseId, question, strategy, parameters, List.of(), List.of(), observation, trace -> {});
+                    knowledgeBaseId,
+                    question,
+                    strategy,
+                    parameters,
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    observation,
+                    trace -> {});
             return new RagExecutionResult(observation.retrieval, observation.context, answer, null, observation.trace);
         } catch (RuntimeException failure) {
             // 只记录异常类型，不把供应商异常中的凭据或敏感原文带入评估产物。
@@ -236,7 +279,8 @@ public class RagService {
             String question,
             RetrievalStrategy strategy,
             RetrievalParameters parameters,
-            List<HistoryTurn> history,
+            List<HistoryTurn> rewriteHistory,
+            List<HistoryTurn> generationHistory,
             List<RecalledMemory> memory,
             Observation observation) {
         if (knowledgeBaseId == null || knowledgeBaseId <= 0) {
@@ -253,7 +297,7 @@ public class RagService {
         // 改写结果只用于检索，生成仍接收原始问题和会话历史。
         RagTraceCapture capture = observation.capture;
         capture.query(new RagTrace.Query(question, null, null));
-        String retrievalQuery = capture.measure(Phase.QUERY, () -> retrievalQuery(question, history, capture));
+        String retrievalQuery = capture.measure(Phase.QUERY, () -> retrievalQuery(question, rewriteHistory, capture));
         capture.retrieval(new RagTrace.Retrieval(requested, resolved, null, List.of()));
         // timed 在进入检索前检查取消，包括改写刚完成时收到的取消。
         RetrievalResult result = timed("RETRIEVAL", capture, Phase.RETRIEVAL, () -> (capture.detailed()
@@ -296,7 +340,7 @@ public class RagService {
                     "GENERATION",
                     capture,
                     Phase.GENERATION,
-                    () -> generator.generate(question, context, history, memory, capture));
+                    () -> generator.generate(question, context, generationHistory, memory, capture));
         } catch (AnswerGenerator.GenerationException failure) {
             return response(result, RagStatus.FAILED, null, List.of(), failure.error(), failure.usage());
         }
@@ -343,7 +387,12 @@ public class RagService {
         QueryRewriter.Status status = QueryRewriter.Status.SKIPPED;
         String query = question;
         long elapsedMillis = 0;
-        if (queryRewriteEnabled && !history.isEmpty()) {
+        RagTrace.RewriteSkipReason skipReason = null;
+        if (!queryRewriteEnabled) {
+            skipReason = RagTrace.RewriteSkipReason.DISABLED;
+        } else if (history.isEmpty()) {
+            skipReason = RagTrace.RewriteSkipReason.EMPTY_HISTORY;
+        } else {
             long started = System.nanoTime();
             QueryRewriter.Result result = rewriter.rewrite(question, history, capture);
             elapsedMillis = (System.nanoTime() - started) / 1_000_000;
@@ -361,7 +410,7 @@ public class RagService {
         } catch (RuntimeException loggingFailure) {
             // 日志后端故障不影响检索。
         }
-        capture.query(new RagTrace.Query(question, query, status));
+        capture.query(new RagTrace.Query(question, query, status, skipReason));
         return query;
     }
 

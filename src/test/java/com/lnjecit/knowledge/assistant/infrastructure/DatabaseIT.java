@@ -197,7 +197,7 @@ class DatabaseIT {
             CountDownLatch entered = new CountDownLatch(1);
             CountDownLatch release = new CountDownLatch(1);
             RetrievalStrategy strategy = RetrievalStrategy.HYBRID_RRF;
-            when(rag.answer(eq(3L), eq(question), eq(strategy), isNull(), anyList(), anyList(), any(), any()))
+            when(rag.answer(eq(3L), eq(question), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any()))
                     .thenAnswer(call -> {
                         assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                                 .isFalse();
@@ -205,8 +205,8 @@ class DatabaseIT {
                         entered.countDown();
                         assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
                         return tracedAnswer(
-                                call.getArgument(6),
                                 call.getArgument(7),
+                                call.getArgument(8),
                                 new RagAnswer(
                                         RagStatus.ANSWERED,
                                         "回答",
@@ -217,10 +217,10 @@ class DatabaseIT {
                                         null,
                                         null));
                     });
-            when(rag.answer(eq(3L), eq("无证据"), eq(strategy), isNull(), anyList(), anyList(), any(), any()))
+            when(rag.answer(eq(3L), eq("无证据"), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any()))
                     .thenAnswer(call -> tracedAnswer(
-                            call.getArgument(6),
                             call.getArgument(7),
+                            call.getArgument(8),
                             new RagAnswer(
                                     RagStatus.INSUFFICIENT_EVIDENCE,
                                     null,
@@ -230,10 +230,10 @@ class DatabaseIT {
                                     false,
                                     null,
                                     null)));
-            when(rag.answer(eq(3L), eq("模型失败"), eq(strategy), isNull(), anyList(), anyList(), any(), any()))
+            when(rag.answer(eq(3L), eq("模型失败"), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any()))
                     .thenAnswer(call -> tracedAnswer(
-                            call.getArgument(6),
                             call.getArgument(7),
+                            call.getArgument(8),
                             new RagAnswer(
                                     RagStatus.FAILED,
                                     null,
@@ -243,7 +243,7 @@ class DatabaseIT {
                                     false,
                                     RagError.MODEL_TIMEOUT,
                                     null)));
-            when(rag.answer(eq(3L), eq("执行异常"), eq(strategy), isNull(), anyList(), anyList(), any(), any()))
+            when(rag.answer(eq(3L), eq("执行异常"), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any()))
                     .thenThrow(new IllegalStateException("private payload"));
 
             try {
@@ -315,7 +315,16 @@ class DatabaseIT {
                 assertThat(turns.submit(1L, conversationId, turnId, question).status())
                         .isEqualTo(MessageStatus.ANSWERED);
                 verify(rag, times(1))
-                        .answer(eq(3L), eq(question), eq(strategy), isNull(), anyList(), anyList(), any(), any());
+                        .answer(
+                                eq(3L),
+                                eq(question),
+                                isNull(),
+                                isNull(),
+                                anyList(),
+                                anyList(),
+                                anyList(),
+                                any(),
+                                any());
 
                 UUID failedTurn = UUID.randomUUID();
                 turns.submit(1L, conversationId, failedTurn, "模型失败");
@@ -349,7 +358,7 @@ class DatabaseIT {
                 assertThat(repository.findTrace(conversationId, rejected.assistantMessageId()))
                         .isNull();
                 verify(rag, times(0))
-                        .answer(eq(3L), eq("拒绝"), eq(strategy), isNull(), anyList(), anyList(), any(), any());
+                        .answer(eq(3L), eq("拒绝"), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any());
             } finally {
                 release.countDown();
                 executor.shutdown();
@@ -383,7 +392,7 @@ class DatabaseIT {
         CountDownLatch start = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         String question = "并发问题";
-        when(rag.answer(eq(3L), eq(question), eq(strategy), isNull(), anyList(), anyList(), any(), any()))
+        when(rag.answer(eq(3L), eq(question), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any()))
                 .thenAnswer(call -> {
                     assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
                     return new RagAnswer(
@@ -407,7 +416,7 @@ class DatabaseIT {
                             .status())
                     .isEqualTo(MessageStatus.INSUFFICIENT_EVIDENCE);
             verify(rag, times(1))
-                    .answer(eq(3L), eq(question), eq(strategy), isNull(), anyList(), anyList(), any(), any());
+                    .answer(eq(3L), eq(question), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any());
         } finally {
             release.countDown();
         }
@@ -749,12 +758,20 @@ class DatabaseIT {
             jdbc.update("DELETE FROM chat_message WHERE id = 43");
             insertHistoryPair(jdbc, conversation, 44, "ANSWERED");
             jdbc.update("UPDATE chat_message SET content = NULL WHERE id = 45");
+            insertHistoryPair(jdbc, conversation, 46, "INSUFFICIENT_EVIDENCE");
+            jdbc.update("UPDATE chat_message SET content = NULL WHERE id = 47");
             insertHistoryPair(jdbc, conversation, 54, "ANSWERED");
 
             List<HistoryTurn> expected =
                     List.of(new HistoryTurn("q4", "a4"), new HistoryTurn("q6", "a6"), new HistoryTurn("q8", "a8"));
             assertThat(history.select(conversation, current)).isEqualTo(expected);
+            List<HistoryTurn> rewriteExpected =
+                    List.of(new HistoryTurn("q8", "a8"), new HistoryTurn("q36", ""), new HistoryTurn("q46", ""));
+            assertThat(history.selectForRewrite(conversation, current)).isEqualTo(rewriteExpected);
+            assertThat(history.selectForRewrite(other, current)).isEmpty();
             jdbc.update("UPDATE chat_message SET status = 'CANCEL_REQUESTED' WHERE id = 39");
+            assertThat(history.selectForRewrite(conversation, current)).isEqualTo(rewriteExpected);
+            assertThat(history.selectForRewrite(other, otherCurrent)).containsExactly(new HistoryTurn("q30", "a30"));
             assertThat(history.select(conversation, current)).isEqualTo(expected);
             assertThat(history.select(other, otherCurrent)).containsExactly(new HistoryTurn("q30", "a30"));
         }
@@ -807,13 +824,13 @@ class DatabaseIT {
                     false,
                     null,
                     null);
-            when(rag.answer(eq(3L), eq("运行中"), eq(strategy), isNull(), anyList(), anyList(), any(), any()))
+            when(rag.answer(eq(3L), eq("运行中"), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any()))
                     .thenAnswer(call -> {
                         entered.countDown();
                         assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
-                        return tracedAnswer(call.getArgument(6), call.getArgument(7), answer);
+                        return tracedAnswer(call.getArgument(7), call.getArgument(8), answer);
                     });
-            when(rag.answer(eq(3L), eq("下一轮"), eq(strategy), isNull(), anyList(), anyList(), any(), any()))
+            when(rag.answer(eq(3L), eq("下一轮"), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any()))
                     .thenReturn(answer);
             Long running = conversations.create(1L, 3L).getId();
             Long queued = conversations.create(1L, 3L).getId();
@@ -850,7 +867,7 @@ class DatabaseIT {
                 assertThat(awaitTurn(turns, running, nextId).status()).isEqualTo(MessageStatus.ANSWERED);
                 assertThat(turns.cancel(1L, running, nextId).status()).isEqualTo(MessageStatus.ANSWERED);
                 verify(rag, never())
-                        .answer(eq(3L), eq("排队中"), eq(strategy), isNull(), anyList(), anyList(), any(), any());
+                        .answer(eq(3L), eq("排队中"), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any());
             } finally {
                 release.countDown();
                 executor.shutdown();

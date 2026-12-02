@@ -290,7 +290,11 @@ public class TurnExecutor {
         try {
             // 提交后在工作线程读取历史，读完再进入检索和生成。
             ModelCallCancellation.checkpoint();
-            List<HistoryTurn> history = historyService.select(task.conversationId, turn.turnId());
+            List<HistoryTurn> generationHistory = historyService.select(task.conversationId, turn.turnId());
+            ModelCallCancellation.checkpoint();
+            List<HistoryTurn> rewriteHistory = rag.isQueryRewriteEnabled()
+                    ? historyService.selectForRewrite(task.conversationId, turn.turnId())
+                    : List.of();
             ModelCallCancellation.checkpoint();
             // 使用提交事务中已校验会话归属的用户 ID，工作线程无需安全上下文。
             List<RecalledMemory> memory;
@@ -305,7 +309,15 @@ public class TurnExecutor {
             }
             ModelCallCancellation.checkpoint();
             RagAnswer answer = rag.answer(
-                    task.knowledgeBaseId, turn.question(), null, null, history, memory, task.mode, task::deliverTrace);
+                    task.knowledgeBaseId,
+                    turn.question(),
+                    null,
+                    null,
+                    rewriteHistory,
+                    generationHistory,
+                    memory,
+                    task.mode,
+                    task::deliverTrace);
             result = new Message();
             result.setStatus(MessageStatus.valueOf(answer.status().name()));
             result.setContent(answer.answer());

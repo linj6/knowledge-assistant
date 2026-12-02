@@ -29,11 +29,14 @@ import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
+import java.net.SocketTimeoutException;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -41,6 +44,8 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 class RagTraceTests {
     private final RetrievalService retrieval = mock(RetrievalService.class);
@@ -49,14 +54,7 @@ class RagTraceTests {
     private final RagService service;
 
     RagTraceTests() {
-        StaticListableBeanFactory beans = new StaticListableBeanFactory();
-        beans.addBean("chat", model);
-        service = new RagService(
-                retrieval,
-                new ContextBuilder(new ContextProperties()),
-                new AnswerGenerator(beans.getBeanProvider(ChatModel.class)),
-                new QueryRewriter(beans.getBeanProvider(ChatModel.class)),
-                true);
+        service = service(true);
         when(retrieval.search(
                         eq(1L), any(), eq(List.of(RetrievalStrategy.HYBRID_RRF)), eq(RetrievalParameters.defaults())))
                 .thenReturn(List.of(result));
@@ -73,6 +71,17 @@ class RagTraceTests {
                 });
     }
 
+    private RagService service(boolean rewriteEnabled) {
+        StaticListableBeanFactory beans = new StaticListableBeanFactory();
+        beans.addBean("chat", model);
+        return new RagService(
+                retrieval,
+                new ContextBuilder(new ContextProperties()),
+                new AnswerGenerator(beans.getBeanProvider(ChatModel.class)),
+                new QueryRewriter(beans.getBeanProvider(ChatModel.class)),
+                rewriteEnabled);
+    }
+
     @Test
     void basicEvaluationCapturesAllStagesWithoutDetailedPayload() {
         when(model.call(any(Prompt.class))).thenReturn(response(CitationValidationTests.json(true, "[\"E1\"]")));
@@ -80,6 +89,8 @@ class RagTraceTests {
         RagTrace trace = execution.trace();
         assertThat(execution.answer().status()).isEqualTo(RagStatus.ANSWERED);
         assertThat(trace.mode()).isEqualTo(RagTrace.Mode.BASIC);
+        assertThat(trace.query().skipReason()).isEqualTo(RagTrace.RewriteSkipReason.EMPTY_HISTORY);
+        verify(retrieval).search(1L, "question", List.of(RetrievalStrategy.HYBRID_RRF), RetrievalParameters.defaults());
         assertThat(trace.stages()).hasSize(6).allSatisfy((phase, stage) -> assertThat(stage.state())
                 .isEqualTo(State.COMPLETED));
         assertThat(trace.retrieval().diagnostics()).isSameAs(result.diagnostics());
@@ -115,6 +126,15 @@ class RagTraceTests {
         RagTrace trace = captured.get();
         assertThat(trace.captureFailures()).isEmpty();
         assertThat(trace.query().effective()).isEqualTo("rewritten question");
+        verifyDetailedSearch("rewritten question");
+        JsonMapper json = new JsonMapper();
+        JsonNode rewritten =
+                json.readTree(prompts.getAllValues().getFirst().getUserMessage().getText());
+        JsonNode generatedPayload =
+                json.readTree(prompts.getValue().getUserMessage().getText());
+        assertThat(rewritten.get("history").get(0).get("answer").asString()).isEqualTo("answer");
+        assertThat(generatedPayload.get("history")).isEqualTo(rewritten.get("history"));
+        assertThat(generatedPayload.get("question").asString()).isEqualTo("original question");
         assertThat(trace.candidateTexts().get(RetrievalDiagnostics.Phase.FUSION))
                 .isNotEmpty();
         assertThat(trace.modelCalls())
@@ -132,6 +152,141 @@ class RagTraceTests {
         assertThat(generated.responses()).containsExactly(new RagTrace.Text(answer, false));
         assertThat(generated.injectedHistory()).isEqualTo(1);
         assertThat(generated.injectedMemoryIds()).containsExactly("7");
+    }
+
+    @Test
+    void ragQ04UsesRefusedQuestionsOnlyForRewriteAndSendsOriginalToGeneration() {
+        String original = "那它的实现原理是什么？";
+        String rewritten = "MySQL 事务的实现原理是什么？";
+        HistoryTurn refused = new HistoryTurn("MySQL 事务", "");
+        List<RecalledMemory> memory = List.of(new RecalledMemory(7L, MemoryType.BACKGROUND, "profile"));
+        ChatResponse answer = response(CitationValidationTests.json(true, "[\"E1\"]"));
+        when(model.call(any(Prompt.class)))
+                .thenReturn(answer, response("{\"standaloneQuery\":\"" + rewritten + "\"}"), answer);
+        AtomicReference<RagTrace> captured = new AtomicReference<>();
+
+        service.answer(1L, original, null, null, List.of(), List.of(), memory, RagTrace.Mode.DETAILED, captured::set);
+        assertThat(captured.get().query().skipReason()).isEqualTo(RagTrace.RewriteSkipReason.EMPTY_HISTORY);
+        verifyDetailedSearch(original);
+
+        service.answer(
+                1L,
+                original,
+                null,
+                null,
+                List.of(refused, refused),
+                List.of(),
+                memory,
+                RagTrace.Mode.DETAILED,
+                captured::set);
+        verifyDetailedSearch(rewritten);
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(model, times(3)).call(prompts.capture());
+        JsonMapper json = new JsonMapper();
+        String rewritePayload = prompts.getAllValues().get(1).getUserMessage().getText();
+        JsonNode query = json.readTree(rewritePayload);
+        assertThat(query.get("question").asString()).isEqualTo(original);
+        assertThat(query.get("history")).isEqualTo(json.valueToTree(List.of(refused, refused)));
+        JsonNode generated = json.readTree(prompts.getValue().getUserMessage().getText());
+        assertThat(generated.get("question").asString()).isEqualTo(original);
+        assertThat(generated.get("history").size()).isZero();
+        assertThat(generated.get("evidence").get(0).get("evidenceId").asString())
+                .isEqualTo("E1");
+        assertThat(generated.get("memory").size()).isEqualTo(1);
+
+        RagTrace trace = captured.get();
+        assertThat(trace.query().rewriteStatus()).isEqualTo(QueryRewriter.Status.REWRITTEN);
+        assertThat(trace.query().skipReason()).isNull();
+        assertThat(trace.modelCalls())
+                .extracting(RagTrace.ModelCall::phase)
+                .containsExactly(Phase.QUERY, Phase.GENERATION);
+        assertThat(trace.modelCalls())
+                .extracting(RagTrace.ModelCall::injectedHistory)
+                .containsExactly(2, 0);
+        assertThat(trace.modelCalls().getFirst().messages().getLast().content().value())
+                .isEqualTo(rewritePayload);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void keepsOriginalRetrievalQueryWhenRewriteOutputIsInvalidOrTimesOut(boolean timeout) {
+        ChatResponse answer = response(CitationValidationTests.json(true, "[\"E1\"]"));
+        if (timeout) {
+            when(model.call(any(Prompt.class)))
+                    .thenThrow(new RuntimeException(new SocketTimeoutException()))
+                    .thenReturn(answer);
+        } else {
+            when(model.call(any(Prompt.class))).thenReturn(response("invalid"), answer);
+        }
+        AtomicReference<RagTrace> captured = new AtomicReference<>();
+        service.answer(
+                1L,
+                "How does it work?",
+                null,
+                null,
+                List.of(new HistoryTurn("MySQL transactions", "")),
+                List.of(),
+                List.of(),
+                RagTrace.Mode.DETAILED,
+                captured::set);
+        verifyDetailedSearch("How does it work?");
+        assertThat(captured.get().query().rewriteStatus()).isEqualTo(QueryRewriter.Status.FALLBACK);
+        verify(model, times(2)).call(any(Prompt.class));
+    }
+
+    @Test
+    void preservesAnExplicitTopicSwitchWithHistory() {
+        String question = "How does Redis Cache-aside handle a cache miss?";
+        List<HistoryTurn> history = List.of(new HistoryTurn("MySQL transactions", "ACID"));
+        when(model.call(any(Prompt.class)))
+                .thenReturn(
+                        response("{\"standaloneQuery\":\"" + question + "\"}"),
+                        response(CitationValidationTests.json(true, "[\"E1\"]")));
+        AtomicReference<RagTrace> captured = new AtomicReference<>();
+        service.answer(1L, question, null, null, history, history, List.of(), RagTrace.Mode.DETAILED, captured::set);
+        verifyDetailedSearch(question);
+        assertThat(captured.get().query().rewriteStatus()).isEqualTo(QueryRewriter.Status.UNCHANGED);
+        assertThat(captured.get().modelCalls())
+                .extracting(RagTrace.ModelCall::injectedHistory)
+                .containsExactly(1, 1);
+    }
+
+    @Test
+    void olderQueryTraceWithoutSkipReasonCanStillBeRead() {
+        RagTrace.Query query = new JsonMapper()
+                .readValue(
+                        """
+                {"original":"q","effective":"q","rewriteStatus":"SKIPPED"}
+                """,
+                        RagTrace.Query.class);
+        assertThat(query.rewriteStatus()).isEqualTo(QueryRewriter.Status.SKIPPED);
+        assertThat(query.skipReason()).isNull();
+    }
+
+    @Test
+    void disabledRewriteUsesOriginalQueryAndStillInjectsGenerationHistory() {
+        List<HistoryTurn> history = List.of(new HistoryTurn("past", "answer"));
+        when(model.call(any(Prompt.class))).thenReturn(response(CitationValidationTests.json(true, "[\"E1\"]")));
+        AtomicReference<RagTrace> captured = new AtomicReference<>();
+        service(false)
+                .answer(1L, "original", null, null, history, history, List.of(), RagTrace.Mode.DETAILED, captured::set);
+        verifyDetailedSearch("original");
+        assertThat(captured.get().query().skipReason()).isEqualTo(RagTrace.RewriteSkipReason.DISABLED);
+        assertThat(captured.get().modelCalls()).singleElement().satisfies(call -> {
+            assertThat(call.phase()).isEqualTo(Phase.GENERATION);
+            assertThat(call.injectedHistory()).isEqualTo(1);
+        });
+        verify(model).call(any(Prompt.class));
+    }
+
+    private void verifyDetailedSearch(String query) {
+        verify(retrieval)
+                .search(
+                        eq(1L),
+                        eq(query),
+                        eq(List.of(RetrievalStrategy.HYBRID_RRF)),
+                        eq(RetrievalParameters.defaults()),
+                        any());
     }
 
     @Test

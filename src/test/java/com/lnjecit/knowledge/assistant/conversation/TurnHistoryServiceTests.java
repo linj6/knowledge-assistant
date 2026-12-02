@@ -32,6 +32,21 @@ class TurnHistoryServiceTests {
     }
 
     @Test
+    void rewriteBudgetCountsOnlyUserTextForRefusalsAndIsIndependentOfGeneration() {
+        HistoryTurn answered = new HistoryTurn("q", "a");
+        HistoryTurn refused = new HistoryTurn("rq", "");
+        HistoryTurn oversized = new HistoryTurn("too long", "");
+        when(repository.findRecentAnsweredTurns(1L, currentTurn)).thenReturn(List.of(answered));
+        when(repository.findRecentRewriteTurns(1L, currentTurn)).thenReturn(List.of(refused, oversized, answered));
+
+        TurnHistoryService history = new TurnHistoryService(repository, 4);
+        assertThat(history.select(1L, currentTurn)).containsExactly(answered);
+        assertThat(history.selectForRewrite(1L, currentTurn)).containsExactly(refused);
+        assertThat(new TurnHistoryService(repository, 7).selectForRewrite(1L, currentTurn))
+                .containsExactly(answered, refused);
+    }
+
+    @Test
     void returnsEmptyHistoryWhenThereAreNoCandidates() {
         when(repository.findRecentAnsweredTurns(1L, currentTurn)).thenReturn(List.of());
         assertThat(new TurnHistoryService(repository, 8).select(1L, currentTurn))
@@ -41,6 +56,8 @@ class TurnHistoryServiceTests {
     @Test
     void zeroBudgetReturnsEmptyHistoryWithoutQuerying() {
         assertThat(new TurnHistoryService(repository, 0).select(1L, currentTurn))
+                .isEmpty();
+        assertThat(new TurnHistoryService(repository, 0).selectForRewrite(1L, currentTurn))
                 .isEmpty();
         verifyNoInteractions(repository);
     }
