@@ -1,0 +1,4281 @@
+{
+  "runId": "ret05-20261201-local",
+  "codeSha": "1d5671077faaf8f477ff3eefb34db3ca36d77242",
+  "goldSha256": "85a14d0ceaa2fa09561dec5ceb17eca49d472b0441ab8fddf8ec363e6d3fb2fd",
+  "snapshotsSha256": "aa398440293e295243969a80f0a2d49afd724f7299b49e3def0c479e0bf32c11",
+  "systemPromptSha256": "8b061995e5c92b5a0205145daf70a12ea898cbf931b7c59cc45c99ef4a0d0f01",
+  "configuration": {
+    "profile": "local",
+    "provider": "DashScope Beijing",
+    "embeddingModel": "text-embedding-v4",
+    "embeddingDimension": 1024,
+    "chatModel": "qwen-plus",
+    "rewrite": false,
+    "history": 0,
+    "memory": false,
+    "temperature": 0.1,
+    "sdkRetries": 0
+  },
+  "runs": [
+    {
+      "questionId": "SPRING-01",
+      "group": "A",
+      "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+      "answer": {
+        "status": "ANSWERED",
+        "answer": "因为内层REQUIRED事务在遇到运行时异常时，其代理会将共享的物理事务标记为rollbackOnly；外层虽捕获了该异常，但并未清除rollbackOnly标记，当外层方法正常结束时，其代理尝试提交事务，发现事务已被标记为rollbackOnly，因此无法提交，最终抛出UnexpectedRollbackException。",
+        "citations": [
+          {
+            "evidenceId": "E1",
+            "chunkId": 2121843903968952323,
+            "documentId": 2121843891339902977,
+            "indexVersionId": 2121843891407011842,
+            "sourceStart": 1360,
+            "sourceEnd": 2160
+          },
+          {
+            "evidenceId": "E2",
+            "chunkId": 2121843903968952324,
+            "documentId": 2121843891339902977,
+            "indexVersionId": 2121843891407011842,
+            "sourceStart": 2040,
+            "sourceEnd": 2840
+          }
+        ],
+        "requestedStrategy": "HYBRID_RRF",
+        "actualStrategy": "HYBRID_RRF",
+        "degraded": false,
+        "error": null,
+        "diagnostics": {
+          "retrievalStatus": "SUCCESS",
+          "retrievalError": null,
+          "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+          "usage": {
+            "inputTokens": 1846,
+            "outputTokens": 93,
+            "totalTokens": 1939
+          }
+        }
+      },
+      "scores": {
+        "spans": [
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 3,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "ranking": null
+          },
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 2,
+              "completeRank": 2
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 3,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 2,
+              "completeRank": 2
+            },
+            "ranking": null
+          }
+        ],
+        "finalRecall": 1.0,
+        "finalCec": 1,
+        "contextRecall": 1.0,
+        "contextCec": 1
+      },
+      "retrieval": {
+        "requestedStrategy": "HYBRID_RRF",
+        "actualStrategy": "HYBRID_RRF",
+        "degraded": false,
+        "status": "SUCCESS",
+        "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+        "parameters": {
+          "vectorTopK": 20,
+          "bm25TopK": 20,
+          "rrfK": 60,
+          "fusionTopK": 20,
+          "finalTopK": 5
+        },
+        "stages": [
+          {
+            "phase": "EMBEDDING",
+            "elapsedMillis": 2397,
+            "candidateCount": 0,
+            "candidates": []
+          },
+          {
+            "phase": "VECTOR",
+            "elapsedMillis": 126,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121843903968952323,
+                "rank": 1,
+                "score": 0.23443088634106146
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 2,
+                "score": 0.23817203158652844
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 3,
+                "score": 0.23939576618620806
+              },
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 4,
+                "score": 0.31430344070441407
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 5,
+                "score": 0.3499404773169257
+              },
+              {
+                "chunkId": 2121843903906037762,
+                "rank": 6,
+                "score": 0.36754280634607106
+              },
+              {
+                "chunkId": 2121843903968952327,
+                "rank": 7,
+                "score": 0.3703615853082636
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 8,
+                "score": 0.4733426413936208
+              },
+              {
+                "chunkId": 2121844494363377666,
+                "rank": 9,
+                "score": 0.502303257653214
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 10,
+                "score": 0.5163512681827325
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 11,
+                "score": 0.5293037155063065
+              },
+              {
+                "chunkId": 2121843970255732741,
+                "rank": 12,
+                "score": 0.5382864590031042
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 13,
+                "score": 0.5400571388023236
+              },
+              {
+                "chunkId": 2121843970255732738,
+                "rank": 14,
+                "score": 0.5429285058017228
+              },
+              {
+                "chunkId": 2121843970255732740,
+                "rank": 15,
+                "score": 0.5627513993606387
+              },
+              {
+                "chunkId": 2121844123796619268,
+                "rank": 16,
+                "score": 0.5695351490516899
+              },
+              {
+                "chunkId": 2121843970255732742,
+                "rank": 17,
+                "score": 0.5776501768127135
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 18,
+                "score": 0.5967764974601104
+              },
+              {
+                "chunkId": 2121844099851337730,
+                "rank": 19,
+                "score": 0.6052908066088443
+              },
+              {
+                "chunkId": 2121844099851337733,
+                "rank": 20,
+                "score": 0.60630141515438
+              }
+            ]
+          },
+          {
+            "phase": "BM25",
+            "elapsedMillis": 1398,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121843903968952323,
+                "rank": 1,
+                "score": 47.28323
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 2,
+                "score": 41.566525
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 3,
+                "score": 37.101837
+              },
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 4,
+                "score": 27.605328
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 5,
+                "score": 20.021873
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 6,
+                "score": 13.447159
+              },
+              {
+                "chunkId": 2121843903906037762,
+                "rank": 7,
+                "score": 13.312537
+              },
+              {
+                "chunkId": 2121844099851337733,
+                "rank": 8,
+                "score": 12.919646
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 9,
+                "score": 12.708215
+              },
+              {
+                "chunkId": 2121844099851337732,
+                "rank": 10,
+                "score": 12.473959
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 11,
+                "score": 10.62395
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 12,
+                "score": 9.250435
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 13,
+                "score": 8.269606
+              },
+              {
+                "chunkId": 2121844123796619267,
+                "rank": 14,
+                "score": 4.700835
+              },
+              {
+                "chunkId": 2121844446229544965,
+                "rank": 15,
+                "score": 4.3018627
+              },
+              {
+                "chunkId": 2121843878593413123,
+                "rank": 16,
+                "score": 4.2241855
+              },
+              {
+                "chunkId": 2121844494363377666,
+                "rank": 17,
+                "score": 3.891887
+              },
+              {
+                "chunkId": 2121843787295997958,
+                "rank": 18,
+                "score": 3.8045273
+              },
+              {
+                "chunkId": 2121844123796619266,
+                "rank": 19,
+                "score": 3.5865676
+              },
+              {
+                "chunkId": 2121843903968952327,
+                "rank": 20,
+                "score": 3.4406824
+              }
+            ]
+          },
+          {
+            "phase": "FUSION",
+            "elapsedMillis": 1,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121843903968952323,
+                "rank": 1,
+                "score": 0.03278688524590164
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 2,
+                "score": 0.03225806451612903
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 3,
+                "score": 0.031746031746031744
+              },
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 4,
+                "score": 0.03125
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 5,
+                "score": 0.03076923076923077
+              },
+              {
+                "chunkId": 2121843903906037762,
+                "rank": 6,
+                "score": 0.03007688828584351
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 7,
+                "score": 0.028850145288501453
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 8,
+                "score": 0.02877846790890269
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 9,
+                "score": 0.028404512489927477
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 10,
+                "score": 0.028169014084507043
+              },
+              {
+                "chunkId": 2121844494363377666,
+                "rank": 11,
+                "score": 0.027479766610201392
+              },
+              {
+                "chunkId": 2121843903968952327,
+                "rank": 12,
+                "score": 0.027425373134328357
+              },
+              {
+                "chunkId": 2121844099851337733,
+                "rank": 13,
+                "score": 0.027205882352941177
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 14,
+                "score": 0.026709401709401708
+              },
+              {
+                "chunkId": 2121844099851337732,
+                "rank": 15,
+                "score": 0.014285714285714285
+              },
+              {
+                "chunkId": 2121843970255732741,
+                "rank": 16,
+                "score": 0.013888888888888888
+              },
+              {
+                "chunkId": 2121843970255732738,
+                "rank": 17,
+                "score": 0.013513513513513514
+              },
+              {
+                "chunkId": 2121844123796619267,
+                "rank": 18,
+                "score": 0.013513513513513514
+              },
+              {
+                "chunkId": 2121843970255732740,
+                "rank": 19,
+                "score": 0.013333333333333334
+              },
+              {
+                "chunkId": 2121844446229544965,
+                "rank": 20,
+                "score": 0.013333333333333334
+              }
+            ]
+          }
+        ],
+        "error": null
+      },
+      "context": [
+        {
+          "evidenceId": "E1",
+          "chunkId": 2121843903968952323,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "常返回 | 代理按正常返回路径请求提交 |\r\n| REQUIRED 内层代理因运行时异常标记共享事务，外层 catch | 共享事务不能提交，最终回滚并可能抛 UnexpectedRollbackException |\r\n\r\n最后一行与“同一目标方法自己 catch”不同：内层事务代理已经看见异常并修改事务状态。\r\n\r\n## 六个组合：先限定实验条件\r\n\r\n外层 REQUIRED，内层是另一个 Bean 的代理方法；同一事务管理器，SQL 先成功，再由 Java 代码抛 IllegalStateException。场景一内层失败、外层捕获后正常结束；场景二内层成功、外层随后抛异常。所有结果按独立 runId 查询，避免旧记录干扰。\r\n\r\n| 内层传播 | 资源模型 | 场景一：请假/附加，调用结果 | 场景二：请假/附加，调用结果 |\r\n| --- | --- | --- | --- |\r\n| REQUIRED | 同连接，同物理事务 | 0/0，UnexpectedRollbackException | 0/0，外层 IllegalStateException |\r\n| REQUIRES_NEW | 挂起外层，另一连接独立事务 | 1/0，正常返回 | 0/1，外层 IllegalStateException |\r\n| NESTED | 同连接同物理事务，保存点 | 1/0，正常返回 | 0/0，外层 IllegalStateException |\r\n\r\n### REQUIRED：捕获异常为什么仍失败\r\n\r\n内外两个逻辑事务范围共享物理事务。内层运行时异常穿过内层代理，默认参与者失败处理将共享事务标记为 rollbackOnly。外层 catch 只处理 Java 异常，不清除标记。外层目标正常结束，代理请求提交时只能回滚，并以 UnexpectedRollbackExc",
+          "sourceStart": 1360,
+          "sourceEnd": 2160,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"三步判断事务是否按预期工作\",\"level\":2,\"span\":{\"start\":843,\"end\":856}}]}",
+          "finalRank": 1
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": 2121843903968952324,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "事务。内层运行时异常穿过内层代理，默认参与者失败处理将共享事务标记为 rollbackOnly。外层 catch 只处理 Java 异常，不清除标记。外层目标正常结束，代理请求提交时只能回滚，并以 UnexpectedRollbackException 告诉调用者“没有成功提交”。实验中内层 new=false/savepoint=false，外层 catch 后 rollbackOnly=true。\r\n\r\n如果审批方法不加事务注解，但在相同线程通过 Spring JDBC 使用同一数据源，也能参与已有外层事务。不同点在于没有该方法自己的事务拦截器边界；它抛出而被外层目标捕获的普通业务异常，不会仅凭这个未注解方法自动设置 rollbackOnly。底层资源错误另论。\r\n\r\n### REQUIRES_NEW：独立事务与异常传播分开判断\r\n\r\n外层资源被挂起但没有提交，仍占连接；内层另取连接开启独立事务，完成后恢复外层资源。成功的内层提交不被后续外层回滚撤销。内层失败若外层捕获，外层可继续；不捕获时运行时异常穿过外层代理，外层会按自己的规则回滚，并非内层事务直接“传染”了外层状态。\r\n\r\n实验 inner new=true、savepoint=false，连接 A→B→A。连接池需容纳外层占用与内层额外需求；并发下所有外层都占住连接再申请内层连接，可能造成等待甚至耗尽。实验池大小 4 只为单线程观察，不作为生产容量建议。\r\n\r\n### NESTED：局部回滚不是独立提交\r\n\r\n同一连接在外层写入后建立保存点。内层失败时回滚到保存点，撤销附加记录，保留之前请假写入；外层捕获后仍可提交。内层成功只完成保存点范围，没有独立提交，外层最终回滚会撤销两者。\r\n\r\n实验 inner new=false、savepoint=true，同一连接；DataSourceTransactionMan",
+          "sourceStart": 2040,
+          "sourceEnd": 2840,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"六个组合：先限定实验条件\",\"level\":2,\"span\":{\"start\":1524,\"end\":1536}},{\"text\":\"REQUIRED：捕获异常为什么仍失败\",\"level\":3,\"span\":{\"start\":2003,\"end\":2022}}]}",
+          "finalRank": 2
+        },
+        {
+          "evidenceId": "E3",
+          "chunkId": 2121843903968952322,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "       M->>D: 执行相应操作\r\n    end\r\n    P-->>C: 最终返回或抛出异常\r\n```\r\n\r\n“目标正常返回”不代表“事务成功提交”。rollbackOnly、提交阶段错误等都可能使代理最终失败。若提交期间连接故障，数据库最终状态甚至可能需要核实，不能绝对说所有提交异常都证明已回滚。\r\n\r\n## 三步判断事务是否按预期工作\r\n\r\n1. 调用是否进入事务代理？new 对象、自调用、初始化回调直接调用自身都可能绕过。\r\n2. 当前线程是否已有事务、使用哪个事务管理器和资源？传播规则决定参与、挂起、新建或保存点。\r\n3. 异常是否到达相应事务拦截器，匹配什么回滚规则？不能只看异常的类名。\r\n\r\n默认规则对 RuntimeException 和 Error 回滚，检查异常默认不触发回滚。rollbackFor=IOException.class 明确改变规则。目标内部把异常吞掉、正常返回时，该异常没有到达代理；仅增加 rollbackFor 无法让代理感知它。Controller 的 catch 在 Service 代理外，代理已处理完相应事务后才捕获，不会撤销已完成的回滚或提交。\r\n\r\n| 情形：均已通过代理、此前无事务 | 结果（无其他回滚标记） |\r\n| --- | --- |\r\n| 目标抛出 IOException，默认规则 | 提交后继续向外抛异常 |\r\n| 目标抛出 IOException，rollbackFor 指定该异常 | 回滚后继续向外抛异常 |\r\n| 目标内部捕获自己的 IOException，正常返回 | 代理按正常返回路径请求提交 |\r\n| REQUIRED 内层代理因运行时异常标记共享事务，外层 catch | 共享事务不能提交，最终回滚并可能抛 UnexpectedRollbackException |\r\n\r\n最后一行与“同",
+          "sourceStart": 680,
+          "sourceEnd": 1480,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"一次事务调用到底由谁完成\",\"level\":2,\"span\":{\"start\":31,\"end\":43}}]}",
+          "finalRank": 3
+        }
+      ],
+      "elapsedMillis": 7384,
+      "model": {
+        "phase": "GENERATION",
+        "model": "qwen-plus",
+        "promptVersion": "rag-answer-v1",
+        "estimatedInputTokens": 4794,
+        "requestBudget": 12000,
+        "outputReserve": 1024,
+        "availableHistory": 0,
+        "injectedHistory": 0,
+        "availableMemory": 0,
+        "injectedMemoryIds": [],
+        "usage": {
+          "inputTokens": 1846,
+          "outputTokens": 93,
+          "totalTokens": 1939
+        },
+        "finishReason": "STOP",
+        "elapsedMillis": 3230,
+        "state": "COMPLETED"
+      },
+      "accounting": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingUsage": {
+          "promptTokens": 27,
+          "completionTokens": 0,
+          "totalTokens": 27,
+          "nativeUsage": {
+            "prompt_tokens": 27,
+            "total_tokens": 27,
+            "valid": true
+          }
+        }
+      },
+      "rawSha256": "63cb67eb1146a4fa2f3329ef82dced2b872a90e884f9d1f7df08ddd3f273d2cc"
+    },
+    {
+      "questionId": "SPRING-01",
+      "group": "B",
+      "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+      "answer": {
+        "status": "ANSWERED",
+        "answer": "因为内层 REQUIRED 事务在运行时异常穿过其代理时，已将共享事务标记为 rollbackOnly；外层虽捕获了该异常，但并未清除 rollbackOnly 标记，导致外层正常结束时代理尝试提交事务失败，最终抛出 UnexpectedRollbackException。",
+        "citations": [
+          {
+            "evidenceId": "E1",
+            "chunkId": 2121843903968952323,
+            "documentId": 2121843891339902977,
+            "indexVersionId": 2121843891407011842,
+            "sourceStart": 1360,
+            "sourceEnd": 2160
+          },
+          {
+            "evidenceId": "E2",
+            "chunkId": 2121843903968952324,
+            "documentId": 2121843891339902977,
+            "indexVersionId": 2121843891407011842,
+            "sourceStart": 2040,
+            "sourceEnd": 2840
+          }
+        ],
+        "requestedStrategy": "VECTOR",
+        "actualStrategy": "VECTOR",
+        "degraded": false,
+        "error": null,
+        "diagnostics": {
+          "retrievalStatus": "SUCCESS",
+          "retrievalError": null,
+          "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+          "usage": {
+            "inputTokens": 1846,
+            "outputTokens": 80,
+            "totalTokens": 1926
+          }
+        }
+      },
+      "scores": {
+        "spans": [
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 3,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "ranking": null
+          },
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 2,
+              "completeRank": 2
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 3,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 2,
+              "completeRank": 2
+            },
+            "ranking": null
+          }
+        ],
+        "finalRecall": 1.0,
+        "finalCec": 1,
+        "contextRecall": 1.0,
+        "contextCec": 1
+      },
+      "retrieval": {
+        "requestedStrategy": "VECTOR",
+        "actualStrategy": "VECTOR",
+        "degraded": false,
+        "status": "SUCCESS",
+        "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+        "parameters": {
+          "vectorTopK": 20,
+          "bm25TopK": 20,
+          "rrfK": 60,
+          "fusionTopK": 20,
+          "finalTopK": 5
+        },
+        "stages": [
+          {
+            "phase": "EMBEDDING",
+            "elapsedMillis": 0,
+            "candidateCount": 0,
+            "candidates": []
+          },
+          {
+            "phase": "VECTOR",
+            "elapsedMillis": 10,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121843903968952323,
+                "rank": 1,
+                "score": 0.23443088634106146
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 2,
+                "score": 0.23817203158652844
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 3,
+                "score": 0.23939576618620806
+              },
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 4,
+                "score": 0.31430344070441407
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 5,
+                "score": 0.3499404773169257
+              },
+              {
+                "chunkId": 2121843903906037762,
+                "rank": 6,
+                "score": 0.36754280634607106
+              },
+              {
+                "chunkId": 2121843903968952327,
+                "rank": 7,
+                "score": 0.3703615853082636
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 8,
+                "score": 0.4733426413936208
+              },
+              {
+                "chunkId": 2121844494363377666,
+                "rank": 9,
+                "score": 0.502303257653214
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 10,
+                "score": 0.5163512681827325
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 11,
+                "score": 0.5293037155063065
+              },
+              {
+                "chunkId": 2121843970255732741,
+                "rank": 12,
+                "score": 0.5382864590031042
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 13,
+                "score": 0.5400571388023236
+              },
+              {
+                "chunkId": 2121843970255732738,
+                "rank": 14,
+                "score": 0.5429285058017228
+              },
+              {
+                "chunkId": 2121843970255732740,
+                "rank": 15,
+                "score": 0.5627513993606387
+              },
+              {
+                "chunkId": 2121844123796619268,
+                "rank": 16,
+                "score": 0.5695351490516899
+              },
+              {
+                "chunkId": 2121843970255732742,
+                "rank": 17,
+                "score": 0.5776501768127135
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 18,
+                "score": 0.5967764974601104
+              },
+              {
+                "chunkId": 2121844099851337730,
+                "rank": 19,
+                "score": 0.6052908066088443
+              },
+              {
+                "chunkId": 2121844099851337733,
+                "rank": 20,
+                "score": 0.60630141515438
+              }
+            ]
+          }
+        ],
+        "error": null
+      },
+      "context": [
+        {
+          "evidenceId": "E1",
+          "chunkId": 2121843903968952323,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "常返回 | 代理按正常返回路径请求提交 |\r\n| REQUIRED 内层代理因运行时异常标记共享事务，外层 catch | 共享事务不能提交，最终回滚并可能抛 UnexpectedRollbackException |\r\n\r\n最后一行与“同一目标方法自己 catch”不同：内层事务代理已经看见异常并修改事务状态。\r\n\r\n## 六个组合：先限定实验条件\r\n\r\n外层 REQUIRED，内层是另一个 Bean 的代理方法；同一事务管理器，SQL 先成功，再由 Java 代码抛 IllegalStateException。场景一内层失败、外层捕获后正常结束；场景二内层成功、外层随后抛异常。所有结果按独立 runId 查询，避免旧记录干扰。\r\n\r\n| 内层传播 | 资源模型 | 场景一：请假/附加，调用结果 | 场景二：请假/附加，调用结果 |\r\n| --- | --- | --- | --- |\r\n| REQUIRED | 同连接，同物理事务 | 0/0，UnexpectedRollbackException | 0/0，外层 IllegalStateException |\r\n| REQUIRES_NEW | 挂起外层，另一连接独立事务 | 1/0，正常返回 | 0/1，外层 IllegalStateException |\r\n| NESTED | 同连接同物理事务，保存点 | 1/0，正常返回 | 0/0，外层 IllegalStateException |\r\n\r\n### REQUIRED：捕获异常为什么仍失败\r\n\r\n内外两个逻辑事务范围共享物理事务。内层运行时异常穿过内层代理，默认参与者失败处理将共享事务标记为 rollbackOnly。外层 catch 只处理 Java 异常，不清除标记。外层目标正常结束，代理请求提交时只能回滚，并以 UnexpectedRollbackExc",
+          "sourceStart": 1360,
+          "sourceEnd": 2160,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"三步判断事务是否按预期工作\",\"level\":2,\"span\":{\"start\":843,\"end\":856}}]}",
+          "finalRank": 1
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": 2121843903968952324,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "事务。内层运行时异常穿过内层代理，默认参与者失败处理将共享事务标记为 rollbackOnly。外层 catch 只处理 Java 异常，不清除标记。外层目标正常结束，代理请求提交时只能回滚，并以 UnexpectedRollbackException 告诉调用者“没有成功提交”。实验中内层 new=false/savepoint=false，外层 catch 后 rollbackOnly=true。\r\n\r\n如果审批方法不加事务注解，但在相同线程通过 Spring JDBC 使用同一数据源，也能参与已有外层事务。不同点在于没有该方法自己的事务拦截器边界；它抛出而被外层目标捕获的普通业务异常，不会仅凭这个未注解方法自动设置 rollbackOnly。底层资源错误另论。\r\n\r\n### REQUIRES_NEW：独立事务与异常传播分开判断\r\n\r\n外层资源被挂起但没有提交，仍占连接；内层另取连接开启独立事务，完成后恢复外层资源。成功的内层提交不被后续外层回滚撤销。内层失败若外层捕获，外层可继续；不捕获时运行时异常穿过外层代理，外层会按自己的规则回滚，并非内层事务直接“传染”了外层状态。\r\n\r\n实验 inner new=true、savepoint=false，连接 A→B→A。连接池需容纳外层占用与内层额外需求；并发下所有外层都占住连接再申请内层连接，可能造成等待甚至耗尽。实验池大小 4 只为单线程观察，不作为生产容量建议。\r\n\r\n### NESTED：局部回滚不是独立提交\r\n\r\n同一连接在外层写入后建立保存点。内层失败时回滚到保存点，撤销附加记录，保留之前请假写入；外层捕获后仍可提交。内层成功只完成保存点范围，没有独立提交，外层最终回滚会撤销两者。\r\n\r\n实验 inner new=false、savepoint=true，同一连接；DataSourceTransactionMan",
+          "sourceStart": 2040,
+          "sourceEnd": 2840,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"六个组合：先限定实验条件\",\"level\":2,\"span\":{\"start\":1524,\"end\":1536}},{\"text\":\"REQUIRED：捕获异常为什么仍失败\",\"level\":3,\"span\":{\"start\":2003,\"end\":2022}}]}",
+          "finalRank": 2
+        },
+        {
+          "evidenceId": "E3",
+          "chunkId": 2121843903968952322,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "       M->>D: 执行相应操作\r\n    end\r\n    P-->>C: 最终返回或抛出异常\r\n```\r\n\r\n“目标正常返回”不代表“事务成功提交”。rollbackOnly、提交阶段错误等都可能使代理最终失败。若提交期间连接故障，数据库最终状态甚至可能需要核实，不能绝对说所有提交异常都证明已回滚。\r\n\r\n## 三步判断事务是否按预期工作\r\n\r\n1. 调用是否进入事务代理？new 对象、自调用、初始化回调直接调用自身都可能绕过。\r\n2. 当前线程是否已有事务、使用哪个事务管理器和资源？传播规则决定参与、挂起、新建或保存点。\r\n3. 异常是否到达相应事务拦截器，匹配什么回滚规则？不能只看异常的类名。\r\n\r\n默认规则对 RuntimeException 和 Error 回滚，检查异常默认不触发回滚。rollbackFor=IOException.class 明确改变规则。目标内部把异常吞掉、正常返回时，该异常没有到达代理；仅增加 rollbackFor 无法让代理感知它。Controller 的 catch 在 Service 代理外，代理已处理完相应事务后才捕获，不会撤销已完成的回滚或提交。\r\n\r\n| 情形：均已通过代理、此前无事务 | 结果（无其他回滚标记） |\r\n| --- | --- |\r\n| 目标抛出 IOException，默认规则 | 提交后继续向外抛异常 |\r\n| 目标抛出 IOException，rollbackFor 指定该异常 | 回滚后继续向外抛异常 |\r\n| 目标内部捕获自己的 IOException，正常返回 | 代理按正常返回路径请求提交 |\r\n| REQUIRED 内层代理因运行时异常标记共享事务，外层 catch | 共享事务不能提交，最终回滚并可能抛 UnexpectedRollbackException |\r\n\r\n最后一行与“同",
+          "sourceStart": 680,
+          "sourceEnd": 1480,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"一次事务调用到底由谁完成\",\"level\":2,\"span\":{\"start\":31,\"end\":43}}]}",
+          "finalRank": 3
+        }
+      ],
+      "elapsedMillis": 2307,
+      "model": {
+        "phase": "GENERATION",
+        "model": "qwen-plus",
+        "promptVersion": "rag-answer-v1",
+        "estimatedInputTokens": 4794,
+        "requestBudget": 12000,
+        "outputReserve": 1024,
+        "availableHistory": 0,
+        "injectedHistory": 0,
+        "availableMemory": 0,
+        "injectedMemoryIds": [],
+        "usage": {
+          "inputTokens": 1846,
+          "outputTokens": 80,
+          "totalTokens": 1926
+        },
+        "finishReason": "STOP",
+        "elapsedMillis": 2240,
+        "state": "COMPLETED"
+      },
+      "accounting": {
+        "embeddingCalls": 0,
+        "chatCalls": 1,
+        "rerankCalls": 0
+      },
+      "rawSha256": "b2cfb3f5c80cc72bd2ddaaeea304f13130687623f7658b4deb51dcd7084ec9d6"
+    },
+    {
+      "questionId": "SPRING-02",
+      "group": "A",
+      "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+      "answer": {
+        "status": "ANSWERED",
+        "answer": "应选择 REQUIRES_NEW。因为操作尝试日志要求在请假业务失败后仍保留，而 NESTED 是基于保存点的局部回滚，外层事务最终回滚时会撤销包括日志在内的所有变更；REQUIRES_NEW 则开启独立事务，其提交不受外层事务成败影响，能真正保证日志持久化。证据明确指出：'不要用 NESTED 保存“必须独立保留”的日志，因为外层失败仍会回滚它'，并推荐'通过另一个 Bean 的 REQUIRES_NEW 保存'操作尝试日志。",
+        "citations": [
+          {
+            "evidenceId": "E1",
+            "chunkId": 2121843903968952325,
+            "documentId": 2121843891339902977,
+            "indexVersionId": 2121843891407011842,
+            "sourceStart": 2720,
+            "sourceEnd": 3520
+          }
+        ],
+        "requestedStrategy": "HYBRID_RRF",
+        "actualStrategy": "HYBRID_RRF",
+        "degraded": false,
+        "error": null,
+        "diagnostics": {
+          "retrievalStatus": "SUCCESS",
+          "retrievalError": null,
+          "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+          "usage": {
+            "inputTokens": 1416,
+            "outputTokens": 139,
+            "totalTokens": 1555
+          }
+        }
+      },
+      "scores": {
+        "spans": [
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 2,
+              "completeRank": 2
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 2,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 2,
+              "completeRank": 2
+            },
+            "ranking": null
+          },
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 2,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "ranking": null
+          }
+        ],
+        "finalRecall": 1.0,
+        "finalCec": 1,
+        "contextRecall": 1.0,
+        "contextCec": 1
+      },
+      "retrieval": {
+        "requestedStrategy": "HYBRID_RRF",
+        "actualStrategy": "HYBRID_RRF",
+        "degraded": false,
+        "status": "SUCCESS",
+        "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+        "parameters": {
+          "vectorTopK": 20,
+          "bm25TopK": 20,
+          "rrfK": 60,
+          "fusionTopK": 20,
+          "finalTopK": 5
+        },
+        "stages": [
+          {
+            "phase": "EMBEDDING",
+            "elapsedMillis": 2239,
+            "candidateCount": 0,
+            "candidates": []
+          },
+          {
+            "phase": "VECTOR",
+            "elapsedMillis": 66,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 1,
+                "score": 0.22779630786290395
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 2,
+                "score": 0.2989883066429676
+              },
+              {
+                "chunkId": 2121843903968952323,
+                "rank": 3,
+                "score": 0.3706671749750122
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 4,
+                "score": 0.37259116826268
+              },
+              {
+                "chunkId": 2121843903968952327,
+                "rank": 5,
+                "score": 0.40258442117254245
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 6,
+                "score": 0.41432358579862083
+              },
+              {
+                "chunkId": 2121843903906037762,
+                "rank": 7,
+                "score": 0.4406107997530133
+              },
+              {
+                "chunkId": 2121843970255732738,
+                "rank": 8,
+                "score": 0.47378698147612075
+              },
+              {
+                "chunkId": 2121843970255732741,
+                "rank": 9,
+                "score": 0.48172575671058737
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 10,
+                "score": 0.4821488282503058
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 11,
+                "score": 0.4928266414610539
+              },
+              {
+                "chunkId": 2121843970255732740,
+                "rank": 12,
+                "score": 0.510308771096611
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 13,
+                "score": 0.5110662864367586
+              },
+              {
+                "chunkId": 2121844494363377666,
+                "rank": 14,
+                "score": 0.5148866754905338
+              },
+              {
+                "chunkId": 2121843970255732742,
+                "rank": 15,
+                "score": 0.5193752325325893
+              },
+              {
+                "chunkId": 2121844123796619268,
+                "rank": 16,
+                "score": 0.5210254452779084
+              },
+              {
+                "chunkId": 2121843970255732739,
+                "rank": 17,
+                "score": 0.5248679176209112
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 18,
+                "score": 0.525111344443396
+              },
+              {
+                "chunkId": 2121844099851337733,
+                "rank": 19,
+                "score": 0.5338665802637805
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 20,
+                "score": 0.547763845724371
+              }
+            ]
+          },
+          {
+            "phase": "BM25",
+            "elapsedMillis": 1031,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 1,
+                "score": 34.8418
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 2,
+                "score": 17.58532
+              },
+              {
+                "chunkId": 2121843903968952323,
+                "rank": 3,
+                "score": 17.074774
+              },
+              {
+                "chunkId": 2121844494363377667,
+                "rank": 4,
+                "score": 9.730113
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 5,
+                "score": 9.729679
+              },
+              {
+                "chunkId": 2121844099851337733,
+                "rank": 6,
+                "score": 9.476502
+              },
+              {
+                "chunkId": 2121843970255732742,
+                "rank": 7,
+                "score": 8.929421
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 8,
+                "score": 8.406557
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 9,
+                "score": 8.19864
+              },
+              {
+                "chunkId": 2121844099851337730,
+                "rank": 10,
+                "score": 8.087749
+              },
+              {
+                "chunkId": 2121843970255732741,
+                "rank": 11,
+                "score": 7.8728495
+              },
+              {
+                "chunkId": 2121844446162436104,
+                "rank": 12,
+                "score": 7.323922
+              },
+              {
+                "chunkId": 2121844099851337732,
+                "rank": 13,
+                "score": 7.1654477
+              },
+              {
+                "chunkId": 2121844494363377666,
+                "rank": 14,
+                "score": 6.918026
+              },
+              {
+                "chunkId": 2121843878593413122,
+                "rank": 15,
+                "score": 6.4893765
+              },
+              {
+                "chunkId": 2121843970255732740,
+                "rank": 16,
+                "score": 6.229957
+              },
+              {
+                "chunkId": 2121843878656327681,
+                "rank": 17,
+                "score": 5.9480047
+              },
+              {
+                "chunkId": 2121844446229544966,
+                "rank": 18,
+                "score": 5.460396
+              },
+              {
+                "chunkId": 2121843903906037762,
+                "rank": 19,
+                "score": 5.4199533
+              },
+              {
+                "chunkId": 2121843878656327682,
+                "rank": 20,
+                "score": 5.416906
+              }
+            ]
+          },
+          {
+            "phase": "FUSION",
+            "elapsedMillis": 4,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 1,
+                "score": 0.03278688524590164
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 2,
+                "score": 0.03225806451612903
+              },
+              {
+                "chunkId": 2121843903968952323,
+                "rank": 3,
+                "score": 0.031746031746031744
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 4,
+                "score": 0.030117753623188408
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 5,
+                "score": 0.029083245521601686
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 6,
+                "score": 0.028991596638655463
+              },
+              {
+                "chunkId": 2121843970255732741,
+                "rank": 7,
+                "score": 0.028577260665441927
+              },
+              {
+                "chunkId": 2121843970255732742,
+                "rank": 8,
+                "score": 0.028258706467661692
+              },
+              {
+                "chunkId": 2121844099851337733,
+                "rank": 9,
+                "score": 0.027809742999616416
+              },
+              {
+                "chunkId": 2121843903906037762,
+                "rank": 10,
+                "score": 0.027583600982429624
+              },
+              {
+                "chunkId": 2121843970255732740,
+                "rank": 11,
+                "score": 0.027046783625730993
+              },
+              {
+                "chunkId": 2121844494363377666,
+                "rank": 12,
+                "score": 0.02702702702702703
+              },
+              {
+                "chunkId": 2121844494363377667,
+                "rank": 13,
+                "score": 0.015625
+              },
+              {
+                "chunkId": 2121843903968952327,
+                "rank": 14,
+                "score": 0.015384615384615385
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 15,
+                "score": 0.015151515151515152
+              },
+              {
+                "chunkId": 2121843970255732738,
+                "rank": 16,
+                "score": 0.014705882352941176
+              },
+              {
+                "chunkId": 2121844099851337730,
+                "rank": 17,
+                "score": 0.014285714285714285
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 18,
+                "score": 0.014084507042253521
+              },
+              {
+                "chunkId": 2121844446162436104,
+                "rank": 19,
+                "score": 0.013888888888888888
+              },
+              {
+                "chunkId": 2121844099851337732,
+                "rank": 20,
+                "score": 0.0136986301369863
+              }
+            ]
+          }
+        ],
+        "error": null
+      },
+      "context": [
+        {
+          "evidenceId": "E1",
+          "chunkId": 2121843903968952325,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "录，保留之前请假写入；外层捕获后仍可提交。内层成功只完成保存点范围，没有独立提交，外层最终回滚会撤销两者。\r\n\r\n实验 inner new=false、savepoint=true，同一连接；DataSourceTransactionManager 允许嵌套，驱动支持 JDBC 保存点，两表 InnoDB。NESTED 不是所有事务管理器都支持，不能把 JDBC 保存点语义直接套给所有 JPA/JTA 场景。\r\n\r\n## 根据业务选择传播\r\n\r\n请假单和审批必须原子：外层 REQUIRED，审批可 REQUIRED，也可无注解依赖调用契约；若明确禁止脱离事务调用，可 MANDATORY。操作尝试日志要求业务失败仍保留：通过另一个 Bean 的 REQUIRES_NEW 保存，并对是否让日志异常影响业务作明确决策。日志自身失败回滚时当然不会有“保证保存成功”的记录，必须区分独立性与成功保证。\r\n\r\n不要用 NESTED 保存“必须独立保留”的日志，因为外层失败仍会回滚它。操作尝试与请假成功是不同语义，不能提前提交一条“成功”日志，事后外层却回滚。\r\n\r\n## 线程、隔离级别、只读和超时\r\n\r\n命令式 JDBC 事务通过线程绑定资源。新线程不自动继承父线程事务；Future.get 等待完成也不共享连接。子线程通过代理调用 REQUIRED 时，在该线程无事务的前提下会新开独立事务；父线程回滚不撤销已提交的子线程事务。父线程可以因等待异常而自己失败，但这是异常传播造成的另一条回滚路径。\r\n\r\n隔离级别与 timeout 通常应用于新建物理事务。外层 REPEATABLE_READ，内层 REQUIRED 声明 READ_COMMITTED，默认仍参与外层事务，不会把隔离级别改为 RC。启用已有事务特征校验可拒绝不兼容配置；不能把忽略内层配置说成永远静默接受。\r\n\r\nreadOn",
+          "sourceStart": 2720,
+          "sourceEnd": 3520,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"六个组合：先限定实验条件\",\"level\":2,\"span\":{\"start\":1524,\"end\":1536}},{\"text\":\"NESTED：局部回滚不是独立提交\",\"level\":3,\"span\":{\"start\":2666,\"end\":2683}}]}",
+          "finalRank": 1
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": 2121843903968952324,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "事务。内层运行时异常穿过内层代理，默认参与者失败处理将共享事务标记为 rollbackOnly。外层 catch 只处理 Java 异常，不清除标记。外层目标正常结束，代理请求提交时只能回滚，并以 UnexpectedRollbackException 告诉调用者“没有成功提交”。实验中内层 new=false/savepoint=false，外层 catch 后 rollbackOnly=true。\r\n\r\n如果审批方法不加事务注解，但在相同线程通过 Spring JDBC 使用同一数据源，也能参与已有外层事务。不同点在于没有该方法自己的事务拦截器边界；它抛出而被外层目标捕获的普通业务异常，不会仅凭这个未注解方法自动设置 rollbackOnly。底层资源错误另论。\r\n\r\n### REQUIRES_NEW：独立事务与异常传播分开判断\r\n\r\n外层资源被挂起但没有提交，仍占连接；内层另取连接开启独立事务，完成后恢复外层资源。成功的内层提交不被后续外层回滚撤销。内层失败若外层捕获，外层可继续；不捕获时运行时异常穿过外层代理，外层会按自己的规则回滚，并非内层事务直接“传染”了外层状态。\r\n\r\n实验 inner new=true、savepoint=false，连接 A→B→A。连接池需容纳外层占用与内层额外需求；并发下所有外层都占住连接再申请内层连接，可能造成等待甚至耗尽。实验池大小 4 只为单线程观察，不作为生产容量建议。\r\n\r\n### NESTED：局部回滚不是独立提交\r\n\r\n同一连接在外层写入后建立保存点。内层失败时回滚到保存点，撤销附加记录，保留之前请假写入；外层捕获后仍可提交。内层成功只完成保存点范围，没有独立提交，外层最终回滚会撤销两者。\r\n\r\n实验 inner new=false、savepoint=true，同一连接；DataSourceTransactionMan",
+          "sourceStart": 2040,
+          "sourceEnd": 2840,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"六个组合：先限定实验条件\",\"level\":2,\"span\":{\"start\":1524,\"end\":1536}},{\"text\":\"REQUIRED：捕获异常为什么仍失败\",\"level\":3,\"span\":{\"start\":2003,\"end\":2022}}]}",
+          "finalRank": 2
+        }
+      ],
+      "elapsedMillis": 7730,
+      "model": {
+        "phase": "GENERATION",
+        "model": "qwen-plus",
+        "promptVersion": "rag-answer-v1",
+        "estimatedInputTokens": 3573,
+        "requestBudget": 12000,
+        "outputReserve": 1024,
+        "availableHistory": 0,
+        "injectedHistory": 0,
+        "availableMemory": 0,
+        "injectedMemoryIds": [],
+        "usage": {
+          "inputTokens": 1416,
+          "outputTokens": 139,
+          "totalTokens": 1555
+        },
+        "finishReason": "STOP",
+        "elapsedMillis": 4129,
+        "state": "COMPLETED"
+      },
+      "accounting": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingUsage": {
+          "promptTokens": 25,
+          "completionTokens": 0,
+          "totalTokens": 25,
+          "nativeUsage": {
+            "prompt_tokens": 25,
+            "total_tokens": 25,
+            "valid": true
+          }
+        }
+      },
+      "rawSha256": "ea6d1903efb8ae8200aa477c462f5f491f442b72de3d9344f4ed0e82d8b0775d"
+    },
+    {
+      "questionId": "SPRING-02",
+      "group": "B",
+      "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+      "answer": {
+        "status": "ANSWERED",
+        "answer": "应选择 REQUIRES_NEW。因为操作尝试日志要求在请假业务失败后仍保留，而 NESTED 是基于保存点的局部回滚，外层事务最终回滚时会撤销包括日志在内的所有变更；REQUIRES_NEW 则开启独立事务，其提交不受外层事务成败影响，能确保日志持久化。证据明确指出：'不要用 NESTED 保存“必须独立保留”的日志，因为外层失败仍会回滚它'，并推荐'通过另一个 Bean 的 REQUIRES_NEW 保存'操作尝试日志。",
+        "citations": [
+          {
+            "evidenceId": "E1",
+            "chunkId": 2121843903968952325,
+            "documentId": 2121843891339902977,
+            "indexVersionId": 2121843891407011842,
+            "sourceStart": 2720,
+            "sourceEnd": 3520
+          },
+          {
+            "evidenceId": "E2",
+            "chunkId": 2121843903968952324,
+            "documentId": 2121843891339902977,
+            "indexVersionId": 2121843891407011842,
+            "sourceStart": 2040,
+            "sourceEnd": 2840
+          }
+        ],
+        "requestedStrategy": "VECTOR",
+        "actualStrategy": "VECTOR",
+        "degraded": false,
+        "error": null,
+        "diagnostics": {
+          "retrievalStatus": "SUCCESS",
+          "retrievalError": null,
+          "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+          "usage": {
+            "inputTokens": 1661,
+            "outputTokens": 141,
+            "totalTokens": 1802
+          }
+        }
+      },
+      "scores": {
+        "spans": [
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 2,
+              "completeRank": 2
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 3,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 2,
+              "completeRank": 2
+            },
+            "ranking": null
+          },
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 3,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "ranking": null
+          }
+        ],
+        "finalRecall": 1.0,
+        "finalCec": 1,
+        "contextRecall": 1.0,
+        "contextCec": 1
+      },
+      "retrieval": {
+        "requestedStrategy": "VECTOR",
+        "actualStrategy": "VECTOR",
+        "degraded": false,
+        "status": "SUCCESS",
+        "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+        "parameters": {
+          "vectorTopK": 20,
+          "bm25TopK": 20,
+          "rrfK": 60,
+          "fusionTopK": 20,
+          "finalTopK": 5
+        },
+        "stages": [
+          {
+            "phase": "EMBEDDING",
+            "elapsedMillis": 3,
+            "candidateCount": 0,
+            "candidates": []
+          },
+          {
+            "phase": "VECTOR",
+            "elapsedMillis": 108,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 1,
+                "score": 0.22779630786290395
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 2,
+                "score": 0.2989883066429676
+              },
+              {
+                "chunkId": 2121843903968952323,
+                "rank": 3,
+                "score": 0.3706671749750122
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 4,
+                "score": 0.37259116826268
+              },
+              {
+                "chunkId": 2121843903968952327,
+                "rank": 5,
+                "score": 0.40258442117254245
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 6,
+                "score": 0.41432358579862083
+              },
+              {
+                "chunkId": 2121843903906037762,
+                "rank": 7,
+                "score": 0.4406107997530133
+              },
+              {
+                "chunkId": 2121843970255732738,
+                "rank": 8,
+                "score": 0.47378698147612075
+              },
+              {
+                "chunkId": 2121843970255732741,
+                "rank": 9,
+                "score": 0.48172575671058737
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 10,
+                "score": 0.4821488282503058
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 11,
+                "score": 0.4928266414610539
+              },
+              {
+                "chunkId": 2121843970255732740,
+                "rank": 12,
+                "score": 0.510308771096611
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 13,
+                "score": 0.5110662864367586
+              },
+              {
+                "chunkId": 2121844494363377666,
+                "rank": 14,
+                "score": 0.5148866754905338
+              },
+              {
+                "chunkId": 2121843970255732742,
+                "rank": 15,
+                "score": 0.5193752325325893
+              },
+              {
+                "chunkId": 2121844123796619268,
+                "rank": 16,
+                "score": 0.5210254452779084
+              },
+              {
+                "chunkId": 2121843970255732739,
+                "rank": 17,
+                "score": 0.5248679176209112
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 18,
+                "score": 0.525111344443396
+              },
+              {
+                "chunkId": 2121844099851337733,
+                "rank": 19,
+                "score": 0.5338665802637805
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 20,
+                "score": 0.547763845724371
+              }
+            ]
+          }
+        ],
+        "error": null
+      },
+      "context": [
+        {
+          "evidenceId": "E1",
+          "chunkId": 2121843903968952325,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "录，保留之前请假写入；外层捕获后仍可提交。内层成功只完成保存点范围，没有独立提交，外层最终回滚会撤销两者。\r\n\r\n实验 inner new=false、savepoint=true，同一连接；DataSourceTransactionManager 允许嵌套，驱动支持 JDBC 保存点，两表 InnoDB。NESTED 不是所有事务管理器都支持，不能把 JDBC 保存点语义直接套给所有 JPA/JTA 场景。\r\n\r\n## 根据业务选择传播\r\n\r\n请假单和审批必须原子：外层 REQUIRED，审批可 REQUIRED，也可无注解依赖调用契约；若明确禁止脱离事务调用，可 MANDATORY。操作尝试日志要求业务失败仍保留：通过另一个 Bean 的 REQUIRES_NEW 保存，并对是否让日志异常影响业务作明确决策。日志自身失败回滚时当然不会有“保证保存成功”的记录，必须区分独立性与成功保证。\r\n\r\n不要用 NESTED 保存“必须独立保留”的日志，因为外层失败仍会回滚它。操作尝试与请假成功是不同语义，不能提前提交一条“成功”日志，事后外层却回滚。\r\n\r\n## 线程、隔离级别、只读和超时\r\n\r\n命令式 JDBC 事务通过线程绑定资源。新线程不自动继承父线程事务；Future.get 等待完成也不共享连接。子线程通过代理调用 REQUIRED 时，在该线程无事务的前提下会新开独立事务；父线程回滚不撤销已提交的子线程事务。父线程可以因等待异常而自己失败，但这是异常传播造成的另一条回滚路径。\r\n\r\n隔离级别与 timeout 通常应用于新建物理事务。外层 REPEATABLE_READ，内层 REQUIRED 声明 READ_COMMITTED，默认仍参与外层事务，不会把隔离级别改为 RC。启用已有事务特征校验可拒绝不兼容配置；不能把忽略内层配置说成永远静默接受。\r\n\r\nreadOn",
+          "sourceStart": 2720,
+          "sourceEnd": 3520,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"六个组合：先限定实验条件\",\"level\":2,\"span\":{\"start\":1524,\"end\":1536}},{\"text\":\"NESTED：局部回滚不是独立提交\",\"level\":3,\"span\":{\"start\":2666,\"end\":2683}}]}",
+          "finalRank": 1
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": 2121843903968952324,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "事务。内层运行时异常穿过内层代理，默认参与者失败处理将共享事务标记为 rollbackOnly。外层 catch 只处理 Java 异常，不清除标记。外层目标正常结束，代理请求提交时只能回滚，并以 UnexpectedRollbackException 告诉调用者“没有成功提交”。实验中内层 new=false/savepoint=false，外层 catch 后 rollbackOnly=true。\r\n\r\n如果审批方法不加事务注解，但在相同线程通过 Spring JDBC 使用同一数据源，也能参与已有外层事务。不同点在于没有该方法自己的事务拦截器边界；它抛出而被外层目标捕获的普通业务异常，不会仅凭这个未注解方法自动设置 rollbackOnly。底层资源错误另论。\r\n\r\n### REQUIRES_NEW：独立事务与异常传播分开判断\r\n\r\n外层资源被挂起但没有提交，仍占连接；内层另取连接开启独立事务，完成后恢复外层资源。成功的内层提交不被后续外层回滚撤销。内层失败若外层捕获，外层可继续；不捕获时运行时异常穿过外层代理，外层会按自己的规则回滚，并非内层事务直接“传染”了外层状态。\r\n\r\n实验 inner new=true、savepoint=false，连接 A→B→A。连接池需容纳外层占用与内层额外需求；并发下所有外层都占住连接再申请内层连接，可能造成等待甚至耗尽。实验池大小 4 只为单线程观察，不作为生产容量建议。\r\n\r\n### NESTED：局部回滚不是独立提交\r\n\r\n同一连接在外层写入后建立保存点。内层失败时回滚到保存点，撤销附加记录，保留之前请假写入；外层捕获后仍可提交。内层成功只完成保存点范围，没有独立提交，外层最终回滚会撤销两者。\r\n\r\n实验 inner new=false、savepoint=true，同一连接；DataSourceTransactionMan",
+          "sourceStart": 2040,
+          "sourceEnd": 2840,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"六个组合：先限定实验条件\",\"level\":2,\"span\":{\"start\":1524,\"end\":1536}},{\"text\":\"REQUIRED：捕获异常为什么仍失败\",\"level\":3,\"span\":{\"start\":2003,\"end\":2022}}]}",
+          "finalRank": 2
+        },
+        {
+          "evidenceId": "E3",
+          "chunkId": 2121843903968952327,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "\n## 最小源码与证据\r\n\r\nTransactionInterceptor#invoke → TransactionAspectSupport#invokeWithinTransaction：获取事务、调用目标、按异常规则完成事务、正常路径提交。AbstractPlatformTransactionManager 负责传播与提交流程，DataSourceTransactionManager 负责 JDBC 资源操作。先解释每层职责，再决定是否向下单步。\r\n\r\n[实验 C 手册](../labs/03-transaction-propagation/README.md) 提供环境及操作；[人工验收](../review/manual-acceptance.md) 保存用户六次运行的 runId、连接与行数。归档没有重跑数据库，不将历史执行记成本次执行。\r\n",
+          "sourceStart": 4080,
+          "sourceEnd": 4462,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"事务不等于并发互斥\",\"level\":2,\"span\":{\"start\":3811,\"end\":3820}}]}",
+          "finalRank": 5
+        }
+      ],
+      "elapsedMillis": 6188,
+      "model": {
+        "phase": "GENERATION",
+        "model": "qwen-plus",
+        "promptVersion": "rag-answer-v1",
+        "estimatedInputTokens": 4332,
+        "requestBudget": 12000,
+        "outputReserve": 1024,
+        "availableHistory": 0,
+        "injectedHistory": 0,
+        "availableMemory": 0,
+        "injectedMemoryIds": [],
+        "usage": {
+          "inputTokens": 1661,
+          "outputTokens": 141,
+          "totalTokens": 1802
+        },
+        "finishReason": "STOP",
+        "elapsedMillis": 5950,
+        "state": "COMPLETED"
+      },
+      "accounting": {
+        "embeddingCalls": 0,
+        "chatCalls": 1,
+        "rerankCalls": 0
+      },
+      "rawSha256": "5e21b00502cb3d4d19e777954f5396a6da7dc24c4ccea4e8eb60255cf2cf3289"
+    },
+    {
+      "questionId": "SPRING-03",
+      "group": "A",
+      "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+      "answer": {
+        "status": "ANSWERED",
+        "answer": "不能撤销子线程写入。因为新线程不自动继承父线程事务，子线程通过代理调用REQUIRED时会新开独立事务；父线程回滚仅影响自身事务，无法撤销子线程已提交的事务。Future.get等待完成也不共享连接或事务上下文。",
+        "citations": [
+          {
+            "evidenceId": "E1",
+            "chunkId": 2121843903968952325,
+            "documentId": 2121843891339902977,
+            "indexVersionId": 2121843891407011842,
+            "sourceStart": 2720,
+            "sourceEnd": 3520
+          }
+        ],
+        "requestedStrategy": "HYBRID_RRF",
+        "actualStrategy": "HYBRID_RRF",
+        "degraded": false,
+        "error": null,
+        "diagnostics": {
+          "retrievalStatus": "SUCCESS",
+          "retrievalError": null,
+          "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+          "usage": {
+            "inputTokens": 1422,
+            "outputTokens": 81,
+            "totalTokens": 1503
+          }
+        }
+      },
+      "scores": {
+        "spans": [
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 2,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "ranking": null
+          }
+        ],
+        "finalRecall": 1.0,
+        "finalCec": 1,
+        "contextRecall": 1.0,
+        "contextCec": 1
+      },
+      "retrieval": {
+        "requestedStrategy": "HYBRID_RRF",
+        "actualStrategy": "HYBRID_RRF",
+        "degraded": false,
+        "status": "SUCCESS",
+        "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+        "parameters": {
+          "vectorTopK": 20,
+          "bm25TopK": 20,
+          "rrfK": 60,
+          "fusionTopK": 20,
+          "finalTopK": 5
+        },
+        "stages": [
+          {
+            "phase": "EMBEDDING",
+            "elapsedMillis": 456,
+            "candidateCount": 0,
+            "candidates": []
+          },
+          {
+            "phase": "VECTOR",
+            "elapsedMillis": 8,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 1,
+                "score": 0.32782767347629227
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 2,
+                "score": 0.3510755268796325
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 3,
+                "score": 0.3582625771604421
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 4,
+                "score": 0.37258158244435036
+              },
+              {
+                "chunkId": 2121843903906037762,
+                "rank": 5,
+                "score": 0.39115738868712946
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 6,
+                "score": 0.39189366150536065
+              },
+              {
+                "chunkId": 2121843903968952327,
+                "rank": 7,
+                "score": 0.39598400640678333
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 8,
+                "score": 0.44461897345668133
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 9,
+                "score": 0.44716599898540876
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 10,
+                "score": 0.4502926528104958
+              },
+              {
+                "chunkId": 2121843903968952323,
+                "rank": 11,
+                "score": 0.4530408112382396
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 12,
+                "score": 0.46260002478360884
+              },
+              {
+                "chunkId": 2121843970255732740,
+                "rank": 13,
+                "score": 0.4742191151249927
+              },
+              {
+                "chunkId": 2121843970255732738,
+                "rank": 14,
+                "score": 0.4793918132781946
+              },
+              {
+                "chunkId": 2121843970255732741,
+                "rank": 15,
+                "score": 0.480758461816585
+              },
+              {
+                "chunkId": 2121844123796619267,
+                "rank": 16,
+                "score": 0.4875026054678785
+              },
+              {
+                "chunkId": 2121844123796619268,
+                "rank": 17,
+                "score": 0.4890052093261231
+              },
+              {
+                "chunkId": 2121844123796619266,
+                "rank": 18,
+                "score": 0.5103968673707913
+              },
+              {
+                "chunkId": 2121843970255732742,
+                "rank": 19,
+                "score": 0.540381756998195
+              },
+              {
+                "chunkId": 2121844494363377666,
+                "rank": 20,
+                "score": 0.5410438453528965
+              }
+            ]
+          },
+          {
+            "phase": "BM25",
+            "elapsedMillis": 626,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 1,
+                "score": 29.13575
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 2,
+                "score": 25.65084
+              },
+              {
+                "chunkId": 2121844123796619267,
+                "rank": 3,
+                "score": 22.414871
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 4,
+                "score": 21.631596
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 5,
+                "score": 20.761084
+              },
+              {
+                "chunkId": 2121844123796619266,
+                "rank": 6,
+                "score": 19.78866
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 7,
+                "score": 17.025002
+              },
+              {
+                "chunkId": 2121844446162436103,
+                "rank": 8,
+                "score": 16.920763
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 9,
+                "score": 15.278946
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 10,
+                "score": 13.711131
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 11,
+                "score": 11.768089
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 12,
+                "score": 11.2721815
+              },
+              {
+                "chunkId": 2121843970255732742,
+                "rank": 13,
+                "score": 9.685674
+              },
+              {
+                "chunkId": 2121844099851337731,
+                "rank": 14,
+                "score": 8.7526655
+              },
+              {
+                "chunkId": 2121844446162436102,
+                "rank": 15,
+                "score": 8.689241
+              },
+              {
+                "chunkId": 2121844099851337732,
+                "rank": 16,
+                "score": 7.9258766
+              },
+              {
+                "chunkId": 2121843903906037762,
+                "rank": 17,
+                "score": 7.796339
+              },
+              {
+                "chunkId": 2121843878593413124,
+                "rank": 18,
+                "score": 6.526365
+              },
+              {
+                "chunkId": 2121844123796619268,
+                "rank": 19,
+                "score": 6.3941727
+              },
+              {
+                "chunkId": 2121844494363377667,
+                "rank": 20,
+                "score": 6.0432844
+              }
+            ]
+          },
+          {
+            "phase": "FUSION",
+            "elapsedMillis": 1,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 1,
+                "score": 0.03278688524590164
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 2,
+                "score": 0.03200204813108039
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 3,
+                "score": 0.0304147465437788
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 4,
+                "score": 0.029910714285714284
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 5,
+                "score": 0.029709507042253523
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 6,
+                "score": 0.02964426877470356
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 7,
+                "score": 0.029418126757516764
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 8,
+                "score": 0.029273504273504274
+              },
+              {
+                "chunkId": 2121844123796619267,
+                "rank": 9,
+                "score": 0.029030910609857977
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 10,
+                "score": 0.028594771241830064
+              },
+              {
+                "chunkId": 2121843903906037762,
+                "rank": 11,
+                "score": 0.028371628371628373
+              },
+              {
+                "chunkId": 2121844123796619266,
+                "rank": 12,
+                "score": 0.027972027972027972
+              },
+              {
+                "chunkId": 2121843970255732742,
+                "rank": 13,
+                "score": 0.026356857985087564
+              },
+              {
+                "chunkId": 2121844123796619268,
+                "rank": 14,
+                "score": 0.025645240835114255
+              },
+              {
+                "chunkId": 2121843903968952327,
+                "rank": 15,
+                "score": 0.014925373134328358
+              },
+              {
+                "chunkId": 2121844446162436103,
+                "rank": 16,
+                "score": 0.014705882352941176
+              },
+              {
+                "chunkId": 2121843903968952323,
+                "rank": 17,
+                "score": 0.014084507042253521
+              },
+              {
+                "chunkId": 2121843970255732740,
+                "rank": 18,
+                "score": 0.0136986301369863
+              },
+              {
+                "chunkId": 2121843970255732738,
+                "rank": 19,
+                "score": 0.013513513513513514
+              },
+              {
+                "chunkId": 2121844099851337731,
+                "rank": 20,
+                "score": 0.013513513513513514
+              }
+            ]
+          }
+        ],
+        "error": null
+      },
+      "context": [
+        {
+          "evidenceId": "E1",
+          "chunkId": 2121843903968952325,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "录，保留之前请假写入；外层捕获后仍可提交。内层成功只完成保存点范围，没有独立提交，外层最终回滚会撤销两者。\r\n\r\n实验 inner new=false、savepoint=true，同一连接；DataSourceTransactionManager 允许嵌套，驱动支持 JDBC 保存点，两表 InnoDB。NESTED 不是所有事务管理器都支持，不能把 JDBC 保存点语义直接套给所有 JPA/JTA 场景。\r\n\r\n## 根据业务选择传播\r\n\r\n请假单和审批必须原子：外层 REQUIRED，审批可 REQUIRED，也可无注解依赖调用契约；若明确禁止脱离事务调用，可 MANDATORY。操作尝试日志要求业务失败仍保留：通过另一个 Bean 的 REQUIRES_NEW 保存，并对是否让日志异常影响业务作明确决策。日志自身失败回滚时当然不会有“保证保存成功”的记录，必须区分独立性与成功保证。\r\n\r\n不要用 NESTED 保存“必须独立保留”的日志，因为外层失败仍会回滚它。操作尝试与请假成功是不同语义，不能提前提交一条“成功”日志，事后外层却回滚。\r\n\r\n## 线程、隔离级别、只读和超时\r\n\r\n命令式 JDBC 事务通过线程绑定资源。新线程不自动继承父线程事务；Future.get 等待完成也不共享连接。子线程通过代理调用 REQUIRED 时，在该线程无事务的前提下会新开独立事务；父线程回滚不撤销已提交的子线程事务。父线程可以因等待异常而自己失败，但这是异常传播造成的另一条回滚路径。\r\n\r\n隔离级别与 timeout 通常应用于新建物理事务。外层 REPEATABLE_READ，内层 REQUIRED 声明 READ_COMMITTED，默认仍参与外层事务，不会把隔离级别改为 RC。启用已有事务特征校验可拒绝不兼容配置；不能把忽略内层配置说成永远静默接受。\r\n\r\nreadOn",
+          "sourceStart": 2720,
+          "sourceEnd": 3520,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"六个组合：先限定实验条件\",\"level\":2,\"span\":{\"start\":1524,\"end\":1536}},{\"text\":\"NESTED：局部回滚不是独立提交\",\"level\":3,\"span\":{\"start\":2666,\"end\":2683}}]}",
+          "finalRank": 1
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": 2121843903968952324,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "事务。内层运行时异常穿过内层代理，默认参与者失败处理将共享事务标记为 rollbackOnly。外层 catch 只处理 Java 异常，不清除标记。外层目标正常结束，代理请求提交时只能回滚，并以 UnexpectedRollbackException 告诉调用者“没有成功提交”。实验中内层 new=false/savepoint=false，外层 catch 后 rollbackOnly=true。\r\n\r\n如果审批方法不加事务注解，但在相同线程通过 Spring JDBC 使用同一数据源，也能参与已有外层事务。不同点在于没有该方法自己的事务拦截器边界；它抛出而被外层目标捕获的普通业务异常，不会仅凭这个未注解方法自动设置 rollbackOnly。底层资源错误另论。\r\n\r\n### REQUIRES_NEW：独立事务与异常传播分开判断\r\n\r\n外层资源被挂起但没有提交，仍占连接；内层另取连接开启独立事务，完成后恢复外层资源。成功的内层提交不被后续外层回滚撤销。内层失败若外层捕获，外层可继续；不捕获时运行时异常穿过外层代理，外层会按自己的规则回滚，并非内层事务直接“传染”了外层状态。\r\n\r\n实验 inner new=true、savepoint=false，连接 A→B→A。连接池需容纳外层占用与内层额外需求；并发下所有外层都占住连接再申请内层连接，可能造成等待甚至耗尽。实验池大小 4 只为单线程观察，不作为生产容量建议。\r\n\r\n### NESTED：局部回滚不是独立提交\r\n\r\n同一连接在外层写入后建立保存点。内层失败时回滚到保存点，撤销附加记录，保留之前请假写入；外层捕获后仍可提交。内层成功只完成保存点范围，没有独立提交，外层最终回滚会撤销两者。\r\n\r\n实验 inner new=false、savepoint=true，同一连接；DataSourceTransactionMan",
+          "sourceStart": 2040,
+          "sourceEnd": 2840,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"六个组合：先限定实验条件\",\"level\":2,\"span\":{\"start\":1524,\"end\":1536}},{\"text\":\"REQUIRED：捕获异常为什么仍失败\",\"level\":3,\"span\":{\"start\":2003,\"end\":2022}}]}",
+          "finalRank": 2
+        }
+      ],
+      "elapsedMillis": 3281,
+      "model": {
+        "phase": "GENERATION",
+        "model": "qwen-plus",
+        "promptVersion": "rag-answer-v1",
+        "estimatedInputTokens": 3573,
+        "requestBudget": 12000,
+        "outputReserve": 1024,
+        "availableHistory": 0,
+        "injectedHistory": 0,
+        "availableMemory": 0,
+        "injectedMemoryIds": [],
+        "usage": {
+          "inputTokens": 1422,
+          "outputTokens": 81,
+          "totalTokens": 1503
+        },
+        "finishReason": "STOP",
+        "elapsedMillis": 2068,
+        "state": "COMPLETED"
+      },
+      "accounting": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingUsage": {
+          "promptTokens": 31,
+          "completionTokens": 0,
+          "totalTokens": 31,
+          "nativeUsage": {
+            "prompt_tokens": 31,
+            "total_tokens": 31,
+            "valid": true
+          }
+        }
+      },
+      "rawSha256": "12ce0f70c7e86228276627dab02537183aa56eb3b714744f94d38e5530cc46f6"
+    },
+    {
+      "questionId": "SPRING-03",
+      "group": "B",
+      "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+      "answer": {
+        "status": "ANSWERED",
+        "answer": "不能撤销子线程写入。因为新线程不自动继承父线程事务，子线程通过代理调用REQUIRED时会新开独立事务；父线程回滚只影响自身事务，无法撤销子线程已提交的事务。Future.get等待完成也不共享连接或事务上下文。",
+        "citations": [
+          {
+            "evidenceId": "E1",
+            "chunkId": 2121843903968952325,
+            "documentId": 2121843891339902977,
+            "indexVersionId": 2121843891407011842,
+            "sourceStart": 2720,
+            "sourceEnd": 3520
+          }
+        ],
+        "requestedStrategy": "VECTOR",
+        "actualStrategy": "VECTOR",
+        "degraded": false,
+        "error": null,
+        "diagnostics": {
+          "retrievalStatus": "SUCCESS",
+          "retrievalError": null,
+          "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+          "usage": {
+            "inputTokens": 1883,
+            "outputTokens": 81,
+            "totalTokens": 1964
+          }
+        }
+      },
+      "scores": {
+        "spans": [
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 3,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "ranking": null
+          }
+        ],
+        "finalRecall": 1.0,
+        "finalCec": 1,
+        "contextRecall": 1.0,
+        "contextCec": 1
+      },
+      "retrieval": {
+        "requestedStrategy": "VECTOR",
+        "actualStrategy": "VECTOR",
+        "degraded": false,
+        "status": "SUCCESS",
+        "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+        "parameters": {
+          "vectorTopK": 20,
+          "bm25TopK": 20,
+          "rrfK": 60,
+          "fusionTopK": 20,
+          "finalTopK": 5
+        },
+        "stages": [
+          {
+            "phase": "EMBEDDING",
+            "elapsedMillis": 0,
+            "candidateCount": 0,
+            "candidates": []
+          },
+          {
+            "phase": "VECTOR",
+            "elapsedMillis": 6,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 1,
+                "score": 0.32782767347629227
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 2,
+                "score": 0.3510755268796325
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 3,
+                "score": 0.3582625771604421
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 4,
+                "score": 0.37258158244435036
+              },
+              {
+                "chunkId": 2121843903906037762,
+                "rank": 5,
+                "score": 0.39115738868712946
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 6,
+                "score": 0.39189366150536065
+              },
+              {
+                "chunkId": 2121843903968952327,
+                "rank": 7,
+                "score": 0.39598400640678333
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 8,
+                "score": 0.44461897345668133
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 9,
+                "score": 0.44716599898540876
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 10,
+                "score": 0.4502926528104958
+              },
+              {
+                "chunkId": 2121843903968952323,
+                "rank": 11,
+                "score": 0.4530408112382396
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 12,
+                "score": 0.46260002478360884
+              },
+              {
+                "chunkId": 2121843970255732740,
+                "rank": 13,
+                "score": 0.4742191151249927
+              },
+              {
+                "chunkId": 2121843970255732738,
+                "rank": 14,
+                "score": 0.4793918132781946
+              },
+              {
+                "chunkId": 2121843970255732741,
+                "rank": 15,
+                "score": 0.480758461816585
+              },
+              {
+                "chunkId": 2121844123796619267,
+                "rank": 16,
+                "score": 0.4875026054678785
+              },
+              {
+                "chunkId": 2121844123796619268,
+                "rank": 17,
+                "score": 0.4890052093261231
+              },
+              {
+                "chunkId": 2121844123796619266,
+                "rank": 18,
+                "score": 0.5103968673707913
+              },
+              {
+                "chunkId": 2121843970255732742,
+                "rank": 19,
+                "score": 0.540381756998195
+              },
+              {
+                "chunkId": 2121844494363377666,
+                "rank": 20,
+                "score": 0.5410438453528965
+              }
+            ]
+          }
+        ],
+        "error": null
+      },
+      "context": [
+        {
+          "evidenceId": "E1",
+          "chunkId": 2121843903968952325,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "录，保留之前请假写入；外层捕获后仍可提交。内层成功只完成保存点范围，没有独立提交，外层最终回滚会撤销两者。\r\n\r\n实验 inner new=false、savepoint=true，同一连接；DataSourceTransactionManager 允许嵌套，驱动支持 JDBC 保存点，两表 InnoDB。NESTED 不是所有事务管理器都支持，不能把 JDBC 保存点语义直接套给所有 JPA/JTA 场景。\r\n\r\n## 根据业务选择传播\r\n\r\n请假单和审批必须原子：外层 REQUIRED，审批可 REQUIRED，也可无注解依赖调用契约；若明确禁止脱离事务调用，可 MANDATORY。操作尝试日志要求业务失败仍保留：通过另一个 Bean 的 REQUIRES_NEW 保存，并对是否让日志异常影响业务作明确决策。日志自身失败回滚时当然不会有“保证保存成功”的记录，必须区分独立性与成功保证。\r\n\r\n不要用 NESTED 保存“必须独立保留”的日志，因为外层失败仍会回滚它。操作尝试与请假成功是不同语义，不能提前提交一条“成功”日志，事后外层却回滚。\r\n\r\n## 线程、隔离级别、只读和超时\r\n\r\n命令式 JDBC 事务通过线程绑定资源。新线程不自动继承父线程事务；Future.get 等待完成也不共享连接。子线程通过代理调用 REQUIRED 时，在该线程无事务的前提下会新开独立事务；父线程回滚不撤销已提交的子线程事务。父线程可以因等待异常而自己失败，但这是异常传播造成的另一条回滚路径。\r\n\r\n隔离级别与 timeout 通常应用于新建物理事务。外层 REPEATABLE_READ，内层 REQUIRED 声明 READ_COMMITTED，默认仍参与外层事务，不会把隔离级别改为 RC。启用已有事务特征校验可拒绝不兼容配置；不能把忽略内层配置说成永远静默接受。\r\n\r\nreadOn",
+          "sourceStart": 2720,
+          "sourceEnd": 3520,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"六个组合：先限定实验条件\",\"level\":2,\"span\":{\"start\":1524,\"end\":1536}},{\"text\":\"NESTED：局部回滚不是独立提交\",\"level\":3,\"span\":{\"start\":2666,\"end\":2683}}]}",
+          "finalRank": 1
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": 2121843903968952326,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "。外层 REPEATABLE_READ，内层 REQUIRED 声明 READ_COMMITTED，默认仍参与外层事务，不会把隔离级别改为 RC。启用已有事务特征校验可拒绝不兼容配置；不能把忽略内层配置说成永远静默接受。\r\n\r\nreadOnly 是提示，实际行为取决于管理器、驱动与数据库，不保证所有场景下写入必失败或必成功。DataSourceTransactionManager 默认可调用 Connection.setReadOnly；启用 enforceReadOnly 可额外执行数据库只读事务语句。它不自动完成读写分离路由。\r\n\r\ntimeout 不是定时中断 Java 线程的看门狗。JDBC 路径可将剩余时限用于 Statement 超时，具体还取决于驱动；Thread.sleep 或 HTTP 调用不因此自动被中断，远程调用要单独配置超时。内层 REQUIRED 不会重置外层的事务预算。\r\n\r\n## 事务不等于并发互斥\r\n\r\n两个事务都可能先查询“学生此时无请假单”，再分别插入重叠区间。原子提交不等于业务谓词自动串行化。requestId 唯一约束解决同一请求重试，不等价于任意时间区间不重叠。\r\n\r\n可按学生序列化操作，例如在事务内先锁定稳定的学生行，再以适当的当前读检查冲突并写入；所有相关写路径要遵守该锁协议。分布式锁也是可选方案，但必须考虑租期、所有权及故障窗口，且覆盖事务最终提交。若在事务目标方法 finally 中释放，外围代理尚未提交，第二个请求可能过早进入。跨多实例时 synchronized 仅能约束单进程。\r\n\r\n## 最小源码与证据\r\n\r\nTransactionInterceptor#invoke → TransactionAspectSupport#invokeWithinTransaction：获取事务、调用目标、按异常规则完成事务、正常路径",
+          "sourceStart": 3400,
+          "sourceEnd": 4200,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"线程、隔离级别、只读和超时\",\"level\":2,\"span\":{\"start\":3206,\"end\":3219}}]}",
+          "finalRank": 2
+        },
+        {
+          "evidenceId": "E3",
+          "chunkId": 2121843903968952322,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121843891339902977,
+          "indexVersionId": 2121843891407011842,
+          "content": "       M->>D: 执行相应操作\r\n    end\r\n    P-->>C: 最终返回或抛出异常\r\n```\r\n\r\n“目标正常返回”不代表“事务成功提交”。rollbackOnly、提交阶段错误等都可能使代理最终失败。若提交期间连接故障，数据库最终状态甚至可能需要核实，不能绝对说所有提交异常都证明已回滚。\r\n\r\n## 三步判断事务是否按预期工作\r\n\r\n1. 调用是否进入事务代理？new 对象、自调用、初始化回调直接调用自身都可能绕过。\r\n2. 当前线程是否已有事务、使用哪个事务管理器和资源？传播规则决定参与、挂起、新建或保存点。\r\n3. 异常是否到达相应事务拦截器，匹配什么回滚规则？不能只看异常的类名。\r\n\r\n默认规则对 RuntimeException 和 Error 回滚，检查异常默认不触发回滚。rollbackFor=IOException.class 明确改变规则。目标内部把异常吞掉、正常返回时，该异常没有到达代理；仅增加 rollbackFor 无法让代理感知它。Controller 的 catch 在 Service 代理外，代理已处理完相应事务后才捕获，不会撤销已完成的回滚或提交。\r\n\r\n| 情形：均已通过代理、此前无事务 | 结果（无其他回滚标记） |\r\n| --- | --- |\r\n| 目标抛出 IOException，默认规则 | 提交后继续向外抛异常 |\r\n| 目标抛出 IOException，rollbackFor 指定该异常 | 回滚后继续向外抛异常 |\r\n| 目标内部捕获自己的 IOException，正常返回 | 代理按正常返回路径请求提交 |\r\n| REQUIRED 内层代理因运行时异常标记共享事务，外层 catch | 共享事务不能提交，最终回滚并可能抛 UnexpectedRollbackException |\r\n\r\n最后一行与“同",
+          "sourceStart": 680,
+          "sourceEnd": 1480,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Spring 事务：先找边界，再看异常与资源\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"一次事务调用到底由谁完成\",\"level\":2,\"span\":{\"start\":31,\"end\":43}}]}",
+          "finalRank": 4
+        }
+      ],
+      "elapsedMillis": 2277,
+      "model": {
+        "phase": "GENERATION",
+        "model": "qwen-plus",
+        "promptVersion": "rag-answer-v1",
+        "estimatedInputTokens": 4770,
+        "requestBudget": 12000,
+        "outputReserve": 1024,
+        "availableHistory": 0,
+        "injectedHistory": 0,
+        "availableMemory": 0,
+        "injectedMemoryIds": [],
+        "usage": {
+          "inputTokens": 1883,
+          "outputTokens": 81,
+          "totalTokens": 1964
+        },
+        "finishReason": "STOP",
+        "elapsedMillis": 2232,
+        "state": "COMPLETED"
+      },
+      "accounting": {
+        "embeddingCalls": 0,
+        "chatCalls": 1,
+        "rerankCalls": 0
+      },
+      "rawSha256": "f40c9149412a13eac2b11505c2706aef4506bc0b156451bf5fb011161a2a27c2"
+    },
+    {
+      "questionId": "REDIS-01",
+      "group": "A",
+      "snapshotHash": "3a51bacd3e014683e418bf9dede017fb736b07f8b0ffb22f0cd968da512ca29a",
+      "answer": {
+        "status": "ANSWERED",
+        "answer": "Cache-aside 下，读缓存未命中时需读取数据库并将结果回填至缓存；更新操作应先提交数据库，再删除缓存键；为缓存设置 TTL 可限制陈旧数据的持续时间。",
+        "citations": [
+          {
+            "evidenceId": "E1",
+            "chunkId": 2124793994082029570,
+            "documentId": 2124793976159768578,
+            "indexVersionId": 2124793976159768579,
+            "sourceStart": 0,
+            "sourceEnd": 95
+          }
+        ],
+        "requestedStrategy": "HYBRID_RRF",
+        "actualStrategy": "HYBRID_RRF",
+        "degraded": false,
+        "error": null,
+        "diagnostics": {
+          "retrievalStatus": "SUCCESS",
+          "retrievalError": null,
+          "snapshotHash": "3a51bacd3e014683e418bf9dede017fb736b07f8b0ffb22f0cd968da512ca29a",
+          "usage": {
+            "inputTokens": 735,
+            "outputTokens": 66,
+            "totalTokens": 801
+          }
+        }
+      },
+      "scores": {
+        "spans": [
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 2,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 2,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "ranking": null
+          }
+        ],
+        "finalRecall": 1.0,
+        "finalCec": 1,
+        "contextRecall": 1.0,
+        "contextCec": 1
+      },
+      "retrieval": {
+        "requestedStrategy": "HYBRID_RRF",
+        "actualStrategy": "HYBRID_RRF",
+        "degraded": false,
+        "status": "SUCCESS",
+        "snapshotHash": "3a51bacd3e014683e418bf9dede017fb736b07f8b0ffb22f0cd968da512ca29a",
+        "parameters": {
+          "vectorTopK": 20,
+          "bm25TopK": 20,
+          "rrfK": 60,
+          "fusionTopK": 20,
+          "finalTopK": 5
+        },
+        "stages": [
+          {
+            "phase": "EMBEDDING",
+            "elapsedMillis": 123,
+            "candidateCount": 0,
+            "candidates": []
+          },
+          {
+            "phase": "VECTOR",
+            "elapsedMillis": 16,
+            "candidateCount": 2,
+            "candidates": [
+              {
+                "chunkId": 2124793994082029570,
+                "rank": 1,
+                "score": 0.12378013134002686
+              },
+              {
+                "chunkId": 2124794028655677441,
+                "rank": 2,
+                "score": 0.5914443609548913
+              }
+            ]
+          },
+          {
+            "phase": "BM25",
+            "elapsedMillis": 64,
+            "candidateCount": 2,
+            "candidates": [
+              {
+                "chunkId": 2124793994082029570,
+                "rank": 1,
+                "score": 34.747803
+              },
+              {
+                "chunkId": 2124794028655677441,
+                "rank": 2,
+                "score": 6.89637
+              }
+            ]
+          },
+          {
+            "phase": "FUSION",
+            "elapsedMillis": 0,
+            "candidateCount": 2,
+            "candidates": [
+              {
+                "chunkId": 2124793994082029570,
+                "rank": 1,
+                "score": 0.03278688524590164
+              },
+              {
+                "chunkId": 2124794028655677441,
+                "rank": 2,
+                "score": 0.03225806451612903
+              }
+            ]
+          }
+        ],
+        "error": null
+      },
+      "context": [
+        {
+          "evidenceId": "E1",
+          "chunkId": 2124793994082029570,
+          "knowledgeBaseId": 2124793972447809537,
+          "documentId": 2124793976159768578,
+          "indexVersionId": 2124793976159768579,
+          "content": "## Redis 缓存一致性\n\n### Cache-aside\n\n读缓存未命中时读数据库并回填。更新时先提交数据库，再删除 Redis 缓存键。为缓存设置 TTL 可限制陈旧数据持续时间。\n",
+          "sourceStart": 0,
+          "sourceEnd": 95,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Redis 缓存一致性\",\"level\":2,\"span\":{\"start\":3,\"end\":14}}]}",
+          "finalRank": 1
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": 2124794028655677441,
+          "knowledgeBaseId": 2124793972447809537,
+          "documentId": 2124794017054232577,
+          "indexVersionId": 2124794017054232578,
+          "content": "RabbitMQ 消费者\n\n手动 ACK 与 prefetch\n\nprefetch 限制消费者尚未确认的投递数，避免慢消费者积压消息并改善分发公平性。手动 ACK 应在业务处理成功后发送，连接关闭时未确认消息可重新投递。自动 ACK 在投递时即视为确认，消费者在业务处理完成前崩溃可能丢失消息，无法依靠未确认重投。\n消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。",
+          "sourceStart": 0,
+          "sourceEnd": 554,
+          "headingPath": "{\"version\":1,\"headings\":[]}",
+          "finalRank": 2
+        }
+      ],
+      "elapsedMillis": 2024,
+      "model": {
+        "phase": "GENERATION",
+        "model": "qwen-plus",
+        "promptVersion": "rag-answer-v1",
+        "estimatedInputTokens": 1870,
+        "requestBudget": 12000,
+        "outputReserve": 1024,
+        "availableHistory": 0,
+        "injectedHistory": 0,
+        "availableMemory": 0,
+        "injectedMemoryIds": [],
+        "usage": {
+          "inputTokens": 735,
+          "outputTokens": 66,
+          "totalTokens": 801
+        },
+        "finishReason": "STOP",
+        "elapsedMillis": 1805,
+        "state": "COMPLETED"
+      },
+      "accounting": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingUsage": {
+          "promptTokens": 31,
+          "completionTokens": 0,
+          "totalTokens": 31,
+          "nativeUsage": {
+            "prompt_tokens": 31,
+            "total_tokens": 31,
+            "valid": true
+          }
+        }
+      },
+      "rawSha256": "90e0b36ef1125fdfeb15d75318b4a9cf33f151ed108d3b85ea403ed14f5b586e"
+    },
+    {
+      "questionId": "REDIS-01",
+      "group": "B",
+      "snapshotHash": "3a51bacd3e014683e418bf9dede017fb736b07f8b0ffb22f0cd968da512ca29a",
+      "answer": {
+        "status": "ANSWERED",
+        "answer": "Cache-aside 下，读缓存未命中时需读取数据库并将结果回填至缓存；更新操作应先提交数据库，再删除缓存键；为缓存设置 TTL 可限制陈旧数据的持续时间。",
+        "citations": [
+          {
+            "evidenceId": "E1",
+            "chunkId": 2124793994082029570,
+            "documentId": 2124793976159768578,
+            "indexVersionId": 2124793976159768579,
+            "sourceStart": 0,
+            "sourceEnd": 95
+          }
+        ],
+        "requestedStrategy": "VECTOR",
+        "actualStrategy": "VECTOR",
+        "degraded": false,
+        "error": null,
+        "diagnostics": {
+          "retrievalStatus": "SUCCESS",
+          "retrievalError": null,
+          "snapshotHash": "3a51bacd3e014683e418bf9dede017fb736b07f8b0ffb22f0cd968da512ca29a",
+          "usage": {
+            "inputTokens": 735,
+            "outputTokens": 66,
+            "totalTokens": 801
+          }
+        }
+      },
+      "scores": {
+        "spans": [
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 2,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 2,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "ranking": null
+          }
+        ],
+        "finalRecall": 1.0,
+        "finalCec": 1,
+        "contextRecall": 1.0,
+        "contextCec": 1
+      },
+      "retrieval": {
+        "requestedStrategy": "VECTOR",
+        "actualStrategy": "VECTOR",
+        "degraded": false,
+        "status": "SUCCESS",
+        "snapshotHash": "3a51bacd3e014683e418bf9dede017fb736b07f8b0ffb22f0cd968da512ca29a",
+        "parameters": {
+          "vectorTopK": 20,
+          "bm25TopK": 20,
+          "rrfK": 60,
+          "fusionTopK": 20,
+          "finalTopK": 5
+        },
+        "stages": [
+          {
+            "phase": "EMBEDDING",
+            "elapsedMillis": 0,
+            "candidateCount": 0,
+            "candidates": []
+          },
+          {
+            "phase": "VECTOR",
+            "elapsedMillis": 4,
+            "candidateCount": 2,
+            "candidates": [
+              {
+                "chunkId": 2124793994082029570,
+                "rank": 1,
+                "score": 0.12378013134002686
+              },
+              {
+                "chunkId": 2124794028655677441,
+                "rank": 2,
+                "score": 0.5914443609548913
+              }
+            ]
+          }
+        ],
+        "error": null
+      },
+      "context": [
+        {
+          "evidenceId": "E1",
+          "chunkId": 2124793994082029570,
+          "knowledgeBaseId": 2124793972447809537,
+          "documentId": 2124793976159768578,
+          "indexVersionId": 2124793976159768579,
+          "content": "## Redis 缓存一致性\n\n### Cache-aside\n\n读缓存未命中时读数据库并回填。更新时先提交数据库，再删除 Redis 缓存键。为缓存设置 TTL 可限制陈旧数据持续时间。\n",
+          "sourceStart": 0,
+          "sourceEnd": 95,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Redis 缓存一致性\",\"level\":2,\"span\":{\"start\":3,\"end\":14}}]}",
+          "finalRank": 1
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": 2124794028655677441,
+          "knowledgeBaseId": 2124793972447809537,
+          "documentId": 2124794017054232577,
+          "indexVersionId": 2124794017054232578,
+          "content": "RabbitMQ 消费者\n\n手动 ACK 与 prefetch\n\nprefetch 限制消费者尚未确认的投递数，避免慢消费者积压消息并改善分发公平性。手动 ACK 应在业务处理成功后发送，连接关闭时未确认消息可重新投递。自动 ACK 在投递时即视为确认，消费者在业务处理完成前崩溃可能丢失消息，无法依靠未确认重投。\n消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。",
+          "sourceStart": 0,
+          "sourceEnd": 554,
+          "headingPath": "{\"version\":1,\"headings\":[]}",
+          "finalRank": 2
+        }
+      ],
+      "elapsedMillis": 1906,
+      "model": {
+        "phase": "GENERATION",
+        "model": "qwen-plus",
+        "promptVersion": "rag-answer-v1",
+        "estimatedInputTokens": 1870,
+        "requestBudget": 12000,
+        "outputReserve": 1024,
+        "availableHistory": 0,
+        "injectedHistory": 0,
+        "availableMemory": 0,
+        "injectedMemoryIds": [],
+        "usage": {
+          "inputTokens": 735,
+          "outputTokens": 66,
+          "totalTokens": 801
+        },
+        "finishReason": "STOP",
+        "elapsedMillis": 1887,
+        "state": "COMPLETED"
+      },
+      "accounting": {
+        "embeddingCalls": 0,
+        "chatCalls": 1,
+        "rerankCalls": 0
+      },
+      "rawSha256": "319541ba5b3ca866f8535bd1f1fdc8eba2c8acfd1f548e7a859f9d1ff19d45c8"
+    },
+    {
+      "questionId": "JAVA-01",
+      "group": "A",
+      "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+      "answer": {
+        "status": "ANSWERED",
+        "answer": "应将商品和库存查询并行发起（使用 supplyAsync 或 thenCombine），而运费查询需依赖商品结果（使用 thenCompose），因为运费需要商品重量。这样库存不会拖住运费计算，运费可在商品返回后立即启动，避免串行等待。",
+        "citations": [
+          {
+            "evidenceId": "E1",
+            "chunkId": 2121844123796619269,
+            "documentId": 2121844121569443842,
+            "indexVersionId": 2121844121569443843,
+            "sourceStart": 2040,
+            "sourceEnd": 2840
+          },
+          {
+            "evidenceId": "E2",
+            "chunkId": 2121844123796619267,
+            "documentId": 2121844121569443842,
+            "indexVersionId": 2121844121569443843,
+            "sourceStart": 680,
+            "sourceEnd": 1480
+          },
+          {
+            "evidenceId": "E3",
+            "chunkId": 2121844123796619266,
+            "documentId": 2121844121569443842,
+            "indexVersionId": 2121844121569443843,
+            "sourceStart": 0,
+            "sourceEnd": 800
+          }
+        ],
+        "requestedStrategy": "HYBRID_RRF",
+        "actualStrategy": "HYBRID_RRF",
+        "degraded": false,
+        "error": null,
+        "diagnostics": {
+          "retrievalStatus": "SUCCESS",
+          "retrievalError": null,
+          "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+          "usage": {
+            "inputTokens": 1597,
+            "outputTokens": 77,
+            "totalTokens": 1674
+          }
+        }
+      },
+      "scores": {
+        "spans": [
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 4,
+              "completeRank": 4
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 3,
+              "covered": 0,
+              "evidenceCount": 1,
+              "firstRank": null,
+              "completeRank": null
+            },
+            "ranking": null
+          },
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 3,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "ranking": null
+          }
+        ],
+        "finalRecall": 1.0,
+        "finalCec": 1,
+        "contextRecall": 0.5,
+        "contextCec": 0
+      },
+      "retrieval": {
+        "requestedStrategy": "HYBRID_RRF",
+        "actualStrategy": "HYBRID_RRF",
+        "degraded": false,
+        "status": "SUCCESS",
+        "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+        "parameters": {
+          "vectorTopK": 20,
+          "bm25TopK": 20,
+          "rrfK": 60,
+          "fusionTopK": 20,
+          "finalTopK": 5
+        },
+        "stages": [
+          {
+            "phase": "EMBEDDING",
+            "elapsedMillis": 133,
+            "candidateCount": 0,
+            "candidates": []
+          },
+          {
+            "phase": "VECTOR",
+            "elapsedMillis": 6,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 1,
+                "score": 0.2796630955344749
+              },
+              {
+                "chunkId": 2121844123796619267,
+                "rank": 2,
+                "score": 0.31101382177819903
+              },
+              {
+                "chunkId": 2121844123796619268,
+                "rank": 3,
+                "score": 0.32562462672599635
+              },
+              {
+                "chunkId": 2121844123796619266,
+                "rank": 4,
+                "score": 0.3337579368785626
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 5,
+                "score": 0.3654658140899174
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 6,
+                "score": 0.366866203101582
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 7,
+                "score": 0.4133121824302254
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 8,
+                "score": 0.4368042760841263
+              },
+              {
+                "chunkId": 2121843878656327681,
+                "rank": 9,
+                "score": 0.5263777030030945
+              },
+              {
+                "chunkId": 2121844446229544966,
+                "rank": 10,
+                "score": 0.5346853629692299
+              },
+              {
+                "chunkId": 2121843878593413124,
+                "rank": 11,
+                "score": 0.5483836771984356
+              },
+              {
+                "chunkId": 2121843970255732738,
+                "rank": 12,
+                "score": 0.5489268542615221
+              },
+              {
+                "chunkId": 2121843787295997957,
+                "rank": 13,
+                "score": 0.5566438633244211
+              },
+              {
+                "chunkId": 2121843970255732741,
+                "rank": 14,
+                "score": 0.5622029715171534
+              },
+              {
+                "chunkId": 2121844446229544965,
+                "rank": 15,
+                "score": 0.5663313617808483
+              },
+              {
+                "chunkId": 2121844099851337733,
+                "rank": 16,
+                "score": 0.5696257526351587
+              },
+              {
+                "chunkId": 2121843878593413123,
+                "rank": 17,
+                "score": 0.571950129038068
+              },
+              {
+                "chunkId": 2121843970255732740,
+                "rank": 18,
+                "score": 0.5725385714998348
+              },
+              {
+                "chunkId": 2121844099851337730,
+                "rank": 19,
+                "score": 0.5773977670970813
+              },
+              {
+                "chunkId": 2121844446162436103,
+                "rank": 20,
+                "score": 0.5802494096161313
+              }
+            ]
+          },
+          {
+            "phase": "BM25",
+            "elapsedMillis": 79,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 1,
+                "score": 60.375454
+              },
+              {
+                "chunkId": 2121844123796619266,
+                "rank": 2,
+                "score": 30.93957
+              },
+              {
+                "chunkId": 2121844123796619267,
+                "rank": 3,
+                "score": 17.394112
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 4,
+                "score": 16.237621
+              },
+              {
+                "chunkId": 2121844123796619268,
+                "rank": 5,
+                "score": 15.802056
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 6,
+                "score": 15.022785
+              },
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 7,
+                "score": 11.307364
+              },
+              {
+                "chunkId": 2121843878593413124,
+                "rank": 8,
+                "score": 8.664888
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 9,
+                "score": 7.808276
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 10,
+                "score": 7.027747
+              },
+              {
+                "chunkId": 2121843970255732740,
+                "rank": 11,
+                "score": 6.9984713
+              },
+              {
+                "chunkId": 2121843970255732741,
+                "rank": 12,
+                "score": 6.912508
+              },
+              {
+                "chunkId": 2121844099851337731,
+                "rank": 13,
+                "score": 6.908663
+              },
+              {
+                "chunkId": 2121843878656327681,
+                "rank": 14,
+                "score": 6.2356787
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 15,
+                "score": 5.9153824
+              },
+              {
+                "chunkId": 2121843787295997955,
+                "rank": 16,
+                "score": 5.567752
+              },
+              {
+                "chunkId": 2121844446162436105,
+                "rank": 17,
+                "score": 5.219029
+              },
+              {
+                "chunkId": 2121844446162436104,
+                "rank": 18,
+                "score": 5.0829773
+              },
+              {
+                "chunkId": 2121843787295997954,
+                "rank": 19,
+                "score": 5.056805
+              },
+              {
+                "chunkId": 2121844446229544963,
+                "rank": 20,
+                "score": 4.763983
+              }
+            ]
+          },
+          {
+            "phase": "FUSION",
+            "elapsedMillis": 0,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 1,
+                "score": 0.03278688524590164
+              },
+              {
+                "chunkId": 2121844123796619267,
+                "rank": 2,
+                "score": 0.03200204813108039
+              },
+              {
+                "chunkId": 2121844123796619266,
+                "rank": 3,
+                "score": 0.031754032258064516
+              },
+              {
+                "chunkId": 2121844123796619268,
+                "rank": 4,
+                "score": 0.03125763125763126
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 5,
+                "score": 0.031009615384615385
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 6,
+                "score": 0.030303030303030304
+              },
+              {
+                "chunkId": 2121843878593413124,
+                "rank": 7,
+                "score": 0.028790389395194696
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 8,
+                "score": 0.02803921568627451
+              },
+              {
+                "chunkId": 2121843878656327681,
+                "rank": 9,
+                "score": 0.028006267136701922
+              },
+              {
+                "chunkId": 2121843970255732741,
+                "rank": 10,
+                "score": 0.027402402402402402
+              },
+              {
+                "chunkId": 2121843970255732740,
+                "rank": 11,
+                "score": 0.02690501986276634
+              },
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 12,
+                "score": 0.014925373134328358
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 13,
+                "score": 0.014925373134328358
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 14,
+                "score": 0.014492753623188406
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 15,
+                "score": 0.014285714285714285
+              },
+              {
+                "chunkId": 2121844446229544966,
+                "rank": 16,
+                "score": 0.014285714285714285
+              },
+              {
+                "chunkId": 2121843970255732738,
+                "rank": 17,
+                "score": 0.013888888888888888
+              },
+              {
+                "chunkId": 2121843787295997957,
+                "rank": 18,
+                "score": 0.0136986301369863
+              },
+              {
+                "chunkId": 2121844099851337731,
+                "rank": 19,
+                "score": 0.0136986301369863
+              },
+              {
+                "chunkId": 2121844446229544965,
+                "rank": 20,
+                "score": 0.013333333333333334
+              }
+            ]
+          }
+        ],
+        "error": null
+      },
+      "context": [
+        {
+          "evidenceId": "E1",
+          "chunkId": 2121844123796619269,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121844121569443842,
+          "indexVersionId": 2121844121569443843,
+          "content": "\nCompletableFuture<Integer> points = userFuture.thenCompose(\r\n        u -> queryPointsAsync(u.getId()));\r\n```\r\n\r\nbuildDisplayName 返回 String，不能在它后面 join；String 没该方法。queryPointsAsync 返回 Future，compose 需要直接接它；在 lambda 内 join 会阻塞，并变成 Integer，类型不匹配。\r\n\r\n用 thenApply 返回异步任务会形成 Future<Future<Integer>>：外层完成只表示已经拿到内层句柄，不说明内层工作完成。compose 将依赖完成关系衔接起来，不会凭空创建一个新工作线程。\r\n\r\n## 4. 依赖和独立应同时利用\r\n\r\n商品与库存都只需要商品 ID，可并行；运费需要商品重量，应等商品结果后 compose。不要因为最后要组装一页，就让库存也阻止运费尽早开始。\r\n\r\n完整 [FutureCompositionDemo.java](../examples/FutureCompositionDemo.java) 在 main 登记转换，用户与积分工作在显式线程池，使用 thenCompose/thenCombine 并保留结果类型。例子不靠 sleep 保证回调在哪个线程；非 Async 的真实执行线程允许变化。\r\n\r\n## 5. 异常会沿链传播，恢复位置决定业务含义\r\n\r\n```java\r\nCompletableFuture<Integer> points = queryPointsAsync(id)\r\n        .exceptionally(ex -> {\r\n            log.warn(\"积分查询失败\", ex);\r\n      ",
+          "sourceStart": 2040,
+          "sourceEnd": 2840,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"CompletableFuture：把依赖关系与执行资源分别说清楚\",\"level\":1,\"span\":{\"start\":2,\"end\":35}},{\"text\":\"3. 返回值类型为什么容易混淆\",\"level\":2,\"span\":{\"start\":1068,\"end\":1083}}]}",
+          "finalRank": 1
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": 2121844123796619267,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121844121569443842,
+          "indexVersionId": 2121844121569443843,
+          "content": "200 ms，积分固定 300 ms，忽略调度开销。\r\n\r\n```text\r\n并行：\r\n请求线程：提交 U → 提交 P → join 页面结果\r\nworker-1：    用户查询 -------- 200 ms\r\nworker-2：       积分查询 -------------- 300 ms\r\n组合：两者正常完成后拼接，总体约 max(200,300)\r\n\r\n串行：\r\n提交 U → join U 等 200 ms → 提交 P → join P 等 300 ms\r\n总体约 200+300\r\n```\r\n\r\n用户实测为正常约 349 ms、积分失败降级约 333 ms，支持这个小示例的执行结构；不能由一次耗时证明吞吐提升比例，更不能推导生产 P99。参见 [原始观察](../labs/evidence/user-observations.md)。\r\n\r\n## 3. 返回值类型为什么容易混淆\r\n\r\n<a id=\"diagram-parallel\"></a>\r\n\r\n**图：先提交两个独立任务，再等待组合。** 假设显式线程池有两个空闲worker。回调不带Async时不承诺固定执行线程，join仍会等待调用者。\r\n\r\n```mermaid\r\nsequenceDiagram\r\n    participant M as 调用线程\r\n    participant U as worker-1\r\n    participant P as worker-2\r\n    participant F as 组合Future\r\n    M->>U: supplyAsync提交用户查询\r\n    M->>P: supplyAsync提交积分查询\r\n    M->>F: 登记thenCombine并join等待\r\n    par 用户查询\r\n        U-->>F: 用户结果\r\n    ",
+          "sourceStart": 680,
+          "sourceEnd": 1480,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"CompletableFuture：把依赖关系与执行资源分别说清楚\",\"level\":1,\"span\":{\"start\":2,\"end\":35}},{\"text\":\"2. 画两条时间线，分清执行与等待\",\"level\":2,\"span\":{\"start\":649,\"end\":666}}]}",
+          "finalRank": 2
+        },
+        {
+          "evidenceId": "E3",
+          "chunkId": 2121844123796619266,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121844121569443842,
+          "indexVersionId": 2121844121569443843,
+          "content": "# CompletableFuture：把依赖关系与执行资源分别说清楚\r\n\r\n## 1. 为什么要组合而不是到处 get\r\n\r\n页面要查用户和积分，两者独立。如果提交用户立刻 join，然后才提交积分，仍是串行；supplyAsync 只是换线程，不会自动消除等待依赖。\r\n\r\n```java\r\nCompletableFuture<User> user = CompletableFuture.supplyAsync(this::queryUser, ioPool);\r\nCompletableFuture<Integer> points = CompletableFuture.supplyAsync(this::queryPoints, ioPool);\r\nCompletableFuture<String> page = user.thenCombine(points,\r\n        (u, p) -> u.getName() + \":\" + p);\r\nString result = page.join();\r\n```\r\n\r\n这是业务类型片段；完整可运行版本是 [实验 3](../labs/03-completable-future/CompletableFutureLab.java)。两个任务在调用 supplyAsync 时就提交，不是 join 时启动；有两个空闲线程时可以并行。调用者最后 join 仍会占用调用线程等待，不等于整个 HTTP 链路已非阻塞。\r\n\r\n## 2. 画两条时间线，分清执行与等待\r\n\r\n教学假设：用户固定 200 ms，积分固定 300 ms，忽略调度开销。\r\n\r\n```text\r\n并行：\r\n请求线程：提交 U → 提交 P → join 页面结果\r\nworker-1：    用户查询 -------- 200 ms\r\nworker-2：  ",
+          "sourceStart": 0,
+          "sourceEnd": 800,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"CompletableFuture：把依赖关系与执行资源分别说清楚\",\"level\":1,\"span\":{\"start\":2,\"end\":35}}]}",
+          "finalRank": 3
+        }
+      ],
+      "elapsedMillis": 2273,
+      "model": {
+        "phase": "GENERATION",
+        "model": "qwen-plus",
+        "promptVersion": "rag-answer-v1",
+        "estimatedInputTokens": 4694,
+        "requestBudget": 12000,
+        "outputReserve": 1024,
+        "availableHistory": 0,
+        "injectedHistory": 0,
+        "availableMemory": 0,
+        "injectedMemoryIds": [],
+        "usage": {
+          "inputTokens": 1597,
+          "outputTokens": 77,
+          "totalTokens": 1674
+        },
+        "finishReason": "STOP",
+        "elapsedMillis": 1985,
+        "state": "COMPLETED"
+      },
+      "accounting": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingUsage": {
+          "promptTokens": 27,
+          "completionTokens": 0,
+          "totalTokens": 27,
+          "nativeUsage": {
+            "prompt_tokens": 27,
+            "total_tokens": 27,
+            "valid": true
+          }
+        }
+      },
+      "rawSha256": "79502620bb2ff9dbadb82a48971909e9ed32734f2890becec639f7cc20fd2c11"
+    },
+    {
+      "questionId": "JAVA-01",
+      "group": "B",
+      "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+      "answer": {
+        "status": "ANSWERED",
+        "answer": "商品和库存查询可并行执行（因都只依赖商品ID），而运费查询需依赖商品重量，应等商品查询完成后通过thenCompose组合；这样库存不会拖住运费计算，实现依赖与独立任务的合理分离。",
+        "citations": [
+          {
+            "evidenceId": "E1",
+            "chunkId": 2121844123796619269,
+            "documentId": 2121844121569443842,
+            "indexVersionId": 2121844121569443843,
+            "sourceStart": 2040,
+            "sourceEnd": 2840
+          },
+          {
+            "evidenceId": "E2",
+            "chunkId": 2121844123796619267,
+            "documentId": 2121844121569443842,
+            "indexVersionId": 2121844121569443843,
+            "sourceStart": 680,
+            "sourceEnd": 1480
+          },
+          {
+            "evidenceId": "E3",
+            "chunkId": 2121844123796619266,
+            "documentId": 2121844121569443842,
+            "indexVersionId": 2121844121569443843,
+            "sourceStart": 0,
+            "sourceEnd": 800
+          }
+        ],
+        "requestedStrategy": "VECTOR",
+        "actualStrategy": "VECTOR",
+        "degraded": false,
+        "error": null,
+        "diagnostics": {
+          "retrievalStatus": "SUCCESS",
+          "retrievalError": null,
+          "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+          "usage": {
+            "inputTokens": 1597,
+            "outputTokens": 72,
+            "totalTokens": 1669
+          }
+        }
+      },
+      "scores": {
+        "spans": [
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 3,
+              "completeRank": 3
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 3,
+              "covered": 0,
+              "evidenceCount": 1,
+              "firstRank": null,
+              "completeRank": null
+            },
+            "ranking": null
+          },
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 3,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "ranking": null
+          }
+        ],
+        "finalRecall": 1.0,
+        "finalCec": 1,
+        "contextRecall": 0.5,
+        "contextCec": 0
+      },
+      "retrieval": {
+        "requestedStrategy": "VECTOR",
+        "actualStrategy": "VECTOR",
+        "degraded": false,
+        "status": "SUCCESS",
+        "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+        "parameters": {
+          "vectorTopK": 20,
+          "bm25TopK": 20,
+          "rrfK": 60,
+          "fusionTopK": 20,
+          "finalTopK": 5
+        },
+        "stages": [
+          {
+            "phase": "EMBEDDING",
+            "elapsedMillis": 0,
+            "candidateCount": 0,
+            "candidates": []
+          },
+          {
+            "phase": "VECTOR",
+            "elapsedMillis": 7,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 1,
+                "score": 0.2796630955344749
+              },
+              {
+                "chunkId": 2121844123796619267,
+                "rank": 2,
+                "score": 0.31101382177819903
+              },
+              {
+                "chunkId": 2121844123796619268,
+                "rank": 3,
+                "score": 0.32562462672599635
+              },
+              {
+                "chunkId": 2121844123796619266,
+                "rank": 4,
+                "score": 0.3337579368785626
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 5,
+                "score": 0.3654658140899174
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 6,
+                "score": 0.366866203101582
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 7,
+                "score": 0.4133121824302254
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 8,
+                "score": 0.4368042760841263
+              },
+              {
+                "chunkId": 2121843878656327681,
+                "rank": 9,
+                "score": 0.5263777030030945
+              },
+              {
+                "chunkId": 2121844446229544966,
+                "rank": 10,
+                "score": 0.5346853629692299
+              },
+              {
+                "chunkId": 2121843878593413124,
+                "rank": 11,
+                "score": 0.5483836771984356
+              },
+              {
+                "chunkId": 2121843970255732738,
+                "rank": 12,
+                "score": 0.5489268542615221
+              },
+              {
+                "chunkId": 2121843787295997957,
+                "rank": 13,
+                "score": 0.5566438633244211
+              },
+              {
+                "chunkId": 2121843970255732741,
+                "rank": 14,
+                "score": 0.5622029715171534
+              },
+              {
+                "chunkId": 2121844446229544965,
+                "rank": 15,
+                "score": 0.5663313617808483
+              },
+              {
+                "chunkId": 2121844099851337733,
+                "rank": 16,
+                "score": 0.5696257526351587
+              },
+              {
+                "chunkId": 2121843878593413123,
+                "rank": 17,
+                "score": 0.571950129038068
+              },
+              {
+                "chunkId": 2121843970255732740,
+                "rank": 18,
+                "score": 0.5725385714998348
+              },
+              {
+                "chunkId": 2121844099851337730,
+                "rank": 19,
+                "score": 0.5773977670970813
+              },
+              {
+                "chunkId": 2121844446162436103,
+                "rank": 20,
+                "score": 0.5802494096161313
+              }
+            ]
+          }
+        ],
+        "error": null
+      },
+      "context": [
+        {
+          "evidenceId": "E1",
+          "chunkId": 2121844123796619269,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121844121569443842,
+          "indexVersionId": 2121844121569443843,
+          "content": "\nCompletableFuture<Integer> points = userFuture.thenCompose(\r\n        u -> queryPointsAsync(u.getId()));\r\n```\r\n\r\nbuildDisplayName 返回 String，不能在它后面 join；String 没该方法。queryPointsAsync 返回 Future，compose 需要直接接它；在 lambda 内 join 会阻塞，并变成 Integer，类型不匹配。\r\n\r\n用 thenApply 返回异步任务会形成 Future<Future<Integer>>：外层完成只表示已经拿到内层句柄，不说明内层工作完成。compose 将依赖完成关系衔接起来，不会凭空创建一个新工作线程。\r\n\r\n## 4. 依赖和独立应同时利用\r\n\r\n商品与库存都只需要商品 ID，可并行；运费需要商品重量，应等商品结果后 compose。不要因为最后要组装一页，就让库存也阻止运费尽早开始。\r\n\r\n完整 [FutureCompositionDemo.java](../examples/FutureCompositionDemo.java) 在 main 登记转换，用户与积分工作在显式线程池，使用 thenCompose/thenCombine 并保留结果类型。例子不靠 sleep 保证回调在哪个线程；非 Async 的真实执行线程允许变化。\r\n\r\n## 5. 异常会沿链传播，恢复位置决定业务含义\r\n\r\n```java\r\nCompletableFuture<Integer> points = queryPointsAsync(id)\r\n        .exceptionally(ex -> {\r\n            log.warn(\"积分查询失败\", ex);\r\n      ",
+          "sourceStart": 2040,
+          "sourceEnd": 2840,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"CompletableFuture：把依赖关系与执行资源分别说清楚\",\"level\":1,\"span\":{\"start\":2,\"end\":35}},{\"text\":\"3. 返回值类型为什么容易混淆\",\"level\":2,\"span\":{\"start\":1068,\"end\":1083}}]}",
+          "finalRank": 1
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": 2121844123796619267,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121844121569443842,
+          "indexVersionId": 2121844121569443843,
+          "content": "200 ms，积分固定 300 ms，忽略调度开销。\r\n\r\n```text\r\n并行：\r\n请求线程：提交 U → 提交 P → join 页面结果\r\nworker-1：    用户查询 -------- 200 ms\r\nworker-2：       积分查询 -------------- 300 ms\r\n组合：两者正常完成后拼接，总体约 max(200,300)\r\n\r\n串行：\r\n提交 U → join U 等 200 ms → 提交 P → join P 等 300 ms\r\n总体约 200+300\r\n```\r\n\r\n用户实测为正常约 349 ms、积分失败降级约 333 ms，支持这个小示例的执行结构；不能由一次耗时证明吞吐提升比例，更不能推导生产 P99。参见 [原始观察](../labs/evidence/user-observations.md)。\r\n\r\n## 3. 返回值类型为什么容易混淆\r\n\r\n<a id=\"diagram-parallel\"></a>\r\n\r\n**图：先提交两个独立任务，再等待组合。** 假设显式线程池有两个空闲worker。回调不带Async时不承诺固定执行线程，join仍会等待调用者。\r\n\r\n```mermaid\r\nsequenceDiagram\r\n    participant M as 调用线程\r\n    participant U as worker-1\r\n    participant P as worker-2\r\n    participant F as 组合Future\r\n    M->>U: supplyAsync提交用户查询\r\n    M->>P: supplyAsync提交积分查询\r\n    M->>F: 登记thenCombine并join等待\r\n    par 用户查询\r\n        U-->>F: 用户结果\r\n    ",
+          "sourceStart": 680,
+          "sourceEnd": 1480,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"CompletableFuture：把依赖关系与执行资源分别说清楚\",\"level\":1,\"span\":{\"start\":2,\"end\":35}},{\"text\":\"2. 画两条时间线，分清执行与等待\",\"level\":2,\"span\":{\"start\":649,\"end\":666}}]}",
+          "finalRank": 2
+        },
+        {
+          "evidenceId": "E3",
+          "chunkId": 2121844123796619266,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121844121569443842,
+          "indexVersionId": 2121844121569443843,
+          "content": "# CompletableFuture：把依赖关系与执行资源分别说清楚\r\n\r\n## 1. 为什么要组合而不是到处 get\r\n\r\n页面要查用户和积分，两者独立。如果提交用户立刻 join，然后才提交积分，仍是串行；supplyAsync 只是换线程，不会自动消除等待依赖。\r\n\r\n```java\r\nCompletableFuture<User> user = CompletableFuture.supplyAsync(this::queryUser, ioPool);\r\nCompletableFuture<Integer> points = CompletableFuture.supplyAsync(this::queryPoints, ioPool);\r\nCompletableFuture<String> page = user.thenCombine(points,\r\n        (u, p) -> u.getName() + \":\" + p);\r\nString result = page.join();\r\n```\r\n\r\n这是业务类型片段；完整可运行版本是 [实验 3](../labs/03-completable-future/CompletableFutureLab.java)。两个任务在调用 supplyAsync 时就提交，不是 join 时启动；有两个空闲线程时可以并行。调用者最后 join 仍会占用调用线程等待，不等于整个 HTTP 链路已非阻塞。\r\n\r\n## 2. 画两条时间线，分清执行与等待\r\n\r\n教学假设：用户固定 200 ms，积分固定 300 ms，忽略调度开销。\r\n\r\n```text\r\n并行：\r\n请求线程：提交 U → 提交 P → join 页面结果\r\nworker-1：    用户查询 -------- 200 ms\r\nworker-2：  ",
+          "sourceStart": 0,
+          "sourceEnd": 800,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"CompletableFuture：把依赖关系与执行资源分别说清楚\",\"level\":1,\"span\":{\"start\":2,\"end\":35}}]}",
+          "finalRank": 4
+        }
+      ],
+      "elapsedMillis": 1972,
+      "model": {
+        "phase": "GENERATION",
+        "model": "qwen-plus",
+        "promptVersion": "rag-answer-v1",
+        "estimatedInputTokens": 4694,
+        "requestBudget": 12000,
+        "outputReserve": 1024,
+        "availableHistory": 0,
+        "injectedHistory": 0,
+        "availableMemory": 0,
+        "injectedMemoryIds": [],
+        "usage": {
+          "inputTokens": 1597,
+          "outputTokens": 72,
+          "totalTokens": 1669
+        },
+        "finishReason": "STOP",
+        "elapsedMillis": 1931,
+        "state": "COMPLETED"
+      },
+      "accounting": {
+        "embeddingCalls": 0,
+        "chatCalls": 1,
+        "rerankCalls": 0
+      },
+      "rawSha256": "5385230038fd6a519d886ba268d695f5b2f7a7ed424de6df3125379a17e9a366"
+    },
+    {
+      "questionId": "JAVA-02",
+      "group": "A",
+      "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+      "answer": {
+        "status": "ANSWERED",
+        "answer": "因为 orTimeout 只是让 CompletableFuture 在 500 ms 后以超时异常完成，但并不中断或取消底层仍在执行的慢请求（如远程调用），工作线程仍阻塞在远程响应上（例如等待 10 s 才结束）；在此期间新请求持续提交，而线程池资源未被及时释放，最终被占满。真正解决需依赖 HTTP/数据库客户端自身的超时、取消机制及限流措施。",
+        "citations": [
+          {
+            "evidenceId": "E1",
+            "chunkId": 2121844123796619272,
+            "documentId": 2121844121569443842,
+            "indexVersionId": 2121844121569443843,
+            "sourceStart": 4080,
+            "sourceEnd": 4880
+          },
+          {
+            "evidenceId": "E2",
+            "chunkId": 2121844123796619273,
+            "documentId": 2121844121569443842,
+            "indexVersionId": 2121844121569443843,
+            "sourceStart": 4760,
+            "sourceEnd": 5536
+          }
+        ],
+        "requestedStrategy": "HYBRID_RRF",
+        "actualStrategy": "HYBRID_RRF",
+        "degraded": false,
+        "error": null,
+        "diagnostics": {
+          "retrievalStatus": "SUCCESS",
+          "retrievalError": null,
+          "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+          "usage": {
+            "inputTokens": 1680,
+            "outputTokens": 120,
+            "totalTokens": 1800
+          }
+        }
+      },
+      "scores": {
+        "spans": [
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 3,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "ranking": null
+          },
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 2,
+              "completeRank": 2
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 3,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 2,
+              "completeRank": 2
+            },
+            "ranking": null
+          }
+        ],
+        "finalRecall": 1.0,
+        "finalCec": 1,
+        "contextRecall": 1.0,
+        "contextCec": 1
+      },
+      "retrieval": {
+        "requestedStrategy": "HYBRID_RRF",
+        "actualStrategy": "HYBRID_RRF",
+        "degraded": false,
+        "status": "SUCCESS",
+        "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+        "parameters": {
+          "vectorTopK": 20,
+          "bm25TopK": 20,
+          "rrfK": 60,
+          "fusionTopK": 20,
+          "finalTopK": 5
+        },
+        "stages": [
+          {
+            "phase": "EMBEDDING",
+            "elapsedMillis": 128,
+            "candidateCount": 0,
+            "candidates": []
+          },
+          {
+            "phase": "VECTOR",
+            "elapsedMillis": 13,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 1,
+                "score": 0.2837857434877298
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 2,
+                "score": 0.33819826385995577
+              },
+              {
+                "chunkId": 2121844123796619266,
+                "rank": 3,
+                "score": 0.4542711702423581
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 4,
+                "score": 0.4588610305438573
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 5,
+                "score": 0.46205046999153576
+              },
+              {
+                "chunkId": 2121844123796619267,
+                "rank": 6,
+                "score": 0.4716760831072272
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 7,
+                "score": 0.5012200772035067
+              },
+              {
+                "chunkId": 2121844099851337733,
+                "rank": 8,
+                "score": 0.514602749669387
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 9,
+                "score": 0.5241859838851691
+              },
+              {
+                "chunkId": 2121843903968952327,
+                "rank": 10,
+                "score": 0.5306112729774388
+              },
+              {
+                "chunkId": 2121844123796619268,
+                "rank": 11,
+                "score": 0.5369388417078444
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 12,
+                "score": 0.5394860368813832
+              },
+              {
+                "chunkId": 2121843903906037762,
+                "rank": 13,
+                "score": 0.54332414269447
+              },
+              {
+                "chunkId": 2121843970255732738,
+                "rank": 14,
+                "score": 0.5539434552192657
+              },
+              {
+                "chunkId": 2121843787358912515,
+                "rank": 15,
+                "score": 0.5548404720520683
+              },
+              {
+                "chunkId": 2121844099851337730,
+                "rank": 16,
+                "score": 0.5581561458660302
+              },
+              {
+                "chunkId": 2121843970255732741,
+                "rank": 17,
+                "score": 0.5586585595622247
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 18,
+                "score": 0.5666322370390743
+              },
+              {
+                "chunkId": 2121844446162436103,
+                "rank": 19,
+                "score": 0.5676502504765688
+              },
+              {
+                "chunkId": 2121844446162436102,
+                "rank": 20,
+                "score": 0.5695974147799713
+              }
+            ]
+          },
+          {
+            "phase": "BM25",
+            "elapsedMillis": 60,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 1,
+                "score": 33.633366
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 2,
+                "score": 30.465273
+              },
+              {
+                "chunkId": 2121844123796619267,
+                "rank": 3,
+                "score": 16.67956
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 4,
+                "score": 15.40379
+              },
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 5,
+                "score": 13.110086
+              },
+              {
+                "chunkId": 2121844123796619266,
+                "rank": 6,
+                "score": 12.820845
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 7,
+                "score": 11.305711
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 8,
+                "score": 10.847911
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 9,
+                "score": 9.834801
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 10,
+                "score": 9.525242
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 11,
+                "score": 9.38365
+              },
+              {
+                "chunkId": 2121844099851337729,
+                "rank": 12,
+                "score": 9.363989
+              },
+              {
+                "chunkId": 2121844446229544965,
+                "rank": 13,
+                "score": 8.893457
+              },
+              {
+                "chunkId": 2121843903968952323,
+                "rank": 14,
+                "score": 8.878714
+              },
+              {
+                "chunkId": 2121844099851337732,
+                "rank": 15,
+                "score": 8.2533245
+              },
+              {
+                "chunkId": 2121844446229544966,
+                "rank": 16,
+                "score": 8.019489
+              },
+              {
+                "chunkId": 2121843878593413124,
+                "rank": 17,
+                "score": 7.4685435
+              },
+              {
+                "chunkId": 2121844446099521537,
+                "rank": 18,
+                "score": 7.088287
+              },
+              {
+                "chunkId": 2121844099851337733,
+                "rank": 19,
+                "score": 6.50938
+              },
+              {
+                "chunkId": 2121844099851337730,
+                "rank": 20,
+                "score": 6.298721
+              }
+            ]
+          },
+          {
+            "phase": "FUSION",
+            "elapsedMillis": 0,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 1,
+                "score": 0.03252247488101534
+              },
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 2,
+                "score": 0.03252247488101534
+              },
+              {
+                "chunkId": 2121844123796619266,
+                "rank": 3,
+                "score": 0.031024531024531024
+              },
+              {
+                "chunkId": 2121844123796619267,
+                "rank": 4,
+                "score": 0.031024531024531024
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 5,
+                "score": 0.031009615384615385
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 6,
+                "score": 0.029910714285714284
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 7,
+                "score": 0.029418126757516764
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 8,
+                "score": 0.02919863597612958
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 9,
+                "score": 0.02797339593114241
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 10,
+                "score": 0.027745885954841176
+              },
+              {
+                "chunkId": 2121844099851337733,
+                "rank": 11,
+                "score": 0.027364110201042444
+              },
+              {
+                "chunkId": 2121844099851337730,
+                "rank": 12,
+                "score": 0.025657894736842105
+              },
+              {
+                "chunkId": 2121843903968952325,
+                "rank": 13,
+                "score": 0.015384615384615385
+              },
+              {
+                "chunkId": 2121843903968952327,
+                "rank": 14,
+                "score": 0.014285714285714285
+              },
+              {
+                "chunkId": 2121844123796619268,
+                "rank": 15,
+                "score": 0.014084507042253521
+              },
+              {
+                "chunkId": 2121844099851337729,
+                "rank": 16,
+                "score": 0.013888888888888888
+              },
+              {
+                "chunkId": 2121843903906037762,
+                "rank": 17,
+                "score": 0.0136986301369863
+              },
+              {
+                "chunkId": 2121844446229544965,
+                "rank": 18,
+                "score": 0.0136986301369863
+              },
+              {
+                "chunkId": 2121843903968952323,
+                "rank": 19,
+                "score": 0.013513513513513514
+              },
+              {
+                "chunkId": 2121843970255732738,
+                "rank": 20,
+                "score": 0.013513513513513514
+              }
+            ]
+          }
+        ],
+        "error": null
+      },
+      "context": [
+        {
+          "evidenceId": "E1",
+          "chunkId": 2121844123796619272,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121844121569443842,
+          "indexVersionId": 2121844121569443843,
+          "content": "。\r\n\r\n“第一个 supplyAsync 指定了 ioPool”并不保证后面所有 Async 步骤自动继承这个池。轻量名称转换通常无需切线程；慢 I/O、重 CPU 工作需按资源分池或预算，而非一律加 Async。\r\n\r\n## 7. 组合 API 不消除饥饿\r\n\r\n如果 pool 全部线程都执行父任务，在其中 submit 同池任务再 join，子任务排队且没有工作线程，仍会卡死。用 compose 表达后续并返回链，让工作线程退出当前动作，才可能避免占着线程等；最终又在同池全员 join，则重新引入问题。\r\n\r\nallOf 等待所有指定 Future 完成，返回 Void，不自动汇总值或取消其他分支；thenCombine 的一个分支失败也不承诺其他工作立即取消或整个组合立刻快速失败。这里只保留影响业务判断的边界，不列全 API。\r\n\r\n## 8. 超时的是结果，不一定是底层调用\r\n\r\n```java\r\nCompletableFuture<User> f = CompletableFuture\r\n        .supplyAsync(this::queryUser, ioPool)\r\n        .orTimeout(500, TimeUnit.MILLISECONDS);\r\n```\r\n\r\norTimeout 在 Java 9+ 可用，使这个 Future 超时异常完成；不是创建一个 HTTP 读取超时，也不是自动中断底层查询。completeOnTimeout 用默认值完成也一样不保证停止实际计算。CompletableFuture.cancel(true) 的 true 不提供停止底层计算的中断保证。\r\n\r\n教学时序：500 ms 调用者收到超时 → worker 仍等远程响应 → 10 s 才结束 → 期间新请求持续提交，池仍可能耗尽。需要 HTTP/数据",
+          "sourceStart": 4080,
+          "sourceEnd": 4880,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"CompletableFuture：把依赖关系与执行资源分别说清楚\",\"level\":1,\"span\":{\"start\":2,\"end\":35}},{\"text\":\"6. 后续函数到底在哪个线程执行\",\"level\":2,\"span\":{\"start\":3437,\"end\":3453}}]}",
+          "finalRank": 1
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": 2121844123796619273,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121844121569443842,
+          "indexVersionId": 2121844121569443843,
+          "content": "ture.cancel(true) 的 true 不提供停止底层计算的中断保证。\r\n\r\n教学时序：500 ms 调用者收到超时 → worker 仍等远程响应 → 10 s 才结束 → 期间新请求持续提交，池仍可能耗尽。需要 HTTP/数据库客户端自己的超时、有限并发、有限排队与拒绝，不能把快速返回误当资源已经释放。\r\n\r\n写业务还需识别“结果未知”：支付超时后可能最终成功，不能盲目重试或返回失败后立即释放所有业务资源。正常分支转默认值也可能把取消掩盖，生产应按异常类型决定是否允许降级。\r\n\r\n## 9. 面试口述与追问\r\n\r\n**参考回答：怎样用 CompletableFuture 提高接口聚合效率？**\r\n\r\n“我先画数据依赖。独立查询先提交再 combine，依赖前一步的异步查询用 compose，普通转换用 apply。明确每步执行器，不在同池里全员 join。异常按分支决定是否可降级，末端统一等待或继续异步响应。并行只减少可重叠部分的等待，总吞吐仍受 CPU、连接与下游限制；还要配置底层超时和过载保护。”\r\n\r\n**追问：orTimeout 后已经快速失败，为什么仍满池？**\r\n\r\n“Future 已结束不代表任务停止。我要看工作线程是否仍在远程栈、连接是否被占，再确认客户端超时与取消能力；同时限制进入速度和在途数，而不是只在外层包装一个超时。”\r\n\r\n来源：[CompletableFuture 17](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/concurrent/CompletableFuture.html)。真实类型错误与修正保存在 [session-qa](../review/session-qa.md)。\r\n",
+          "sourceStart": 4760,
+          "sourceEnd": 5536,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"CompletableFuture：把依赖关系与执行资源分别说清楚\",\"level\":1,\"span\":{\"start\":2,\"end\":35}},{\"text\":\"8. 超时的是结果，不一定是底层调用\",\"level\":2,\"span\":{\"start\":4459,\"end\":4477}}]}",
+          "finalRank": 2
+        },
+        {
+          "evidenceId": "E3",
+          "chunkId": 2121844123796619266,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121844121569443842,
+          "indexVersionId": 2121844121569443843,
+          "content": "# CompletableFuture：把依赖关系与执行资源分别说清楚\r\n\r\n## 1. 为什么要组合而不是到处 get\r\n\r\n页面要查用户和积分，两者独立。如果提交用户立刻 join，然后才提交积分，仍是串行；supplyAsync 只是换线程，不会自动消除等待依赖。\r\n\r\n```java\r\nCompletableFuture<User> user = CompletableFuture.supplyAsync(this::queryUser, ioPool);\r\nCompletableFuture<Integer> points = CompletableFuture.supplyAsync(this::queryPoints, ioPool);\r\nCompletableFuture<String> page = user.thenCombine(points,\r\n        (u, p) -> u.getName() + \":\" + p);\r\nString result = page.join();\r\n```\r\n\r\n这是业务类型片段；完整可运行版本是 [实验 3](../labs/03-completable-future/CompletableFutureLab.java)。两个任务在调用 supplyAsync 时就提交，不是 join 时启动；有两个空闲线程时可以并行。调用者最后 join 仍会占用调用线程等待，不等于整个 HTTP 链路已非阻塞。\r\n\r\n## 2. 画两条时间线，分清执行与等待\r\n\r\n教学假设：用户固定 200 ms，积分固定 300 ms，忽略调度开销。\r\n\r\n```text\r\n并行：\r\n请求线程：提交 U → 提交 P → join 页面结果\r\nworker-1：    用户查询 -------- 200 ms\r\nworker-2：  ",
+          "sourceStart": 0,
+          "sourceEnd": 800,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"CompletableFuture：把依赖关系与执行资源分别说清楚\",\"level\":1,\"span\":{\"start\":2,\"end\":35}}]}",
+          "finalRank": 3
+        }
+      ],
+      "elapsedMillis": 3279,
+      "model": {
+        "phase": "GENERATION",
+        "model": "qwen-plus",
+        "promptVersion": "rag-answer-v1",
+        "estimatedInputTokens": 4625,
+        "requestBudget": 12000,
+        "outputReserve": 1024,
+        "availableHistory": 0,
+        "injectedHistory": 0,
+        "availableMemory": 0,
+        "injectedMemoryIds": [],
+        "usage": {
+          "inputTokens": 1680,
+          "outputTokens": 120,
+          "totalTokens": 1800
+        },
+        "finishReason": "STOP",
+        "elapsedMillis": 2998,
+        "state": "COMPLETED"
+      },
+      "accounting": {
+        "embeddingCalls": 1,
+        "chatCalls": 1,
+        "rerankCalls": 0,
+        "embeddingUsage": {
+          "promptTokens": 27,
+          "completionTokens": 0,
+          "totalTokens": 27,
+          "nativeUsage": {
+            "prompt_tokens": 27,
+            "total_tokens": 27,
+            "valid": true
+          }
+        }
+      },
+      "rawSha256": "4b7814638238cf4e7baa3b114cec9a1bc726e6a797814b1c6c19fa323147f2e0"
+    },
+    {
+      "questionId": "JAVA-02",
+      "group": "B",
+      "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+      "answer": {
+        "status": "ANSWERED",
+        "answer": "因为 orTimeout 只是让 CompletableFuture 本身在 500 ms 后以超时异常完成，但并不中断底层实际执行的任务（如远程 HTTP 调用或数据库查询）；工作线程仍停留在远程响应等待中（例如 10 s 才真正结束），期间持续占用线程池资源，而新请求不断提交，导致线程池被慢请求占满。根本原因在于超时的是结果，不是底层调用，需配合客户端自身的读取超时、连接池限制、并发控制与拒绝策略，而非仅依赖 orTimeout。",
+        "citations": [
+          {
+            "evidenceId": "E1",
+            "chunkId": 2121844123796619273,
+            "documentId": 2121844121569443842,
+            "indexVersionId": 2121844121569443843,
+            "sourceStart": 4760,
+            "sourceEnd": 5536
+          },
+          {
+            "evidenceId": "E2",
+            "chunkId": 2121844123796619272,
+            "documentId": 2121844121569443842,
+            "indexVersionId": 2121844121569443843,
+            "sourceStart": 4080,
+            "sourceEnd": 4880
+          }
+        ],
+        "requestedStrategy": "VECTOR",
+        "actualStrategy": "VECTOR",
+        "degraded": false,
+        "error": null,
+        "diagnostics": {
+          "retrievalStatus": "SUCCESS",
+          "retrievalError": null,
+          "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+          "usage": {
+            "inputTokens": 1680,
+            "outputTokens": 144,
+            "totalTokens": 1824
+          }
+        }
+      },
+      "scores": {
+        "spans": [
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 2,
+              "completeRank": 2
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 3,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 2,
+              "completeRank": 2
+            },
+            "ranking": null
+          },
+          {
+            "finalEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 5,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "contextEvidence": {
+              "executionStatus": "SUCCESS",
+              "qualityStatus": "SUCCESS",
+              "depth": 3,
+              "covered": 1,
+              "evidenceCount": 1,
+              "firstRank": 1,
+              "completeRank": 1
+            },
+            "ranking": null
+          }
+        ],
+        "finalRecall": 1.0,
+        "finalCec": 1,
+        "contextRecall": 1.0,
+        "contextCec": 1
+      },
+      "retrieval": {
+        "requestedStrategy": "VECTOR",
+        "actualStrategy": "VECTOR",
+        "degraded": false,
+        "status": "SUCCESS",
+        "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+        "parameters": {
+          "vectorTopK": 20,
+          "bm25TopK": 20,
+          "rrfK": 60,
+          "fusionTopK": 20,
+          "finalTopK": 5
+        },
+        "stages": [
+          {
+            "phase": "EMBEDDING",
+            "elapsedMillis": 0,
+            "candidateCount": 0,
+            "candidates": []
+          },
+          {
+            "phase": "VECTOR",
+            "elapsedMillis": 5,
+            "candidateCount": 20,
+            "candidates": [
+              {
+                "chunkId": 2121844123796619273,
+                "rank": 1,
+                "score": 0.2837857434877298
+              },
+              {
+                "chunkId": 2121844123796619272,
+                "rank": 2,
+                "score": 0.33819826385995577
+              },
+              {
+                "chunkId": 2121844123796619266,
+                "rank": 3,
+                "score": 0.4542711702423581
+              },
+              {
+                "chunkId": 2121843903968952326,
+                "rank": 4,
+                "score": 0.4588610305438573
+              },
+              {
+                "chunkId": 2121844123796619271,
+                "rank": 5,
+                "score": 0.46205046999153576
+              },
+              {
+                "chunkId": 2121844123796619267,
+                "rank": 6,
+                "score": 0.4716760831072272
+              },
+              {
+                "chunkId": 2121844123796619270,
+                "rank": 7,
+                "score": 0.5012200772035067
+              },
+              {
+                "chunkId": 2121844099851337733,
+                "rank": 8,
+                "score": 0.514602749669387
+              },
+              {
+                "chunkId": 2121844123796619269,
+                "rank": 9,
+                "score": 0.5241859838851691
+              },
+              {
+                "chunkId": 2121843903968952327,
+                "rank": 10,
+                "score": 0.5306112729774388
+              },
+              {
+                "chunkId": 2121844123796619268,
+                "rank": 11,
+                "score": 0.5369388417078444
+              },
+              {
+                "chunkId": 2121843903968952322,
+                "rank": 12,
+                "score": 0.5394860368813832
+              },
+              {
+                "chunkId": 2121843903906037762,
+                "rank": 13,
+                "score": 0.54332414269447
+              },
+              {
+                "chunkId": 2121843970255732738,
+                "rank": 14,
+                "score": 0.5539434552192657
+              },
+              {
+                "chunkId": 2121843787358912515,
+                "rank": 15,
+                "score": 0.5548404720520683
+              },
+              {
+                "chunkId": 2121844099851337730,
+                "rank": 16,
+                "score": 0.5581561458660302
+              },
+              {
+                "chunkId": 2121843970255732741,
+                "rank": 17,
+                "score": 0.5586585595622247
+              },
+              {
+                "chunkId": 2121843903968952324,
+                "rank": 18,
+                "score": 0.5666322370390743
+              },
+              {
+                "chunkId": 2121844446162436103,
+                "rank": 19,
+                "score": 0.5676502504765688
+              },
+              {
+                "chunkId": 2121844446162436102,
+                "rank": 20,
+                "score": 0.5695974147799713
+              }
+            ]
+          }
+        ],
+        "error": null
+      },
+      "context": [
+        {
+          "evidenceId": "E1",
+          "chunkId": 2121844123796619273,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121844121569443842,
+          "indexVersionId": 2121844121569443843,
+          "content": "ture.cancel(true) 的 true 不提供停止底层计算的中断保证。\r\n\r\n教学时序：500 ms 调用者收到超时 → worker 仍等远程响应 → 10 s 才结束 → 期间新请求持续提交，池仍可能耗尽。需要 HTTP/数据库客户端自己的超时、有限并发、有限排队与拒绝，不能把快速返回误当资源已经释放。\r\n\r\n写业务还需识别“结果未知”：支付超时后可能最终成功，不能盲目重试或返回失败后立即释放所有业务资源。正常分支转默认值也可能把取消掩盖，生产应按异常类型决定是否允许降级。\r\n\r\n## 9. 面试口述与追问\r\n\r\n**参考回答：怎样用 CompletableFuture 提高接口聚合效率？**\r\n\r\n“我先画数据依赖。独立查询先提交再 combine，依赖前一步的异步查询用 compose，普通转换用 apply。明确每步执行器，不在同池里全员 join。异常按分支决定是否可降级，末端统一等待或继续异步响应。并行只减少可重叠部分的等待，总吞吐仍受 CPU、连接与下游限制；还要配置底层超时和过载保护。”\r\n\r\n**追问：orTimeout 后已经快速失败，为什么仍满池？**\r\n\r\n“Future 已结束不代表任务停止。我要看工作线程是否仍在远程栈、连接是否被占，再确认客户端超时与取消能力；同时限制进入速度和在途数，而不是只在外层包装一个超时。”\r\n\r\n来源：[CompletableFuture 17](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/concurrent/CompletableFuture.html)。真实类型错误与修正保存在 [session-qa](../review/session-qa.md)。\r\n",
+          "sourceStart": 4760,
+          "sourceEnd": 5536,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"CompletableFuture：把依赖关系与执行资源分别说清楚\",\"level\":1,\"span\":{\"start\":2,\"end\":35}},{\"text\":\"8. 超时的是结果，不一定是底层调用\",\"level\":2,\"span\":{\"start\":4459,\"end\":4477}}]}",
+          "finalRank": 1
+        },
+        {
+          "evidenceId": "E2",
+          "chunkId": 2121844123796619272,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121844121569443842,
+          "indexVersionId": 2121844121569443843,
+          "content": "。\r\n\r\n“第一个 supplyAsync 指定了 ioPool”并不保证后面所有 Async 步骤自动继承这个池。轻量名称转换通常无需切线程；慢 I/O、重 CPU 工作需按资源分池或预算，而非一律加 Async。\r\n\r\n## 7. 组合 API 不消除饥饿\r\n\r\n如果 pool 全部线程都执行父任务，在其中 submit 同池任务再 join，子任务排队且没有工作线程，仍会卡死。用 compose 表达后续并返回链，让工作线程退出当前动作，才可能避免占着线程等；最终又在同池全员 join，则重新引入问题。\r\n\r\nallOf 等待所有指定 Future 完成，返回 Void，不自动汇总值或取消其他分支；thenCombine 的一个分支失败也不承诺其他工作立即取消或整个组合立刻快速失败。这里只保留影响业务判断的边界，不列全 API。\r\n\r\n## 8. 超时的是结果，不一定是底层调用\r\n\r\n```java\r\nCompletableFuture<User> f = CompletableFuture\r\n        .supplyAsync(this::queryUser, ioPool)\r\n        .orTimeout(500, TimeUnit.MILLISECONDS);\r\n```\r\n\r\norTimeout 在 Java 9+ 可用，使这个 Future 超时异常完成；不是创建一个 HTTP 读取超时，也不是自动中断底层查询。completeOnTimeout 用默认值完成也一样不保证停止实际计算。CompletableFuture.cancel(true) 的 true 不提供停止底层计算的中断保证。\r\n\r\n教学时序：500 ms 调用者收到超时 → worker 仍等远程响应 → 10 s 才结束 → 期间新请求持续提交，池仍可能耗尽。需要 HTTP/数据",
+          "sourceStart": 4080,
+          "sourceEnd": 4880,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"CompletableFuture：把依赖关系与执行资源分别说清楚\",\"level\":1,\"span\":{\"start\":2,\"end\":35}},{\"text\":\"6. 后续函数到底在哪个线程执行\",\"level\":2,\"span\":{\"start\":3437,\"end\":3453}}]}",
+          "finalRank": 2
+        },
+        {
+          "evidenceId": "E3",
+          "chunkId": 2121844123796619266,
+          "knowledgeBaseId": 2121841352406056961,
+          "documentId": 2121844121569443842,
+          "indexVersionId": 2121844121569443843,
+          "content": "# CompletableFuture：把依赖关系与执行资源分别说清楚\r\n\r\n## 1. 为什么要组合而不是到处 get\r\n\r\n页面要查用户和积分，两者独立。如果提交用户立刻 join，然后才提交积分，仍是串行；supplyAsync 只是换线程，不会自动消除等待依赖。\r\n\r\n```java\r\nCompletableFuture<User> user = CompletableFuture.supplyAsync(this::queryUser, ioPool);\r\nCompletableFuture<Integer> points = CompletableFuture.supplyAsync(this::queryPoints, ioPool);\r\nCompletableFuture<String> page = user.thenCombine(points,\r\n        (u, p) -> u.getName() + \":\" + p);\r\nString result = page.join();\r\n```\r\n\r\n这是业务类型片段；完整可运行版本是 [实验 3](../labs/03-completable-future/CompletableFutureLab.java)。两个任务在调用 supplyAsync 时就提交，不是 join 时启动；有两个空闲线程时可以并行。调用者最后 join 仍会占用调用线程等待，不等于整个 HTTP 链路已非阻塞。\r\n\r\n## 2. 画两条时间线，分清执行与等待\r\n\r\n教学假设：用户固定 200 ms，积分固定 300 ms，忽略调度开销。\r\n\r\n```text\r\n并行：\r\n请求线程：提交 U → 提交 P → join 页面结果\r\nworker-1：    用户查询 -------- 200 ms\r\nworker-2：  ",
+          "sourceStart": 0,
+          "sourceEnd": 800,
+          "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"CompletableFuture：把依赖关系与执行资源分别说清楚\",\"level\":1,\"span\":{\"start\":2,\"end\":35}}]}",
+          "finalRank": 3
+        }
+      ],
+      "elapsedMillis": 3559,
+      "model": {
+        "phase": "GENERATION",
+        "model": "qwen-plus",
+        "promptVersion": "rag-answer-v1",
+        "estimatedInputTokens": 4625,
+        "requestBudget": 12000,
+        "outputReserve": 1024,
+        "availableHistory": 0,
+        "injectedHistory": 0,
+        "availableMemory": 0,
+        "injectedMemoryIds": [],
+        "usage": {
+          "inputTokens": 1680,
+          "outputTokens": 144,
+          "totalTokens": 1824
+        },
+        "finishReason": "STOP",
+        "elapsedMillis": 3514,
+        "state": "COMPLETED"
+      },
+      "accounting": {
+        "embeddingCalls": 0,
+        "chatCalls": 1,
+        "rerankCalls": 0
+      },
+      "rawSha256": "350bfa6bf655e411f10653a18ec590041ac2b0f8b6b1f43a7c01ba9eb7daf2dc"
+    }
+  ]
+}

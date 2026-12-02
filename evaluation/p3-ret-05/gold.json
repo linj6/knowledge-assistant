@@ -1,0 +1,154 @@
+[
+  {
+    "questionId": "SPRING-01",
+    "query": "外层捕获了内层 REQUIRED 抛出的运行时异常，为什么返回时仍报 UnexpectedRollbackException？",
+    "reviewStatus": "FROZEN",
+    "evidence": [
+      {
+        "path": "04-transaction-boundaries-and-propagation.md",
+        "sourceSha256": "5441d647f5eee2e17870e9be1ff5bca8add8322ed7a2ba7dbe88219caafe85f9",
+        "sourceStart": 1360,
+        "sourceEnd": 2160,
+        "quote": "常返回 | 代理按正常返回路径请求提交 |\r\n| REQUIRED 内层代理因运行时异常标记共享事务，外层 catch | 共享事务不能提交，最终回滚并可能抛 UnexpectedRollbackException |\r\n\r\n最后一行与“同一目标方法自己 catch”不同：内层事务代理已经看见异常并修改事务状态。\r\n\r\n## 六个组合：先限定实验条件\r\n\r\n外层 REQUIRED，内层是另一个 Bean 的代理方法；同一事务管理器，SQL 先成功，再由 Java 代码抛 IllegalStateException。场景一内层失败、外层捕获后正常结束；场景二内层成功、外层随后抛异常。所有结果按独立 runId 查询，避免旧记录干扰。\r\n\r\n| 内层传播 | 资源模型 | 场景一：请假/附加，调用结果 | 场景二：请假/附加，调用结果 |\r\n| --- | --- | --- | --- |\r\n| REQUIRED | 同连接，同物理事务 | 0/0，UnexpectedRollbackException | 0/0，外层 IllegalStateException |\r\n| REQUIRES_NEW | 挂起外层，另一连接独立事务 | 1/0，正常返回 | 0/1，外层 IllegalStateException |\r\n| NESTED | 同连接同物理事务，保存点 | 1/0，正常返回 | 0/0，外层 IllegalStateException |\r\n\r\n### REQUIRED：捕获异常为什么仍失败\r\n\r\n内外两个逻辑事务范围共享物理事务。内层运行时异常穿过内层代理，默认参与者失败处理将共享事务标记为 rollbackOnly。外层 catch 只处理 Java 异常，不清除标记。外层目标正常结束，代理请求提交时只能回滚，并以 UnexpectedRollbackExc",
+        "chunkId": 2121843903968952323
+      },
+      {
+        "path": "04-transaction-boundaries-and-propagation.md",
+        "sourceSha256": "5441d647f5eee2e17870e9be1ff5bca8add8322ed7a2ba7dbe88219caafe85f9",
+        "sourceStart": 2040,
+        "sourceEnd": 2840,
+        "quote": "事务。内层运行时异常穿过内层代理，默认参与者失败处理将共享事务标记为 rollbackOnly。外层 catch 只处理 Java 异常，不清除标记。外层目标正常结束，代理请求提交时只能回滚，并以 UnexpectedRollbackException 告诉调用者“没有成功提交”。实验中内层 new=false/savepoint=false，外层 catch 后 rollbackOnly=true。\r\n\r\n如果审批方法不加事务注解，但在相同线程通过 Spring JDBC 使用同一数据源，也能参与已有外层事务。不同点在于没有该方法自己的事务拦截器边界；它抛出而被外层目标捕获的普通业务异常，不会仅凭这个未注解方法自动设置 rollbackOnly。底层资源错误另论。\r\n\r\n### REQUIRES_NEW：独立事务与异常传播分开判断\r\n\r\n外层资源被挂起但没有提交，仍占连接；内层另取连接开启独立事务，完成后恢复外层资源。成功的内层提交不被后续外层回滚撤销。内层失败若外层捕获，外层可继续；不捕获时运行时异常穿过外层代理，外层会按自己的规则回滚，并非内层事务直接“传染”了外层状态。\r\n\r\n实验 inner new=true、savepoint=false，连接 A→B→A。连接池需容纳外层占用与内层额外需求；并发下所有外层都占住连接再申请内层连接，可能造成等待甚至耗尽。实验池大小 4 只为单线程观察，不作为生产容量建议。\r\n\r\n### NESTED：局部回滚不是独立提交\r\n\r\n同一连接在外层写入后建立保存点。内层失败时回滚到保存点，撤销附加记录，保留之前请假写入；外层捕获后仍可提交。内层成功只完成保存点范围，没有独立提交，外层最终回滚会撤销两者。\r\n\r\n实验 inner new=false、savepoint=true，同一连接；DataSourceTransactionMan",
+        "chunkId": 2121843903968952324
+      }
+    ],
+    "necessaryFacts": "两个代理边界共享物理事务。内层异常通过代理后将共享事务标记 rollbackOnly。外层捕获异常不会清除状态，提交时回滚。",
+    "knowledgeBaseId": "2121841352406056961",
+    "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+    "documentId": 2121843891339902977,
+    "indexVersionId": 2121843891407011842
+  },
+  {
+    "questionId": "SPRING-02",
+    "query": "请假业务失败后仍要保留操作尝试日志，REQUIRES_NEW 和 NESTED 应怎么选？",
+    "reviewStatus": "FROZEN",
+    "evidence": [
+      {
+        "path": "04-transaction-boundaries-and-propagation.md",
+        "sourceSha256": "5441d647f5eee2e17870e9be1ff5bca8add8322ed7a2ba7dbe88219caafe85f9",
+        "sourceStart": 2040,
+        "sourceEnd": 2840,
+        "quote": "事务。内层运行时异常穿过内层代理，默认参与者失败处理将共享事务标记为 rollbackOnly。外层 catch 只处理 Java 异常，不清除标记。外层目标正常结束，代理请求提交时只能回滚，并以 UnexpectedRollbackException 告诉调用者“没有成功提交”。实验中内层 new=false/savepoint=false，外层 catch 后 rollbackOnly=true。\r\n\r\n如果审批方法不加事务注解，但在相同线程通过 Spring JDBC 使用同一数据源，也能参与已有外层事务。不同点在于没有该方法自己的事务拦截器边界；它抛出而被外层目标捕获的普通业务异常，不会仅凭这个未注解方法自动设置 rollbackOnly。底层资源错误另论。\r\n\r\n### REQUIRES_NEW：独立事务与异常传播分开判断\r\n\r\n外层资源被挂起但没有提交，仍占连接；内层另取连接开启独立事务，完成后恢复外层资源。成功的内层提交不被后续外层回滚撤销。内层失败若外层捕获，外层可继续；不捕获时运行时异常穿过外层代理，外层会按自己的规则回滚，并非内层事务直接“传染”了外层状态。\r\n\r\n实验 inner new=true、savepoint=false，连接 A→B→A。连接池需容纳外层占用与内层额外需求；并发下所有外层都占住连接再申请内层连接，可能造成等待甚至耗尽。实验池大小 4 只为单线程观察，不作为生产容量建议。\r\n\r\n### NESTED：局部回滚不是独立提交\r\n\r\n同一连接在外层写入后建立保存点。内层失败时回滚到保存点，撤销附加记录，保留之前请假写入；外层捕获后仍可提交。内层成功只完成保存点范围，没有独立提交，外层最终回滚会撤销两者。\r\n\r\n实验 inner new=false、savepoint=true，同一连接；DataSourceTransactionMan",
+        "chunkId": 2121843903968952324
+      },
+      {
+        "path": "04-transaction-boundaries-and-propagation.md",
+        "sourceSha256": "5441d647f5eee2e17870e9be1ff5bca8add8322ed7a2ba7dbe88219caafe85f9",
+        "sourceStart": 2720,
+        "sourceEnd": 3520,
+        "quote": "录，保留之前请假写入；外层捕获后仍可提交。内层成功只完成保存点范围，没有独立提交，外层最终回滚会撤销两者。\r\n\r\n实验 inner new=false、savepoint=true，同一连接；DataSourceTransactionManager 允许嵌套，驱动支持 JDBC 保存点，两表 InnoDB。NESTED 不是所有事务管理器都支持，不能把 JDBC 保存点语义直接套给所有 JPA/JTA 场景。\r\n\r\n## 根据业务选择传播\r\n\r\n请假单和审批必须原子：外层 REQUIRED，审批可 REQUIRED，也可无注解依赖调用契约；若明确禁止脱离事务调用，可 MANDATORY。操作尝试日志要求业务失败仍保留：通过另一个 Bean 的 REQUIRES_NEW 保存，并对是否让日志异常影响业务作明确决策。日志自身失败回滚时当然不会有“保证保存成功”的记录，必须区分独立性与成功保证。\r\n\r\n不要用 NESTED 保存“必须独立保留”的日志，因为外层失败仍会回滚它。操作尝试与请假成功是不同语义，不能提前提交一条“成功”日志，事后外层却回滚。\r\n\r\n## 线程、隔离级别、只读和超时\r\n\r\n命令式 JDBC 事务通过线程绑定资源。新线程不自动继承父线程事务；Future.get 等待完成也不共享连接。子线程通过代理调用 REQUIRED 时，在该线程无事务的前提下会新开独立事务；父线程回滚不撤销已提交的子线程事务。父线程可以因等待异常而自己失败，但这是异常传播造成的另一条回滚路径。\r\n\r\n隔离级别与 timeout 通常应用于新建物理事务。外层 REPEATABLE_READ，内层 REQUIRED 声明 READ_COMMITTED，默认仍参与外层事务，不会把隔离级别改为 RC。启用已有事务特征校验可拒绝不兼容配置；不能把忽略内层配置说成永远静默接受。\r\n\r\nreadOn",
+        "chunkId": 2121843903968952325
+      }
+    ],
+    "necessaryFacts": "REQUIRES_NEW 挂起外层，使用另一连接独立提交，外层回滚不撤销已提交日志。NESTED 用同一物理事务的保存点，外层回滚仍撤销日志。需考虑额外连接和日志自身失败。",
+    "knowledgeBaseId": "2121841352406056961",
+    "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+    "documentId": 2121843891339902977,
+    "indexVersionId": 2121843891407011842
+  },
+  {
+    "questionId": "SPRING-03",
+    "query": "把一次 JDBC 写入放到线程池，主线程等待 Future 后再回滚，能撤销子线程写入吗？",
+    "reviewStatus": "FROZEN",
+    "evidence": [
+      {
+        "path": "04-transaction-boundaries-and-propagation.md",
+        "sourceSha256": "5441d647f5eee2e17870e9be1ff5bca8add8322ed7a2ba7dbe88219caafe85f9",
+        "sourceStart": 2720,
+        "sourceEnd": 3520,
+        "quote": "录，保留之前请假写入；外层捕获后仍可提交。内层成功只完成保存点范围，没有独立提交，外层最终回滚会撤销两者。\r\n\r\n实验 inner new=false、savepoint=true，同一连接；DataSourceTransactionManager 允许嵌套，驱动支持 JDBC 保存点，两表 InnoDB。NESTED 不是所有事务管理器都支持，不能把 JDBC 保存点语义直接套给所有 JPA/JTA 场景。\r\n\r\n## 根据业务选择传播\r\n\r\n请假单和审批必须原子：外层 REQUIRED，审批可 REQUIRED，也可无注解依赖调用契约；若明确禁止脱离事务调用，可 MANDATORY。操作尝试日志要求业务失败仍保留：通过另一个 Bean 的 REQUIRES_NEW 保存，并对是否让日志异常影响业务作明确决策。日志自身失败回滚时当然不会有“保证保存成功”的记录，必须区分独立性与成功保证。\r\n\r\n不要用 NESTED 保存“必须独立保留”的日志，因为外层失败仍会回滚它。操作尝试与请假成功是不同语义，不能提前提交一条“成功”日志，事后外层却回滚。\r\n\r\n## 线程、隔离级别、只读和超时\r\n\r\n命令式 JDBC 事务通过线程绑定资源。新线程不自动继承父线程事务；Future.get 等待完成也不共享连接。子线程通过代理调用 REQUIRED 时，在该线程无事务的前提下会新开独立事务；父线程回滚不撤销已提交的子线程事务。父线程可以因等待异常而自己失败，但这是异常传播造成的另一条回滚路径。\r\n\r\n隔离级别与 timeout 通常应用于新建物理事务。外层 REPEATABLE_READ，内层 REQUIRED 声明 READ_COMMITTED，默认仍参与外层事务，不会把隔离级别改为 RC。启用已有事务特征校验可拒绝不兼容配置；不能把忽略内层配置说成永远静默接受。\r\n\r\nreadOn",
+        "chunkId": 2121843903968952325
+      }
+    ],
+    "necessaryFacts": "命令式 JDBC 事务资源绑定线程，等待不会共享连接。子线程经代理进入 REQUIRED 且该线程无事务时新开事务，已经提交的写入不受父线程回滚影响。",
+    "knowledgeBaseId": "2121841352406056961",
+    "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+    "documentId": 2121843891339902977,
+    "indexVersionId": 2121843891407011842
+  },
+  {
+    "questionId": "REDIS-01",
+    "query": "Cache-aside 下，读缓存未命中怎么处理？更新数据库和删缓存哪个先做，TTL 能保证什么？",
+    "reviewStatus": "FROZEN",
+    "evidence": [
+      {
+        "path": "redis-consistency.md",
+        "sourceSha256": "a1d356d9417f93eeceff0dd67427c6d41d33ac2e6d5e2c529330e6263e8ff0a2",
+        "sourceStart": 0,
+        "sourceEnd": 95,
+        "quote": "## Redis 缓存一致性\n\n### Cache-aside\n\n读缓存未命中时读数据库并回填。更新时先提交数据库，再删除 Redis 缓存键。为缓存设置 TTL 可限制陈旧数据持续时间。\n",
+        "chunkId": 2124793994082029570
+      }
+    ],
+    "necessaryFacts": "未命中时读库并回填。更新先提交数据库再删键。TTL 限制陈旧值的存续时间，原文未提供强一致保证。",
+    "knowledgeBaseId": "2124793972447809537",
+    "snapshotHash": "3a51bacd3e014683e418bf9dede017fb736b07f8b0ffb22f0cd968da512ca29a",
+    "documentId": 2124793976159768578,
+    "indexVersionId": 2124793976159768579
+  },
+  {
+    "questionId": "JAVA-01",
+    "query": "页面要并行查询商品和库存，运费依赖商品重量。怎样组合 Future 才不会让库存拖住运费？",
+    "reviewStatus": "FROZEN",
+    "evidence": [
+      {
+        "path": "06-completable-future.md",
+        "sourceSha256": "a1809b5bc01ca6831d8e41f2c35c502cad49b4f854e7b8968216ef37ba35da53",
+        "sourceStart": 1360,
+        "sourceEnd": 2160,
+        "quote": "pplyAsync提交用户查询\r\n    M->>P: supplyAsync提交积分查询\r\n    M->>F: 登记thenCombine并join等待\r\n    par 用户查询\r\n        U-->>F: 用户结果\r\n    and 积分查询\r\n        P-->>F: 积分结果\r\n    end\r\n    Note over F: 两者正常完成后运行组合函数\r\n    F-->>M: 组合结果，join返回\r\n```\r\n\r\n| 操作 | lambda 返回 | 整体返回 | 适用 |\r\n| --- | --- | --- | --- |\r\n| thenApply | 普通 R | CompletableFuture<R> | 转换一个结果 |\r\n| thenCompose | CompletableFuture<R> | CompletableFuture<R> | 依赖前一步的异步操作 |\r\n| thenCombine | (T,U) 转换为 R | CompletableFuture<R> | 合并两个已有异步结果 |\r\n\r\n本会话连续纠正过这个问题：`name -> name.length()` 返回 int（装箱 Integer），不是 CompletableFuture<Integer>；外面的 thenApply 才返回 Future。\r\n\r\n```java\r\nCompletableFuture<String> name = userFuture.thenApply(u -> u.getName());\r\nCompletableFuture<Integer> points = userFuture.thenCompose(\r\n        u -> queryPointsAsync(u.getId()));\r\n```\r\n\r\nbuildDi",
+        "chunkId": 2121844123796619268
+      },
+      {
+        "path": "06-completable-future.md",
+        "sourceSha256": "a1809b5bc01ca6831d8e41f2c35c502cad49b4f854e7b8968216ef37ba35da53",
+        "sourceStart": 2040,
+        "sourceEnd": 2840,
+        "quote": "\nCompletableFuture<Integer> points = userFuture.thenCompose(\r\n        u -> queryPointsAsync(u.getId()));\r\n```\r\n\r\nbuildDisplayName 返回 String，不能在它后面 join；String 没该方法。queryPointsAsync 返回 Future，compose 需要直接接它；在 lambda 内 join 会阻塞，并变成 Integer，类型不匹配。\r\n\r\n用 thenApply 返回异步任务会形成 Future<Future<Integer>>：外层完成只表示已经拿到内层句柄，不说明内层工作完成。compose 将依赖完成关系衔接起来，不会凭空创建一个新工作线程。\r\n\r\n## 4. 依赖和独立应同时利用\r\n\r\n商品与库存都只需要商品 ID，可并行；运费需要商品重量，应等商品结果后 compose。不要因为最后要组装一页，就让库存也阻止运费尽早开始。\r\n\r\n完整 [FutureCompositionDemo.java](../examples/FutureCompositionDemo.java) 在 main 登记转换，用户与积分工作在显式线程池，使用 thenCompose/thenCombine 并保留结果类型。例子不靠 sleep 保证回调在哪个线程；非 Async 的真实执行线程允许变化。\r\n\r\n## 5. 异常会沿链传播，恢复位置决定业务含义\r\n\r\n```java\r\nCompletableFuture<Integer> points = queryPointsAsync(id)\r\n        .exceptionally(ex -> {\r\n            log.warn(\"积分查询失败\", ex);\r\n      ",
+        "chunkId": 2121844123796619269
+      }
+    ],
+    "necessaryFacts": "商品与库存独立提交。商品完成后用 thenCompose 衔接返回 Future 的运费计算。最终合并独立结果时使用 thenCombine，避免阻塞等待内层 Future。",
+    "knowledgeBaseId": "2121841352406056961",
+    "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+    "documentId": 2121844121569443842,
+    "indexVersionId": 2121844121569443843
+  },
+  {
+    "questionId": "JAVA-02",
+    "query": "接口通过 orTimeout 在 500 ms 返回超时后，为什么线程池仍会被慢请求占满？",
+    "reviewStatus": "FROZEN",
+    "evidence": [
+      {
+        "path": "06-completable-future.md",
+        "sourceSha256": "a1809b5bc01ca6831d8e41f2c35c502cad49b4f854e7b8968216ef37ba35da53",
+        "sourceStart": 4080,
+        "sourceEnd": 4880,
+        "quote": "。\r\n\r\n“第一个 supplyAsync 指定了 ioPool”并不保证后面所有 Async 步骤自动继承这个池。轻量名称转换通常无需切线程；慢 I/O、重 CPU 工作需按资源分池或预算，而非一律加 Async。\r\n\r\n## 7. 组合 API 不消除饥饿\r\n\r\n如果 pool 全部线程都执行父任务，在其中 submit 同池任务再 join，子任务排队且没有工作线程，仍会卡死。用 compose 表达后续并返回链，让工作线程退出当前动作，才可能避免占着线程等；最终又在同池全员 join，则重新引入问题。\r\n\r\nallOf 等待所有指定 Future 完成，返回 Void，不自动汇总值或取消其他分支；thenCombine 的一个分支失败也不承诺其他工作立即取消或整个组合立刻快速失败。这里只保留影响业务判断的边界，不列全 API。\r\n\r\n## 8. 超时的是结果，不一定是底层调用\r\n\r\n```java\r\nCompletableFuture<User> f = CompletableFuture\r\n        .supplyAsync(this::queryUser, ioPool)\r\n        .orTimeout(500, TimeUnit.MILLISECONDS);\r\n```\r\n\r\norTimeout 在 Java 9+ 可用，使这个 Future 超时异常完成；不是创建一个 HTTP 读取超时，也不是自动中断底层查询。completeOnTimeout 用默认值完成也一样不保证停止实际计算。CompletableFuture.cancel(true) 的 true 不提供停止底层计算的中断保证。\r\n\r\n教学时序：500 ms 调用者收到超时 → worker 仍等远程响应 → 10 s 才结束 → 期间新请求持续提交，池仍可能耗尽。需要 HTTP/数据",
+        "chunkId": 2121844123796619272
+      },
+      {
+        "path": "06-completable-future.md",
+        "sourceSha256": "a1809b5bc01ca6831d8e41f2c35c502cad49b4f854e7b8968216ef37ba35da53",
+        "sourceStart": 4760,
+        "sourceEnd": 5536,
+        "quote": "ture.cancel(true) 的 true 不提供停止底层计算的中断保证。\r\n\r\n教学时序：500 ms 调用者收到超时 → worker 仍等远程响应 → 10 s 才结束 → 期间新请求持续提交，池仍可能耗尽。需要 HTTP/数据库客户端自己的超时、有限并发、有限排队与拒绝，不能把快速返回误当资源已经释放。\r\n\r\n写业务还需识别“结果未知”：支付超时后可能最终成功，不能盲目重试或返回失败后立即释放所有业务资源。正常分支转默认值也可能把取消掩盖，生产应按异常类型决定是否允许降级。\r\n\r\n## 9. 面试口述与追问\r\n\r\n**参考回答：怎样用 CompletableFuture 提高接口聚合效率？**\r\n\r\n“我先画数据依赖。独立查询先提交再 combine，依赖前一步的异步查询用 compose，普通转换用 apply。明确每步执行器，不在同池里全员 join。异常按分支决定是否可降级，末端统一等待或继续异步响应。并行只减少可重叠部分的等待，总吞吐仍受 CPU、连接与下游限制；还要配置底层超时和过载保护。”\r\n\r\n**追问：orTimeout 后已经快速失败，为什么仍满池？**\r\n\r\n“Future 已结束不代表任务停止。我要看工作线程是否仍在远程栈、连接是否被占，再确认客户端超时与取消能力；同时限制进入速度和在途数，而不是只在外层包装一个超时。”\r\n\r\n来源：[CompletableFuture 17](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/concurrent/CompletableFuture.html)。真实类型错误与修正保存在 [session-qa](../review/session-qa.md)。\r\n",
+        "chunkId": 2121844123796619273
+      }
+    ],
+    "necessaryFacts": "orTimeout 使 Future 超时异常完成，底层远程调用可能仍占线程。取消也无中断保证。底层调用需独立配置超时。",
+    "knowledgeBaseId": "2121841352406056961",
+    "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+    "documentId": 2121844121569443842,
+    "indexVersionId": 2121844121569443843
+  }
+]

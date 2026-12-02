@@ -1,0 +1,132 @@
+{
+  "2121841352406056961": {
+    "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+    "documents": [
+      {
+        "id": 2121843785014296577,
+        "knowledge_base_id": 2121841352406056961,
+        "filename": "01-index-and-sql.md",
+        "content_hash": "4fc99c7f82c01fa0c24503815e0353771ad736ef3e4979b2fbe530e8fd2407eb",
+        "active_version_id": 2121843785077211138,
+        "status": "PUBLISHED",
+        "embedding_model": "text-embedding-v4",
+        "embedding_dimension": 1024,
+        "chunking_config": "{\"version\":1,\"strategy\":\"FIXED_CODE_POINT\",\"chunkSize\":800,\"chunkOverlap\":120}",
+        "expected_chunk_count": 10
+      },
+      {
+        "id": 2121843828492451842,
+        "knowledge_base_id": 2121841352406056961,
+        "filename": "04-chunking-and-context.md",
+        "content_hash": "92dbbea63d4a8ecc88b7dab563198ab02cc76b912a1e7a2f56ea582b235d3bf7",
+        "active_version_id": 2121843828492451843,
+        "status": "PUBLISHED",
+        "embedding_model": "text-embedding-v4",
+        "embedding_dimension": 1024,
+        "chunking_config": "{\"version\":1,\"strategy\":\"FIXED_CODE_POINT\",\"chunkSize\":800,\"chunkOverlap\":120}",
+        "expected_chunk_count": 5
+      },
+      {
+        "id": 2121843891339902977,
+        "knowledge_base_id": 2121841352406056961,
+        "filename": "04-transaction-boundaries-and-propagation.md",
+        "content_hash": "5441d647f5eee2e17870e9be1ff5bca8add8322ed7a2ba7dbe88219caafe85f9",
+        "active_version_id": 2121843891407011842,
+        "status": "PUBLISHED",
+        "embedding_model": "text-embedding-v4",
+        "embedding_dimension": 1024,
+        "chunking_config": "{\"version\":1,\"strategy\":\"FIXED_CODE_POINT\",\"chunkSize\":800,\"chunkOverlap\":120}",
+        "expected_chunk_count": 7
+      },
+      {
+        "id": 2121843964757000194,
+        "knowledge_base_id": 2121841352406056961,
+        "filename": "05-ordered-messages.md",
+        "content_hash": "f89e2640255d383daa734939d5113f06dc39827f1073d32f1eb70afa995d865e",
+        "active_version_id": 2121843964824109058,
+        "status": "PUBLISHED",
+        "embedding_model": "text-embedding-v4",
+        "embedding_dimension": 1024,
+        "chunking_config": "{\"version\":1,\"strategy\":\"FIXED_CODE_POINT\",\"chunkSize\":800,\"chunkOverlap\":120}",
+        "expected_chunk_count": 7
+      },
+      {
+        "id": 2121844080284909570,
+        "knowledge_base_id": 2121841352406056961,
+        "filename": "05-spring-ai-model-client-and-tools.md",
+        "content_hash": "e6c8a44e338836c0dd30f544890d3528cbe7ebda795c3ac3ce9d3b298d2f1010",
+        "active_version_id": 2121844080347824129,
+        "status": "PUBLISHED",
+        "embedding_model": "text-embedding-v4",
+        "embedding_dimension": 1024,
+        "chunking_config": "{\"version\":1,\"strategy\":\"FIXED_CODE_POINT\",\"chunkSize\":800,\"chunkOverlap\":120}",
+        "expected_chunk_count": 5
+      },
+      {
+        "id": 2121844121569443842,
+        "knowledge_base_id": 2121841352406056961,
+        "filename": "06-completable-future.md",
+        "content_hash": "a1809b5bc01ca6831d8e41f2c35c502cad49b4f854e7b8968216ef37ba35da53",
+        "active_version_id": 2121844121569443843,
+        "status": "PUBLISHED",
+        "embedding_model": "text-embedding-v4",
+        "embedding_dimension": 1024,
+        "chunking_config": "{\"version\":1,\"strategy\":\"FIXED_CODE_POINT\",\"chunkSize\":800,\"chunkOverlap\":120}",
+        "expected_chunk_count": 8
+      },
+      {
+        "id": 2121844442345619457,
+        "knowledge_base_id": 2121841352406056961,
+        "filename": "README.md",
+        "content_hash": "6b8efd01cc0056f786efffd604d547a1a35f5bea27d0a24bf6b8b5ea514869f8",
+        "active_version_id": 2121844442345619458,
+        "status": "PUBLISHED",
+        "embedding_model": "text-embedding-v4",
+        "embedding_dimension": 1024,
+        "chunking_config": "{\"version\":1,\"strategy\":\"FIXED_CODE_POINT\",\"chunkSize\":800,\"chunkOverlap\":120}",
+        "expected_chunk_count": 14
+      },
+      {
+        "id": 2121844489640591362,
+        "knowledge_base_id": 2121841352406056961,
+        "filename": "results.md",
+        "content_hash": "3024ef3ff721d3b8083cbca62299d57067ca08b001200c574b85a59a54dfbe94",
+        "active_version_id": 2121844489640591363,
+        "status": "PUBLISHED",
+        "embedding_model": "text-embedding-v4",
+        "embedding_dimension": 1024,
+        "chunking_config": "{\"version\":1,\"strategy\":\"FIXED_CODE_POINT\",\"chunkSize\":800,\"chunkOverlap\":120}",
+        "expected_chunk_count": 2
+      }
+    ]
+  },
+  "2124793972447809537": {
+    "snapshotHash": "3a51bacd3e014683e418bf9dede017fb736b07f8b0ffb22f0cd968da512ca29a",
+    "documents": [
+      {
+        "id": 2124793976159768578,
+        "knowledge_base_id": 2124793972447809537,
+        "filename": "redis-consistency.md",
+        "content_hash": "a1d356d9417f93eeceff0dd67427c6d41d33ac2e6d5e2c529330e6263e8ff0a2",
+        "active_version_id": 2124793976159768579,
+        "status": "PUBLISHED",
+        "embedding_model": "text-embedding-v4",
+        "embedding_dimension": 1024,
+        "chunking_config": "{\"version\":2,\"strategy\":\"FIXED_CODE_POINT\",\"chunkSize\":800,\"chunkOverlap\":120}",
+        "expected_chunk_count": 1
+      },
+      {
+        "id": 2124794017054232577,
+        "knowledge_base_id": 2124793972447809537,
+        "filename": "rabbitmq-ack.txt",
+        "content_hash": "4c24f9b4522a803a2edc06b3d8032ffe5715ad47157f738afa2624896f4c1bf6",
+        "active_version_id": 2124794017054232578,
+        "status": "PUBLISHED",
+        "embedding_model": "text-embedding-v4",
+        "embedding_dimension": 1024,
+        "chunking_config": "{\"version\":2,\"strategy\":\"FIXED_CODE_POINT\",\"chunkSize\":800,\"chunkOverlap\":120}",
+        "expected_chunk_count": 1
+      }
+    ]
+  }
+}
