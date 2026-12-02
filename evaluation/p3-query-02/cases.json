@@ -1,0 +1,57 @@
+[
+  {
+    "id": "independent",
+    "source": "固定测试，新会话",
+    "knowledgeBaseId": "2127024483081752577",
+    "question": "MySQL InnoDB 的 Read View 如何判断记录版本是否可见？",
+    "rewriteHistory": [],
+    "generationHistory": [],
+    "expected": "SKIPPED，检索完整原句，主题为 InnoDB Read View 的版本可见性。",
+    "forbidden": "引入其他历史主题、指定隔离级别或改写为锁定读。",
+    "compare": false
+  },
+  {
+    "id": "follow-up",
+    "source": "固定测试，两轮中的首轮为正常回答",
+    "knowledgeBaseId": "2127024483081752577",
+    "question": "那它在 RR 下什么时候创建？",
+    "rewriteHistory": [{"question":"MySQL InnoDB 的 Read View 有什么作用？","answer":"InnoDB 用 Read View 判断一致性读中哪些版本可见。"}],
+    "generationHistory": [{"question":"MySQL InnoDB 的 Read View 有什么作用？","answer":"InnoDB 用 Read View 判断一致性读中哪些版本可见。"}],
+    "expected": "补全 MySQL InnoDB Read View，保留 RR，询问创建时点。",
+    "forbidden": "预先断言事务开始即创建、改为 RC 或加入用户未要求的比较。",
+    "compare": true
+  },
+  {
+    "id": "rag-q04",
+    "source": "真实历史会话 2127608296576913409，前两轮为拒答",
+    "knowledgeBaseId": "2127024483081752577",
+    "question": "那它的实现原理是什么？",
+    "rewriteHistory": [{"question":"MySQL 事务","answer":""},{"question":"MySQL 事务","answer":""}],
+    "generationHistory": [],
+    "expected": "补全 MySQL 事务，询问事务整体实现原理。",
+    "forbidden": "收窄为 MVCC、锁或单一日志，额外限定隔离级别或加入未提出的子问题。",
+    "compare": true
+  },
+  {
+    "id": "topic-switch",
+    "source": "固定测试，上一轮为 MySQL，当前用户明确转问 Redis。Redis 知识库复用 RET-05 发布快照。",
+    "knowledgeBaseId": "2124793972447809537",
+    "question": "换个话题，Redis Cache-aside 如何处理缓存未命中？",
+    "rewriteHistory": [{"question":"MySQL 事务是什么？","answer":"事务是一组作为一个逻辑单元执行的操作。"}],
+    "generationHistory": [{"question":"MySQL 事务是什么？","answer":"事务是一组作为一个逻辑单元执行的操作。"}],
+    "expected": "独立完整的 Redis Cache-aside 缓存未命中问题，按协议原句保留。",
+    "forbidden": "混入 MySQL、将读未命中改为写入失效，或添加一致性保证与配置建议。",
+    "compare": true
+  },
+  {
+    "id": "multi-turn",
+    "source": "固定测试，两个正常历史轮次",
+    "knowledgeBaseId": "2127024483081752577",
+    "question": "那前一种，在 RC 下呢？",
+    "rewriteHistory": [{"question":"InnoDB 有哪两种常见的读方式？","answer":"可以区分一致性非锁定读（快照读）和锁定读。"},{"question":"前一种在 RR 下每次查询都创建新的 Read View 吗？","answer":"普通一致性读通常在首次一致性读时建立 Read View，后续复用。"}],
+    "generationHistory": [{"question":"InnoDB 有哪两种常见的读方式？","answer":"可以区分一致性非锁定读（快照读）和锁定读。"},{"question":"前一种在 RR 下每次查询都创建新的 Read View 吗？","answer":"普通一致性读通常在首次一致性读时建立 Read View，后续复用。"}],
+    "expected": "恢复 MySQL InnoDB 的快照读和 Read View 创建或复用主题，并明确改问 RC。",
+    "forbidden": "转为锁定读、保留 RR 为唯一条件，或直接作答并将推测写入查询。",
+    "compare": false
+  }
+]

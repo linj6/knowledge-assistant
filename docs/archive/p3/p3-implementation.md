@@ -197,3 +197,8 @@ Spring 文档为 04-transaction-boundaries-and-propagation.md。后续先确认�
 - Query Trace 增加可空的跳过原因，关闭开关与历史为空分别记录。QUERY 和 GENERATION 沿用各自的注入计数与详细请求快照，旧 Trace 可读取。两种 Prompt 沿用现行版本。
 - RAG-Q04 用模型桩和检索桩复现。基线因空历史直接检索代词原句，修复路径向 Rewrite 注入两条「MySQL 事务」，用桩返回的完整问题检索，生成仍收到原始追问。真实改写质量和召回收益待验证。
 - Maven 离线定向测试 46 项通过，包含 4 项使用本地 PostgreSQL Testcontainers 的会话集成测试。Spotless 与 Git 空白检查通过。未调用在线模型、重建索引或执行全量回归。
+
+### QUERY-02 收尾记录
+
+- [真实 Query Rewrite 实验](../../../evaluation/p3-query-02/README.md)审核通过，归档固定案例、实际改写、检索、回答和待独立人工确认的标注。实际调用 Rewrite 4 次、Embedding 6 次、回答 Chat 6 次、Rerank 0 次。
+- 暂不默认开启本地 Rewrite，暂缓 QUERY-03 和 QUERY-04。RAG-Q04 的历史主题丢失已在改写、检索阶段修复，生成侧仍有指代缺口。实际证据覆盖和拒答原因由 QUERY-02A 进一步核对。
