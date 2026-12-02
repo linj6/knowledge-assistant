@@ -183,3 +183,10 @@ P2.6 已并入 main。本计划基于 `1de5c242b795ec2438a8e6d32d47b8d7331fe266`
 Spring 文档为 04-transaction-boundaries-and-propagation.md。后续先确认题目和事实草案，再固定每题发布快照、文档身份、校验值及原文区间。两组对同题分别显式使用 HYBRID_RRF 和 VECTOR，固定 Final 5、Evidence 4,000、模型版本和生成参数，使用相同 Prompt 和空 History、Memory。按随机组别逐题审阅答案，记录必要事实完整、部分和缺失，单列技术错误、适用条件与拒答。每项关键主张核对引用身份、实际注入正文及语义支持。Recall 和候选阶段只用于定位缺口。Redis 样本仅有一段短文，六题结果按题和专题报告，结论限于这些发布快照。在线对照待另行授权。
 
 - 后端两批定向测试分别通过 87 项与 12 项，其中配置测试复跑一次。覆盖公共与 local Profile 装载、检索工作台省略策略、单轮显式覆盖与四策略调用、Trace、会话及 M4/P3 离线验证。P3 RET-03 仅执行离线预检。前端 TypeScript 检查、Vite 生产构建及 git diff --check 通过。未运行浏览器交互、在线模型、索引重建或全量回归。
+
+
+### P3.3 收尾记录
+
+- CTX-01 固定 Evidence 对照为 1 改善、3 基本持平、4 退化，新增技术错误。CTX-02 将部分可答组由 2/3 提升至 3/3，但出现无依据的具体连接超时建议。两项候选 Prompt 均不采纳，保留候选、原始归档和待独立人工确认的标注，生产 Prompt 和回答协议沿用现行版本。[CTX-01 设计](../../../evaluation/p3-ctx-01a/README.md) · [CTX-01 结果](../../../evaluation/p3-ctx-01b/README.md) · [CTX-02](../../../evaluation/p3-ctx-02/README.md)
+- CTX-03 审核通过，归档 12 题逐题对照、重放脚本及待独立人工确认的语义草案。直接相邻补充未改变实际注入，本阶段不实施。原文区间去重及 5,000 预算各恢复 JAVA-01 的同一 Gold 区间，该区间补强已有事实。暂不实施区间去重，Evidence 预算保留 4,000，5,000 作为实验候选。历史完整请求的供应商用量缺少 Evidence 独立分词数据，暂不修改 TokenEstimator。[CTX-03 报告与数据](../../../evaluation/p3-ctx-03/README.md)
+- CTX-04 无独立生产落地内容，产品验收并入 P3.5。进入 P3.4 后先诊断 RAG-Q04 的多轮 History 与 Query Rewrite。
