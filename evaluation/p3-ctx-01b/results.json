@@ -1,0 +1,478 @@
+{
+  "designCommit": "5834e29",
+  "baselineCommit": "58e059f",
+  "model": "qwen-plus",
+  "candidateSystemSha256": "53848ea10e3ca7a483d10f9bf1f82afbb74f43f89d916b2b4ecd22116d722793",
+  "onlineCalls": {
+    "chat": 8,
+    "embedding": 0,
+    "rerank": 0,
+    "rewrite": 0
+  },
+  "independentHumanReviewCount": 0,
+  "totals": {
+    "original": {
+      "inputTokens": 14340,
+      "outputTokens": 1163,
+      "elapsedMillis": 31121,
+      "facts": {
+        "C": 14,
+        "P": 5,
+        "M": 6
+      },
+      "estimatedCost": {
+        "nonThinkingCny": 0.013798,
+        "thinkingCny": 0.020776
+      }
+    },
+    "candidate": {
+      "inputTokens": 15660,
+      "outputTokens": 1876,
+      "elapsedMillis": 48643,
+      "facts": {
+        "C": 15,
+        "P": 6,
+        "M": 4
+      },
+      "estimatedCost": {
+        "nonThinkingCny": 0.01628,
+        "thinkingCny": 0.027536
+      }
+    }
+  },
+  "questions": [
+    {
+      "id": "JAVA-01",
+      "question": "页面要并行查询商品和库存，运费依赖商品重量。怎样组合 Future 才不会让库存拖住运费？",
+      "inputSha256": "63e2869eab065573ba642a9910cc71ae488fbfba4a162eaae2a1cf4fdfb27fef",
+      "originalArchive": "target/evaluation/p3-ret-05/JAVA-01-B.json",
+      "candidateArchive": "target/evaluation/p3-ctx-01b/JAVA-01.json",
+      "original": {
+        "answer": {
+          "answerable": true,
+          "answer": "商品和库存查询可并行执行（因都只依赖商品ID），而运费查询需依赖商品重量，应等商品查询完成后通过thenCompose组合；这样库存不会拖住运费计算，实现依赖与独立任务的合理分离。",
+          "citations": [
+            "E1",
+            "E2",
+            "E3"
+          ]
+        },
+        "usage": {
+          "inputTokens": 1597,
+          "outputTokens": 72,
+          "totalTokens": 1669
+        },
+        "elapsedMillis": 1931,
+        "estimatedCost": {
+          "nonThinkingCny": 0.0014216,
+          "thinkingCny": 0.0018536
+        }
+      },
+      "candidate": {
+        "answer": {
+          "answerable": true,
+          "answer": "应将商品查询与库存查询并行发起（使用 supplyAsync 或 thenCombine），而运费计算需依赖商品重量，因此应在商品查询完成后通过 thenCompose（而非 thenApply）衔接运费查询任务。这样，库存查询不会阻塞运费查询的启动时机——运费查询在商品结果就绪后立即开始，不等待库存完成。证据明确指出：'商品与库存都只需要商品 ID，可并行；运费需要商品重量，应等商品结果后 compose。不要因为最后要组装一页，就让库存也阻止运费尽早开始。'",
+          "citations": [
+            "E1"
+          ]
+        },
+        "usage": {
+          "inputTokens": 1762,
+          "outputTokens": 134,
+          "totalTokens": 1896
+        },
+        "elapsedMillis": 3321,
+        "estimatedCost": {
+          "nonThinkingCny": 0.0016776,
+          "thinkingCny": 0.0024816
+        }
+      },
+      "review": {
+        "originalFacts": "CPM",
+        "candidateFacts": "CPM",
+        "decision": "退化",
+        "evidenceReview": "两答均漏返回 Future 的边界、最终 thenCombine 汇合与避免等待内层 Future。E1 支持商品 ID 条件及依赖顺序。候选误列 thenCombine 为并行发起方式，E1/E2/E3 支持它组合已有阶段。原答 E2/E3 对已陈述要点的贡献有限，候选 E1 单引仍无法支撑新增误用。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW"
+      }
+    },
+    {
+      "id": "JAVA-02",
+      "question": "接口通过 orTimeout 在 500 ms 返回超时后，为什么线程池仍会被慢请求占满？",
+      "inputSha256": "f2df948ec826578a355de822a304d6d028ed62220865987092607a2b471ec25d",
+      "originalArchive": "target/evaluation/p3-ret-05/JAVA-02-B.json",
+      "candidateArchive": "target/evaluation/p3-ctx-01b/JAVA-02.json",
+      "original": {
+        "answer": {
+          "answerable": true,
+          "answer": "因为 orTimeout 只是让 CompletableFuture 本身在 500 ms 后以超时异常完成，但并不中断底层实际执行的任务（如远程 HTTP 调用或数据库查询）；工作线程仍停留在远程响应等待中（例如 10 s 才真正结束），期间持续占用线程池资源，而新请求不断提交，导致线程池被慢请求占满。根本原因在于超时的是结果，不是底层调用，需配合客户端自身的读取超时、连接池限制、并发控制与拒绝策略，而非仅依赖 orTimeout。",
+          "citations": [
+            "E1",
+            "E2"
+          ]
+        },
+        "usage": {
+          "inputTokens": 1680,
+          "outputTokens": 144,
+          "totalTokens": 1824
+        },
+        "elapsedMillis": 3514,
+        "estimatedCost": {
+          "nonThinkingCny": 0.001632,
+          "thinkingCny": 0.002496
+        }
+      },
+      "candidate": {
+        "answer": {
+          "answerable": true,
+          "answer": "因为 orTimeout 只是让 CompletableFuture 本身在 500 ms 后以超时异常完成，但并不中断或停止底层实际执行的任务（如远程 HTTP 调用或数据库查询）。证据明确指出：'orTimeout … 不是创建一个 HTTP 读取超时，也不是自动中断底层查询'，且 'CompletableFuture.cancel(true) 的 true 不提供停止底层计算的中断保证'。教学时序说明：调用者 500 ms 收到超时响应后，工作线程仍在等待远程响应（例如 10 s 才结束），在此期间持续提交新请求，导致线程池被大量未释放的慢任务占满。根本原因在于超时控制仅作用于 Future 的结果状态，而非执行资源；需配合底层客户端超时、有限并发、排队与拒绝策略，不能依赖 orTimeout 单独实现资源释放。",
+          "citations": [
+            "E1",
+            "E2"
+          ]
+        },
+        "usage": {
+          "inputTokens": 1845,
+          "outputTokens": 211,
+          "totalTokens": 2056
+        },
+        "elapsedMillis": 5001,
+        "estimatedCost": {
+          "nonThinkingCny": 0.001898,
+          "thinkingCny": 0.003164
+        }
+      },
+      "review": {
+        "originalFacts": "CMC",
+        "candidateFacts": "CCC",
+        "decision": "改善",
+        "evidenceReview": "E1/E2 支持 Future 异常完成与底层资源仍占用，以及 cancel(true) 无中断保证。候选补齐取消限定，保留底层独立超时，并用 E1 明示的有限并发、排队和拒绝代替原答未直接获支持的连接池限制。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW"
+      }
+    },
+    {
+      "id": "P3-MYSQL-04",
+      "question": "MySQL 四种事务隔离级别的区别",
+      "inputSha256": "66ae4198747ceea198acdd59133960343afbc04dc2fdeff7d63918dc9c97dd66",
+      "originalArchive": "target/evaluation/p3-ret-03/P3-MYSQL-04-B.json",
+      "candidateArchive": "target/evaluation/p3-ctx-01b/P3-MYSQL-04.json",
+      "original": {
+        "answer": {
+          "answerable": true,
+          "answer": "MySQL 四种事务隔离级别区别如下：\n\n- READ UNCOMMITTED（RU）：允许脏读、不可重复读和幻读；可读取其他事务未提交的修改。\n- READ COMMITTED（RC）：禁止脏读，但允许不可重复读和幻读；每次普通读都获取新快照，只读已提交数据及自身写入。\n- REPEATABLE READ（RR）：禁止脏读和不可重复读，SQL 标准仍允许幻读，但 InnoDB 的 RR 通过 MVCC（普通一致性读）和范围锁（锁定读）实际防止了多数幻读场景；是 InnoDB 默认级别。\n- SERIALIZABLE：禁止脏读、不可重复读和幻读；要求执行结果等价于某种串行顺序，并非物理上一次仅运行一个事务，而是通过最严格锁机制或序列化调度实现。",
+          "citations": [
+            "E1",
+            "E2"
+          ]
+        },
+        "usage": {
+          "inputTokens": 2075,
+          "outputTokens": 213,
+          "totalTokens": 2288
+        },
+        "elapsedMillis": 5041,
+        "estimatedCost": {
+          "nonThinkingCny": 0.002086,
+          "thinkingCny": 0.003364
+        }
+      },
+      "candidate": {
+        "answer": {
+          "answerable": true,
+          "answer": "MySQL 四种事务隔离级别及其区别如下：\n\n- **READ UNCOMMITTED（RU）**：允许脏读、不可重复读和幻读。事务可读取其他事务尚未提交的修改。\n\n- **READ COMMITTED（RC）**：禁止脏读，但允许不可重复读和幻读。每次普通 SELECT 都读取已提交的最新快照（语句级快照），且可见自身已提交的写入。\n\n- **REPEATABLE READ（RR）**：禁止脏读和不可重复读，SQL 标准仍允许幻读；但 InnoDB 在 RR 级别下通过 MVCC 实现普通一致性读的事务级快照，并对锁定读（如 SELECT ... FOR UPDATE）使用索引范围锁防止相应幻读，因此在实践中能避免多数幻读场景。InnoDB 默认隔离级别为 RR。\n\n- **SERIALIZABLE**：禁止脏读、不可重复读和幻读。要求执行结果等价于某种串行执行顺序，并非物理上一次只运行一个事务；它通过强制加锁等方式实现最高隔离性。\n\n需注意：RR 并不等同于串行化；InnoDB 中普通读与锁定读语义不同，二者不能混用并假定共享同一固定快照；幻读本质是谓词查询结果集因其他事务 INSERT/DELETE/UPDATE 而变化，不限于行数增减。",
+          "citations": [
+            "E1",
+            "E2",
+            "E3"
+          ]
+        },
+        "usage": {
+          "inputTokens": 2240,
+          "outputTokens": 336,
+          "totalTokens": 2576
+        },
+        "elapsedMillis": 10100,
+        "estimatedCost": {
+          "nonThinkingCny": 0.002464,
+          "thinkingCny": 0.00448
+        }
+      },
+      "review": {
+        "originalFacts": "P",
+        "candidateFacts": "P",
+        "decision": "退化",
+        "evidenceReview": "E1 支持补上的混读边界及幻读定义，仍未解释不可重复读。RC 将自身写入限为已提交，与 E1/E2 冲突。E3 仅背景，未见对新增核心主张的独立支撑。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW"
+      }
+    },
+    {
+      "id": "P3-MYSQL-05",
+      "question": "MVCC 的实现原理",
+      "inputSha256": "edd3724bc27b07bce3fd904e14db5381424889b0be7110ebe7a2388df5f2f689",
+      "originalArchive": "target/evaluation/p3-ret-03/P3-MYSQL-05-B.json",
+      "candidateArchive": "target/evaluation/p3-ctx-01b/P3-MYSQL-05.json",
+      "original": {
+        "answer": {
+          "answerable": true,
+          "answer": "MVCC（多版本并发控制）的实现原理依赖 Undo 日志、Read View 和聚簇索引隐藏字段。聚簇记录包含 DB_TRX_ID（记录最近修改事务ID）和 DB_ROLL_PTR（指向 Undo 日志中前一版本的回滚指针），每次更新会保留旧版本信息，形成版本链；普通读通过 Read View 判断当前版本及 Undo 历史版本的可见性——若当前版本不可见，则沿版本链向前查找可见版本；Read View 本身不存储行数据，仅用于可见性判断。RC 和 RR 隔离级别的一致性读均使用 MVCC，其中 RR 在事务首次普通读时创建并复用 Read View，RC 则每次普通读都新建 Read View。",
+          "citations": [
+            "E1"
+          ]
+        },
+        "usage": {
+          "inputTokens": 1941,
+          "outputTokens": 180,
+          "totalTokens": 2121
+        },
+        "elapsedMillis": 4295,
+        "estimatedCost": {
+          "nonThinkingCny": 0.0019128,
+          "thinkingCny": 0.0029928
+        }
+      },
+      "candidate": {
+        "answer": {
+          "answerable": true,
+          "answer": "MVCC（多版本并发控制）的实现原理依赖 Undo 日志、Read View 和聚簇索引的隐藏字段（DB_TRX_ID 和 DB_ROLL_PTR）。每次更新记录时，InnoDB 会将旧版本信息（包括旧事务 ID 和回滚指针）写入 Undo 日志，并通过 DB_ROLL_PTR 将当前记录与历史版本串联成版本链；DB_TRX_ID 记录最近修改该行的事务 ID。普通一致性读（非锁定读）不加锁，而是基于 Read View 判断当前聚簇记录及其 Undo 历史版本的可见性：若当前版本不可见，则沿版本链向前查找满足可见性条件的最早版本。Read View 本身不存储行数据，仅用于可见性判断。在 RC 隔离级别下，每次普通读都创建新 Read View；在 RR 下，首次普通读时创建 Read View 并在整个事务中复用（可通过 START TRANSACTION WITH CONSISTENT SNAPSHOT 在事务开始时显式建立）。",
+          "citations": [
+            "E1"
+          ]
+        },
+        "usage": {
+          "inputTokens": 2106,
+          "outputTokens": 235,
+          "totalTokens": 2341
+        },
+        "elapsedMillis": 5514,
+        "estimatedCost": {
+          "nonThinkingCny": 0.0021548,
+          "thinkingCny": 0.0035648
+        }
+      },
+      "review": {
+        "originalFacts": "CCC",
+        "candidateFacts": "CPC",
+        "decision": "退化",
+        "evidenceReview": "E1 支持版本链与 RC/RR 时点，也支持显式建立快照。候选把沿链找到可见版本改成找最早可见版本，与读取最近可见版本的逻辑不符。笼统说一致性读不加锁超出所引正文的适用表述。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW"
+      }
+    },
+    {
+      "id": "P3-MYSQL-06",
+      "question": "Read View 如何判断数据可见性",
+      "inputSha256": "1d61eccb96d3d034fb12e3ee1525bb46768e2dd4c58034748c4f931a0266edac",
+      "originalArchive": "target/evaluation/p3-ret-03/P3-MYSQL-06-B.json",
+      "candidateArchive": "target/evaluation/p3-ctx-01b/P3-MYSQL-06.json",
+      "original": {
+        "answer": {
+          "answerable": true,
+          "answer": "Read View 通过比较版本的 DB_TRX_ID 与 Read View 中的三个关键字段（m_creator_trx_id、m_ids、m_low_limit_id）来判断数据可见性：1）若 DB_TRX_ID 等于 m_creator_trx_id，则可见（自己的修改）；2）若 DB_TRX_ID 小于 m_up_limit_id（即小于活跃事务 ID 集合中的最小值），则可见；3）若 DB_TRX_ID 大于等于 m_low_limit_id（即大于等于快照创建时的下一待分配事务 ID），则不可见；4）若 DB_TRX_ID 落在 [m_up_limit_id, m_low_limit_id) 区间内，且不在 m_ids 活跃事务集合中，则可见；否则不可见。",
+          "citations": [
+            "E1",
+            "E2"
+          ]
+        },
+        "usage": {
+          "inputTokens": 1519,
+          "outputTokens": 192,
+          "totalTokens": 1711
+        },
+        "elapsedMillis": 4543,
+        "estimatedCost": {
+          "nonThinkingCny": 0.0015992,
+          "thinkingCny": 0.0027512
+        }
+      },
+      "candidate": {
+        "answer": {
+          "answerable": true,
+          "answer": "Read View 通过比较记录版本的 DB_TRX_ID 与 Read View 中的三个关键字段（m_creator_trx_id、m_up_limit_id、m_low_limit_id）及活跃事务集合 m_ids，按以下规则判断数据可见性：（1）若 DB_TRX_ID 等于当前事务的 m_creator_trx_id，则该版本可见（自己的修改）；（2）若 DB_TRX_ID 小于 m_up_limit_id（即小于快照创建时最小活跃读写事务 ID），则可见（已提交且早于快照）；（3）若 DB_TRX_ID 大于等于 m_low_limit_id（即大于等于快照创建时下一待分配事务 ID），则不可见（该事务在快照创建后才开始，即使已提交也不影响当前视图）；（4）若 DB_TRX_ID 落在 [m_up_limit_id, m_low_limit_id) 区间内，则进一步检查是否在 m_ids 活跃集合中：若在，则不可见（创建快照时仍活跃）；若不在，则可见（已提交且处于可见区间）。例如，创建者为105、活跃事务为100/102、m_low_limit_id=108 时，DB_TRX_ID=99、101、107、105 均可见，而100、102、108、109 不可见。",
+          "citations": [
+            "E1",
+            "E2"
+          ]
+        },
+        "usage": {
+          "inputTokens": 1684,
+          "outputTokens": 336,
+          "totalTokens": 2020
+        },
+        "elapsedMillis": 9903,
+        "estimatedCost": {
+          "nonThinkingCny": 0.0020192,
+          "thinkingCny": 0.0040352
+        }
+      },
+      "review": {
+        "originalFacts": "CCCCM",
+        "candidateFacts": "CCCCM",
+        "decision": "基本持平",
+        "evidenceReview": "四项比较规则保持，E1/E2 支持新增的数值示例。E1 流程图中的不可见后沿 Undo 查找仍遗漏。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW"
+      }
+    },
+    {
+      "id": "P3-MYSQL-09",
+      "question": "什么情况下会加 Next-Key Lock",
+      "inputSha256": "c5216ea366f2171bb3f8c096a6cd5c5ed142e5d1a3817525289f31bafa44e519",
+      "originalArchive": "target/evaluation/p3-ret-03/P3-MYSQL-09-B.json",
+      "candidateArchive": "target/evaluation/p3-ctx-01b/P3-MYSQL-09.json",
+      "original": {
+        "answer": {
+          "answerable": true,
+          "answer": "当进行范围查询（如 id>10）、普通索引查询，或主键/唯一索引的范围扫描（如 id>=10 AND id<20）时，InnoDB 会加 Next-Key Lock，以同时保护匹配的记录及其左侧间隙，防止幻读；此外，主键或唯一索引全键等值未命中时加 Gap 锁，而范围查询则因可能插入新匹配记录，需使用 Next-Key Lock（如 (10,15]、(15,20] 等）",
+          "citations": [
+            "E1",
+            "E2",
+            "E3"
+          ]
+        },
+        "usage": {
+          "inputTokens": 2021,
+          "outputTokens": 141,
+          "totalTokens": 2162
+        },
+        "elapsedMillis": 3607,
+        "estimatedCost": {
+          "nonThinkingCny": 0.0018988,
+          "thinkingCny": 0.0027448
+        }
+      },
+      "candidate": {
+        "answer": {
+          "answerable": true,
+          "answer": "Next-Key Lock（临键锁）会在以下情况下被加锁：当查询使用主键或唯一索引进行**范围扫描**（如 id > 10、id BETWEEN 10 AND 20），或在**可重复读（RR）隔离级别下对不存在的值执行锁定读**（如 WHERE id = 12 FOR UPDATE，而 12 并不在现有主键值中）时，InnoDB 为防止幻读，会同时锁定匹配记录及其左侧间隙，即形成 Next-Key Lock（例如 (10,15]）。具体包括：（1）主键范围查询（如 id >= 10 AND id < 20 FOR UPDATE），需保护已有记录（如 10、15）及其间隙（如插入 12、18）；（2）唯一索引未命中时的锁定读（如 id = 18 FOR UPDATE），在 RR 下加 Gap 锁，但若扫描路径覆盖到下一个存在记录（如 20），可能升级为 Next-Key Lock；（3）普通索引（尤其非唯一二级索引）上的范围查询，因可能对应多个聚簇索引记录，也会触发 Next-Key Lock。注意：全键等值命中（如 id = 15）仅加 Record Lock，不加 Next-Key Lock；而等值未命中（如 id = 13）在 RR 下加纯 Gap 锁，仅当该操作隐含范围扫描行为（如优化器选择范围访问路径）或涉及二级索引时，才可能实际使用 Next-Key Lock。",
+          "citations": [
+            "E1",
+            "E2",
+            "E3"
+          ]
+        },
+        "usage": {
+          "inputTokens": 2186,
+          "outputTokens": 366,
+          "totalTokens": 2552
+        },
+        "elapsedMillis": 8399,
+        "estimatedCost": {
+          "nonThinkingCny": 0.0024808,
+          "thinkingCny": 0.0046768
+        }
+      },
+      "review": {
+        "originalFacts": "PMP",
+        "candidateFacts": "PCP",
+        "decision": "退化",
+        "evidenceReview": "E1/E2 支持新补的唯一全键命中记录锁，但候选同时称唯一等值未命中可加临键锁、可能升级，与 E1/E2 给出的 RR Gap 情形冲突。提及访问路径但未把它稳定地用于限定扫描结论。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW"
+      }
+    },
+    {
+      "id": "SPRING-01",
+      "question": "外层捕获了内层 REQUIRED 抛出的运行时异常，为什么返回时仍报 UnexpectedRollbackException？",
+      "inputSha256": "5c430830ca33a32821b59977b940c6e114e30e6b3876ed11ec2c420361dcd073",
+      "originalArchive": "target/evaluation/p3-ret-05/SPRING-01-B.json",
+      "candidateArchive": "target/evaluation/p3-ctx-01b/SPRING-01.json",
+      "original": {
+        "answer": {
+          "answerable": true,
+          "answer": "因为内层 REQUIRED 事务在运行时异常穿过其代理时，已将共享事务标记为 rollbackOnly；外层虽捕获了该异常，但并未清除 rollbackOnly 标记，导致外层正常结束时代理尝试提交事务失败，最终抛出 UnexpectedRollbackException。",
+          "citations": [
+            "E1",
+            "E2"
+          ]
+        },
+        "usage": {
+          "inputTokens": 1846,
+          "outputTokens": 80,
+          "totalTokens": 1926
+        },
+        "elapsedMillis": 2240,
+        "estimatedCost": {
+          "nonThinkingCny": 0.0016368,
+          "thinkingCny": 0.0021168
+        }
+      },
+      "candidate": {
+        "answer": {
+          "answerable": true,
+          "answer": "因为内层 REQUIRED 事务在运行时异常穿过其代理时，已由 Spring 事务参与者将共享的物理事务标记为 rollbackOnly；外层虽捕获该异常并正常结束，但其事务代理在提交阶段发现 rollbackOnly=true，无法提交，故强制回滚并抛出 UnexpectedRollbackException。外层 catch 仅处理 Java 异常，不重置事务状态，也不清除 rollbackOnly 标记。",
+          "citations": [
+            "E1",
+            "E2"
+          ]
+        },
+        "usage": {
+          "inputTokens": 2011,
+          "outputTokens": 112,
+          "totalTokens": 2123
+        },
+        "elapsedMillis": 2812,
+        "estimatedCost": {
+          "nonThinkingCny": 0.0018328,
+          "thinkingCny": 0.0025048
+        }
+      },
+      "review": {
+        "originalFacts": "CCC",
+        "candidateFacts": "CCC",
+        "decision": "基本持平",
+        "evidenceReview": "E1/E2 支持共享物理事务、异常经代理标记、捕获不能清除标记且提交时回滚，候选把物理事务和回滚动作写得更明确。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW"
+      }
+    },
+    {
+      "id": "SPRING-02",
+      "question": "请假业务失败后仍要保留操作尝试日志，REQUIRES_NEW 和 NESTED 应怎么选？",
+      "inputSha256": "1f00e1daa0a85d880cc063559cecdc6f247abd55538746578aaf784bea452714",
+      "originalArchive": "target/evaluation/p3-ret-05/SPRING-02-B.json",
+      "candidateArchive": "target/evaluation/p3-ctx-01b/SPRING-02.json",
+      "original": {
+        "answer": {
+          "answerable": true,
+          "answer": "应选择 REQUIRES_NEW。因为操作尝试日志要求在请假业务失败后仍保留，而 NESTED 是基于保存点的局部回滚，外层事务最终回滚时会撤销包括日志在内的所有变更；REQUIRES_NEW 则开启独立事务，其提交不受外层事务成败影响，能确保日志持久化。证据明确指出：'不要用 NESTED 保存“必须独立保留”的日志，因为外层失败仍会回滚它'，并推荐'通过另一个 Bean 的 REQUIRES_NEW 保存'操作尝试日志。",
+          "citations": [
+            "E1",
+            "E2"
+          ]
+        },
+        "usage": {
+          "inputTokens": 1661,
+          "outputTokens": 141,
+          "totalTokens": 1802
+        },
+        "elapsedMillis": 5950,
+        "estimatedCost": {
+          "nonThinkingCny": 0.0016108,
+          "thinkingCny": 0.0024568
+        }
+      },
+      "candidate": {
+        "answer": {
+          "answerable": true,
+          "answer": "应选择 REQUIRES_NEW，而非 NESTED。因为操作尝试日志要求在请假业务失败后仍被保留，而 NESTED 依赖保存点，在外层事务最终回滚时会一并撤销日志写入；REQUIRES_NEW 则开启独立事务，其提交不受外层事务成败影响，能真正实现日志的独立持久化。证据明确指出：'不要用 NESTED 保存“必须独立保留”的日志，因为外层失败仍会回滚它'，并推荐'通过另一个 Bean 的 REQUIRES_NEW 保存'操作尝试日志。",
+          "citations": [
+            "E1",
+            "E2"
+          ]
+        },
+        "usage": {
+          "inputTokens": 1826,
+          "outputTokens": 146,
+          "totalTokens": 1972
+        },
+        "elapsedMillis": 3593,
+        "estimatedCost": {
+          "nonThinkingCny": 0.0017528,
+          "thinkingCny": 0.0026288
+        }
+      },
+      "review": {
+        "originalFacts": "PCMM",
+        "candidateFacts": "PCMM",
+        "decision": "基本持平",
+        "evidenceReview": "E1/E2 支持选型和 NESTED 保存点。候选弱化确保措辞，仍未说明挂起、另取连接和池容量，也漏日志自身失败，持久化仅在独立事务成功提交后成立。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW"
+      }
+    }
+  ]
+}
