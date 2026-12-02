@@ -202,3 +202,10 @@ Spring 文档为 04-transaction-boundaries-and-propagation.md。后续先确认�
 
 - [真实 Query Rewrite 实验](../../../evaluation/p3-query-02/README.md)审核通过，归档固定案例、实际改写、检索、回答和待独立人工确认的标注。实际调用 Rewrite 4 次、Embedding 6 次、回答 Chat 6 次、Rerank 0 次。
 - 暂不默认开启本地 Rewrite，暂缓 QUERY-03 和 QUERY-04。RAG-Q04 的历史主题丢失已在改写、检索阶段修复，生成侧仍有指代缺口。实际证据覆盖和拒答原因由 QUERY-02A 进一步核对。
+
+### P3.4 收尾记录
+
+- 保留 QUERY-01B 对 Rewrite History 与 Generation History 的独立选择。Rewrite 公共与 local 默认关闭，保留配置开启能力。改写结果仍仅用于检索。
+- [QUERY-02A](../../../evaluation/p3-query-02a/README.md)审核通过。归档冻结证据、候选实现、三例实际生成对照及待独立人工确认的标注。生成侧附加 `retrievalQuery` 在 RAG-Q04 恢复了指代，但新增 RR 快照创建时点错误，候选不采纳。两道对照题核心回答持平。
+- RAG-Q04 在启用 Rewrite 时的应用层历史主题丢失已修复。生成仍缺少稳定的指代承接，注入证据能支撑有限的机制概述，事务生命周期细节及最终回答质量仍有限。
+- 暂不实施 QUERY-03 和 QUERY-04。QUERY-05 产品验收并入 P3.5，与 CTX-04 一并核对真实链路。

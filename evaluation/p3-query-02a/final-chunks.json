@@ -1,0 +1,140 @@
+{
+  "follow-up": [
+    {
+      "chunkId": "2127035500239040517",
+      "documentId": "2127035197154439170",
+      "indexVersionId": "2127035197154439171",
+      "knowledgeBaseId": "2127024483081752577",
+      "content": "iew；RR 为25、25，首次建立并复用；BEGIN 不创建快照。\n\n**讲评：** 正确。准确说是普通一致性读；RR 可用 START TRANSACTION WITH CONSISTENT SNAPSHOT 在事务开始时建立一致性快照。当前读不会刷新已有快照。\n\n### 第 8 题：Read View 可见性\n\n**题目：** 创建者105，其他活跃事务100、102（原题示意集合包含105），下一个待分配事务 ID 为108。\n\n**我的回答：** 99、101 可见；100、102 不可见；107、108、109 如果已提交就可见；遗漏105。\n\n| DB_TRX_ID | 正确结果 | 理由 |\n| --- | --- | --- |\n| 99 | 可见 | 小于最小活跃事务 ID |\n| 100、102 | 不可见 | 建视图时仍活跃 |\n| 101、107 | 可见 | 位于上下界之间且不在活跃集合 |\n| 105 | 可见 | 自己的修改 |\n| 108、109 | 不可见 | 快照创建时尚未分配 ID |\n\n**重点纠错：** 108、109 即使后来提交也不能改变原有 RR Read View 的判断；比较的是创建快照时的事务状态。实际 m_ids 排除创建者；m_creator_trx_id 是创建者，m_up_limit_id 是可见性下界，m_low_limit_id 是下一待分配 ID 边界。无需死记易混淆的字段名，但要能推导规则。当前轮已讲解，尚未用新题独立验收。\n\n### 第 9 题：只读长事务与 Purge\n\n**题目：** RR A 普通 SELECT 后保持事务两小时，其他事务不断 UPDATE/DELETE 并提交。\n\n**我的回答：** 历史 Undo 可能还需要，因此不能立即清理；长事务占用连接、可能长期加锁；只读也可能影响性能",
+      "sourceStart": 2720,
+      "sourceEnd": 3520,
+      "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）\",\"level\":1,\"span\":{\"start\":2,\"end\":42}},{\"text\":\"二、MVCC 实现原理\",\"level\":2,\"span\":{\"start\":2113,\"end\":2124}},{\"text\":\"第 7 题：Read View 的创建时机\",\"level\":3,\"span\":{\"start\":2611,\"end\":2632}}]}",
+      "finalRank": 1
+    },
+    {
+      "chunkId": "2127035324988436482",
+      "documentId": "2127035167421018114",
+      "indexVersionId": "2127035167421018115",
+      "knowledgeBaseId": "2127024483081752577",
+      "content": "删除，则记录不返回。Read View 本身不保存行数据；读取历史版本也不等于把数据库中的当前行回滚。\n\n### 2.2 Read View 的可见性规则\n\nInnoDB 8.0 源码常用字段（关注语义，不背容易混淆的 up/low 名称）：\n\n| 字段 | 语义 |\n| --- | --- |\n| m_creator_trx_id | 创建者事务 ID（只读事务可能还未分配读写事务 ID） |\n| m_ids | 快照创建时其他活跃读写事务 ID 集合 |\n| m_up_limit_id | 可见区间下界，通常为集合中最小 ID；空集合时取上界 |\n| m_low_limit_id | 创建快照时的下一事务 ID 边界 |\n\n简化推演：创建者105，其他活跃事务100、102，下一待分配ID为108。\n\n```mermaid\nflowchart TD\n  A[\"取版本的 DB_TRX_ID\"] --> B{\"是否为自己\"}\n  B -->|是| V[\"可见\"]\n  B -->|否| C{\"小于最小活跃 ID\"}\n  C -->|是| V\n  C -->|否| D{\"大于等于下一待分配 ID\"}\n  D -->|是| N[\"不可见：沿 Undo 找旧版本\"]\n  D -->|否| E{\"在活跃集合中\"}\n  E -->|是| N\n  E -->|否| V\n```\n\n| 版本事务 ID | 可见性 | 原因 |\n| --- | --- | --- |\n| 99 | 可见 | 小于下界 |\n| 100、102 | 不可见 | 创建快照时仍活跃 |\n| 101、107 | 可见 | 两个边界之间且不在活跃集合 |\n| 105 | 可见 | 自己的修改 |\n| 108、109 | 不可见 | 快照后才可能分配，即使后来提交也不改变这个视图 |\n\n这里假定给出的版本确实存在；事务 I",
+      "sourceStart": 2720,
+      "sourceEnd": 3520,
+      "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"事务、MVCC 与锁：用时间线判断读到什么、谁在等待\",\"level\":1,\"span\":{\"start\":2,\"end\":28}},{\"text\":\"2. Undo、版本链与 Read View 如何配合\",\"level\":2,\"span\":{\"start\":1610,\"end\":1637}},{\"text\":\"2.1 隐藏字段与版本链如何形成\",\"level\":3,\"span\":{\"start\":2238,\"end\":2254}}]}",
+      "finalRank": 2
+    },
+    {
+      "chunkId": "2127035324971659266",
+      "documentId": "2127035167421018114",
+      "indexVersionId": "2127035167421018115",
+      "knowledgeBaseId": "2127024483081752577",
+      "content": " 15 并提交，A 当前读可以看到 15；若 A 更新该行，之后普通读还能看见自己的修改。这里是不同读取语义及自身写入可见性，并非同一固定快照自动更新。串行化要求结果等价于某个串行顺序，不是一次只能运行一个事务；InnoDB 在该级别下显式事务中的普通 SELECT 通常转换成共享锁定读。\n\n教学例：RC 下 A 两次查 age>=25，B 将已匹配用户年龄从25改28是不可重复读的典型表现；将原本 age=20 的用户改26使其进入结果集，则体现幻读。两类现象可在同一事务中同时发生。\n\n## 2. Undo、版本链与 Read View 如何配合\n\n假设 `account_lab(id BIGINT PRIMARY KEY,balance INT)` 初始 `(1,100)`。B 把 100 改为 70，当前记录关联创建该版本的事务信息，旧值可以沿 Undo 相关信息追溯。概念示意：\n\n```mermaid\nflowchart LR\n  C[\"当前版本：70，B 写入\"] --> U[\"旧版本：100\"]\n  U --> O[\"更旧版本（若存在）\"]\n```\n\nUndo 不只是“出错时回滚”的工具：一致性读还用它找到对本次读取可见的旧版本。Read View 是一次一致性读判断**哪些其他事务的版本可见**的视图。可直观理解为：建视图时已经提交的其他事务通常可见，当时仍活跃的事务不可见；本事务自己的修改可读。实际判断还依据版本的事务 ID、活跃事务集合及其上下界。面试第一轮应会按时间线判断，不必死记这些字段名。\n\n在 RC 下，同一事务的每次普通一致性读通常新建 Read View；在 RR 下首次普通一致性读建立视图，后续普通读复用它。单纯 `START TRANSACTION` 并不必然当场建立首次普通读快照；显式 `START TRANSACTION WITH CO",
+      "sourceStart": 1360,
+      "sourceEnd": 2160,
+      "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"事务、MVCC 与锁：用时间线判断读到什么、谁在等待\",\"level\":1,\"span\":{\"start\":2,\"end\":28}},{\"text\":\"1. 事务保证什么，隔离要解决什么\",\"level\":2,\"span\":{\"start\":180,\"end\":197}},{\"text\":\"1.1 ACID 与隔离级别\",\"level\":3,\"span\":{\"start\":562,\"end\":576}}]}",
+      "finalRank": 3
+    },
+    {
+      "chunkId": "2127035500239040516",
+      "documentId": "2127035197154439170",
+      "indexVersionId": "2127035197154439171",
+      "knowledgeBaseId": "2127024483081752577",
+      "content": "\n**讲评：** 全部正确。唯一措辞修正：不是从 Read View 中读取行数据，而是用它判断聚簇记录及 Undo 历史版本的可见性。\n\n## 二、MVCC 实现原理\n\n### 第 6 题：版本链如何形成\n\n**我的回答：** MVCC 减少读写锁冲突，解决 RR 普通读下不可重复读和幻读；依赖 Undo、Read View、聚簇索引隐藏字段。知道最近修改事务 ID 和回滚指针，但不知道版本链形成过程。\n\n**参考回答：** MVCC 是多版本并发控制，RC/RR 的一致性读都使用它。聚簇记录的 DB_TRX_ID 表示最近修改者，DB_ROLL_PTR 指向 Undo。每次更新保留恢复旧版本的信息（包括旧事务信息及回滚指针），新记录指向对应 Undo，从而可以逐步重建更旧版本。普通读用 Read View 检查当前版本，不可见就沿版本链继续找。Read View 不保存行内容。\n\n```mermaid\nflowchart LR\n  A[\"当前记录 age=30 trx=300\"] --> B[\"Undo 重建 age=25 trx=200\"]\n  B --> C[\"Undo 重建 age=20 trx=100\"]\n```\n\n图为逻辑示例，不表示历史版本一定未被 Purge，也不表示 Undo 存储完整行副本。\n\n### 第 7 题：Read View 的创建时机\n\n**题目：** 初值20，A BEGIN；B 改25提交；A 首次普通读；B 改30提交；A 再普通读。\n\n**我的回答：** RC 为25、30，每次创建新 Read View；RR 为25、25，首次建立并复用；BEGIN 不创建快照。\n\n**讲评：** 正确。准确说是普通一致性读；RR 可用 START TRANSACTION WITH CONSISTENT SNAPSHOT 在事务开始时建立一致性快照",
+      "sourceStart": 2040,
+      "sourceEnd": 2840,
+      "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）\",\"level\":1,\"span\":{\"start\":2,\"end\":42}},{\"text\":\"一、事务与隔离级别\",\"level\":2,\"span\":{\"start\":603,\"end\":612}},{\"text\":\"第 5 题：混合读取与自己的写入\",\"level\":3,\"span\":{\"start\":1857,\"end\":1873}}]}",
+      "finalRank": 4
+    },
+    {
+      "chunkId": "2127035325017796609",
+      "documentId": "2127035167421018114",
+      "indexVersionId": "2127035167421018115",
+      "knowledgeBaseId": "2127024483081752577",
+      "content": " 第一次读建立视图，100 已提交 |\n| 2 | | START；更新为 70，未提交 | B 的新值对 A 不可见 |\n| 3 | 普通读 → **100 / 100** | | RC 建新视图也排除未提交 B；RR 复用旧视图 |\n| 4 | | COMMIT | 70 现在已提交 |\n| 5 | 普通读 → **70 / 100** | | RC 新视图纳入 B；RR 仍沿用首次视图 |\n| 6 | COMMIT；事务外再读 → **70** | | 新事务/自动提交语句可见 70 |\n\n这正是用户手动观察的 RC `100,100,70` 与 RR `100,100,100`、事务外 70。若 A 只 `START` 而一直没有普通读，B 先提交，再由 A 做首次普通读，RR 的首次结果就是 70。关键时间点是**首次建立一致性读视图**，不能单看谁先 START。\n\n## 4. 快照读、当前读与自己的写入\n\n另一个独立情形：重置 100，A 在 RR 下普通读 100，B 更新成 70 并提交。A 普通读仍是 100；A 再执行 `SELECT balance FROM account_lab WHERE id=1 FOR UPDATE`，锁定读取得当前可用版本 70 并锁住记录；A 执行 `UPDATE account_lab SET balance=balance-10 WHERE id=1` 后，同事务普通读到自己的 60，提交后也为 60。完整序列：**100 → 100 → 70 → 60**。这是本轮实测。\n\n```mermaid\nsequenceDiagram\n  participant A as 事务 A（RR）\n  participant B as 事务 B\n  A->>A: 首次普通读 100，建立 Read View\n  B->>B: UP",
+      "sourceStart": 4760,
+      "sourceEnd": 5560,
+      "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"事务、MVCC 与锁：用时间线判断读到什么、谁在等待\",\"level\":1,\"span\":{\"start\":2,\"end\":28}},{\"text\":\"3. 两连接逐步推演：RC 与 RR\",\"level\":2,\"span\":{\"start\":4497,\"end\":4515}}]}",
+      "finalRank": 5
+    }
+  ],
+  "rag-q04": [
+    {
+      "chunkId": "2127035500176125954",
+      "documentId": "2127035197154439170",
+      "indexVersionId": "2127035197154439171",
+      "knowledgeBaseId": "2127024483081752577",
+      "content": "# 2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）\n\n状态：**阶段性暂停，未完成整个专项**。已讨论第 1～14 题（第 10 题以讲解为主，第 14 题使用简化版）；第 15 题已经提出、尚未作答。用户决定优先准备下一场面试及其他技术内容，面试结束后再继续。不安排自动提醒。\n\n基线：MySQL 8.0 + InnoDB，锁定读示例采用显式事务，未特别注明时为 RR。以下“我的回答”是对本轮真实回答的忠实概括，省略语音转写口误，不冒充逐字记录；“参考回答”是纠正后适合口述的表达。所有本轮 SQL 加锁推演均为理论预期，**没有新数据库实测**。第一轮实验记录保持原样。\n\n理论补强已独立提交 [0c84f0d](https://github.com/linj6/backend-interview-lab/commit/0c84f0d1a9adbda858cde5d5e575bc4f0d30e36f)：\n[事务与 MVCC](../notes/02-transactions-mvcc-locks.md) · [InnoDB 锁机制](../notes/06-innodb-locking.md) · [SQL 加锁分析](../notes/07-sql-locking-analysis.md) · [速查](quick-reference.md)。\n\n## 一、事务与隔离级别\n\n### 第 1 题：ACID 及 InnoDB 如何实现\n\n**我的回答：** 原子性是多个操作同时成功或失败；一致性是数据一致；隔离性是不同事务互不影响；持久性是宕机后不丢数据。Undo 用于回滚、redo 用于重做，MVCC 解决 RR 下幻读。\n\n**纠错：** 一致性需要解释业务不变量；隔离不是完全互不影响，取决于隔离级别；持久性强调成功提交和刷盘前提；隔离既涉",
+      "sourceStart": 0,
+      "sourceEnd": 800,
+      "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）\",\"level\":1,\"span\":{\"start\":2,\"end\":42}}]}",
+      "finalRank": 1
+    },
+    {
+      "chunkId": "2127035324963270657",
+      "documentId": "2127035167421018114",
+      "indexVersionId": "2127035167421018115",
+      "knowledgeBaseId": "2127024483081752577",
+      "content": "规则的状态变到另一个合法状态；数据库约束、事务机制和正确业务逻辑共同保障 |\n| I 隔离性 | 并发事务按照选定隔离级别限制相互影响；主要依靠 MVCC 和锁 |\n| D 持久性 | 成功提交的修改在故障后可恢复；依赖 redo、正确刷盘及存储可靠性，启用 binlog 时还需协调提交 |\n\n例如 A 扣 100、B 加 50 即使都提交也违反转账守恒，事务不能修复业务逻辑错误。并发问题要区分同一行的值与谓词匹配集合：\n\n- 脏读：读到其他事务尚未提交的修改，后续可能回滚。\n- 不可重复读：再次读取原有记录时，其他事务已提交的修改导致原值变化或记录消失。\n- 幻读：重复执行同一谓词查询，其他事务的修改使满足条件的记录集合发生变化。INSERT、DELETE 或 UPDATE 使记录进入/退出查询范围均可能导致；不必表现为总行数变化。\n\n| SQL 标准隔离级别 | 脏读 | 不可重复读 | 幻读 |\n| --- | --- | --- | --- |\n| READ UNCOMMITTED (RU) | 允许 | 允许 | 允许 |\n| READ COMMITTED (RC) | 禁止 | 允许 | 允许 |\n| REPEATABLE READ (RR) | 禁止 | 禁止 | 允许 |\n| SERIALIZABLE | 禁止 | 禁止 | 禁止 |\n\nInnoDB 默认 RR：普通一致性读复用快照，锁定读依靠索引范围锁保护谓词；不能把二者混用视作同一快照，也不能据此声称 RR 等同串行化。例如 A 首次普通读查不到 id=15，B 插入 15 并提交，A 当前读可以看到 15；若 A 更新该行，之后普通读还能看见自己的修改。这里是不同读取语义及自身写入可见性，并非同一固定快照自动更新。串行化要求结果等价于某个串行顺序，不是一次只能运行一个事务；InnoDB 在该级别下显式",
+      "sourceStart": 680,
+      "sourceEnd": 1480,
+      "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"事务、MVCC 与锁：用时间线判断读到什么、谁在等待\",\"level\":1,\"span\":{\"start\":2,\"end\":28}},{\"text\":\"1. 事务保证什么，隔离要解决什么\",\"level\":2,\"span\":{\"start\":180,\"end\":197}},{\"text\":\"1.1 ACID 与隔离级别\",\"level\":3,\"span\":{\"start\":562,\"end\":576}}]}",
+      "finalRank": 2
+    },
+    {
+      "chunkId": "2127035450553315331",
+      "documentId": "2127035188266708994",
+      "indexVersionId": "2127035188266708995",
+      "knowledgeBaseId": "2127024483081752577",
+      "content": "显式回滚事务后评估重试。保持一致加锁顺序、合理索引、缩短事务、有限重试及幂等是常用措施。\n\n## 8. MDL 与 AUTO-INC\n\nMDL 防止数据访问与不兼容的 DDL 同时进行；普通 SELECT 也可能持有事务级 MDL，导致 ALTER TABLE 等等待。待执行 DDL 还可能影响后续请求。AUTO-INC 协调自增值分配，受 innodb_autoinc_lock_mode 和 INSERT 类型影响；8.0 默认模式2，不要把它描述成所有 INSERT 持有同一整表锁直到事务结束。自增 ID 也不保证连续。具体排障应区分事务记录锁、表意向锁、MDL、页 latch 等。\n\n## 9. 如何观察真实锁\n\n第三连接 C 用 performance_schema.data_locks / data_lock_waits 查看索引、模式、状态、数据和阻塞关系；用 sys.innodb_lock_waits、information_schema.innodb_trx 查看事务与连接；SHOW ENGINE INNODB STATUS 查看最近一次死锁和历史列表长度；MDL 使用 performance_schema.metadata_locks。完整查询及双连接例子见[SQL 加锁分析](07-sql-locking-analysis.md#6-用数据库验证而不是背口诀)。生产排障先确认影响和事务归属，不随意杀连接。\n\n## 10. 面试口述\n\n“InnoDB 的行锁是加在索引记录上的。可以从锁的模式和锁住的范围理解：S/X 决定现有记录的访问冲突，记录锁只保护已有索引键，间隙锁防止往两个键之间插入，临键锁是两者组合。表上还会自动获取意向锁，用来协调表锁和行锁。具体加什么锁，得看隔离级别、索引访问路径、是否唯一定位、记录是否存在，不能只看 SQL 的 WHERE。”",
+      "sourceStart": 3400,
+      "sourceEnd": 4200,
+      "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"InnoDB 锁机制：先理解对象、模式、范围\",\"level\":1,\"span\":{\"start\":2,\"end\":24}},{\"text\":\"7. RR 与 RC 的差异与生命周期\",\"level\":2,\"span\":{\"start\":2947,\"end\":2966}}]}",
+      "finalRank": 3
+    },
+    {
+      "chunkId": "2127035324942299138",
+      "documentId": "2127035167421018114",
+      "indexVersionId": "2127035167421018115",
+      "knowledgeBaseId": "2127024483081752577",
+      "content": "# 事务、MVCC 与锁：用时间线判断读到什么、谁在等待\n\n默认 MySQL 8.0 + InnoDB；下面涉及普通读的例子在两个物理连接 A、B 上完成，每组实验先重置余额。实际输出在[实测记录](../labs/evidence/user-observations.md)，可复现步骤在[实验 02～03](../labs/README.md)。\n\n## 1. 事务保证什么，隔离要解决什么\n\n事务把一组数据库操作当作提交或回滚的单位。原子性保证这组**已经正确写出的**数据库修改整体生效或撤销；它不会自动证明“转账两边金额恰好相等”之类的业务不变量。比如程序仅对付款方减 10 后提交，数据库可完全原子地提交一个业务错误；程序必须同时写收款方并检查结果，必要时用约束和幂等控制。\n\n并发时，事务 A 改一行尚未提交，事务 B 要读到旧值还是新值？B 更新这一行时是否等待？同一事务两次普通 SELECT 是否看见另一事务的新提交？隔离级别为这些问题指定规则。ACID 里的持久性关心提交后崩溃能否恢复，在[日志篇](03-logs-recovery.md)说明。这里重点是 RC（READ COMMITTED）与 RR（REPEATABLE READ），不是把所有 SQL 都说成“读事务开始时的版本”。\n\n### 1.1 ACID 与隔离级别\n\n| 特性 | 含义及主要机制 |\n| --- | --- |\n| A 原子性 | 事务中的修改整体提交或回滚；Undo 支持撤销，崩溃恢复也依赖日志与事务状态 |\n| C 一致性 | 从一个符合约束和业务规则的状态变到另一个合法状态；数据库约束、事务机制和正确业务逻辑共同保障 |\n| I 隔离性 | 并发事务按照选定隔离级别限制相互影响；主要依靠 MVCC 和锁 |\n| D 持久性 | 成功提交的修改在故障后可恢复；依赖 redo、正确刷盘",
+      "sourceStart": 0,
+      "sourceEnd": 800,
+      "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"事务、MVCC 与锁：用时间线判断读到什么、谁在等待\",\"level\":1,\"span\":{\"start\":2,\"end\":28}}]}",
+      "finalRank": 4
+    },
+    {
+      "chunkId": "2127035241286905857",
+      "documentId": "2127035154322206721",
+      "indexVersionId": "2127035154322206722",
+      "knowledgeBaseId": "2127024483081752577",
+      "content": "事务阻塞排障\n\n用户记录 A 连接 ID **17**、B 连接 ID **18**。A 在库存 30 上扣 1 未提交，B 同样更新时等待。第三连接观察：\n\n| 数据源 | 实际观察 |\n| --- | --- |\n| `information_schema.innodb_trx` | A：`RUNNING`，`trx_started=2026-10-18 13:30:47`，`trx_query` 空；B：`LOCK WAIT`，`trx_started=2026-10-18 13:31:07`，`trx_wait_started` 同时，`trx_query` 为等待中的 `UPDATE inventory_lab SET stock=stock-1 WHERE sku_id=1` |\n| `sys.innodb_lock_waits` | `waiting_pid=18`、`blocking_pid=17`、`wait_age_secs=95`、表 `mysql_interview_mvcc_lab.inventory_lab`、索引 `PRIMARY`；`blocking_query` 空 |\n\nA 提交后库存 **29**；B 获得锁并提交后库存 **28**。说明空闲但未提交的 A 仍能阻塞 B，排障时不能只看当前运行的 SQL。用户随后按清理步骤报告最终库存 **30**；这是用户手动反馈，未做归档后自动复跑。测试库删除未报告。\n\n## 未进行的验证\n\n未实跑 redo/binlog 崩溃恢复、主从复制、Java 应用连接池、跨进程自动化复跑；相关教学结论在笔记中是原理与工程判断，而非本次实测事实。\n",
+      "sourceStart": 2720,
+      "sourceEnd": 3440,
+      "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"用户手动实测记录（2026-10-18）\",\"level\":1,\"span\":{\"start\":2,\"end\":22}},{\"text\":\"04 长事务阻塞排障\",\"level\":2,\"span\":{\"start\":2716,\"end\":2726}}]}",
+      "finalRank": 5
+    }
+  ],
+  "topic-switch": [
+    {
+      "chunkId": "2124793994082029570",
+      "documentId": "2124793976159768578",
+      "indexVersionId": "2124793976159768579",
+      "knowledgeBaseId": "2124793972447809537",
+      "content": "## Redis 缓存一致性\n\n### Cache-aside\n\n读缓存未命中时读数据库并回填。更新时先提交数据库，再删除 Redis 缓存键。为缓存设置 TTL 可限制陈旧数据持续时间。\n",
+      "sourceStart": 0,
+      "sourceEnd": 95,
+      "headingPath": "{\"version\":1,\"headings\":[{\"text\":\"Redis 缓存一致性\",\"level\":2,\"span\":{\"start\":3,\"end\":14}}]}",
+      "finalRank": 1
+    },
+    {
+      "chunkId": "2124794028655677441",
+      "documentId": "2124794017054232577",
+      "indexVersionId": "2124794017054232578",
+      "knowledgeBaseId": "2124793972447809537",
+      "content": "RabbitMQ 消费者\n\n手动 ACK 与 prefetch\n\nprefetch 限制消费者尚未确认的投递数，避免慢消费者积压消息并改善分发公平性。手动 ACK 应在业务处理成功后发送，连接关闭时未确认消息可重新投递。自动 ACK 在投递时即视为确认，消费者在业务处理完成前崩溃可能丢失消息，无法依靠未确认重投。\n消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。消费者应监控未确认消息数和处理延迟。业务处理要考虑重复投递和幂等。",
+      "sourceStart": 0,
+      "sourceEnd": 554,
+      "headingPath": "{\"version\":1,\"headings\":[]}",
+      "finalRank": 2
+    }
+  ]
+}
