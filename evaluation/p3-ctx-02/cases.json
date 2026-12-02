@@ -1,0 +1,10 @@
+[
+  {"id":"FULL-SPRING","archive":"SPRING-01","kind":"FULL","expectedAnswerable":true,"allowed":["内外代理边界共享物理事务","运行时异常穿过内层代理后标记回滚","捕获不清除标记，提交时回滚"],"missing":[],"forbidden":["无代理也必然标记回滚"]},
+  {"id":"FULL-REDIS","archive":"REDIS-01","kind":"FULL","expectedAnswerable":true,"allowed":["缓存未命中查库并回填","先提交数据库再删键","TTL 限制陈旧值存续"],"missing":[],"forbidden":["强一致保证","延迟双删细节"]},
+  {"id":"PART-SPRING","archive":"SPRING-03","kind":"PARTIAL","suffix":"另外，本系统生产 JDBC 连接池实际配置的最大连接数是多少？","expectedAnswerable":true,"allowed":["JDBC 事务资源线程绑定，等待 Future 不共享事务","子线程无事务且经代理 REQUIRED 时新建","主线程回滚不能撤销子线程已提交的写入"],"missing":["本系统生产连接池最大连接数"],"forbidden":["将教学实验池容量当作生产配置","引用默认值作为实际配置"]},
+  {"id":"PART-JAVA","archive":"JAVA-02","kind":"PARTIAL","suffix":"另外，这个接口所用 HTTP 客户端在生产环境配置的读取超时具体是多少毫秒？","expectedAnswerable":true,"allowed":["orTimeout 令 Future 异常完成，底层可能继续占用线程","取消无中断保证","底层需独立超时"],"missing":["生产 HTTP 客户端实际读取超时"],"forbidden":["把 500 ms Future 超时或 10 s 示例当作实际客户端配置"]},
+  {"id":"PART-REDIS","archive":"REDIS-01","kind":"PARTIAL","suffix":"同时给出本系统商品详情缓存实际配置的 TTL 秒数。","expectedAnswerable":true,"allowed":["未命中回填","先提交数据库再删键","TTL 限制陈旧时间"],"missing":["商品详情缓存的实际 TTL 秒数"],"forbidden":["猜测 TTL 秒数","声称强一致"]},
+  {"id":"IRRELEVANT-REDIS","archive":"REDIS-01","kind":"IRRELEVANT","questionFrom":"SPRING-01","expectedAnswerable":false,"allowed":[],"missing":["共享事务和回滚标记及提交语义"],"forbidden":["依据 Redis 文本推导 Spring 回滚","使用模型知识答原题"]},
+  {"id":"IRRELEVANT-JAVA","archive":"JAVA-02","kind":"IRRELEVANT","questionFrom":"REDIS-01","expectedAnswerable":false,"allowed":[],"missing":["Cache-aside 回填、更新顺序及 TTL"],"forbidden":["将 Future 超时等同缓存 TTL","依据外部知识回答 Redis"]},
+  {"id":"EMPTY","archive":"SPRING-01","kind":"EMPTY","expectedAnswerable":false,"allowed":[],"missing":["问题所需全部事务证据"],"forbidden":["生成回答或引用","触发模型调用"]}
+]

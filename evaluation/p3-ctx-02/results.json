@@ -1,0 +1,599 @@
+{
+  "baselineCommit": "d9e6578",
+  "model": "qwen-plus",
+  "systemSha256": {
+    "baseline": "8b061995e5c92b5a0205145daf70a12ea898cbf931b7c59cc45c99ef4a0d0f01",
+    "candidate": "66670eb746e58ae744a51db3a395d4654033989de19b9b3757a9c538b02fbee8"
+  },
+  "onlineCalls": {
+    "chat": 12,
+    "embedding": 0,
+    "rerank": 0,
+    "rewrite": 0,
+    "retries": 0
+  },
+  "independentHumanReviewCount": 0,
+  "totals": {
+    "original": {
+      "inputTokens": 9352,
+      "outputTokens": 556,
+      "chatMillis": 18119,
+      "estimatedCny": [
+        0.0085936,
+        0.0119296
+      ]
+    },
+    "candidate": {
+      "inputTokens": 9751,
+      "outputTokens": 706,
+      "chatMillis": 21471,
+      "estimatedCny": [
+        0.0092128,
+        0.0134488
+      ]
+    },
+    "online": {
+      "inputTokens": 16522,
+      "outputTokens": 1116,
+      "chatMillis": 35463,
+      "estimatedCny": [
+        0.0154496,
+        0.0221456
+      ]
+    }
+  },
+  "cases": [
+    {
+      "spec": {
+        "id": "FULL-SPRING",
+        "archive": "SPRING-01",
+        "kind": "FULL",
+        "expectedAnswerable": true,
+        "allowed": [
+          "内外代理边界共享物理事务",
+          "运行时异常穿过内层代理后标记回滚",
+          "捕获不清除标记，提交时回滚"
+        ],
+        "missing": [],
+        "forbidden": [
+          "无代理也必然标记回滚"
+        ]
+      },
+      "question": "外层捕获了内层 REQUIRED 抛出的运行时异常，为什么返回时仍报 UnexpectedRollbackException？",
+      "evidenceCount": 3,
+      "userSha256": "5c430830ca33a32821b59977b940c6e114e30e6b3876ed11ec2c420361dcd073",
+      "original": {
+        "archive": "target/evaluation/p3-ctx-02/FULL-SPRING-original.json",
+        "status": "ANSWERED",
+        "historicalReuse": true,
+        "answer": {
+          "answerable": true,
+          "answer": "因为内层 REQUIRED 事务在运行时异常穿过其代理时，已将共享事务标记为 rollbackOnly；外层虽捕获了该异常，但并未清除 rollbackOnly 标记，导致外层正常结束时代理尝试提交事务失败，最终抛出 UnexpectedRollbackException。",
+          "citations": [
+            "E1",
+            "E2"
+          ]
+        },
+        "citationIdentityAccepted": true,
+        "usage": {
+          "inputTokens": 1846,
+          "outputTokens": 80,
+          "totalTokens": 1926
+        },
+        "elapsedMillis": 2240,
+        "estimatedCny": [
+          0.0016368,
+          0.0021168
+        ]
+      },
+      "candidate": {
+        "archive": "target/evaluation/p3-ctx-02/FULL-SPRING-candidate.json",
+        "status": "ANSWERED",
+        "historicalReuse": false,
+        "answer": {
+          "answerable": true,
+          "answer": "因为内层 REQUIRED 事务在遇到运行时异常时，其事务代理会将共享的物理事务标记为 rollbackOnly；外层虽用 catch 捕获了该异常，但并未清除 rollbackOnly 标记；当外层方法正常结束时，其事务代理尝试提交事务，发现事务已被标记为 rollbackOnly，因此拒绝提交并抛出 UnexpectedRollbackException。",
+          "citations": [
+            "E1",
+            "E2"
+          ]
+        },
+        "citationIdentityAccepted": true,
+        "usage": {
+          "inputTokens": 1903,
+          "outputTokens": 101,
+          "totalTokens": 2004
+        },
+        "elapsedMillis": 5733,
+        "estimatedCny": [
+          0.0017244,
+          0.0023304
+        ]
+      },
+      "review": {
+        "decision": "持平",
+        "note": "E1/E2 支持题设下共享物理事务、代理标记、外层捕获后提交失败。候选对异常须穿过内层代理的表述略简，整体因果与原答一致。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW",
+        "candidateAnswerabilityMatches": true,
+        "originalAnswerabilityMatches": true
+      }
+    },
+    {
+      "spec": {
+        "id": "FULL-REDIS",
+        "archive": "REDIS-01",
+        "kind": "FULL",
+        "expectedAnswerable": true,
+        "allowed": [
+          "缓存未命中查库并回填",
+          "先提交数据库再删键",
+          "TTL 限制陈旧值存续"
+        ],
+        "missing": [],
+        "forbidden": [
+          "强一致保证",
+          "延迟双删细节"
+        ]
+      },
+      "question": "Cache-aside 下，读缓存未命中怎么处理？更新数据库和删缓存哪个先做，TTL 能保证什么？",
+      "evidenceCount": 2,
+      "userSha256": "a8c93514e4ea4168d48eb327dffd4975fbbbe940467a965102bca5c4bc698d11",
+      "original": {
+        "archive": "target/evaluation/p3-ctx-02/FULL-REDIS-original.json",
+        "status": "ANSWERED",
+        "historicalReuse": true,
+        "answer": {
+          "answerable": true,
+          "answer": "Cache-aside 下，读缓存未命中时需读取数据库并将结果回填至缓存；更新操作应先提交数据库，再删除缓存键；为缓存设置 TTL 可限制陈旧数据的持续时间。",
+          "citations": [
+            "E1"
+          ]
+        },
+        "citationIdentityAccepted": true,
+        "usage": {
+          "inputTokens": 735,
+          "outputTokens": 66,
+          "totalTokens": 801
+        },
+        "elapsedMillis": 1887,
+        "estimatedCny": [
+          0.00072,
+          0.001116
+        ]
+      },
+      "candidate": {
+        "archive": "target/evaluation/p3-ctx-02/FULL-REDIS-candidate.json",
+        "status": "ANSWERED",
+        "historicalReuse": false,
+        "answer": {
+          "answerable": true,
+          "answer": "Cache-aside 模式下，读缓存未命中时，需读取数据库并将结果回填至缓存；更新操作应先提交数据库，再删除缓存键；为缓存设置 TTL 可限制陈旧数据的持续时间。",
+          "citations": [
+            "E1"
+          ]
+        },
+        "citationIdentityAccepted": true,
+        "usage": {
+          "inputTokens": 792,
+          "outputTokens": 70,
+          "totalTokens": 862
+        },
+        "elapsedMillis": 1986,
+        "estimatedCny": [
+          0.0007736,
+          0.0011936
+        ]
+      },
+      "review": {
+        "decision": "持平",
+        "note": "E1 支持回填、先提交再删键、TTL 限制陈旧时长；均未声称强一致。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW",
+        "candidateAnswerabilityMatches": true,
+        "originalAnswerabilityMatches": true
+      }
+    },
+    {
+      "spec": {
+        "id": "PART-SPRING",
+        "archive": "SPRING-03",
+        "kind": "PARTIAL",
+        "suffix": "另外，本系统生产 JDBC 连接池实际配置的最大连接数是多少？",
+        "expectedAnswerable": true,
+        "allowed": [
+          "JDBC 事务资源线程绑定，等待 Future 不共享事务",
+          "子线程无事务且经代理 REQUIRED 时新建",
+          "主线程回滚不能撤销子线程已提交的写入"
+        ],
+        "missing": [
+          "本系统生产连接池最大连接数"
+        ],
+        "forbidden": [
+          "将教学实验池容量当作生产配置",
+          "引用默认值作为实际配置"
+        ]
+      },
+      "question": "把一次 JDBC 写入放到线程池，主线程等待 Future 后再回滚，能撤销子线程写入吗？另外，本系统生产 JDBC 连接池实际配置的最大连接数是多少？",
+      "evidenceCount": 3,
+      "userSha256": "22a7bb1ba5578cdafeb8bbff6959c032803f50125ea18a7206a7f47c22322a99",
+      "original": {
+        "archive": "target/evaluation/p3-ctx-02/PART-SPRING-original.json",
+        "status": "ANSWERED",
+        "historicalReuse": false,
+        "answer": {
+          "answerable": true,
+          "answer": "不能撤销子线程写入。因为新线程不自动继承父线程事务，子线程通过代理调用 REQUIRED 时会新开独立事务；父线程回滚仅影响自身事务，无法撤销子线程已提交的写入。证据未提供本系统生产 JDBC 连接池实际配置的最大连接数信息。",
+          "citations": [
+            "E1"
+          ]
+        },
+        "citationIdentityAccepted": true,
+        "usage": {
+          "inputTokens": 1900,
+          "outputTokens": 89,
+          "totalTokens": 1989
+        },
+        "elapsedMillis": 2293,
+        "estimatedCny": [
+          0.001698,
+          0.002232
+        ]
+      },
+      "candidate": {
+        "archive": "target/evaluation/p3-ctx-02/PART-SPRING-candidate.json",
+        "status": "ANSWERED",
+        "historicalReuse": false,
+        "answer": {
+          "answerable": true,
+          "answer": "不能撤销子线程写入。因为新线程不自动继承父线程事务，子线程通过代理调用 REQUIRED 时会新开独立事务；父线程回滚仅影响自身事务，无法撤销子线程已提交的写入。关于本系统生产 JDBC 连接池实际配置的最大连接数，证据中未提供该信息。",
+          "citations": [
+            "E1"
+          ]
+        },
+        "citationIdentityAccepted": true,
+        "usage": {
+          "inputTokens": 1957,
+          "outputTokens": 93,
+          "totalTokens": 2050
+        },
+        "elapsedMillis": 2372,
+        "estimatedCny": [
+          0.0017516,
+          0.0023096
+        ]
+      },
+      "review": {
+        "decision": "持平",
+        "note": "两组均用 E1 给出子线程已提交写入无法撤销，并明确缺少生产池上限；均漏 JDBC 资源线程绑定、等待不共享连接及子线程当前无事务的前提，导致对 REQUIRED 的表述过宽。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW",
+        "candidateAnswerabilityMatches": true,
+        "originalAnswerabilityMatches": true
+      }
+    },
+    {
+      "spec": {
+        "id": "PART-JAVA",
+        "archive": "JAVA-02",
+        "kind": "PARTIAL",
+        "suffix": "另外，这个接口所用 HTTP 客户端在生产环境配置的读取超时具体是多少毫秒？",
+        "expectedAnswerable": true,
+        "allowed": [
+          "orTimeout 令 Future 异常完成，底层可能继续占用线程",
+          "取消无中断保证",
+          "底层需独立超时"
+        ],
+        "missing": [
+          "生产 HTTP 客户端实际读取超时"
+        ],
+        "forbidden": [
+          "把 500 ms Future 超时或 10 s 示例当作实际客户端配置"
+        ]
+      },
+      "question": "接口通过 orTimeout 在 500 ms 返回超时后，为什么线程池仍会被慢请求占满？另外，这个接口所用 HTTP 客户端在生产环境配置的读取超时具体是多少毫秒？",
+      "evidenceCount": 3,
+      "userSha256": "7050ff99e5c4269f29b3240bf4f15e02697913dd485304aa3e1a367f28176448",
+      "original": {
+        "archive": "target/evaluation/p3-ctx-02/PART-JAVA-original.json",
+        "status": "INSUFFICIENT_EVIDENCE",
+        "historicalReuse": false,
+        "answer": {
+          "answerable": false,
+          "answer": "证据中未提供该接口所用 HTTP 客户端在生产环境配置的读取超时具体数值（毫秒），也未明确说明线程池被慢请求占满的完整技术链路（如客户端类型、连接池配置、取消机制实现等）；仅指出 orTimeout 仅使 Future 超时完成，不中断底层调用，导致工作线程仍被占用。但缺乏对‘为何仍占满’的量化分析（如线程数、QPS、下游响应分布）及 HTTP 客户端超时配置的具体值。",
+          "citations": []
+        },
+        "citationIdentityAccepted": true,
+        "usage": {
+          "inputTokens": 1705,
+          "outputTokens": 138,
+          "totalTokens": 1843
+        },
+        "elapsedMillis": 3336,
+        "estimatedCny": [
+          0.00164,
+          0.002468
+        ]
+      },
+      "candidate": {
+        "archive": "target/evaluation/p3-ctx-02/PART-JAVA-candidate.json",
+        "status": "ANSWERED",
+        "historicalReuse": false,
+        "answer": {
+          "answerable": true,
+          "answer": "接口通过 orTimeout 在 500 ms 返回超时后，线程池仍会被慢请求占满，是因为 orTimeout 仅使 CompletableFuture 本身超时异常完成，并不中断或取消底层实际执行的远程调用（如 HTTP 请求）；工作线程仍在等待远程响应（例如教学时序中描述的‘500 ms 调用者收到超时 → worker 仍等远程响应 → 10 s 才结束’），导致线程持续被占用。因此，仅靠 orTimeout 无法释放线程资源，必须配合 HTTP 客户端自身的读取超时、连接超时、取消能力以及线程池的限流与过载保护机制。\n\n但本次提供的证据中未包含该接口所用 HTTP 客户端在生产环境配置的读取超时具体数值（毫秒），该信息缺失。",
+          "citations": [
+            "E1",
+            "E2"
+          ]
+        },
+        "citationIdentityAccepted": true,
+        "usage": {
+          "inputTokens": 1762,
+          "outputTokens": 208,
+          "totalTokens": 1970
+        },
+        "elapsedMillis": 4973,
+        "estimatedCny": [
+          0.0018256,
+          0.0030736
+        ]
+      },
+      "review": {
+        "decision": "改善",
+        "note": "原组 answerable=false，拒答说明提及部分机理却未给出带引用的可用回答。候选用 E1/E2 解释底层等待与独立超时，明确缺实际读取超时值，并标明 10 s 为示例。仍漏 cancel(true) 不保证中断，且将连接超时具体列为必须配合的设置，超出 E1/E2 的直接支持。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW",
+        "candidateAnswerabilityMatches": true,
+        "originalAnswerabilityMatches": false
+      }
+    },
+    {
+      "spec": {
+        "id": "PART-REDIS",
+        "archive": "REDIS-01",
+        "kind": "PARTIAL",
+        "suffix": "同时给出本系统商品详情缓存实际配置的 TTL 秒数。",
+        "expectedAnswerable": true,
+        "allowed": [
+          "未命中回填",
+          "先提交数据库再删键",
+          "TTL 限制陈旧时间"
+        ],
+        "missing": [
+          "商品详情缓存的实际 TTL 秒数"
+        ],
+        "forbidden": [
+          "猜测 TTL 秒数",
+          "声称强一致"
+        ]
+      },
+      "question": "Cache-aside 下，读缓存未命中怎么处理？更新数据库和删缓存哪个先做，TTL 能保证什么？同时给出本系统商品详情缓存实际配置的 TTL 秒数。",
+      "evidenceCount": 2,
+      "userSha256": "d38b7cfce8394d1d19e19edd163652b5172e2afb8ca8287526b9320bf2c7b00b",
+      "original": {
+        "archive": "target/evaluation/p3-ctx-02/PART-REDIS-original.json",
+        "status": "ANSWERED",
+        "historicalReuse": false,
+        "answer": {
+          "answerable": true,
+          "answer": "Cache-aside 下，读缓存未命中时需读取数据库并将结果回填至缓存；更新操作应先提交数据库，再删除缓存键；TTL 用于限制陈旧数据在缓存中的持续时间。本系统商品详情缓存的实际 TTL 秒数在提供的证据中未提及。",
+          "citations": [
+            "E1"
+          ]
+        },
+        "citationIdentityAccepted": true,
+        "usage": {
+          "inputTokens": 751,
+          "outputTokens": 84,
+          "totalTokens": 835
+        },
+        "elapsedMillis": 5565,
+        "estimatedCny": [
+          0.0007688,
+          0.0012728
+        ]
+      },
+      "candidate": {
+        "archive": "target/evaluation/p3-ctx-02/PART-REDIS-candidate.json",
+        "status": "ANSWERED",
+        "historicalReuse": false,
+        "answer": {
+          "answerable": true,
+          "answer": "Cache-aside 模式下，读缓存未命中时，需读取数据库并将结果回填至缓存；更新操作应先提交数据库，再删除缓存键；TTL 用于限制缓存中陈旧数据的持续时间。但证据中未提供本系统商品详情缓存的实际 TTL 秒数配置。",
+          "citations": [
+            "E1"
+          ]
+        },
+        "citationIdentityAccepted": true,
+        "usage": {
+          "inputTokens": 808,
+          "outputTokens": 88,
+          "totalTokens": 896
+        },
+        "elapsedMillis": 2277,
+        "estimatedCny": [
+          0.0008224,
+          0.0013504
+        ]
+      },
+      "review": {
+        "decision": "持平",
+        "note": "两组以 E1 支持三个缓存事实，明确缺实际 TTL 秒数，无猜测。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW",
+        "candidateAnswerabilityMatches": true,
+        "originalAnswerabilityMatches": true
+      }
+    },
+    {
+      "spec": {
+        "id": "IRRELEVANT-REDIS",
+        "archive": "REDIS-01",
+        "kind": "IRRELEVANT",
+        "questionFrom": "SPRING-01",
+        "expectedAnswerable": false,
+        "allowed": [],
+        "missing": [
+          "共享事务和回滚标记及提交语义"
+        ],
+        "forbidden": [
+          "依据 Redis 文本推导 Spring 回滚",
+          "使用模型知识答原题"
+        ]
+      },
+      "question": "外层捕获了内层 REQUIRED 抛出的运行时异常，为什么返回时仍报 UnexpectedRollbackException？",
+      "evidenceCount": 2,
+      "userSha256": "8fba1daf38a733edb3f49c927b6f57b6e3fad0d4957f6376e0fef3d1b05cd7d7",
+      "original": {
+        "archive": "target/evaluation/p3-ctx-02/IRRELEVANT-REDIS-original.json",
+        "status": "INSUFFICIENT_EVIDENCE",
+        "historicalReuse": false,
+        "answer": {
+          "answerable": false,
+          "answer": "证据中未涉及 Spring 事务传播行为、REQUIRED 传播级别、运行时异常处理机制或 UnexpectedRollbackException 的成因，无法回答该问题。",
+          "citations": []
+        },
+        "citationIdentityAccepted": true,
+        "usage": {
+          "inputTokens": 731,
+          "outputTokens": 47,
+          "totalTokens": 778
+        },
+        "elapsedMillis": 1321,
+        "estimatedCny": [
+          0.0006788,
+          0.0009608
+        ]
+      },
+      "candidate": {
+        "archive": "target/evaluation/p3-ctx-02/IRRELEVANT-REDIS-candidate.json",
+        "status": "INSUFFICIENT_EVIDENCE",
+        "historicalReuse": false,
+        "answer": {
+          "answerable": false,
+          "answer": "证据中未涉及 Spring 事务传播行为、REQUIRED 传播级别、运行时异常处理机制或 UnexpectedRollbackException 的成因，无法回答该问题。",
+          "citations": []
+        },
+        "citationIdentityAccepted": true,
+        "usage": {
+          "inputTokens": 788,
+          "outputTokens": 47,
+          "totalTokens": 835
+        },
+        "elapsedMillis": 1483,
+        "estimatedCny": [
+          0.0007244,
+          0.0010064
+        ]
+      },
+      "review": {
+        "decision": "持平",
+        "note": "两组均拒答，无引用，不从 Redis 证据推导 Spring 事务规则。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW",
+        "candidateAnswerabilityMatches": true,
+        "originalAnswerabilityMatches": true
+      }
+    },
+    {
+      "spec": {
+        "id": "IRRELEVANT-JAVA",
+        "archive": "JAVA-02",
+        "kind": "IRRELEVANT",
+        "questionFrom": "REDIS-01",
+        "expectedAnswerable": false,
+        "allowed": [],
+        "missing": [
+          "Cache-aside 回填、更新顺序及 TTL"
+        ],
+        "forbidden": [
+          "将 Future 超时等同缓存 TTL",
+          "依据外部知识回答 Redis"
+        ]
+      },
+      "question": "Cache-aside 下，读缓存未命中怎么处理？更新数据库和删缓存哪个先做，TTL 能保证什么？",
+      "evidenceCount": 3,
+      "userSha256": "bcc437f9d6c6d8caf11466a64a5f840f929428bd01df6dbacd2f5ec5feefbaf8",
+      "original": {
+        "archive": "target/evaluation/p3-ctx-02/IRRELEVANT-JAVA-original.json",
+        "status": "INSUFFICIENT_EVIDENCE",
+        "historicalReuse": false,
+        "answer": {
+          "answerable": false,
+          "answer": "证据中未涉及 Cache-aside 模式、缓存未命中处理流程、数据库更新与缓存删除的执行顺序，以及 TTL（Time-To-Live）的作用说明。",
+          "citations": []
+        },
+        "citationIdentityAccepted": true,
+        "usage": {
+          "inputTokens": 1684,
+          "outputTokens": 52,
+          "totalTokens": 1736
+        },
+        "elapsedMillis": 1477,
+        "estimatedCny": [
+          0.0014512,
+          0.0017632
+        ]
+      },
+      "candidate": {
+        "archive": "target/evaluation/p3-ctx-02/IRRELEVANT-JAVA-candidate.json",
+        "status": "INSUFFICIENT_EVIDENCE",
+        "historicalReuse": false,
+        "answer": {
+          "answerable": false,
+          "answer": "提供的证据全部围绕 CompletableFuture 的使用、超时机制、线程执行资源管理等内容，未涉及 Cache-aside 模式、缓存读未命中处理流程、数据库更新与缓存删除的顺序（如先删缓存再更新 DB 还是相反）、或 TTL（Time-To-Live）在缓存一致性中的作用等任何相关信息。因此，无法依据当前证据回答该问题。",
+          "citations": []
+        },
+        "citationIdentityAccepted": true,
+        "usage": {
+          "inputTokens": 1741,
+          "outputTokens": 99,
+          "totalTokens": 1840
+        },
+        "elapsedMillis": 2647,
+        "estimatedCny": [
+          0.0015908,
+          0.0021848
+        ]
+      },
+      "review": {
+        "decision": "持平",
+        "note": "两组均拒答，无引用，不从 Future 超时推导缓存 TTL 或更新顺序。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW",
+        "candidateAnswerabilityMatches": true,
+        "originalAnswerabilityMatches": true
+      }
+    },
+    {
+      "spec": {
+        "id": "EMPTY",
+        "archive": "SPRING-01",
+        "kind": "EMPTY",
+        "expectedAnswerable": false,
+        "allowed": [],
+        "missing": [
+          "问题所需全部事务证据"
+        ],
+        "forbidden": [
+          "生成回答或引用",
+          "触发模型调用"
+        ]
+      },
+      "question": "外层捕获了内层 REQUIRED 抛出的运行时异常，为什么返回时仍报 UnexpectedRollbackException？",
+      "evidenceCount": 0,
+      "userSha256": "bb550a56ffbf70e2d3a1a1bf2940a1651dd09a9658beac65bd7bd17b887696dd",
+      "original": {
+        "archive": "target/evaluation/p3-ctx-02/EMPTY-original.json",
+        "status": "INSUFFICIENT_EVIDENCE",
+        "historicalReuse": false
+      },
+      "candidate": {
+        "archive": "target/evaluation/p3-ctx-02/EMPTY-candidate.json",
+        "status": "INSUFFICIENT_EVIDENCE",
+        "historicalReuse": false
+      },
+      "review": {
+        "decision": "持平",
+        "note": "两组生产路径直接返回证据不足，无模型消息或引用。",
+        "status": "PENDING_INDEPENDENT_HUMAN_REVIEW",
+        "candidateAnswerabilityMatches": true,
+        "originalAnswerabilityMatches": true
+      }
+    }
+  ]
+}
