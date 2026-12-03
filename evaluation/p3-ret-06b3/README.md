@@ -52,3 +52,7 @@ Gold Recall 按题宏平均。MySQL 以原文区间并集完整覆盖计，跨�
 ## 复现和范围
 
 在仓库根目录依次运行 `python -B evaluation/p3-ret-06b3/replay.py` 和 `python -B evaluation/p3-ret-06b3/review.py`。已执行冻结散列检查、归一化边界及稳定同分测试、标准 RRF 归档等价检查、各阶段覆盖单调性与预算检查。仅使用冻结文件和本地归档，未调用在线模型、重建索引、运行全量回归或改动生产配置。新实验等审核后提交。
+
+## 审核结论
+
+RET-06B3 审核通过。保留标准 RRF，不采纳加权 RRF 与归一化分数融合。RET-06B4 固定同一发布快照的 VECTOR + 多字段 BM25-C，对照 Fusion Top 20 与完整去重并集作为 Rerank 输入。

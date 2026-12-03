@@ -305,3 +305,8 @@ Spring 文档为 04-transaction-boundaries-and-propagation.md。后续先确认�
 
 - RET-06B2A 已审核通过。保留多字段 BM25 方案 C 为优先候选及 `headingPath` 的窗口起点语义，不采纳主体章节替换，暂缓生产索引迁移。
 - MYSQL-10 排障召回退化继续跟踪。MYSQL-02 剩余词项与语义缺口结束 BM25 单独优化，转入冻结双路候选下的融合覆盖分析。RET-06B3 分别使用正文 BM25-A 和多字段 BM25-C 对照标准融合及通用候选。
+
+### RET-06B3 融合策略审核
+
+- RET-06B3 已审核通过。保留标准 RRF，不采纳加权 RRF 或归一化分数融合。[实验报告及逐题归档](../../../evaluation/p3-ret-06b3/README.md)
+- RET-06B4 复用同快照的 VECTOR 与多字段 BM25-C，比较标准 RRF Top 20 和完整去重并集的在线重排效果，固定 Final Top 5 与 Evidence 预算 4000。
