@@ -285,4 +285,4 @@ Spring 文档为 04-transaction-boundaries-and-propagation.md。后续先确认�
 
 - UX-01 已完成工程与人工验收并提交、推送。RET-06A 以 d9b97e84dc64b0ef2d2b48737b452b7507b471f7 为基线，只读复核同题 VECTOR 作答与两次 HYBRID_RRF 拒答，并对照历史同序候选重排。当前数据库没有产品 HYBRID_RERANK Trace。
 - BM25 对向量前三块均有匹配，但全部落在 Top 20 之外。五个共同命中占据 RRF Final 5，向量前三块在 Final 首次丢失。MYSQL-02 的部分完整 Gold 区间还缺于初召回或融合池。详见 [RET-06A 诊断与 RET-06B 实验计划](ret-06a-hybrid-retrieval-diagnosis.md)。
-- RET-06B 优先分别验证词项匹配优化和单路高相关候选保留，复用 MySQL 及跨专题 Gold 与共享归档。诊断报告和记录留待审核，尚未提交。
+- RET-06B 优先分别验证词项匹配优化和单路高相关候选保留，复用 MySQL 及跨专题 Gold 与共享归档。RET-06A 诊断报告和实施记录已审核通过。
