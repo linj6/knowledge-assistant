@@ -11,6 +11,8 @@ Knowledge Assistant 是一个基于 Java / Spring AI 的个人知识库与 RAG �
 
 登录后可在「记忆」页手动管理长期记忆并开启账号总开关。总开关默认关闭。启用后，多轮问答选中的记忆可能发送给线上模型。当轮与历史回答可查看实际注入的 Memory Trace 快照。详见[长期记忆](docs/core-features.md#长期记忆)。
 
+多轮问答支持按轮覆盖检索策略及 Query Rewrite 设置。终态回答的「执行详情」可回查基础或详细 RAG Trace。 [问答配置与执行详情](docs/core-features.md#问答设置与-rag-trace)
+
 ## 工程实现
 
 项目是单 Maven 模块，使用 Java 21、Spring Boot 4.1.2、Spring AI 2.0.2、Spring Security、MyBatis 和 Flyway。Vue 前端由 Maven 构建并打包到同一 Spring Boot JAR，页面与 REST API 同源提供。PostgreSQL / pgvector 保存业务数据和向量，Elasticsearch / IK 提供关键词检索，MinIO 保存原文件，Redis 保存登录会话。版本以 [pom.xml](pom.xml) 和 [Compose 配置](compose.yaml) 为准。

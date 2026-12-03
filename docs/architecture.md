@@ -52,7 +52,11 @@ flowchart TD
     G --> H["浏览器轮询并展示结果"]
 ```
 
-已回答历史按估算 Token 预算选取。查询改写默认关闭。近轮历史用于理解追问，引用由当前轮次的检索上下文约束。轮次和引用落在 PostgreSQL，登录态落在 Redis。知识库、文档与会话使用逻辑删除，业务查询按归属和有效状态限制访问。会话历史可按知识库与标题筛选，生成中可请求取消并轮询确认终态。[会话执行器](../src/main/java/com/lnjecit/knowledge/assistant/conversation/service/TurnExecutor.java) · [RAG 源码](../src/main/java/com/lnjecit/knowledge/assistant/rag)
+查询改写默认关闭。Rewrite History 和 Generation History 分别选取并限额。证据不足的历史轮次仅向改写提供用户问题，生成与 Memory 召回仍使用当前原问题。引用由本轮实际注入的检索证据约束。轮次和引用落在 PostgreSQL，登录态落在 Redis。知识库、文档与会话使用逻辑删除，业务查询按归属和有效状态限制访问。会话历史可按知识库与标题筛选，生成中可请求取消并轮询确认终态。[会话执行器](../src/main/java/com/lnjecit/knowledge/assistant/conversation/service/TurnExecutor.java) · [RAG 源码](../src/main/java/com/lnjecit/knowledge/assistant/rag)
+
+### RAG Trace
+
+RAG 层采集 Query、Retrieval、Context、Generation、Validation 和 Overall 六阶段。Conversation 层在轮次受理时解析请求配置，终态落库后独立尝试写入 Trace。Flyway V16 新增以助手消息为主键的 JSONB 快照表。回查先校验会话与知识库归属，再按会话和助手消息读取；旧数据无需补填。Trace 写入失败保持问答终态，故障或短暂写入窗口可能出现无快照的终态消息。
 
 ## 长期记忆
 

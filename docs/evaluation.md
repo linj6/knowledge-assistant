@@ -111,3 +111,9 @@ Surefire 的两项分块评估需要本地样本清单，一项历史 LIVE 复�
 - 部分日志重复输出 `requestId`。
 - 关键词召回会误命中，并可能漏掉语义相关的同义表达。
 - 小样本 A/B 未观察到明显回答质量收益。
+
+## P3 实验与产品验收
+
+P3 已完成基线、检索、上下文和改写的对照实验。生产继续使用现行单字段 BM25、标准 RRF 和可配置的融合后重排。多字段 BM25-C 保留为后续候选，暂缓生产迁移。加权 RRF、父子分段和 Query Expansion 均未进入生产。 [P3 实施记录](archive/p3/p3-implementation.md) · [RET-06 结项](../evaluation/p3-ret-06c/README.md)
+
+MYSQL-02 的召回与证据覆盖、MYSQL-10 的退化归因、BM25-C 重排端到端质量、独立泛化和人工语义复核仍有限制。缺失历史原始归档的项目保留现有冻结材料和可复算范围。FINAL-02 工程冒烟通过，剩余人工项目经用户确认跳过并保留未验证状态。 [FINAL-02 验收记录](archive/p3/final-02-product-acceptance.md)

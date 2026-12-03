@@ -29,6 +29,14 @@
 
 会话列表 `GET /api/v1/conversations` 支持可选的 `knowledgeBaseId`。省略时跨知识库返回当前账号的有效会话，排除已删除会话和已删除知识库。可用 `keyword` 按标题做忽略大小写的字面搜索，空白关键词会被忽略。列表按最近问答活动时间和会话 ID 降序。使用 `PATCH /api/v1/conversations/{id}` 提交 `{"title":"标题"}` 可在生成期间重命名，标题去除首尾空白后须为 1～200 个字符。重命名保留问答活动时间，自动标题写入会保留手动标题。使用 `DELETE /api/v1/conversations/{id}` 可逻辑删除会话并保留消息、轮次、引用和 Memory Trace。活动轮次期间删除返回 HTTP 409。
 
+## 问答设置与 RAG Trace
+
+单轮问答、检索工作台及多轮问答缺省使用 `assistant.retrieval.default-strategy`。公共配置为 `HYBRID_RRF`，仓库 local 配置为 `VECTOR`。多轮问答可在高级设置选择策略和 Query Rewrite；省略选项时继承服务端配置。Rewrite 默认关闭。轮次受理时保存执行配置，同一轮次 ID 重试沿用首次受理结果。
+
+Query Rewrite 仅改变检索查询。改写历史包含近期已回答轮次及证据不足轮次的问题；生成历史独立筛选近期已回答轮次。首轮无可用历史时跳过改写，改写失败时使用原问题检索。
+
+终态助手消息可打开「执行详情」。BASIC 展示阶段、配置和计数；DETAILED 在此基础上显示经脱敏和限长处理的候选与模型快照，可核对实际注入的 Evidence、History 和 Memory。历史 Trace 缺失字段显示「未记录」。回查需要有权访问对应会话和知识库。无快照的消息无法回查 Trace。
+
 ## 取消与恢复
 
 同一会话只允许一个活动轮次。同一轮次 ID 和问题的重复提交读取已有状态。页面轮询查询轮次，取消会请求中断处理，再通过服务端状态确认结果。重进页面可读取已保存消息，启动时会收敛上次进程中断留下的活动轮次。生成中断后可重新发起提问。导入恢复独立于对话，Worker 按任务租约与重试规则处理遗留任务。[轮次服务](../src/main/java/com/lnjecit/knowledge/assistant/conversation/service/TurnService.java) · [轮次执行器](../src/main/java/com/lnjecit/knowledge/assistant/conversation/service/TurnExecutor.java) · [导入任务](../src/main/java/com/lnjecit/knowledge/assistant/ingestion/task)
