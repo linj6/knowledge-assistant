@@ -6,7 +6,7 @@ import { confirmDelete, copy, showError } from '../feedback';
 import { ApiError, errorMessage, request } from '../http';
 import { librariesPath, useRead, type Chunk, type Library } from '../management';
 import Markdown from '../Markdown.vue';
-import { useDetailedTrace } from '../trace';
+import { retrievalStrategies, turnRequestOptions, useDetailedTrace, useTurnPreference, type RetrievalStrategy } from '../trace';
 import TraceDetails from './TraceDetails.vue';
 import { headingLabel, isGlobal, memoryTypes, type MemoryType } from '../model';
 
@@ -31,7 +31,7 @@ type Message = Pick<Turn, 'turnId' | 'status' | 'citations' | 'memoryTrace' | 'e
     role: 'USER' | 'ASSISTANT';
     content: string | null;
 };
-type Submission = { turnId: string; question: string; detailedTrace: boolean };
+type Submission = { turnId: string; question: string; detailedTrace: boolean; strategy?: RetrievalStrategy; queryRewriteEnabled?: boolean };
 
 const path = '/api/v1/conversations';
 const route = useRoute();
@@ -51,6 +51,8 @@ const evidenceTurn = ref<Turn>();
 const selectedCitation = ref<Citation>();
 const drawer = ref(false);
 const detailedTrace = useDetailedTrace();
+const strategy = useTurnPreference('turnStrategy', retrievalStrategies);
+const rewrite = useTurnPreference('turnRewrite', ['on', 'off'] as const);
 const traceAssistantId = ref('');
 const traceDrawer = computed({
     get: () => Boolean(traceAssistantId.value),
@@ -307,7 +309,11 @@ async function send(question = draft.value) {
         showError(new Error('上次提交结果未知，请先用原问题重试。'));
         return;
     }
-    const submission = previous ?? { turnId: crypto.randomUUID(), question: text, detailedTrace: detailedTrace.value };
+    const submission: Submission = previous ?? {
+        turnId: crypto.randomUUID(),
+        question: text,
+        ...turnRequestOptions(strategy.value, rewrite.value, detailedTrace.value),
+    };
     submissions.set(current, submission);
     busy.value = true;
     try {
@@ -545,12 +551,29 @@ function enter(event: KeyboardEvent) {
                         maxlength="4000"
                         @keydown.enter="enter"
                     />
+                    <details>
+                        <summary>
+                            问答设置 · {{ strategy || '系统默认检索' }} · Rewrite {{ rewrite === 'on' ? '开启' : rewrite === 'off' ? '关闭' : '系统默认' }}
+                            · {{ detailedTrace ? '详细 Trace' : '基础 Trace' }}
+                        </summary>
+                        <div class="heading-row">
+                            <label>检索策略
+                                <el-select v-model="strategy" aria-label="检索策略" style="width: 170px">
+                                    <el-option label="系统默认" value="" />
+                                    <el-option v-for="option in retrievalStrategies" :key="option" :label="option" :value="option" />
+                                </el-select>
+                            </label>
+                            <label>Query Rewrite
+                                <el-select v-model="rewrite" aria-label="Query Rewrite" style="width: 120px">
+                                    <el-option label="系统默认" value="" />
+                                    <el-option label="开启" value="on" />
+                                    <el-option label="关闭" value="off" />
+                                </el-select>
+                            </label>
+                            <el-switch v-model="detailedTrace" aria-label="详细 Trace" active-text="详细 Trace" />
+                        </div>
+                    </details>
                     <div class="heading-row" style="justify-content: flex-end">
-                        <el-switch
-                            v-model="detailedTrace"
-                            aria-label="详细 Trace（仅影响后续问答）"
-                            active-text="详细 Trace（仅后续问答）"
-                        />
                         <el-button
                             v-if="pending"
                             :disabled="cancelling || pending.status === 'CANCEL_REQUESTED'"

@@ -182,6 +182,12 @@ class DatabaseIT {
             ConversationService conversations = context.getBean(ConversationService.class);
             ConversationRepository repository = context.getBean(ConversationRepository.class);
             RagService rag = mock(RagService.class);
+            when(rag.resolveTurnConfiguration(null, null))
+                    .thenReturn(new RagTrace.Configuration(
+                            RetrievalStrategy.HYBRID_RRF,
+                            RagTrace.ConfigurationSource.SYSTEM_DEFAULT,
+                            false,
+                            RagTrace.ConfigurationSource.SYSTEM_DEFAULT));
             TurnExecutor executor = new TurnExecutor(
                     rag,
                     repository,
@@ -197,7 +203,7 @@ class DatabaseIT {
             CountDownLatch entered = new CountDownLatch(1);
             CountDownLatch release = new CountDownLatch(1);
             RetrievalStrategy strategy = RetrievalStrategy.HYBRID_RRF;
-            when(rag.answer(eq(3L), eq(question), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any()))
+            when(rag.answerTurn(eq(3L), eq(question), any(), anyList(), anyList(), anyList(), any(), any()))
                     .thenAnswer(call -> {
                         assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                                 .isFalse();
@@ -205,8 +211,8 @@ class DatabaseIT {
                         entered.countDown();
                         assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
                         return tracedAnswer(
+                                call.getArgument(6),
                                 call.getArgument(7),
-                                call.getArgument(8),
                                 new RagAnswer(
                                         RagStatus.ANSWERED,
                                         "回答",
@@ -217,10 +223,10 @@ class DatabaseIT {
                                         null,
                                         null));
                     });
-            when(rag.answer(eq(3L), eq("无证据"), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any()))
+            when(rag.answerTurn(eq(3L), eq("无证据"), any(), anyList(), anyList(), anyList(), any(), any()))
                     .thenAnswer(call -> tracedAnswer(
+                            call.getArgument(6),
                             call.getArgument(7),
-                            call.getArgument(8),
                             new RagAnswer(
                                     RagStatus.INSUFFICIENT_EVIDENCE,
                                     null,
@@ -230,10 +236,10 @@ class DatabaseIT {
                                     false,
                                     null,
                                     null)));
-            when(rag.answer(eq(3L), eq("模型失败"), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any()))
+            when(rag.answerTurn(eq(3L), eq("模型失败"), any(), anyList(), anyList(), anyList(), any(), any()))
                     .thenAnswer(call -> tracedAnswer(
+                            call.getArgument(6),
                             call.getArgument(7),
-                            call.getArgument(8),
                             new RagAnswer(
                                     RagStatus.FAILED,
                                     null,
@@ -243,7 +249,7 @@ class DatabaseIT {
                                     false,
                                     RagError.MODEL_TIMEOUT,
                                     null)));
-            when(rag.answer(eq(3L), eq("执行异常"), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any()))
+            when(rag.answerTurn(eq(3L), eq("执行异常"), any(), anyList(), anyList(), anyList(), any(), any()))
                     .thenThrow(new IllegalStateException("private payload"));
 
             try {
@@ -315,16 +321,7 @@ class DatabaseIT {
                 assertThat(turns.submit(1L, conversationId, turnId, question).status())
                         .isEqualTo(MessageStatus.ANSWERED);
                 verify(rag, times(1))
-                        .answer(
-                                eq(3L),
-                                eq(question),
-                                isNull(),
-                                isNull(),
-                                anyList(),
-                                anyList(),
-                                anyList(),
-                                any(),
-                                any());
+                        .answerTurn(eq(3L), eq(question), any(), anyList(), anyList(), anyList(), any(), any());
 
                 UUID failedTurn = UUID.randomUUID();
                 turns.submit(1L, conversationId, failedTurn, "模型失败");
@@ -358,7 +355,7 @@ class DatabaseIT {
                 assertThat(repository.findTrace(conversationId, rejected.assistantMessageId()))
                         .isNull();
                 verify(rag, times(0))
-                        .answer(eq(3L), eq("拒绝"), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any());
+                        .answerTurn(eq(3L), eq("拒绝"), any(), anyList(), anyList(), anyList(), any(), any());
             } finally {
                 release.countDown();
                 executor.shutdown();
@@ -392,7 +389,7 @@ class DatabaseIT {
         CountDownLatch start = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         String question = "并发问题";
-        when(rag.answer(eq(3L), eq(question), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any()))
+        when(rag.answerTurn(eq(3L), eq(question), any(), anyList(), anyList(), anyList(), any(), any()))
                 .thenAnswer(call -> {
                     assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
                     return new RagAnswer(
@@ -416,7 +413,7 @@ class DatabaseIT {
                             .status())
                     .isEqualTo(MessageStatus.INSUFFICIENT_EVIDENCE);
             verify(rag, times(1))
-                    .answer(eq(3L), eq(question), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any());
+                    .answerTurn(eq(3L), eq(question), any(), anyList(), anyList(), anyList(), any(), any());
         } finally {
             release.countDown();
         }
@@ -641,7 +638,8 @@ class DatabaseIT {
             ConversationService conversations = context.getBean(ConversationService.class);
             ConversationRepository repository = context.getBean(ConversationRepository.class);
             TurnExecutor executor = mock(TurnExecutor.class);
-            when(executor.dispatch(eq(1L), eq(3L), any(), any())).thenReturn(MessageStatus.PROCESSING);
+            when(executor.dispatch(eq(1L), eq(3L), any(), any(), any(), isNull(), isNull(), any()))
+                    .thenReturn(MessageStatus.PROCESSING);
             TurnService turns = new TurnService(
                     conversations, repository, executor, context.getBean(PlatformTransactionManager.class));
 
@@ -804,6 +802,12 @@ class DatabaseIT {
             ConversationService conversations = context.getBean(ConversationService.class);
             ConversationRepository repository = context.getBean(ConversationRepository.class);
             RagService rag = mock(RagService.class);
+            when(rag.resolveTurnConfiguration(null, null))
+                    .thenReturn(new RagTrace.Configuration(
+                            RetrievalStrategy.HYBRID_RRF,
+                            RagTrace.ConfigurationSource.SYSTEM_DEFAULT,
+                            false,
+                            RagTrace.ConfigurationSource.SYSTEM_DEFAULT));
             TurnExecutor executor = new TurnExecutor(
                     rag,
                     repository,
@@ -824,13 +828,13 @@ class DatabaseIT {
                     false,
                     null,
                     null);
-            when(rag.answer(eq(3L), eq("运行中"), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any()))
+            when(rag.answerTurn(eq(3L), eq("运行中"), any(), anyList(), anyList(), anyList(), any(), any()))
                     .thenAnswer(call -> {
                         entered.countDown();
                         assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
-                        return tracedAnswer(call.getArgument(7), call.getArgument(8), answer);
+                        return tracedAnswer(call.getArgument(6), call.getArgument(7), answer);
                     });
-            when(rag.answer(eq(3L), eq("下一轮"), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any()))
+            when(rag.answerTurn(eq(3L), eq("下一轮"), any(), anyList(), anyList(), anyList(), any(), any()))
                     .thenReturn(answer);
             Long running = conversations.create(1L, 3L).getId();
             Long queued = conversations.create(1L, 3L).getId();
@@ -867,7 +871,7 @@ class DatabaseIT {
                 assertThat(awaitTurn(turns, running, nextId).status()).isEqualTo(MessageStatus.ANSWERED);
                 assertThat(turns.cancel(1L, running, nextId).status()).isEqualTo(MessageStatus.ANSWERED);
                 verify(rag, never())
-                        .answer(eq(3L), eq("排队中"), isNull(), isNull(), anyList(), anyList(), anyList(), any(), any());
+                        .answerTurn(eq(3L), eq("排队中"), any(), anyList(), anyList(), anyList(), any(), any());
             } finally {
                 release.countDown();
                 executor.shutdown();

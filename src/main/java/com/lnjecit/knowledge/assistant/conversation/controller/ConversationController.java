@@ -60,7 +60,9 @@ public class ConversationController {
                 id,
                 request.turnId(),
                 request.question(),
-                Boolean.TRUE.equals(request.detailedTrace())));
+                Boolean.TRUE.equals(request.detailedTrace()),
+                request.strategy(),
+                request.queryRewriteEnabled()));
     }
 
     @PostMapping("/{id}/turns/{turnId}/cancel")

@@ -22,7 +22,19 @@ public record RagTrace(
         Context context,
         List<ModelCall> modelCalls,
         Overall overall,
-        Map<RetrievalDiagnostics.Phase, List<CandidateText>> candidateTexts) {
+        Map<RetrievalDiagnostics.Phase, List<CandidateText>> candidateTexts,
+        Configuration configuration) {
+    public enum ConfigurationSource {
+        SYSTEM_DEFAULT,
+        USER_OVERRIDE
+    }
+
+    public record Configuration(
+            RetrievalStrategy strategy,
+            ConfigurationSource strategySource,
+            boolean queryRewriteEnabled,
+            ConfigurationSource queryRewriteSource) {}
+
     public enum Mode {
         BASIC,
         DETAILED

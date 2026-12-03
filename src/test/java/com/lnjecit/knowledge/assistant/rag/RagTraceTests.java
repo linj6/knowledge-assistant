@@ -36,6 +36,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -82,6 +83,54 @@ class RagTraceTests {
                 rewriteEnabled);
     }
 
+    @ParameterizedTest
+    @EnumSource(RetrievalStrategy.class)
+    void explicitTurnStrategyAndFalseRewriteOverrideDefaults(RetrievalStrategy strategy) {
+        RagTrace.Configuration resolved = service.resolveTurnConfiguration(strategy, false);
+        when(retrieval.search(1L, "q", List.of(strategy), RetrievalParameters.defaults()))
+                .thenReturn(List.of(result));
+        when(model.call(any(Prompt.class))).thenReturn(response(CitationValidationTests.json(true, "[\"E1\"]")));
+        AtomicReference<RagTrace> captured = new AtomicReference<>();
+        service.answerTurn(
+                1L,
+                "q",
+                resolved,
+                List.of(new HistoryTurn("past", "answer")),
+                List.of(),
+                List.of(),
+                RagTrace.Mode.BASIC,
+                captured::set);
+        verify(retrieval).search(1L, "q", List.of(strategy), RetrievalParameters.defaults());
+        verify(model).call(any(Prompt.class));
+        RagTrace trace = captured.get();
+        assertThat(trace.query().skipReason()).isEqualTo(RagTrace.RewriteSkipReason.DISABLED);
+        assertThat(trace.configuration())
+                .isEqualTo(new RagTrace.Configuration(
+                        strategy,
+                        RagTrace.ConfigurationSource.USER_OVERRIDE,
+                        false,
+                        RagTrace.ConfigurationSource.USER_OVERRIDE));
+        JsonMapper json = new JsonMapper();
+        assertThat(json.readValue(json.writeValueAsString(trace), RagTrace.class)
+                        .configuration())
+                .isEqualTo(resolved);
+        assertThat(json.readValue("{\"schemaVersion\":1,\"mode\":\"BASIC\"}", RagTrace.class)
+                        .configuration())
+                .isNull();
+    }
+
+    @Test
+    void omittedTurnOptionsUseConfiguredDefaults() {
+        assertThat(service(false).resolveTurnConfiguration(null, null))
+                .isEqualTo(new RagTrace.Configuration(
+                        RetrievalStrategy.HYBRID_RRF,
+                        RagTrace.ConfigurationSource.SYSTEM_DEFAULT,
+                        false,
+                        RagTrace.ConfigurationSource.SYSTEM_DEFAULT));
+        assertThat(service.resolveTurnConfiguration(null, null).queryRewriteEnabled())
+                .isTrue();
+    }
+
     @Test
     void basicEvaluationCapturesAllStagesWithoutDetailedPayload() {
         when(model.call(any(Prompt.class))).thenReturn(response(CitationValidationTests.json(true, "[\"E1\"]")));
@@ -111,11 +160,12 @@ class RagTraceTests {
         String answer = CitationValidationTests.json(true, "[\"E1\"]");
         when(model.call(any(Prompt.class))).thenReturn(response(rewrite), response(answer));
         AtomicReference<RagTrace> captured = new AtomicReference<>();
-        service.answer(
+        RagService disabledByDefault = service(false);
+        disabledByDefault.answerTurn(
                 1L,
                 "original question",
-                null,
-                null,
+                disabledByDefault.resolveTurnConfiguration(null, true),
+                List.of(new HistoryTurn("past", "answer")),
                 List.of(new HistoryTurn("past", "answer")),
                 List.of(new RecalledMemory(7L, MemoryType.BACKGROUND, "profile")),
                 RagTrace.Mode.DETAILED,
@@ -126,6 +176,12 @@ class RagTraceTests {
         RagTrace trace = captured.get();
         assertThat(trace.captureFailures()).isEmpty();
         assertThat(trace.query().effective()).isEqualTo("rewritten question");
+        assertThat(trace.configuration())
+                .isEqualTo(new RagTrace.Configuration(
+                        RetrievalStrategy.HYBRID_RRF,
+                        RagTrace.ConfigurationSource.SYSTEM_DEFAULT,
+                        true,
+                        RagTrace.ConfigurationSource.USER_OVERRIDE));
         verifyDetailedSearch("rewritten question");
         JsonMapper json = new JsonMapper();
         JsonNode rewritten =

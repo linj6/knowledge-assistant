@@ -109,6 +109,42 @@ public class RagService {
         return queryRewriteEnabled;
     }
 
+    public RagTrace.Configuration resolveTurnConfiguration(RetrievalStrategy strategy, Boolean rewriteEnabled) {
+        return new RagTrace.Configuration(
+                strategy == null ? defaultStrategy : strategy,
+                strategy == null
+                        ? RagTrace.ConfigurationSource.SYSTEM_DEFAULT
+                        : RagTrace.ConfigurationSource.USER_OVERRIDE,
+                rewriteEnabled == null ? queryRewriteEnabled : rewriteEnabled,
+                rewriteEnabled == null
+                        ? RagTrace.ConfigurationSource.SYSTEM_DEFAULT
+                        : RagTrace.ConfigurationSource.USER_OVERRIDE);
+    }
+
+    public RagAnswer answerTurn(
+            Long knowledgeBaseId,
+            String question,
+            RagTrace.Configuration configuration,
+            List<HistoryTurn> rewriteHistory,
+            List<HistoryTurn> generationHistory,
+            List<RecalledMemory> memory,
+            RagTrace.Mode mode,
+            Consumer<RagTrace> traceConsumer) {
+        Observation observation = new Observation(mode);
+        observation.configuration = configuration;
+        observation.capture.configuration(configuration);
+        return run(
+                knowledgeBaseId,
+                question,
+                configuration.strategy(),
+                null,
+                rewriteHistory,
+                generationHistory,
+                memory,
+                observation,
+                traceConsumer);
+    }
+
     /** 共用执行流程，并在成功、失败或取消离开时交付本轮快照。 */
     public RagAnswer answer(
             Long knowledgeBaseId,
@@ -257,6 +293,7 @@ public class RagService {
     private static final class Observation {
         private final RagTraceCapture capture;
         private RagTrace trace;
+        private RagTrace.Configuration configuration;
 
         private Observation(RagTrace.Mode mode) {
             capture = new RagTraceCapture(mode);
@@ -297,7 +334,11 @@ public class RagService {
         // 改写结果只用于检索，生成仍接收原始问题和会话历史。
         RagTraceCapture capture = observation.capture;
         capture.query(new RagTrace.Query(question, null, null));
-        String retrievalQuery = capture.measure(Phase.QUERY, () -> retrievalQuery(question, rewriteHistory, capture));
+        boolean rewriteEnabled = observation.configuration == null
+                ? queryRewriteEnabled
+                : observation.configuration.queryRewriteEnabled();
+        String retrievalQuery =
+                capture.measure(Phase.QUERY, () -> retrievalQuery(question, rewriteHistory, rewriteEnabled, capture));
         capture.retrieval(new RagTrace.Retrieval(requested, resolved, null, List.of()));
         // timed 在进入检索前检查取消，包括改写刚完成时收到的取消。
         RetrievalResult result = timed("RETRIEVAL", capture, Phase.RETRIEVAL, () -> (capture.detailed()
@@ -383,12 +424,13 @@ public class RagService {
         }
     }
 
-    private String retrievalQuery(String question, List<HistoryTurn> history, RagTraceCapture capture) {
+    private String retrievalQuery(
+            String question, List<HistoryTurn> history, boolean rewriteEnabled, RagTraceCapture capture) {
         QueryRewriter.Status status = QueryRewriter.Status.SKIPPED;
         String query = question;
         long elapsedMillis = 0;
         RagTrace.RewriteSkipReason skipReason = null;
-        if (!queryRewriteEnabled) {
+        if (!rewriteEnabled) {
             skipReason = RagTrace.RewriteSkipReason.DISABLED;
         } else if (history.isEmpty()) {
             skipReason = RagTrace.RewriteSkipReason.EMPTY_HISTORY;
@@ -402,7 +444,7 @@ public class RagService {
         try {
             log.info(
                     "stage=QUERY_REWRITE enabled={} status={} elapsedMillis={} originalLength={} retrievalLength={}",
-                    queryRewriteEnabled,
+                    rewriteEnabled,
                     status,
                     elapsedMillis,
                     question.length(),

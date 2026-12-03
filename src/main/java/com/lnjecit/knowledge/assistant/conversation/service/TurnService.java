@@ -10,6 +10,7 @@ import com.lnjecit.knowledge.assistant.conversation.entity.MessageStatus;
 import com.lnjecit.knowledge.assistant.conversation.repository.ConversationRepository;
 import com.lnjecit.knowledge.assistant.rag.RagService;
 import com.lnjecit.knowledge.assistant.rag.trace.RagTrace;
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -45,6 +46,17 @@ public class TurnService {
 
     public TurnResponse.Accepted submit(
             long userId, Long conversationId, UUID turnId, String question, boolean detailedTrace) {
+        return submit(userId, conversationId, turnId, question, detailedTrace, null, null);
+    }
+
+    public TurnResponse.Accepted submit(
+            long userId,
+            Long conversationId,
+            UUID turnId,
+            String question,
+            boolean detailedTrace,
+            RetrievalStrategy strategy,
+            Boolean queryRewriteEnabled) {
         RagService.validateQuestion(question);
         Submission result;
         try {
@@ -62,10 +74,15 @@ public class TurnService {
         // 只有创建这轮消息的请求会在事务提交后投递任务。
         MessageStatus status = result.turn().status();
         if (result.knowledgeBaseId() != null) {
-            status = detailedTrace
-                    ? executor.dispatch(
-                            userId, result.knowledgeBaseId(), conversationId, result.turn(), RagTrace.Mode.DETAILED)
-                    : executor.dispatch(userId, result.knowledgeBaseId(), conversationId, result.turn());
+            status = executor.dispatch(
+                    userId,
+                    result.knowledgeBaseId(),
+                    conversationId,
+                    result.turn(),
+                    detailedTrace ? RagTrace.Mode.DETAILED : RagTrace.Mode.BASIC,
+                    strategy,
+                    queryRewriteEnabled,
+                    trace -> {});
         }
         return new TurnResponse.Accepted(turnId, status);
     }

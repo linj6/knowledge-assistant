@@ -29,6 +29,7 @@ import com.lnjecit.knowledge.assistant.infrastructure.web.ApiJacksonConfiguratio
 import com.lnjecit.knowledge.assistant.knowledge.entity.KnowledgeBase;
 import com.lnjecit.knowledge.assistant.knowledge.repository.KnowledgeBaseRepository;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -73,13 +74,29 @@ class ConversationApiTests {
     }
 
     @Test
+    void passesExplicitTurnOptionsIncludingFalse() throws Exception {
+        UUID turnId = UUID.randomUUID();
+        when(turns.submit(42L, ID, turnId, "q", true, RetrievalStrategy.BM25, false))
+                .thenReturn(new TurnResponse.Accepted(turnId, MessageStatus.PROCESSING));
+        mvc.perform(post(PATH + "/" + ID + "/turns")
+                        .contentType("application/json")
+                        .content(
+                                """
+                {"turnId":"%s","question":"q","detailedTrace":true,"strategy":"BM25","queryRewriteEnabled":false}
+                """
+                                        .formatted(turnId)))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.status").value("PROCESSING"));
+    }
+
+    @Test
     void submitsAndQueriesTurnUsingCurrentUser() throws Exception {
         UUID turnId = UUID.randomUUID();
         String path = PATH + "/" + ID + "/turns";
         String body = """
                 {"turnId":"%s","question":"原始问题"}
                 """.formatted(turnId);
-        when(turns.submit(42L, ID, turnId, "原始问题", false))
+        when(turns.submit(42L, ID, turnId, "原始问题", false, null, null))
                 .thenReturn(new TurnResponse.Accepted(turnId, MessageStatus.PROCESSING))
                 .thenThrow(new BusinessException(CommonErrorCode.TURN_ID_CONFLICT));
         when(turns.get(42L, ID, turnId))

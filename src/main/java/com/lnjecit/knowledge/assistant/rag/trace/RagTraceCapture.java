@@ -241,7 +241,14 @@ public final class RagTraceCapture {
                 context,
                 List.copyOf(calls),
                 overall,
-                Map.copyOf(candidates));
+                Map.copyOf(candidates),
+                configuration);
+    }
+
+    private RagTrace.Configuration configuration;
+
+    public void configuration(RagTrace.Configuration value) {
+        this.configuration = value;
     }
 
     private static RagTrace.State state(RuntimeException error) {

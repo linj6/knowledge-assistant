@@ -206,11 +206,16 @@ class AuthBusinessHttpTests {
                         .formatted(turnId);
         RagService rag = app.getBean(RagService.class);
         RetrievalStrategy strategy = RetrievalStrategy.HYBRID_RRF;
-        when(rag.answer(
+        RagTrace.Configuration configuration = new RagTrace.Configuration(
+                strategy,
+                RagTrace.ConfigurationSource.SYSTEM_DEFAULT,
+                false,
+                RagTrace.ConfigurationSource.SYSTEM_DEFAULT);
+        when(rag.resolveTurnConfiguration(null, null)).thenReturn(configuration);
+        when(rag.answerTurn(
                         eq(Long.valueOf(aliceKb)),
                         eq("missing evidence"),
-                        eq(null),
-                        eq(null),
+                        eq(configuration),
                         eq(List.of()),
                         eq(List.of()),
                         eq(List.of()),
@@ -219,8 +224,8 @@ class AuthBusinessHttpTests {
                 .thenAnswer(call -> {
                     RagAnswer answer = new RagAnswer(
                             RagStatus.INSUFFICIENT_EVIDENCE, null, List.of(), strategy, strategy, false, null, null);
-                    Consumer<RagTrace> capture = call.getArgument(8);
-                    capture.accept(new RagTraceCapture(call.getArgument(7)).snapshot(answer, null, System.nanoTime()));
+                    Consumer<RagTrace> capture = call.getArgument(7);
+                    capture.accept(new RagTraceCapture(call.getArgument(6)).snapshot(answer, null, System.nanoTime()));
                     return answer;
                 });
         assertThat(send(app, "POST", path + "/turns", aliceSession, aliceToken, body)
@@ -270,11 +275,10 @@ class AuthBusinessHttpTests {
                         .statusCode())
                 .isEqualTo(202);
         verify(rag)
-                .answer(
+                .answerTurn(
                         eq(Long.valueOf(aliceKb)),
                         eq("missing evidence"),
-                        eq(null),
-                        eq(null),
+                        eq(configuration),
                         eq(List.of()),
                         eq(List.of()),
                         eq(List.of()),

@@ -2,11 +2,15 @@
 import { computed } from 'vue';
 import { headingLabel, isGlobal, memoryTypes, type MemoryType } from '../model';
 import type { RagTrace } from '../trace';
-import { contextText, readContextSnapshot } from '../trace-context';
+import { contextText, readContextSnapshot, readRewriteHistory } from '../trace-context';
 import TraceText from './TraceText.vue';
 
 const props = defineProps<{ trace: RagTrace }>();
 defineEmits<{ model: [] }>();
+const rewrite = computed(() => props.trace.modelCalls.find(call => call.phase === 'QUERY'));
+const rewriteHistory = computed(() => readRewriteHistory(
+    rewrite.value?.messages?.find(message => message.role === 'USER')?.content,
+));
 const generation = computed(() => props.trace.modelCalls.find((call) => call.phase === 'GENERATION'));
 const userMessage = computed(() => generation.value?.messages?.find((message) => message.role === 'USER')?.content);
 const snapshot = computed(() => readContextSnapshot(userMessage.value));
@@ -85,7 +89,19 @@ const memories = computed(() => {
     </section>
 
     <section class="trace-context">
-        <h4>History</h4>
+        <h4>Rewrite History</h4>
+        <p>用于改写检索查询 · 注入 {{ rewrite?.injectedHistory ?? '未记录' }} / 可用 {{ rewrite?.availableHistory ?? '未记录' }} 轮</p>
+        <article v-for="(entry, index) in rewriteHistory" :key="index" class="surface evidence">
+            <strong>历史轮次 {{ index + 1 }}</strong>
+            <TraceText v-if="contextText(entry.question)" label="用户问题快照" :snapshot="contextText(entry.question)!" />
+            <TraceText v-if="contextText(entry.answer)" label="助手回答快照" :snapshot="contextText(entry.answer)!" />
+        </article>
+        <p v-if="rewrite && !rewriteHistory" class="muted">改写历史正文快照不可用。</p>
+    </section>
+
+    <section class="trace-context">
+        <h4>Generation History</h4>
+        <p>用于生成回答</p>
         <p v-if="generation">注入 {{ generation.injectedHistory }} / 可用 {{ generation.availableHistory }} 轮</p>
         <article v-for="(entry, index) in history" :key="index" class="surface evidence">
             <strong>历史轮次 {{ index + 1 }}</strong>

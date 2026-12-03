@@ -274,3 +274,9 @@ Spring 文档为 04-transaction-boundaries-and-propagation.md。后续先确认�
 - 将现存的 5 份 QUERY-02／02A 文件移至 Git 忽略的 `.local/evaluation/`，同步现行 Runner 和复算脚本。隔离验证 Maven clean 后归档哨兵哈希一致。原始历史归档未找到可核验备份，完整请求、响应、排序和哈希的复验缺口作为已知限制保留。
 - 首轮两项错误由显式 RET-01／02 复算读取缺失的 BASELINE-01B 原始包触发。定向验证确认默认跳过历史复算，显式启用后报告缺失路径和恢复提示。审查 FINAL-01 四个测试文件，现有断言强度未下降。
 - FINAL-01 工程通过项沿用首轮和定向复验记录。FINAL-01A Runner 定向验证 10 通过、7 跳过、0 错误；M4 冻结离线、P3 Baseline、QUERY-02A 预检及共享 RET-01／02 指标聚合通过。完整原始归档复算有待备份恢复。**READY FOR FINAL-02**，改动留待审核。 [验收结果与限制](final-01-engineering-acceptance.md#final-01a-收尾)
+
+
+### UX-01 问答配置与 Trace
+
+- FINAL-01A 工程验收已完成，FINAL-02 人工验收仍待执行。按产品体验调整剩余顺序，先完成 UX-01 并审阅改动，再开展 RET-06 混合检索质量优化。
+- 多轮问答新增按轮次覆盖检索策略和 Query Rewrite 的设置，沿用详细 Trace 开关。服务端在任务投递前确定生效值和来源，Trace 复用原有 JSONB。协议、验证和 [UX-01 人工验收清单](ux-01-implementation.md#人工验收清单) 见 [实施报告](ux-01-implementation.md)。

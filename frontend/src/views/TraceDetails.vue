@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ElTabs, ElTabPane } from 'element-plus';
-import { ref, toRef, watch } from 'vue';
+import { computed, ref, toRef, watch } from 'vue';
 import { useTrace } from '../trace';
 import TraceCandidates from './TraceCandidates.vue';
 import TraceContext from './TraceContext.vue';
@@ -9,8 +9,15 @@ import TraceText from './TraceText.vue';
 const props = defineProps<{ path: string }>();
 const { trace, state, error, reload } = useTrace(toRef(props, 'path'));
 const tab = ref('overview');
+const evidenceCount = computed(() => {
+    const current = trace.value;
+    if (!current?.context || current.captureFailures.includes('GENERATION')) return '未记录';
+    return current.modelCalls.some(call => call.phase === 'GENERATION') ? current.context.evidence.length : 0;
+});
 watch(() => props.path, () => (tab.value = 'overview'));
 
+const sources: Record<string, string> = { SYSTEM_DEFAULT: '系统默认', USER_OVERRIDE: '用户显式选择' };
+const skipReasons: Record<string, string> = { DISABLED: '配置关闭', EMPTY_HISTORY: '无可用改写历史' };
 const phases = {
     QUERY: '问题处理',
     RETRIEVAL: '检索',
@@ -51,6 +58,19 @@ const states: Record<string, string> = {
                 <p v-if="trace.overall.error || trace.overall.failureType">
                     异常 {{ [trace.overall.error, trace.overall.failureType].filter(Boolean).join(' · ') }}
                 </p>
+                <p>生效检索配置 {{ trace.configuration?.strategy ?? trace.retrieval?.strategy ?? '未记录' }}
+                    · 来源 {{ sources[trace.configuration?.strategySource ?? ''] ?? '未记录' }}</p>
+                <p>生效 Rewrite 配置 {{ trace.configuration?.queryRewriteEnabled == null ? '未记录' : trace.configuration.queryRewriteEnabled ? '开启' : '关闭' }}
+                    · 来源 {{ sources[trace.configuration?.queryRewriteSource ?? ''] ?? '未记录' }}</p>
+                <p>实际检索 {{ trace.retrieval?.diagnostics?.actualStrategy ?? '未记录' }}
+                    · Query Rewrite {{ trace.query?.rewriteStatus ?? '未记录' }}</p>
+                <p>
+                    <span v-for="stage in trace.retrieval?.diagnostics?.stages" :key="stage.phase">
+                        {{ stage.phase }} {{ stage.candidateCount ?? stage.candidates.length }} 条 ·
+                    </span>
+                    Final {{ trace.retrieval?.diagnostics ? trace.retrieval.finalChunkIds.length : '未记录' }}
+                    · 实际 Evidence {{ evidenceCount }}
+                </p>
                 <ul>
                     <li v-for="(label, phase) in phases" :key="phase">
                         {{ label }} · {{ states[trace.stages[phase]?.state] ?? '未记录' }}
@@ -64,10 +84,14 @@ const states: Record<string, string> = {
             <el-tab-pane label="检索" name="retrieval" lazy>
                 <div v-if="trace.query" class="evidence">
                     <strong>原始问题</strong><pre>{{ trace.query.original }}</pre>
-                    <strong>生效查询（{{ trace.query.rewriteStatus }}）</strong>
+                    <p>Rewrite 状态 {{ trace.query.rewriteStatus ?? '未记录' }}
+                        <span v-if="trace.query.rewriteStatus === 'SKIPPED'"> · 跳过原因 {{ skipReasons[trace.query.skipReason ?? ''] ?? '未记录' }}</span>
+                    </p>
+                    <strong>生效查询</strong>
                     <pre>{{ trace.query.effective ?? '未记录' }}</pre>
                     <span v-if="[trace.query.original, trace.query.effective].some(text => text?.includes('[REDACTED]'))" class="pill">已脱敏</span>
                 </div>
+                <p v-else class="muted">未记录问题处理信息。</p>
                 <template v-if="trace.retrieval">
                     <p>请求策略 {{ trace.retrieval.strategy }} · 实际策略 {{ trace.retrieval.diagnostics?.actualStrategy ?? '未记录' }}</p>
                     <p v-if="trace.retrieval.diagnostics?.status">检索状态 {{ trace.retrieval.diagnostics.status }}</p>
@@ -93,6 +117,8 @@ const states: Record<string, string> = {
                 <p v-if="!trace.modelCalls.length" class="muted">未记录模型调用。</p>
                 <article v-for="(call, index) in trace.modelCalls" :key="index" class="surface evidence">
                     <strong>{{ phases[call.phase] }} · {{ call.model || '模型未记录' }}</strong>
+                    <p v-if="call.phase === 'QUERY' || call.phase === 'GENERATION'">{{ call.phase === 'QUERY' ? 'Rewrite History · 用于改写检索查询' : 'Generation History · 用于生成回答' }}
+                        · 注入 {{ call.injectedHistory ?? '未记录' }} / 可用 {{ call.availableHistory ?? '未记录' }} 轮</p>
                     <p>Prompt {{ call.promptVersion || '未记录' }} · {{ states[call.state] }} · {{ call.elapsedMillis }} ms</p>
                     <p v-if="call.usage">Usage · 输入 {{ call.usage.inputTokens ?? '—' }} · 输出 {{ call.usage.outputTokens ?? '—' }} · 合计 {{ call.usage.totalTokens ?? '—' }} Token</p>
                     <p v-else class="muted">Usage 未记录。</p>

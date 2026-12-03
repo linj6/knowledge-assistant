@@ -28,7 +28,13 @@ export type RagTrace = {
     mode: 'BASIC' | 'DETAILED';
     stages: Record<Phase, Stage>;
     captureFailures: Phase[];
-    query: { original: string; effective: string | null; rewriteStatus: string } | null;
+    configuration?: {
+        strategy: string;
+        strategySource: string;
+        queryRewriteEnabled: boolean;
+        queryRewriteSource: string;
+    } | null;
+    query: { original: string; effective: string | null; rewriteStatus: string | null; skipReason?: string | null } | null;
     retrieval: {
         strategy: string;
         parameters: Record<string, unknown>;
@@ -37,7 +43,7 @@ export type RagTrace = {
             actualStrategy: string | null;
             snapshotHash: string | null;
             error: string | null;
-            stages: { phase: string; elapsedMillis: Id; candidates: Candidate[] }[];
+            stages: { phase: string; elapsedMillis: Id; candidateCount?: number; candidates: Candidate[] }[];
         } | null;
         finalChunkIds: Id[];
     } | null;
@@ -53,6 +59,36 @@ export type RagTrace = {
     candidateSources?: Record<string, { filename: string; headingPath: string | null }>;
     candidateTexts: Record<string, { chunkId: Id; content: TraceText }[]>;
 };
+
+export const retrievalStrategies = ['VECTOR', 'BM25', 'HYBRID_RRF', 'HYBRID_RERANK'] as const;
+export type RetrievalStrategy = typeof retrievalStrategies[number];
+
+export function useTurnPreference<T extends string>(name: string, options: readonly T[]) {
+    const preference = ref<T | ''>('');
+    const key = 'knowledge-assistant.' + name;
+    try {
+        const saved = localStorage.getItem(key);
+        preference.value = options.find(option => option === saved) ?? '';
+    } catch {
+        // 持久化不可用时仍保留本页选择。
+    }
+    watch(preference, value => {
+        try {
+            localStorage.setItem(key, value);
+        } catch {
+            // 保留本页选择。
+        }
+    });
+    return preference;
+}
+
+export function turnRequestOptions(strategy: RetrievalStrategy | '', rewrite: 'on' | 'off' | '', detailedTrace: boolean) {
+    return {
+        detailedTrace,
+        strategy: strategy || undefined,
+        queryRewriteEnabled: rewrite === '' ? undefined : rewrite === 'on',
+    };
+}
 
 const preferenceKey = 'knowledge-assistant.detailedTrace';
 

@@ -25,6 +25,17 @@ export function readContextSnapshot(snapshot?: TraceText) {
     return { state: 'invalid' } as const;
 }
 
+export function readRewriteHistory(snapshot?: TraceText) {
+    if (!snapshot || snapshot.truncated) return undefined;
+    try {
+        const value: unknown = JSON.parse(snapshot.value);
+        if (isEntry(value) && Array.isArray(value.history)) return value.history.filter(isEntry);
+    } catch {
+        // 无法拆分的正文可在模型页签查看。
+    }
+    return undefined;
+}
+
 export function contextText(value: unknown): TraceText | undefined {
     return typeof value === 'string' ? { value, truncated: false } : undefined;
 }

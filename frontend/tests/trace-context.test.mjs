@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { contextText, readContextSnapshot } from '../src/trace-context.ts';
+import { contextText, readContextSnapshot, readRewriteHistory } from '../src/trace-context.ts';
 
 const read = (value) => readContextSnapshot({ value: JSON.stringify(value), truncated: false });
 
@@ -32,4 +32,12 @@ test('reports missing, truncated and invalid snapshots without guessing their co
     assert.equal(readContextSnapshot({ value: '{"question":[REDACTED]}', truncated: false }).state, 'invalid');
     assert.equal(read({ question: 'rewrite query', history: [] }).state, 'invalid');
     assert.equal(contextText(null), undefined);
+});
+
+test('reads rewrite history from the user message snapshot when its body is available', () => {
+    const history = [{ question: 'past [REDACTED]', answer: '' }];
+    const snapshot = { value: JSON.stringify({ question: 'follow-up', history }), truncated: false };
+    assert.deepEqual(readRewriteHistory(snapshot), history);
+    assert.equal(readRewriteHistory({ ...snapshot, truncated: true }), undefined);
+    assert.equal(readRewriteHistory(), undefined);
 });

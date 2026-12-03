@@ -14,6 +14,7 @@ import com.lnjecit.knowledge.assistant.rag.RagService;
 import com.lnjecit.knowledge.assistant.rag.model.RagAnswer;
 import com.lnjecit.knowledge.assistant.rag.trace.RagTrace;
 import com.lnjecit.knowledge.assistant.rag.trace.RagTraceCapture;
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
@@ -93,9 +94,31 @@ public class TurnExecutor {
             TurnResponse turn,
             RagTrace.Mode mode,
             Consumer<RagTrace> traceConsumer) {
+        return dispatch(userId, knowledgeBaseId, conversationId, turn, mode, null, null, traceConsumer);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public synchronized MessageStatus dispatch(
+            long userId,
+            Long knowledgeBaseId,
+            Long conversationId,
+            TurnResponse turn,
+            RagTrace.Mode mode,
+            RetrievalStrategy strategy,
+            Boolean rewriteEnabled,
+            Consumer<RagTrace> traceConsumer) {
+        // 受理时解析本轮配置，排队及运行期间使用同一份快照。
+        RagTrace.Configuration configuration = rag.resolveTurnConfiguration(strategy, rewriteEnabled);
         Long assistantId = turn.assistantMessageId();
         TurnTask task = new TurnTask(
-                userId, knowledgeBaseId, conversationId, turn, RequestIdContext.current(), mode, traceConsumer);
+                userId,
+                knowledgeBaseId,
+                conversationId,
+                turn,
+                RequestIdContext.current(),
+                mode,
+                configuration,
+                traceConsumer);
         // 投递与取消互斥。取消先于投递时，由提交请求保留本轮的采集模式。
         MessageStatus status = repository.turnStatus(assistantId);
         if (status == MessageStatus.CANCEL_REQUESTED && finishCancellation(assistantId)) {
@@ -179,6 +202,7 @@ public class TurnExecutor {
         private final TurnResponse turn;
         private final String requestId;
         private final RagTrace.Mode mode;
+        private final RagTrace.Configuration configuration;
         private final Consumer<RagTrace> traceConsumer;
         private final long submitted = System.nanoTime();
         private RagTrace trace;
@@ -191,6 +215,7 @@ public class TurnExecutor {
                 TurnResponse turn,
                 String requestId,
                 RagTrace.Mode mode,
+                RagTrace.Configuration configuration,
                 Consumer<RagTrace> traceConsumer) {
             this.userId = userId;
             this.knowledgeBaseId = knowledgeBaseId;
@@ -198,6 +223,7 @@ public class TurnExecutor {
             this.turn = turn;
             this.requestId = requestId;
             this.mode = mode;
+            this.configuration = configuration;
             this.traceConsumer = traceConsumer;
         }
 
@@ -209,7 +235,9 @@ public class TurnExecutor {
         private void finishWithoutRag(RuntimeException failure) {
             if (trace != null) return;
             try {
-                deliverTrace(new RagTraceCapture(mode).snapshot(null, failure, submitted));
+                RagTraceCapture capture = new RagTraceCapture(mode);
+                capture.configuration(configuration);
+                deliverTrace(capture.snapshot(null, failure, submitted));
             } catch (RuntimeException captureFailure) {
                 // 未进入 RAG 的轮次也沿用同一 Trace 结构，采集故障不影响轮次终态。
             }
@@ -235,7 +263,8 @@ public class TurnExecutor {
                     trace.context(),
                     trace.modelCalls(),
                     new RagTrace.Overall(null, null, CancellationException.class.getSimpleName(), 0),
-                    trace.candidateTexts());
+                    trace.candidateTexts(),
+                    trace.configuration());
             persistTrace(turn.assistantMessageId(), MessageStatus.CANCELLED, cancelled);
         }
 
@@ -292,7 +321,7 @@ public class TurnExecutor {
             ModelCallCancellation.checkpoint();
             List<HistoryTurn> generationHistory = historyService.select(task.conversationId, turn.turnId());
             ModelCallCancellation.checkpoint();
-            List<HistoryTurn> rewriteHistory = rag.isQueryRewriteEnabled()
+            List<HistoryTurn> rewriteHistory = task.configuration.queryRewriteEnabled()
                     ? historyService.selectForRewrite(task.conversationId, turn.turnId())
                     : List.of();
             ModelCallCancellation.checkpoint();
@@ -308,11 +337,10 @@ public class TurnExecutor {
                 memory = List.of();
             }
             ModelCallCancellation.checkpoint();
-            RagAnswer answer = rag.answer(
+            RagAnswer answer = rag.answerTurn(
                     task.knowledgeBaseId,
                     turn.question(),
-                    null,
-                    null,
+                    task.configuration,
                     rewriteHistory,
                     generationHistory,
                     memory,
