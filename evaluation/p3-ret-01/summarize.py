@@ -5,7 +5,7 @@ from pathlib import Path
 from statistics import mean
 
 output = Path('evaluation/p3-ret-01')
-replay = Path('target/evaluation/p3-ret-01/replay.json')
+replay = Path('.local/evaluation/p3-ret-01/replay.json')
 data = json.loads(replay.read_bytes())
 baseline = json.loads(Path('evaluation/p3-baseline-01b/results.json').read_bytes())
 data['sourceCommit'] = '8192d098637558a89874fd9ffe6682ed0a926193'

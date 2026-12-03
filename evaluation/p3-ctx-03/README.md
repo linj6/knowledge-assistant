@@ -6,7 +6,7 @@ CTX-03 审核通过，维持现行生产配置。12 题中，相邻补充没有�
 
 使用 RET-03 的六个指定 MySQL VECTOR B 样本和 RET-05 的六个跨专题 VECTOR B 样本。基线 Final 5、Evidence 4,000 估算 Token、16,000 UTF-16 字符。空 History 和 Memory，使用历史生产 v1 请求。Python 重放复用既有 P3 Runner 的冻结请求、候选身份与区间评分归档，逐题核对原始归档哈希、实际 Evidence ID、完整 User 字符串、请求输入估算、Final 与实际 Context 的 Recall/CEC。对照组使用同一序列化和整块贪心判断；变体仅在离线重放中执行。
 
-只读查询已运行的 PostgreSQL，从冻结清单指定的 PUBLISHED 版本取得 Chunk，核对入样文档的身份、窗口数、重叠文本和重建全文 SHA-256，并逐字核对 Gold 引文。相邻顺序按同一版本内原文起点确定。可从仓库根目录执行 `python evaluation/p3-ctx-03/replay.py`。首次使用本地已运行的数据库，后续复用 `target/evaluation/p3-ctx-03-chunks.json`。逐题入选正文、引用源区间、候选与预算存于 [results.json](results.json)。
+只读查询已运行的 PostgreSQL，从冻结清单指定的 PUBLISHED 版本取得 Chunk，核对入样文档的身份、窗口数、重叠文本和重建全文 SHA-256，并逐字核对 Gold 引文。相邻顺序按同一版本内原文起点确定。可从仓库根目录执行 `python evaluation/p3-ctx-03/replay.py`。首次使用本地已运行的数据库，后续复用 `.local/evaluation/p3-ctx-03-chunks.json`。逐题入选正文、引用源区间、候选与预算存于 [results.json](results.json)。
 
 ## 离线结果
 

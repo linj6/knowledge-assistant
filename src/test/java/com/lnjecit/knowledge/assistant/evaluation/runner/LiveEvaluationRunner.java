@@ -74,11 +74,11 @@ public final class LiveEvaluationRunner {
             if (!authorizeEmbedding && strategies.stream().anyMatch(s -> s != RetrievalStrategy.BM25))
                 throw new IllegalArgumentException(
                         "AUTHORIZATION_REQUIRED: VECTOR/HYBRID_RRF 需要 --authorize-embedding-cost");
-            Path root = Path.of("target/evaluation").toAbsolutePath().normalize();
+            Path root = Path.of(".local/evaluation").toAbsolutePath().normalize();
             Path target = output.toAbsolutePath().normalize();
             if (!target.getParent().equals(root)
                     || !target.getFileName().toString().startsWith("m4-c02-live-"))
-                throw new IllegalArgumentException("OUTPUT_ERROR: 输出须为 target/evaluation/m4-c02-live-* 独立目录");
+                throw new IllegalArgumentException("OUTPUT_ERROR: 输出须为 .local/evaluation/m4-c02-live-* 独立目录");
         }
     }
 
@@ -118,7 +118,7 @@ public final class LiveEvaluationRunner {
                         Integer.parseInt(p[3]),
                         Integer.parseInt(p[4])),
                 authorized,
-                Path.of(values.getOrDefault("--output", "target/evaluation/m4-c02-live-v1")));
+                Path.of(values.getOrDefault("--output", ".local/evaluation/m4-c02-live-v1")));
     }
 
     public static void main(String[] args) throws Exception {

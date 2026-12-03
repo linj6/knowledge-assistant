@@ -41,7 +41,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 class P3Ret03Tests {
-    private static final Path OUTPUT = Path.of("target/evaluation/p3-ret-03");
+    private static final Path OUTPUT = Path.of(".local/evaluation/p3-ret-03");
 
     private record Variant(String name, int topK, int budget) {}
 

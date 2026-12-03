@@ -209,3 +209,68 @@ Spring 文档为 04-transaction-boundaries-and-propagation.md。后续先确认�
 - [QUERY-02A](../../../evaluation/p3-query-02a/README.md)审核通过。归档冻结证据、候选实现、三例实际生成对照及待独立人工确认的标注。生成侧附加 `retrievalQuery` 在 RAG-Q04 恢复了指代，但新增 RR 快照创建时点错误，候选不采纳。两道对照题核心回答持平。
 - RAG-Q04 在启用 Rewrite 时的应用层历史主题丢失已修复。生成仍缺少稳定的指代承接，注入证据能支撑有限的机制概述，事务生命周期细节及最终回答质量仍有限。
 - 暂不实施 QUERY-03 和 QUERY-04。QUERY-05 产品验收并入 P3.5，与 CTX-04 一并核对真实链路。
+
+## P3.5 最终验收方案（待审核）
+
+本节是验收计划。下文引用的历史通过项保留原验证范围。P3.5 的全量工程回归、真实登录态产品验收及独立人工复核均待执行。
+
+### 能力与配置盘点
+
+| 阶段 | 已落地或已完成的验证 | 保留限制与未采纳方案 |
+| --- | --- | --- |
+| P3.1 | 六阶段 Trace 覆盖 Query、检索、Context、生成、校验和 Overall。V16 按助手消息存储 JSONB，归属检查沿用会话和知识库权限。问答页提供基础／详细模式、实际候选和注入内容、模型输入输出、缺失及截断提示。10 道 MySQL 题及发布快照、原文区间、基线和复算入口已归档。 | 单轮 Trace 生命周期限于当次执行。详细开关默认关，按浏览器保存，只影响新提交。已有只读数据库核验及浏览器真实响应回放，真实登录态 HTTP 回查仍待验收。 [BASELINE-01A](../../../evaluation/p3-baseline-01a/README.md) · [BASELINE-01B](../../../evaluation/p3-baseline-01b/README.md) |
+| P3.2 | 四策略共用发布快照。服务端默认策略可配置，单轮及检索工作台显式参数优先，多轮读取服务端默认。完成冻结检索对照、重排与预算复算、MySQL 真实生成及 Spring／Redis／Java 六题对照。MySQL Final 5／4k 下，VECTOR、Rerank、RRF 的 Context 区间 Recall 为 32.00%、20.83%、7.00%。 | 保留本地 VECTOR，公共 HYBRID_RRF；实验未支持普遍启用 Rerank、扩大 Final 或提高 Evidence 预算。跨专题单次样本不支持普遍质量结论。 [RET-01](../../../evaluation/p3-ret-01/README.md) · [RET-02](../../../evaluation/p3-ret-02/README.md) · [RET-03](../../../evaluation/p3-ret-03/README.md) · [RET-05](../../../evaluation/p3-ret-05/p3.2-closeout.md) |
+| P3.3 | 固定 Evidence 验证现行回答与拒答，离线重放 12 题可分别追踪 Final 和实际装入区间。 | CTX-01 候选有 4/8 退化并新增技术错误。CTX-02 部分可答 2/3 → 3/3，新增无据配置建议。相邻补充未改变实际注入；区间去重及 5,000 各恢复同一处已有语义的 Gold，保留 5,000 作实验候选。供应商历史用量无法单列 Evidence 分词，TokenEstimator 保持。 [CTX-01 设计](../../../evaluation/p3-ctx-01a/README.md) · [CTX-01 结果](../../../evaluation/p3-ctx-01b/README.md) · [CTX-02](../../../evaluation/p3-ctx-02/README.md) · [CTX-03](../../../evaluation/p3-ctx-03/README.md) |
+| P3.4 | QUERY-01B 分离两种历史，拒答轮只向 Rewrite 提供用户问题。Trace 区分开关禁用与历史为空。QUERY-02 完成五场景 Query 检查和三组真实对照。QUERY-02A 固定 Evidence 检查生成侧意图承接。 | 独立换题发生无关紧要的重述，违反逐字保留要求。RAG-Q04 的生成提示候选虽转为可答，新增 RR 快照时点错误，候选不采纳。QUERY-03/04 暂缓；QUERY-05 与 CTX-04 的产品验收纳入本阶段。 [QUERY-01A/B](query-01a-diagnosis.md) · [QUERY-02](../../../evaluation/p3-query-02/README.md) · [QUERY-02A](../../../evaluation/p3-query-02a/README.md) |
+
+以下为源码及随仓库配置的默认值，部署覆盖值需在实际验收环境单独记录。
+
+- 检索公共及 prod 继承 `HYBRID_RRF`，local 为 `VECTOR`。默认 Vector 20、BM25 20、RRF K=60、Fusion 20、Final 5。可显式选择 VECTOR、BM25、HYBRID_RRF、HYBRID_RERANK，对应服务可用是验收前提。模型和 Rerank 默认关闭，启用取决于配置及授权，记录请求和实际策略及错误状态。
+- Context 为 4,000 估算 Token／16,000 UTF-16 字符。生成使用现行 v1、v2、v3，完整请求 12,000、输出预留 1,024。是否实际注入 History 和 Memory 决定使用版本。实验候选不随应用运行。
+- 两种历史各取同会话当前轮之前最近三条合格轮次，独立应用 2,000 估算 Token 预算。Rewrite 默认关闭，开启后仍可为空历史跳过或失败回退。Memory 按原问题先召回，默认最多 10 条、召回估算预算 1,000，账号还受总开关控制。改写只影响检索，生成继续使用原问题和当轮证据。 [公共配置](../../../src/main/resources/application.yml) · [local 配置](../../../src/main/resources/application-local.yml) · [prod 配置](../../../src/main/resources/application-prod.yml) · [检索参数](../../../src/main/java/com/lnjecit/knowledge/assistant/retrieval/model/RetrievalParameters.java) · [上下文参数](../../../src/main/java/com/lnjecit/knowledge/assistant/rag/context/ContextProperties.java)
+
+### RAG-Q01 至 Q05
+
+| 问题 | 现状与剩余限制 |
+| --- | --- |
+| Q01 融合和 Final 丢证据 | 本地 VECTOR 缓解部分题目的融合损失。MYSQL-02/08/10 仍有初召回缺口，公共 RRF 保留。 |
+| Q02 Context 预算排除候选 | Trace 可定位 Final 与实际注入差异。预算决定维持现状，MYSQL-09 等仍可能丢失关键区间，JAVA-01 可用作边界复核。 |
+| Q03 部分证据利用不足 | RET-03 的 MYSQL-01 由拒答变为部分覆盖，CTX-02 证明尚有改进空间。候选未采纳，过宽拒答仍可能发生。 |
+| Q04 拒答后历史主题丢失 | Rewrite 开启时可利用先前拒答轮的用户问题。真实对照改善检索主题和 Evidence，两组仍拒答。生成提示候选恢复可答但新增技术错误，端到端质量未解决。 |
+| Q05 有据误读或漏限定 | MYSQL-09 原先对主键命中的错误泛化在 4k VECTOR 对照中缓解，仍有唯一等值命中和隔离级别限定遗漏。MYSQL-07 的刷盘前提依旧未充分说明，QUERY-02A 又观察到 RR 时点误述。 |
+
+### 执行顺序与验收清单
+
+1. **锁定验收版本和输入。** 记录提交、环境、活动 Profile、生效策略/预算、数据库迁移版本、发布快照及测试账号。用现有 MySQL、Spring／Redis／Java 数据和历史会话，先核对可用性。缺历史 Trace、索引、授权或本机归档时记录实际缺项及影响，沿用冻结资料开展可独立完成的检查。
+2. **工程回归。** 审核后在隔离环境执行后端单元和集成测试（Maven Surefire／Failsafe，里程碑可执行 `mvn clean verify`，保持在线实验入口关闭）。重点核对会话/Trace 权限、写入故障隔离、终态竞争、History 筛选及改写回退、默认策略与显式覆盖、输出协议及引用身份。记录实际执行及跳过项。前端在 `frontend` 执行 `npm run typecheck`、`npm run build` 和 `node --test tests/*.test.mjs`，核对抽屉的缺失、截断及历史展示。检查 Spotless、Git diff、配置默认值与测试入口。用新库和 V15 存量副本核对 Flyway V16，确认既有迁移无修改，历史消息、引用和 Memory JSONB 仍可读，无 Trace 或缺少新字段的记录可降级。
+3. **冻结复算抽验。** M4 使用 `OfflineEvaluationRunner`／默认离线测试核对冻结基准。P3 执行 `P3BaselineRunnerTests`、RET-01 冻结复算（`p3.ret01=true`）和 QUERY-02A 模型桩（`p3.query02a=preflight`），核对输入哈希、排名、证据区间、序列化和协议。RET-02 `offline`、CTX-03 重放及 RET-03/05 摘要按各自说明使用既有归档，缺本机原始文件时记录可验证范围。会写结果的脚本用临时副本执行并比对，保护冻结输入和 Git 归档。 [M4 复算入口](../../evaluation.md#冻结检索结果) · [RET-01 入口](../../../evaluation/p3-ret-01/README.md#复算) · [CTX-03 重放](../../../evaluation/p3-ctx-03/README.md)
+4. **先做零新调用的真实产品验收。** 用真实登录态检查所属知识库和跨账号拒绝。打开已导入 Git 文档，核对提交来源、已发布版本、当前检索展示与 Citation 原文。回查会话 `2127608296576913409` 的基础和详细 Trace，检查历史抽屉请求、显示、复制与切换会话；核对旧记录无 Trace 时的提示。该会话有 Memory、History 为空。另找已有非空 Generation History 的详细快照核对显示；若不存在则单列待测。检查窄屏抽屉及已存在的取消、失败和恢复记录，区分真实登录态与先前 Mock 回放。
+5. **补最小产品冒烟。** 对零新增调用无法确认的项，按缺口分别审批模型用量。使用同一已发布快照验证四策略实际返回（Rerank 需可用供应商或另行记为待测），确认 local 省略策略实际走 VECTOR、显式策略优先。单轮验证回答与引用，多轮只补正常追问与拒答后的追问，分别核对 Rewrite 关闭／开启、原始和生效查询、非空 History／Memory 的注入及展示。用隔离会话验证取消中的刷新、恢复及终态稳定，确认详细模式只影响新提交。Git 导入若仍需验证新的来源登记或发布链路，复用一份固定小文档做一次定向操作；已有历史只作历史能力证据。
+6. **质量人工核查及结案。** 优先按下表复核现有证据、回答和候选，不重新跑整批。记录样本、来源、事实／引用、实际判定、复核人和日期。工程或产品失败先修复并定向复验，待测项和已知质量限制写入最终报告，再审阅文档及合并准备。
+
+| 优先人工案例 | 核查点 |
+| --- | --- |
+| RAG-Q04 与 QUERY-02 正常追问 | 比对 ON/OFF 和固定 Evidence 候选。逐主张核对 RR 正常快照时点、Undo／Redo／MVCC／锁能支撑到的深度以及拒答原因。 |
+| RET-03 MYSQL-07、09 | 刷盘及持久性前提；唯一全键命中、未命中与范围访问分别对应的锁语义。 |
+| CTX-02 PART-JAVA 与一例合理拒答 | 区分可答部分与缺失的生产参数，检查无据连接超时建议。对照无关或空证据，核查拒答及空引用。 |
+| RET-05 JAVA-01 或 SPRING-02 | 检查异步组合的最终合并，或独立事务的连接和提交约束。核对每项关键结论是否获实际引用支持。 |
+
+自动结果包括区间 Recall／CEC、冻结排序复算、请求协议和引用身份。必要事实、相关性分级、拒答适切性及引用语义有 AI 辅助草案，P3 独立人工确认仍待完成。正式 Ranking 指标只使用确认标签，未标注候选单列。既有 M4 已确认标签沿用其原有状态。供应商账单仍未核对。
+
+### 文档、数据与合并准备
+
+- README 的技术栈与当前 POM 一致；验收后可补一句 RAG Trace、local 默认 VECTOR 及 P3 评估入口。架构文档的多轮图需补分离历史筛选、按原问题召回 Memory、可选 Rewrite 及 V16 授权查询。评估文档当前以 M4 和 Memory 为主，验收后增加 P3 阶段索引并标明共享冻结资料与本机原始归档。保留历史正文和冻结哈希。历史规格里的 Spring Boot 3.x 与当前 POM 4.1.2 不同。 [README](../../../README.md) · [架构](../../architecture.md#多轮-rag) · [评估](../../evaluation.md)
+- 对本轮待归档文件扫描常见凭据、联系方式和本机路径，未发现匹配项。实验正文带有学习过程、来源 Git 链接和内部会话／文档标识。保持本地冻结数据完整，对外发布前核对语料披露范围与源仓库可见性，原始运行目录及本地配置继续留在 Git 之外。
+- 检查时本地 `main` 与远端 `main` 均为 `1de5c242`，当前分支相对 `main` 为 0 落后、24 超前。P3.4 收尾提交后变更 97 个文件，主体为评估材料，生产差异集中于 RAG、Conversation、Retrieval、前端 Trace 和新增 V16。未变更 POM、生产 Prompt 或已有迁移。合并前复核远端是否新增提交或占用 V16、部署默认覆盖、详细 Trace 的正文权限与存储增长，以及大型冻结数据及授权边界。仅审查差异，本次不合并。
+
+### FINAL-01 工程验收记录
+
+- 在 `80fa4a7c307345aa58cc4164d20033068719658e` 上执行完整后端测试发现及前端回归，修正 V16 迁移预期和多轮问答测试桩，补验 V15 升级检查点。结果和验证范围见 [FINAL-01 工程验收报告](final-01-engineering-acceptance.md)。
+- Maven `clean` 删除了归档约定位于其中的 `target`。共享冻结数据的复算抽验已完成，原始归档依赖的完整复算仍缺输入。暂不标记 READY FOR FINAL-02，验收报告及测试修复留待审核。
+
+
+### FINAL-01A 工程验收收尾
+
+- 将现存的 5 份 QUERY-02／02A 文件移至 Git 忽略的 `.local/evaluation/`，同步现行 Runner 和复算脚本。隔离验证 Maven clean 后归档哨兵哈希一致。原始历史归档未找到可核验备份，完整请求、响应、排序和哈希的复验缺口作为已知限制保留。
+- 首轮两项错误由显式 RET-01／02 复算读取缺失的 BASELINE-01B 原始包触发。定向验证确认默认跳过历史复算，显式启用后报告缺失路径和恢复提示。审查 FINAL-01 四个测试文件，现有断言强度未下降。
+- FINAL-01 工程通过项沿用首轮和定向复验记录。FINAL-01A Runner 定向验证 10 通过、7 跳过、0 错误；M4 冻结离线、P3 Baseline、QUERY-02A 预检及共享 RET-01／02 指标聚合通过。完整原始归档复算有待备份恢复。**READY FOR FINAL-02**，改动留待审核。 [验收结果与限制](final-01-engineering-acceptance.md#final-01a-收尾)

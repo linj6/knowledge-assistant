@@ -46,7 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 class P3Ctx02Tests {
     private static final Path DESIGN = Path.of("evaluation/p3-ctx-02");
-    private static final Path OUT = Path.of("target/evaluation/p3-ctx-02");
+    private static final Path OUT = Path.of(".local/evaluation/p3-ctx-02");
     private static final JsonMapper JSON = LiveEvaluationRunner.JSON;
     private static final String PILOT = "PART-REDIS";
 
@@ -253,7 +253,7 @@ class P3Ctx02Tests {
     }
 
     private JsonNode archive(String id) throws Exception {
-        return P3Ret01Tests.read(Path.of("target/evaluation/p3-ret-05/" + id + "-B.json"));
+        return P3Ret01Tests.read(Path.of(".local/evaluation/p3-ret-05/" + id + "-B.json"));
     }
 
     private JsonNode generation(JsonNode execution) {

@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import mean
 
 output = Path("evaluation/p3-ret-02")
-data = json.loads(Path("target/evaluation/p3-ret-02/replay.json").read_bytes())
+data = json.loads(Path(".local/evaluation/p3-ret-02/replay.json").read_bytes())
 ret01 = json.loads(Path("evaluation/p3-ret-01/results.json").read_bytes())
 baseline = json.loads(Path("evaluation/p3-baseline-01b/results.json").read_bytes())
 assert data["snapshotHash"] == ret01["snapshotHash"] == baseline["snapshotHash"]
@@ -27,7 +27,7 @@ data["rerankAccounting"] = {
     "model": "qwen3-rerank",
     "region": "DashScope Beijing",
     "cnyPerMillionInputTokens": 0.50,
-    "attempts": len(list(Path("target/evaluation/p3-ret-02").glob("*.attempt"))),
+    "attempts": len(list(Path(".local/evaluation/p3-ret-02").glob("*.attempt"))),
     "successfulCalls": len(data["rerankCalls"]),
     "embeddingCalls": 0,
     "chatCalls": 0,

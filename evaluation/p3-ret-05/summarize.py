@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-RAW = ROOT.parent.parent / "target/evaluation/p3-ret-05"
+RAW = ROOT.parent.parent / ".local/evaluation/p3-ret-05"
 
 def load(path):
     return json.loads(path.read_text(encoding="utf-8"))

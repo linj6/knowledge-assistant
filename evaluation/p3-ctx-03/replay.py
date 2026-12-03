@@ -6,7 +6,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 EVAL = HERE.parent
-RAW = EVAL.parent / "target/evaluation"
+RAW = EVAL.parent / ".local/evaluation"
 CACHE = RAW / "p3-ctx-03-chunks.json"
 IDS = {"P3-MYSQL-" + n for n in ("01", "02", "06", "08", "09", "10")}
 FIELDS = ("chunkId", "documentId", "indexVersionId", "sourceStart", "sourceEnd", "headingPath", "content")

@@ -16,7 +16,9 @@ import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
+import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -32,8 +34,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 class P3Ret01Tests {
     private static final Path GOLD = Path.of("evaluation/p3-baseline-01a");
-    private static final Path ARCHIVES = Path.of("target/evaluation/p3-baseline-01b");
-    private static final Path OUTPUT = Path.of("target/evaluation/p3-ret-01");
+    private static final Path ARCHIVES = Path.of(".local/evaluation/p3-baseline-01b");
+    private static final Path OUTPUT = Path.of(".local/evaluation/p3-ret-01");
     private static final ContextBuilder BUILDER = new ContextBuilder(new ContextProperties());
 
     record Input(
@@ -99,7 +101,7 @@ class P3Ret01Tests {
             JsonNode expected = baseline.path("questions").get(inputs.size());
             assertEquals(question.questionId(), expected.path("questionId").asText());
             assertEquals(question.query(), expected.path("query").asText());
-            byte[] bytes = Files.readAllBytes(ARCHIVES.resolve(question.questionId() + ".json"));
+            byte[] bytes = readArchive(ARCHIVES.resolve(question.questionId() + ".json"));
             assertEquals(expected.path("archiveSha256").asText(), sha256(bytes));
             JsonNode archive = LiveEvaluationRunner.JSON.readTree(bytes);
             assertEquals(question.questionId(), archive.path("questionId").asText());
@@ -206,6 +208,14 @@ class P3Ret01Tests {
             }
         }
         return config;
+    }
+
+    static byte[] readArchive(Path path) throws IOException {
+        try {
+            return Files.readAllBytes(path);
+        } catch (NoSuchFileException missing) {
+            throw new IOException("缺少实验原始归档：" + path + "。请从已核验的备份恢复该文件后重试。", missing);
+        }
     }
 
     static JsonNode read(Path path) throws Exception {

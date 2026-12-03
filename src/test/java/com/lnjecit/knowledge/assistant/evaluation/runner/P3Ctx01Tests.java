@@ -44,7 +44,7 @@ import org.springframework.core.env.StandardEnvironment;
 import tools.jackson.databind.JsonNode;
 
 class P3Ctx01Tests {
-    private static final Path EVAL = Path.of("target/evaluation");
+    private static final Path EVAL = Path.of(".local/evaluation");
     private static final Path OUT = EVAL.resolve("p3-ctx-01b");
     private static final Path DESIGN = Path.of("evaluation/p3-ctx-01a");
     private static final List<String> IDS = List.of(

@@ -5,7 +5,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-RAW = ROOT / "target/evaluation/p3-ret-03"
+RAW = ROOT / ".local/evaluation/p3-ret-03"
 
 
 def read(path):
@@ -40,7 +40,7 @@ def collect():
     questions = []
     for q in base["questions"]:
         qid = q["questionId"]
-        archive = ROOT / "target/evaluation/p3-baseline-01b" / (qid + ".json")
+        archive = ROOT / ".local/evaluation/p3-baseline-01b" / (qid + ".json")
         assert digest(archive) == q["archiveSha256"]
         call = next(c for c in read(archive)["execution"]["trace"]["modelCalls"] if c["phase"] == "GENERATION")
         usage = q["modelUsage"]

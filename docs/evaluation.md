@@ -43,6 +43,22 @@ mvn test-compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java "-Dexec.mainClas
 
 历史 LIVE 联调在另一个真实知识库运行，BM25、VECTOR、HYBRID_RRF 各成功返回 12 题。向量与融合共享 12 次 Query Embedding；未调用 Chat 或 Rerank。该知识库发布快照与冻结 Gold 不匹配，36 条均无可用质量评分，评分分母为 0。历史 LIVE 产物在本机 `target/` 中，未随 Git 提交。重新运行需要可用的已发布索引、适配当前快照的 Gold 和标签，并在调用真实模型前取得授权。当前评估 HTTP 路由被禁用，命令行入口详见历史运行说明。[LIVE Runner](archive/v1-development/engineering/m4-c02-live-runner.md) · [历史联调验收](archive/v1-development/engineering/m4-c03-evaluation-runner-acceptance.md)
 
+## 本机实验原始归档与离线复算
+
+Runner 的长期原始请求、响应、候选及评分归档放在 Git 忽略的 `.local/evaluation/<实验目录>/`，目录独立于 Maven 构建输出。应用的评估 Run 由 `EvaluationRunStore` 管理，继续保存在 `data/evaluation/`。可重建的 M4 离线构建产物仍使用 `target`。历史报告与冻结 JSON 中的 `target/evaluation` 路径记录原执行位置，恢复备份时保留子目录和文件名，放入新的归档根目录，并依据冻结清单核对哈希。
+
+默认 Maven 回归不启用这些历史复算。恢复所需归档后，在仓库根目录显式执行以下离线命令。
+
+```powershell
+mvn -o '-Dtest=P3Ret01Tests' '-Dp3.ret01=true' test
+mvn -o '-Dtest=P3Ret02Tests' '-Dp3.ret02=offline' test
+mvn -o '-Dtest=LiveEvaluationRunnerTests#historicalArtifactsRetainScoresAndProtocol' '-Dm4.live.replay=true' test
+```
+
+- RET-01 和 RET-02 都需要 `p3-baseline-01b/P3-MYSQL-01.json` 至 `P3-MYSQL-10.json`。RET-02 还需要 `p3-ret-02/` 中同名的十份 Rerank 快照。缺档时命令以失败退出并指出缺失路径。成功后各自产出 `replay.json`。
+- RET-01／02／03／05 的 `summarize.py` 与 CTX-03 的 `replay.py` 从新归档目录读入原始文件。需要比对冻结结果时，在隔离副本运行，脚本会写出共享结果。CTX-03 首次运行可从现有数据库只读导出已发布 Chunk，此后使用同目录下的缓存。
+- M4 LIVE Runner 默认写入 `.local/evaluation/m4-c02-live-v1`。沿用历史命令时，将 `--output` 指向该根目录下独立的 `m4-c02-live-*` 子目录。历史评分复算使用其中的 `m4-c02-live-bm25-v1` 和 `m4-c02-live-vector-rrf-v1`。
+
 ## P2 长期记忆
 
 MEM-05A 在六道固定样本上得到 Macro Precision 54.17% 和 Macro Recall 90.00%。全局规则和子串匹配会引入无关记忆，关键词未覆盖同义表达时也会漏召回。[离线召回样本与报告](../evaluation/mem-05a/README.md)

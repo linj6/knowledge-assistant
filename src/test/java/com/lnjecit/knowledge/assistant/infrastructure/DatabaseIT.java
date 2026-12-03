@@ -1013,8 +1013,26 @@ class DatabaseIT {
         jdbc.update("INSERT INTO chat_conversation (id, owner_user_id, knowledge_base_id) VALUES (19, 1, 24)");
         UUID legacyTurn = insertHistoryPair(jdbc, 19L, 10, "ANSWERED");
         List<String> before = existingRows(jdbc);
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .target("15")
+                .load()
+                .migrate();
+        assertThat(existingRows(jdbc)).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT to_regclass('public.rag_trace')::text", String.class))
+                .isNull();
         try (ConfigurableApplicationContext context = start()) {
             assertThat(existingRows(jdbc)).isEqualTo(before);
+            assertThat(context.getBean(Flyway.class)
+                            .info()
+                            .current()
+                            .getVersion()
+                            .getVersion())
+                    .isEqualTo("16");
+            assertThat(jdbc.queryForList(
+                            "SELECT contype::text FROM pg_constraint WHERE conrelid = 'rag_trace'::regclass",
+                            String.class))
+                    .containsExactlyInAnyOrder("p", "f", "c");
             assertThat(jdbc.queryForObject("SELECT memory_enabled FROM app_user WHERE id = 1", Boolean.class))
                     .isFalse();
             assertThat(jdbc.queryForObject(

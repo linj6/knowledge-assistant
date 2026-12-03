@@ -28,7 +28,7 @@
 历史三轮 Trace 证实同一快照的 RRF 参数、Context 预算、qwen-plus、请求预算及输出上限与上表一致，改写均为 SKIPPED，History 均为空，各注入 3、3、2 条 Memory，使用 rag-answer-v3。本地配置启用了模型和 Rerank 客户端，基线策略不会调用 Rerank。待跑的单轮基线使用空 Memory，按源码选择 rag-answer-v1。启动应用的实际 Profile、客户端选项和单轮 Prompt 仍须在获授权后的首题核验并脱敏归档。
 
 1. 使用 `P3BaselineRunner.load` 读取冻结题集，按清单核对快照后逐题调用 `capture`，显式传入已核对的快照哈希和模型授权。生成前再次核对检索快照。
-2. 用 `resolveCandidates` 按 Trace ID 读取完整候选正文和来源身份。用 `archive` 写入独立文件，建议位于 `target/evaluation/p3-baseline-01a-<run-id>`。详细 Trace、实际 Context 和答案仅保留在本地。有效配置及计费信息由调用方传入，去掉凭据；记录运行 ID、时间、模型版本、状态、实测耗时、调用次数、实际 token 或缺失状态。Trace 记录 Chat 用量及各阶段耗时，Embedding 实际计费数量和 token 需用客户端观测或供应商账单补齐。
+2. 用 `resolveCandidates` 按 Trace ID 读取完整候选正文和来源身份。用 `archive` 写入独立文件，建议位于 `.local/evaluation/p3-baseline-01a-<run-id>`。详细 Trace、实际 Context 和答案仅保留在本地。有效配置及计费信息由调用方传入，去掉凭据；记录运行 ID、时间、模型版本、状态、实测耗时、调用次数、实际 token 或缺失状态。Trace 记录 Chat 用量及各阶段耗时，Embedding 实际计费数量和 token 需用客户端观测或供应商账单补齐。
 3. 使用 `replay` 从两路冻结候选按生产 RRF 规则复算，先对照原始 Final ID 和顺序。复算不得超出各路实际采集的 Top-K。排序采用全候选联合盲审池与 0–3 标签，保留未标注和不可评分状态。Evidence Recall 与 CEC 分别从 Final 和已注入的 Context 计算，来源需先核验内容、索引版本和区间。回答按 M4 人工复核输入计算，保留证据的语义支持、缺项和引用判定。当前尚无已审核标签、回答及线上指标。
 4. 按题展示 VECTOR → BM25 → RRF → Final → Context → Answer 的缺口；基线阶段不执行 P3.2 对照矩阵。
 

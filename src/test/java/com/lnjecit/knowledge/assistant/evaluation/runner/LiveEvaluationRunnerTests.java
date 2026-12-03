@@ -63,7 +63,7 @@ class LiveEvaluationRunnerTests {
         assertThatThrownBy(() -> LiveEvaluationRunner.parse(new String[] {
                     "--knowledge-base-id=800000",
                     "--chunking=FIXED_CODE_POINT",
-                    "--output=target/evaluation/m4-c01-offline-v1"
+                    "--output=.local/evaluation/m4-c01-offline-v1"
                 }))
                 .hasMessageContaining("OUTPUT_ERROR");
     }
@@ -124,7 +124,7 @@ class LiveEvaluationRunnerTests {
         RetrievalService service = mock(RetrievalService.class);
         List<RetrievalStrategy> strategies =
                 List.of(RetrievalStrategy.VECTOR, RetrievalStrategy.BM25, RetrievalStrategy.HYBRID_RRF);
-        Path output = Path.of("target/evaluation/m4-c02-live-test-" + UUID.randomUUID());
+        Path output = Path.of(".local/evaluation/m4-c02-live-test-" + UUID.randomUUID());
         LiveEvaluationRunner.Options options =
                 new LiveEvaluationRunner.Options(800000, "FIXED_CODE_POINT", strategies, PARAMETERS, true, output);
         when(service.search(anyLong(), anyString(), anyList(), any())).thenAnswer(call -> {
@@ -204,7 +204,7 @@ class LiveEvaluationRunnerTests {
         RetrievalService service = mock(RetrievalService.class);
         when(service.search(anyLong(), anyString(), anyList(), any()))
                 .thenThrow(new IllegalStateException("sensitive-provider-body"));
-        Path output = Path.of("target/evaluation/m4-c02-live-test-" + UUID.randomUUID());
+        Path output = Path.of(".local/evaluation/m4-c02-live-test-" + UUID.randomUUID());
         LiveEvaluationRunner.Options options = new LiveEvaluationRunner.Options(
                 800000, "FIXED_CODE_POINT", List.of(RetrievalStrategy.BM25), PARAMETERS, false, output);
         try {
@@ -228,14 +228,14 @@ class LiveEvaluationRunnerTests {
     }
 
     @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named = "m4.live.replay", matches = "true")
     void historicalArtifactsRetainScoresAndProtocol() throws Exception {
         FrozenRankingEvaluation.Frozen frozen = LiveEvaluationRunner.load();
         for (String name : List.of("m4-c02-live-bm25-v1", "m4-c02-live-vector-rrf-v1")) {
-            Path root = Path.of("target/evaluation", name);
-            org.junit.jupiter.api.Assumptions.assumeTrue(
-                    Files.isRegularFile(root.resolve("manifest.json")), "本地历史归档不存在");
+            Path root = Path.of(".local/evaluation", name);
             RetrievalRunData.RetrievalRunManifest manifest = LiveEvaluationRunner.JSON.readValue(
-                    Files.readString(root.resolve("manifest.json")), RetrievalRunData.RetrievalRunManifest.class);
+                    P3Ret01Tests.readArchive(root.resolve("manifest.json")),
+                    RetrievalRunData.RetrievalRunManifest.class);
             assertThat(manifest.mode()).isEqualTo("LIVE");
             JsonNode expected = LiveEvaluationRunner.JSON.readTree(Files.readString(root.resolve("metrics.json")));
             int index = 0;

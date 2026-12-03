@@ -209,8 +209,9 @@ class AuthBusinessHttpTests {
         when(rag.answer(
                         eq(Long.valueOf(aliceKb)),
                         eq("missing evidence"),
-                        eq(strategy),
                         eq(null),
+                        eq(null),
+                        eq(List.of()),
                         eq(List.of()),
                         eq(List.of()),
                         eq(RagTrace.Mode.DETAILED),
@@ -218,8 +219,8 @@ class AuthBusinessHttpTests {
                 .thenAnswer(call -> {
                     RagAnswer answer = new RagAnswer(
                             RagStatus.INSUFFICIENT_EVIDENCE, null, List.of(), strategy, strategy, false, null, null);
-                    Consumer<RagTrace> capture = call.getArgument(7);
-                    capture.accept(new RagTraceCapture(call.getArgument(6)).snapshot(answer, null, System.nanoTime()));
+                    Consumer<RagTrace> capture = call.getArgument(8);
+                    capture.accept(new RagTraceCapture(call.getArgument(7)).snapshot(answer, null, System.nanoTime()));
                     return answer;
                 });
         assertThat(send(app, "POST", path + "/turns", aliceSession, aliceToken, body)
@@ -272,8 +273,9 @@ class AuthBusinessHttpTests {
                 .answer(
                         eq(Long.valueOf(aliceKb)),
                         eq("missing evidence"),
-                        eq(strategy),
                         eq(null),
+                        eq(null),
+                        eq(List.of()),
                         eq(List.of()),
                         eq(List.of()),
                         eq(RagTrace.Mode.DETAILED),

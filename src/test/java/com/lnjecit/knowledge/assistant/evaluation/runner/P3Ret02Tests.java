@@ -42,7 +42,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 class P3Ret02Tests {
-    private static final Path OUTPUT = Path.of("target/evaluation/p3-ret-02");
+    private static final Path OUTPUT = Path.of(".local/evaluation/p3-ret-02");
     private static final String ENDPOINT =
             "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank";
     private static final RetrievalParameters TOP20 = new RetrievalParameters(20, 20, 60, 20, 20);
@@ -177,7 +177,7 @@ class P3Ret02Tests {
     }
 
     private static JsonNode readRanking(Input input, List<RankedChunk> pool) throws Exception {
-        JsonNode result = P3Ret01Tests.read(resultPath(input));
+        JsonNode result = LiveEvaluationRunner.JSON.readTree(P3Ret01Tests.readArchive(resultPath(input)));
         assertEquals(input.question().questionId(), result.path("questionId").asText());
         assertEquals(input.baseline().path("archiveSha256"), result.path("archiveSha256"));
         assertEquals("qwen3-rerank", result.path("model").asText());
@@ -208,24 +208,20 @@ class P3Ret02Tests {
         ArrayNode rows = result.putArray("rows");
         for (Input input : inputs) {
             List<RankedChunk> pool = pools.get(input.question().questionId());
-            JsonNode ranking = Files.exists(resultPath(input)) ? readRanking(input, pool) : null;
-            if (ranking != null) calls.add(ranking);
+            JsonNode ranking = readRanking(input, pool);
+            calls.add(ranking);
             for (RetrievalStrategy strategy :
                     List.of(RetrievalStrategy.VECTOR, RetrievalStrategy.HYBRID_RRF, RetrievalStrategy.HYBRID_RERANK)) {
                 List<RankedChunk> ordered =
                         switch (strategy) {
                             case VECTOR -> P3BaselineRunner.replay(input.trace(), input.chunks(), strategy, TOP20);
                             case HYBRID_RRF -> pool;
-                            case HYBRID_RERANK -> ranking == null
-                                    ? List.of()
-                                    : ranking.path("ranking")
-                                            .valueStream()
-                                            .map(c -> input.chunks()
-                                                    .get(c.path("id").asLong()))
-                                            .toList();
+                            case HYBRID_RERANK -> ranking.path("ranking")
+                                    .valueStream()
+                                    .map(c -> input.chunks().get(c.path("id").asLong()))
+                                    .toList();
                             default -> throw new IllegalStateException();
                         };
-                if (ordered.isEmpty()) continue;
                 for (int topK : List.of(5, 10, 15, 20)) {
                     List<RankedChunk> candidates = P3BaselineRunner.finalPrefix(ordered, topK);
                     // A 使用原预算和四档 Final；B 固定 Top 20 后改变 Evidence Token 限额。

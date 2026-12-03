@@ -58,7 +58,7 @@ import tools.jackson.databind.json.JsonMapper;
 class P3Query02Tests {
     private static final JsonMapper JSON = new JsonMapper();
     private static final Path ROOT = Path.of("evaluation/p3-query-02");
-    private static final Path OUTPUT = Path.of("target/evaluation/p3-query-02");
+    private static final Path OUTPUT = Path.of(".local/evaluation/p3-query-02");
     private static final long HISTORICAL_CONVERSATION = 2127608296576913409L;
     private static final RetrievalParameters PARAMETERS = RetrievalParameters.defaults();
 

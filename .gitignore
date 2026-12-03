@@ -17,3 +17,5 @@ application-secrets.properties
 data/evaluation/
 
 node_modules/
+
+/.local/evaluation/
