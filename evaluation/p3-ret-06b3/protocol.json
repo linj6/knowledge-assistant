@@ -1,0 +1,32 @@
+{
+  "inputs": {
+    "evaluation/p3-ret-06b/results.json": "e11d93409d7cd997dfd26453dc3c7a86d3437be34a55fe0f3773df44a313cbeb",
+    "evaluation/p3-ret-06b2/results.json": "ba4c23a398bbcbc66885897ef555e67d50b9dbed8e27c0129337c9f3810c9d31",
+    ".local/evaluation/p3-ret-06b/inputs.json": "400920c5977fa6320423b318b2f284b54c949c08cc1ea2ee5b4d24c433fec992"
+  },
+  "vectorTopK": 20,
+  "bm25TopK": 20,
+  "fusionTopK": 20,
+  "finalTopK": 5,
+  "evidenceTokens": 4000,
+  "evidenceCharacters": 16000,
+  "rrfK": 60,
+  "weights": {
+    "RRF": [
+      1,
+      1
+    ],
+    "RRF_VECTOR_2": [
+      2,
+      1
+    ],
+    "RRF_BM25_2": [
+      1,
+      2
+    ]
+  },
+  "scoreFusion": "等权相加。各路独立 min-max，向量距离反向，缺席为 0，等值时已命中均为 1。",
+  "tieBreak": "分数降序，同分按数值 chunk ID 升序。",
+  "scope": "同快照原16题可严格融合；仅实存距离的7题可做分数融合。3道新增题排除。",
+  "recommendationRule": "看逐题及总体 Context Gold、语义草案、精确术语及跨专题退化、双路互补覆盖。分数融合子集单列。"
+}
