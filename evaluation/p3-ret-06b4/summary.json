@@ -1,0 +1,70 @@
+{
+  "arms": {
+    "A": {
+      "meanRecall": {
+        "input": 0.6277777777777778,
+        "final": 0.2833333333333333,
+        "context": 0.25
+      },
+      "semanticCompleteDraft": 4,
+      "meanCandidates": 20,
+      "medianElapsedMs": 443.0,
+      "inputs": 51200,
+      "listPriceCny": 0.025599999999999998,
+      "budgetExcluded": 13
+    },
+    "B": {
+      "meanRecall": {
+        "input": 0.9166666666666666,
+        "final": 0.3333333333333333,
+        "context": 0.25
+      },
+      "semanticCompleteDraft": 4,
+      "meanCandidates": 30.5,
+      "medianElapsedMs": 430.5,
+      "inputs": 77520,
+      "listPriceCny": 0.038759999999999996,
+      "budgetExcluded": 11
+    }
+  },
+  "rawArchives": {
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-02-A.request.json": "07032657eb7a5e3cd237a2ae1415b26a88d244e7c71de6860d91d50e9472ba6f",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-02-A.response.json": "b79c6c240f469f0a506a318779f16709b0bea6c77e4a68b59598d1dd2af0d4fb",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-02-A.meta.json": "083ae5c6ef45af8b19baa4efd334338db01727390575767f24e561be363d42f3",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-02-B.request.json": "0333b0cd472be7cf96d99e4d2975e0d6cd71845a453c454431fa17c68d46707f",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-02-B.response.json": "5d0e397c0e9a2fe5987d91b1fafa01e8981fdf70e441b96f04aa717694c21ad8",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-02-B.meta.json": "7187070dc55990ebbc31d396aa41d22cdf616c088cca65dd9a749637c43883d7",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-05-A.request.json": "3e97477455f416caa46f005db80a4fbcf42fa269e93f1c9050a285172665d705",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-05-A.response.json": "7c270a19fbc8a78437d0620ad01c6e53e037caf591ce1e0585c12eff26a38024",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-05-A.meta.json": "28af5b4d301cd21201959990ca731235586023408fbb78c8839b73409194fdb6",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-05-B.request.json": "92d0183702c9347e2bc8725628c2090a9522fad8267190311774e88032eb3736",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-05-B.response.json": "8f75dc3b317f8ce784b9fb757c4d4ff3f0671221a1b669a2c75ec1658bbb37c3",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-05-B.meta.json": "b51cc201544207fb2bc15b387d90d3567b1882980d41249fb1ade835a8a752b7",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-10-A.request.json": "08d692d16169d6a619cd11a86e679eacd16dfe9073b4cb78fb526d3ed4c76f0b",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-10-A.response.json": "94b150a4c3137c4d9b04161192b38eb4c3f1811f62b5bbff7a15e9792b8ef379",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-10-A.meta.json": "8d73d4ba7a07071d5dcd0df62a88f034815ee3fac693826106826c862e64c966",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-10-B.request.json": "8356a5d7d3ea25ce6e92cef1e9a515ab92ced9b37056dd643836b89451d65e15",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-10-B.response.json": "dc99daa2ce9c461456fe91ed1aa374a8ee68940741fe3053af7791a979fa6f92",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-10-B.meta.json": "de41a686bd39967c475a2d7bcf097ff6a61cc4bb735b50348e6d30b508d9ca17",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-09-A.request.json": "392dfd8987d5bdd60b9e488759861f58f90a4203c7db5ca70e06f4c797705ed2",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-09-A.response.json": "c6f4dfde504bf9daa2b870e84a511e13e442ea9c3ece0fcdd08f6cb1016c5ffc",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-09-A.meta.json": "0add7f75036b31fb42b512a474bbc580d0e6655f5a50684a0a71f51da3224428",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-09-B.request.json": "f95e79e6e869fc5d8f6d5b1a22e9cb87cd61d3381cc6e302ca22bd80ab22c583",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-09-B.response.json": "aa7f817b8d2e483e3d854ca45c3797d2640ffd6da75e95de7d6e9ff89d9cc512",
+    ".local/evaluation/p3-ret-06b4/P3-MYSQL-09-B.meta.json": "03677aecf65d8463d196e74222b42298c0ae41b0d49a0a91218a2f79446137d8",
+    ".local/evaluation/p3-ret-06b4/SPRING-02-A.request.json": "59ea8199397c999676bb7ea04ffb8d2ba62992d5846df53a50bd23ebf79525f2",
+    ".local/evaluation/p3-ret-06b4/SPRING-02-A.response.json": "07a4d902d9dea4e415960b56ce69f0bbacf5854442e16dcfd5fbb2f2edb9b4f9",
+    ".local/evaluation/p3-ret-06b4/SPRING-02-A.meta.json": "1bf2b66b3077508c9072af424a82ce61650f78b2030e89524906b2d369ddd2f5",
+    ".local/evaluation/p3-ret-06b4/SPRING-02-B.request.json": "c82a458e3952ce3eb5c0909e35bdc83eb3ab8949cf3df8f7137f4010e02b074c",
+    ".local/evaluation/p3-ret-06b4/SPRING-02-B.response.json": "c8597bf1d5e8aca378b46ade5ce03e71c1a4722355a32ccde88d7b9c78e8e3fd",
+    ".local/evaluation/p3-ret-06b4/SPRING-02-B.meta.json": "12109679dcab13b480d86009bade1893f069d40801b2f0164981df9dd1d88d0e",
+    ".local/evaluation/p3-ret-06b4/JAVA-01-A.request.json": "af7fb526ce455c77a76a24184f89c2dfe017fb9f2376db62a38b4e5b9e4908fa",
+    ".local/evaluation/p3-ret-06b4/JAVA-01-A.response.json": "b9970c368b3d1af20754dad8d5cbdf30df25d160eb60c715eed3d14ee7ed37eb",
+    ".local/evaluation/p3-ret-06b4/JAVA-01-A.meta.json": "a96df6bbe7b56564796df0316d571967685c65ddb568838576ca0cc2b2b55472",
+    ".local/evaluation/p3-ret-06b4/JAVA-01-B.request.json": "847f7be23f00960c864c91463ebee93832123c342fb33f200d2a8ec48cb7f105",
+    ".local/evaluation/p3-ret-06b4/JAVA-01-B.response.json": "0e726e246c4faca85a7449b12accd73fda5a1ef74e79451d5fadb92a354ec65f",
+    ".local/evaluation/p3-ret-06b4/JAVA-01-B.meta.json": "ee783f26e33a1571525be21cb3ac82e7eb3a8b756753ed72167438dbb89830d9"
+  },
+  "onlineCalls": 12,
+  "semanticStatus": "PENDING_INDEPENDENT_REVIEW"
+}

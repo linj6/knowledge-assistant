@@ -1,0 +1,50 @@
+{
+  "cases": [
+    "P3-MYSQL-02",
+    "P3-MYSQL-05",
+    "P3-MYSQL-10",
+    "P3-MYSQL-09",
+    "SPRING-02",
+    "JAVA-01"
+  ],
+  "inputs": {
+    "evaluation/p3-ret-06b/results.json": "e11d93409d7cd997dfd26453dc3c7a86d3437be34a55fe0f3773df44a313cbeb",
+    "evaluation/p3-ret-06b2/results.json": "ba4c23a398bbcbc66885897ef555e67d50b9dbed8e27c0129337c9f3810c9d31",
+    ".local/evaluation/p3-ret-06b/inputs.json": "400920c5977fa6320423b318b2f284b54c949c08cc1ea2ee5b4d24c433fec992",
+    "evaluation/p3-ret-06b3/results.json": "39eff480d7ec1918178e2dbadd65285b41bd6f7fc673b948e63b68fdf38ce00c",
+    "evaluation/p3-ret-06b3/protocol.json": "2e3060341f6eaaf589bf637bdd1a5af888a2d1ff2c7f8ef43f57cd2906a9a336",
+    "evaluation/p3-baseline-01a/gold.json": "367d539668a8fdb582b31531dc6890d474dfb5d49a81b3386df32396834ade09",
+    "evaluation/p3-baseline-01a/published-snapshot.json": "6afe06129efa2f8fe1306385b08f9a5b15c54711e6d1d70e371dc2a1cfaf258c",
+    "evaluation/p3-ret-05/gold.json": "85a14d0ceaa2fa09561dec5ceb17eca49d472b0441ab8fddf8ec363e6d3fb2fd",
+    "evaluation/p3-ret-05/published-snapshots.json": "aa398440293e295243969a80f0a2d49afd724f7299b49e3def0c479e0bf32c11"
+  },
+  "model": "qwen3-rerank",
+  "endpoint": "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank",
+  "timeoutSeconds": 30,
+  "rrfK": 60,
+  "poolA": 20,
+  "poolB": 40,
+  "finalTopK": 5,
+  "evidenceTokens": 4000,
+  "evidenceCharacters": 16000,
+  "maxCalls": {
+    "rerank": 12,
+    "embedding": 0,
+    "chat": 0,
+    "rewrite": 0
+  },
+  "returnDocuments": false,
+  "providerLimits": {
+    "documents": 500,
+    "itemTokens": 4000,
+    "requestTokens": 120000,
+    "modelCardMaxInput": 30000
+  },
+  "inputCnyPerMillionTokens": 0.5,
+  "tieBreak": "Rerank 同分保留 RRF 输入顺序",
+  "sources": [
+    "https://help.aliyun.com/zh/model-studio/rerank",
+    "https://help.aliyun.com/zh/model-studio/qwen3-rerank",
+    "https://help.aliyun.com/zh/model-studio/model-pricing"
+  ]
+}
