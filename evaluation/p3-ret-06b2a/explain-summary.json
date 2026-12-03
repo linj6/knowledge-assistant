@@ -1,0 +1,2933 @@
+{
+  "P3-MYSQL-02": {
+    "A": {
+      "queryTerms": [
+        "mysql",
+        "事务",
+        "原理"
+      ],
+      "details": {
+        "2127035162597568515": {
+          "rank": [
+            4,
+            4.366168
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "学习资料地图",
+          "sectionDominant": "学习资料地图",
+          "title": "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+          "bodyTermMatches": [
+            "事务",
+            "原理"
+          ],
+          "contributions": [
+            {
+              "score": 1.4218107,
+              "weight": "weight(content:事务 in 59) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.9443574,
+              "weight": "weight(content:原理 in 59) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035241286905857": {
+          "rank": [
+            2,
+            5.23416
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "04 长事务阻塞排障",
+          "sectionDominant": "04 长事务阻塞排障",
+          "title": "用户手动实测记录（2026-10-18）",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "原理"
+          ],
+          "contributions": [
+            {
+              "score": 1.3951468,
+              "weight": "weight(content:mysql in 68) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.8127647,
+              "weight": "weight(content:事务 in 68) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 3.0262482,
+              "weight": "weight(content:原理 in 68) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035324963270657": {
+          "rank": [
+            63,
+            1.4050168
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "1. 事务保证什么，隔离要解决什么\n1.1 ACID 与隔离级别",
+          "sectionDominant": "1. 事务保证什么，隔离要解决什么\n1.1 ACID 与隔离级别",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.4050168,
+              "weight": "weight(content:事务 in 25) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035324971659266": {
+          "rank": [
+            58,
+            1.4699334
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E01",
+              "complete": true
+            }
+          ],
+          "sectionStart": "1. 事务保证什么，隔离要解决什么\n1.1 ACID 与隔离级别",
+          "sectionDominant": "2. Undo、版本链与 Read View 如何配合",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.4699334,
+              "weight": "weight(content:事务 in 26) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035324980047873": {
+          "rank": [
+            60,
+            1.4600198
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E02",
+              "complete": true
+            }
+          ],
+          "sectionStart": "2. Undo、版本链与 Read View 如何配合",
+          "sectionDominant": "2. Undo、版本链与 Read View 如何配合\n2.1 隐藏字段与版本链如何形成",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.4600198,
+              "weight": "weight(content:事务 in 27) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035325021990914": {
+          "rank": [
+            89,
+            1.176747
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E03",
+              "complete": true
+            }
+          ],
+          "sectionStart": "4. 快照读、当前读与自己的写入",
+          "sectionDominant": "4. 快照读、当前读与自己的写入",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.176747,
+              "weight": "weight(content:事务 in 32) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035325059739649": {
+          "rank": [
+            75,
+            1.3674475
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E04",
+              "complete": true
+            }
+          ],
+          "sectionStart": "6. 锁等待、死锁与业务方案分别解决什么",
+          "sectionDominant": "6. 锁等待、死锁与业务方案分别解决什么",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.3674475,
+              "weight": "weight(content:事务 in 35) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035325068128258": {
+          "rank": [
+            12,
+            3.5748606
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E04",
+              "complete": false
+            }
+          ],
+          "sectionStart": "6. 锁等待、死锁与业务方案分别解决什么",
+          "sectionDominant": "已知证据边界与官方依据",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "mysql",
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 2.4339626,
+              "weight": "weight(content:mysql in 36) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.140898,
+              "weight": "weight(content:事务 in 36) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035377488539650": {
+          "rank": [
+            48,
+            2.2767553
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E05",
+              "complete": true
+            }
+          ],
+          "sectionStart": "1. 为什么改完数据页不立即写数据文件",
+          "sectionDominant": "1. 为什么改完数据页不立即写数据文件",
+          "title": "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "bodyTermMatches": [
+            "mysql",
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.2554741,
+              "weight": "weight(content:mysql in 103) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.0212812,
+              "weight": "weight(content:事务 in 103) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035377488539652": {
+          "rank": [
+            5,
+            4.1478667
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "2. 为什么要协调 redo 与 binlog",
+          "sectionDominant": "2. 为什么要协调 redo 与 binlog",
+          "title": "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "bodyTermMatches": [
+            "事务",
+            "原理"
+          ],
+          "contributions": [
+            {
+              "score": 1.4245864,
+              "weight": "weight(content:事务 in 105) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.7232804,
+              "weight": "weight(content:原理 in 105) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035377551454210": {
+          "rank": [
+            44,
+            2.3904068
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E06",
+              "complete": true
+            }
+          ],
+          "sectionStart": "2. 为什么要协调 redo 与 binlog",
+          "sectionDominant": "2. 为什么要协调 redo 与 binlog",
+          "title": "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "bodyTermMatches": [
+            "mysql",
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.6938767,
+              "weight": "weight(content:mysql in 106) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.69653016,
+              "weight": "weight(content:事务 in 106) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035426347986946": {
+          "rank": [
+            3,
+            4.3836412
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "1. 为什么从库会读到旧订单",
+          "sectionDominant": "1. 为什么从库会读到旧订单",
+          "title": "复制、读写分离与分片：按业务一致性和热点决策",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "原理"
+          ],
+          "contributions": [
+            {
+              "score": 1.0915552,
+              "weight": "weight(content:mysql in 119) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.92436635,
+              "weight": "weight(content:事务 in 119) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.36772,
+              "weight": "weight(content:原理 in 119) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035426347986947": {
+          "rank": [
+            1,
+            6.5673304
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "3. 分库分表不是默认的下一步",
+          "sectionDominant": "官方依据",
+          "title": "复制、读写分离与分片：按业务一致性和热点决策",
+          "bodyTermMatches": [
+            "mysql",
+            "原理"
+          ],
+          "contributions": [
+            {
+              "score": 2.334338,
+              "weight": "weight(content:mysql in 120) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 4.232992,
+              "weight": "weight(content:原理 in 120) [PerFieldSimilarity], result of:"
+            }
+          ]
+        }
+      }
+    },
+    "C": {
+      "queryTerms": [
+        "mysql",
+        "事务",
+        "原理"
+      ],
+      "details": {
+        "2127035162597568515": {
+          "rank": [
+            4,
+            4.8474736
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "学习资料地图",
+          "sectionDominant": "学习资料地图",
+          "title": "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+          "bodyTermMatches": [
+            "事务",
+            "原理"
+          ],
+          "contributions": [
+            {
+              "score": 1.4218107,
+              "weight": "weight(content:事务 in 181) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.9443574,
+              "weight": "weight(content:原理 in 181) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.48130566,
+              "weight": "weight(document_title:mysql in 181) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035241286905857": {
+          "rank": [
+            2,
+            6.2259674
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "04 长事务阻塞排障",
+          "sectionDominant": "04 长事务阻塞排障",
+          "title": "用户手动实测记录（2026-10-18）",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "原理"
+          ],
+          "contributions": [
+            {
+              "score": 1.3951468,
+              "weight": "weight(content:mysql in 190) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.8127647,
+              "weight": "weight(content:事务 in 190) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 3.0262482,
+              "weight": "weight(content:原理 in 190) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.9918076,
+              "weight": "weight(section_path:事务 in 190) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035324963270657": {
+          "rank": [
+            50,
+            2.426702
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "1. 事务保证什么，隔离要解决什么\n1.1 ACID 与隔离级别",
+          "sectionDominant": "1. 事务保证什么，隔离要解决什么\n1.1 ACID 与隔离级别",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.4050168,
+              "weight": "weight(content:事务 in 147) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 147) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.700155,
+              "weight": "weight(section_path:事务 in 147) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035324971659266": {
+          "rank": [
+            47,
+            2.4916186
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E01",
+              "complete": true
+            }
+          ],
+          "sectionStart": "1. 事务保证什么，隔离要解决什么\n1.1 ACID 与隔离级别",
+          "sectionDominant": "2. Undo、版本链与 Read View 如何配合",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.4699334,
+              "weight": "weight(content:事务 in 148) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 148) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.700155,
+              "weight": "weight(section_path:事务 in 148) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035324980047873": {
+          "rank": [
+            65,
+            1.7815502
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E02",
+              "complete": true
+            }
+          ],
+          "sectionStart": "2. Undo、版本链与 Read View 如何配合",
+          "sectionDominant": "2. Undo、版本链与 Read View 如何配合\n2.1 隐藏字段与版本链如何形成",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.4600198,
+              "weight": "weight(content:事务 in 149) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 149) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035325021990914": {
+          "rank": [
+            78,
+            1.4982773
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E03",
+              "complete": true
+            }
+          ],
+          "sectionStart": "4. 快照读、当前读与自己的写入",
+          "sectionDominant": "4. 快照读、当前读与自己的写入",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.176747,
+              "weight": "weight(content:事务 in 154) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 154) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035325059739649": {
+          "rank": [
+            67,
+            1.6889778
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E04",
+              "complete": true
+            }
+          ],
+          "sectionStart": "6. 锁等待、死锁与业务方案分别解决什么",
+          "sectionDominant": "6. 锁等待、死锁与业务方案分别解决什么",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.3674475,
+              "weight": "weight(content:事务 in 157) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 157) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035325068128258": {
+          "rank": [
+            14,
+            3.896391
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E04",
+              "complete": false
+            }
+          ],
+          "sectionStart": "6. 锁等待、死锁与业务方案分别解决什么",
+          "sectionDominant": "已知证据边界与官方依据",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "mysql",
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 2.4339626,
+              "weight": "weight(content:mysql in 158) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.140898,
+              "weight": "weight(content:事务 in 158) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 158) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035377488539650": {
+          "rank": [
+            53,
+            2.2767553
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E05",
+              "complete": true
+            }
+          ],
+          "sectionStart": "1. 为什么改完数据页不立即写数据文件",
+          "sectionDominant": "1. 为什么改完数据页不立即写数据文件",
+          "title": "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "bodyTermMatches": [
+            "mysql",
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.2554741,
+              "weight": "weight(content:mysql in 103) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.0212812,
+              "weight": "weight(content:事务 in 103) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035377551454210": {
+          "rank": [
+            51,
+            2.3904068
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E06",
+              "complete": true
+            }
+          ],
+          "sectionStart": "2. 为什么要协调 redo 与 binlog",
+          "sectionDominant": "2. 为什么要协调 redo 与 binlog",
+          "title": "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "bodyTermMatches": [
+            "mysql",
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.6938767,
+              "weight": "weight(content:mysql in 106) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.69653016,
+              "weight": "weight(content:事务 in 106) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035426347986947": {
+          "rank": [
+            1,
+            6.5673304
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "3. 分库分表不是默认的下一步",
+          "sectionDominant": "官方依据",
+          "title": "复制、读写分离与分片：按业务一致性和热点决策",
+          "bodyTermMatches": [
+            "mysql",
+            "原理"
+          ],
+          "contributions": [
+            {
+              "score": 2.334338,
+              "weight": "weight(content:mysql in 120) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 4.232992,
+              "weight": "weight(content:原理 in 120) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035500239040516": {
+          "rank": [
+            3,
+            5.1078634
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "一、事务与隔离级别\n第 5 题：混合读取与自己的写入",
+          "sectionDominant": "二、MVCC 实现原理\n第 6 题：版本链如何形成",
+          "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "bodyTermMatches": [
+            "事务",
+            "原理"
+          ],
+          "contributions": [
+            {
+              "score": 1.176747,
+              "weight": "weight(content:事务 in 72) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.7232804,
+              "weight": "weight(content:原理 in 72) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.24369031,
+              "weight": "weight(document_title:mysql in 72) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.2888143,
+              "weight": "weight(document_title:事务 in 72) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.67533135,
+              "weight": "weight(section_path:事务 in 72) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035562058887173": {
+          "rank": [
+            5,
+            4.8391075
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "5. RC 和 RR 中为何同一事务两次 SELECT 可能不同？",
+          "sectionDominant": "5. RC 和 RR 中为何同一事务两次 SELECT 可能不同？",
+          "title": "MySQL 面试参考问答",
+          "bodyTermMatches": [
+            "事务",
+            "原理"
+          ],
+          "contributions": [
+            {
+              "score": 1.2465262,
+              "weight": "weight(content:事务 in 208) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.5934606,
+              "weight": "weight(content:原理 in 208) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.38871437,
+              "weight": "weight(document_title:mysql in 208) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.6104064,
+              "weight": "weight(section_path:事务 in 208) [PerFieldSimilarity], result of:"
+            }
+          ]
+        }
+      }
+    },
+    "D": {
+      "queryTerms": [
+        "mysql",
+        "事务",
+        "原理"
+      ],
+      "details": {
+        "2127035162597568515": {
+          "rank": [
+            5,
+            4.8474736
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "学习资料地图",
+          "sectionDominant": "学习资料地图",
+          "title": "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+          "bodyTermMatches": [
+            "事务",
+            "原理"
+          ],
+          "contributions": [
+            {
+              "score": 1.4218107,
+              "weight": "weight(content:事务 in 181) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.9443574,
+              "weight": "weight(content:原理 in 181) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.48130566,
+              "weight": "weight(document_title:mysql in 181) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035241286905857": {
+          "rank": [
+            2,
+            6.274471
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "04 长事务阻塞排障",
+          "sectionDominant": "04 长事务阻塞排障",
+          "title": "用户手动实测记录（2026-10-18）",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "原理"
+          ],
+          "contributions": [
+            {
+              "score": 1.3951468,
+              "weight": "weight(content:mysql in 190) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.8127647,
+              "weight": "weight(content:事务 in 190) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 3.0262482,
+              "weight": "weight(content:原理 in 190) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.0403109,
+              "weight": "weight(section_path:事务 in 190) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035324963270657": {
+          "rank": [
+            49,
+            2.45112
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "1. 事务保证什么，隔离要解决什么\n1.1 ACID 与隔离级别",
+          "sectionDominant": "1. 事务保证什么，隔离要解决什么\n1.1 ACID 与隔离级别",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.4050168,
+              "weight": "weight(content:事务 in 147) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 147) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.7245729,
+              "weight": "weight(section_path:事务 in 147) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035324971659266": {
+          "rank": [
+            63,
+            1.7914637
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E01",
+              "complete": true
+            }
+          ],
+          "sectionStart": "1. 事务保证什么，隔离要解决什么\n1.1 ACID 与隔离级别",
+          "sectionDominant": "2. Undo、版本链与 Read View 如何配合",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.4699334,
+              "weight": "weight(content:事务 in 148) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 148) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035324980047873": {
+          "rank": [
+            65,
+            1.7815502
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E02",
+              "complete": true
+            }
+          ],
+          "sectionStart": "2. Undo、版本链与 Read View 如何配合",
+          "sectionDominant": "2. Undo、版本链与 Read View 如何配合\n2.1 隐藏字段与版本链如何形成",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.4600198,
+              "weight": "weight(content:事务 in 149) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 149) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035325021990914": {
+          "rank": [
+            78,
+            1.4982773
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E03",
+              "complete": true
+            }
+          ],
+          "sectionStart": "4. 快照读、当前读与自己的写入",
+          "sectionDominant": "4. 快照读、当前读与自己的写入",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.176747,
+              "weight": "weight(content:事务 in 154) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 154) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035325059739649": {
+          "rank": [
+            67,
+            1.6889778
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E04",
+              "complete": true
+            }
+          ],
+          "sectionStart": "6. 锁等待、死锁与业务方案分别解决什么",
+          "sectionDominant": "6. 锁等待、死锁与业务方案分别解决什么",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.3674475,
+              "weight": "weight(content:事务 in 157) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 157) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035325068128258": {
+          "rank": [
+            14,
+            3.896391
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E04",
+              "complete": false
+            }
+          ],
+          "sectionStart": "6. 锁等待、死锁与业务方案分别解决什么",
+          "sectionDominant": "已知证据边界与官方依据",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "mysql",
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 2.4339626,
+              "weight": "weight(content:mysql in 158) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.140898,
+              "weight": "weight(content:事务 in 158) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 158) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035377488539650": {
+          "rank": [
+            53,
+            2.2767553
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E05",
+              "complete": true
+            }
+          ],
+          "sectionStart": "1. 为什么改完数据页不立即写数据文件",
+          "sectionDominant": "1. 为什么改完数据页不立即写数据文件",
+          "title": "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "bodyTermMatches": [
+            "mysql",
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.2554741,
+              "weight": "weight(content:mysql in 103) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.0212812,
+              "weight": "weight(content:事务 in 103) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035377551454210": {
+          "rank": [
+            51,
+            2.3904068
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E06",
+              "complete": true
+            }
+          ],
+          "sectionStart": "2. 为什么要协调 redo 与 binlog",
+          "sectionDominant": "2. 为什么要协调 redo 与 binlog",
+          "title": "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "bodyTermMatches": [
+            "mysql",
+            "事务"
+          ],
+          "contributions": [
+            {
+              "score": 1.6938767,
+              "weight": "weight(content:mysql in 106) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.69653016,
+              "weight": "weight(content:事务 in 106) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035426347986947": {
+          "rank": [
+            1,
+            6.5673304
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "3. 分库分表不是默认的下一步",
+          "sectionDominant": "官方依据",
+          "title": "复制、读写分离与分片：按业务一致性和热点决策",
+          "bodyTermMatches": [
+            "mysql",
+            "原理"
+          ],
+          "contributions": [
+            {
+              "score": 2.334338,
+              "weight": "weight(content:mysql in 120) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 4.232992,
+              "weight": "weight(content:原理 in 120) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035500239040516": {
+          "rank": [
+            3,
+            5.695599
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "一、事务与隔离级别\n第 5 题：混合读取与自己的写入",
+          "sectionDominant": "二、MVCC 实现原理\n第 6 题：版本链如何形成",
+          "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "bodyTermMatches": [
+            "事务",
+            "原理"
+          ],
+          "contributions": [
+            {
+              "score": 1.176747,
+              "weight": "weight(content:事务 in 72) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.7232804,
+              "weight": "weight(content:原理 in 72) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.24369031,
+              "weight": "weight(document_title:mysql in 72) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.2888143,
+              "weight": "weight(document_title:事务 in 72) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.2630672,
+              "weight": "weight(section_path:原理 in 72) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035562058887173": {
+          "rank": [
+            4,
+            4.857806
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "5. RC 和 RR 中为何同一事务两次 SELECT 可能不同？",
+          "sectionDominant": "5. RC 和 RR 中为何同一事务两次 SELECT 可能不同？",
+          "title": "MySQL 面试参考问答",
+          "bodyTermMatches": [
+            "事务",
+            "原理"
+          ],
+          "contributions": [
+            {
+              "score": 1.2465262,
+              "weight": "weight(content:事务 in 208) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.5934606,
+              "weight": "weight(content:原理 in 208) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.38871437,
+              "weight": "weight(document_title:mysql in 208) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.6291051,
+              "weight": "weight(section_path:事务 in 208) [PerFieldSimilarity], result of:"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "P3-MYSQL-10": {
+    "A": {
+      "queryTerms": [
+        "mysql",
+        "事务",
+        "如何",
+        "导致",
+        "排查",
+        "的",
+        "等待",
+        "锁",
+        "长"
+      ],
+      "details": {
+        "2127035325001019394": {
+          "rank": [
+            23,
+            6.976183
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E01",
+              "complete": true
+            }
+          ],
+          "sectionStart": "2. Undo、版本链与 Read View 如何配合\n2.2 Read View 的可见性规则",
+          "sectionDominant": "2. Undo、版本链与 Read View 如何配合\n2.3 长事务、Undo 与 Purge",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务",
+            "的",
+            "锁",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 3.7655413,
+              "weight": "weight(content:长 in 29) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.4973212,
+              "weight": "weight(content:事务 in 29) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.4130386,
+              "weight": "weight(content:的 in 29) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3002815,
+              "weight": "weight(content:锁 in 29) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035325009408002": {
+          "rank": [
+            28,
+            6.5714164
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E01",
+              "complete": false
+            }
+          ],
+          "sectionStart": "2. Undo、版本链与 Read View 如何配合\n2.3 长事务、Undo 与 Purge",
+          "sectionDominant": "2. Undo、版本链与 Read View 如何配合\n2.3 长事务、Undo 与 Purge",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "的",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 2.2602336,
+              "weight": "weight(content:mysql in 30) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.5983655,
+              "weight": "weight(content:长 in 30) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3778301,
+              "weight": "weight(content:事务 in 30) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.33498698,
+              "weight": "weight(content:的 in 30) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035402222350339": {
+          "rank": [
+            33,
+            6.2882576
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E02",
+              "complete": false
+            }
+          ],
+          "sectionStart": "1. 一条 SQL 很快，为何接口仍然很慢",
+          "sectionDominant": "1. 一条 SQL 很快，为何接口仍然很慢",
+          "title": "线上排障与连接池：从接口耗时追到阻塞连接",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "的",
+            "等待",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 1.2554741,
+              "weight": "weight(content:mysql in 114) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3399243,
+              "weight": "weight(content:事务 in 114) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3479838,
+              "weight": "weight(content:的 in 114) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3457241,
+              "weight": "weight(content:锁 in 114) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.9991515,
+              "weight": "weight(content:等待 in 114) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035402222350340": {
+          "rank": [
+            29,
+            6.4671903
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E02",
+              "complete": false
+            },
+            {
+              "evidenceId": "E03",
+              "complete": false
+            }
+          ],
+          "sectionStart": "2. 从症状到证据链",
+          "sectionDominant": "2. 从症状到证据链",
+          "title": "线上排障与连接池：从接口耗时追到阻塞连接",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "的",
+            "等待",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 1.287703,
+              "weight": "weight(content:mysql in 115) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.2877232,
+              "weight": "weight(content:事务 in 115) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.399533,
+              "weight": "weight(content:的 in 115) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3696575,
+              "weight": "weight(content:锁 in 115) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.1225734,
+              "weight": "weight(content:等待 in 115) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035402222350341": {
+          "rank": [
+            7,
+            9.637524
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E03",
+              "complete": false
+            }
+          ],
+          "sectionStart": "3. 本轮真实阻塞链逐项解释",
+          "sectionDominant": "3. 本轮真实阻塞链逐项解释",
+          "title": "线上排障与连接池：从接口耗时追到阻塞连接",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "的",
+            "等待",
+            "锁",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 1.81656,
+              "weight": "weight(content:mysql in 116) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.5299058,
+              "weight": "weight(content:长 in 116) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.2092087,
+              "weight": "weight(content:事务 in 116) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.38532662,
+              "weight": "weight(content:的 in 116) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.798582,
+              "weight": "weight(content:锁 in 116) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.8979408,
+              "weight": "weight(content:等待 in 116) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035450553315331": {
+          "rank": [
+            5,
+            9.754374
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E04",
+              "complete": true
+            }
+          ],
+          "sectionStart": "7. RR 与 RC 的差异与生命周期",
+          "sectionDominant": "7. RR 与 RC 的差异与生命周期",
+          "title": "InnoDB 锁机制：先理解对象、模式、范围",
+          "bodyTermMatches": [
+            "事务",
+            "如何",
+            "导致",
+            "的",
+            "等待",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 2.0216892,
+              "weight": "weight(content:如何 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.4050168,
+              "weight": "weight(content:事务 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.842031,
+              "weight": "weight(content:导致 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.383863,
+              "weight": "weight(content:的 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.0085194,
+              "weight": "weight(content:锁 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.0932546,
+              "weight": "weight(content:等待 in 95) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035475077410822": {
+          "rank": [
+            107,
+            1.5697871
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E05",
+              "complete": false
+            }
+          ],
+          "sectionStart": "6. 用数据库验证而不是背口诀",
+          "sectionDominant": "6. 用数据库验证而不是背口诀",
+          "title": "SQL 加锁分析：索引、范围与并发推演",
+          "bodyTermMatches": [
+            "mysql"
+          ],
+          "contributions": [
+            {
+              "score": 1.5697871,
+              "weight": "weight(content:mysql in 87) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035475077410823": {
+          "rank": [
+            78,
+            3.3457222
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E05",
+              "complete": false
+            }
+          ],
+          "sectionStart": "6. 用数据库验证而不是背口诀",
+          "sectionDominant": "6. 用数据库验证而不是背口诀",
+          "title": "SQL 加锁分析：索引、范围与并发推演",
+          "bodyTermMatches": [
+            "mysql",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 1.4773237,
+              "weight": "weight(content:mysql in 88) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.8683985,
+              "weight": "weight(content:锁 in 88) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035500301955075": {
+          "rank": [
+            2,
+            13.3694
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "四、阶段复盘",
+          "sectionDominant": "五、下次从第 15 题继续（尚未回答）",
+          "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "排查",
+            "的",
+            "等待",
+            "锁",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 4.1412764,
+              "weight": "weight(content:排查 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3216304,
+              "weight": "weight(content:mysql in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.5299058,
+              "weight": "weight(content:长 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.2092087,
+              "weight": "weight(content:事务 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3303665,
+              "weight": "weight(content:的 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.9390714,
+              "weight": "weight(content:锁 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.8979408,
+              "weight": "weight(content:等待 in 79) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035500301955076": {
+          "rank": [
+            1,
+            15.123115
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "五、下次从第 15 题继续（尚未回答）",
+          "sectionDominant": "五、下次从第 15 题继续（尚未回答）",
+          "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "bodyTermMatches": [
+            "事务",
+            "排查",
+            "等待",
+            "锁",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 6.267254,
+              "weight": "weight(content:排查 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 3.8286653,
+              "weight": "weight(content:长 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3799735,
+              "weight": "weight(content:事务 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.8183666,
+              "weight": "weight(content:锁 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.8288553,
+              "weight": "weight(content:等待 in 80) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035535320199176": {
+          "rank": [
+            3,
+            13.251948
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "12. prepare / binlog / commit 与刷盘承诺",
+          "sectionDominant": "13. 快 SQL、慢接口与空的 blocking_query",
+          "title": "本轮真实讨论与纠错",
+          "bodyTermMatches": [
+            "事务",
+            "如何",
+            "排查",
+            "的",
+            "等待",
+            "锁",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 2.0216892,
+              "weight": "weight(content:如何 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 3.7464437,
+              "weight": "weight(content:排查 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.2887027,
+              "weight": "weight(content:长 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.2465262,
+              "weight": "weight(content:事务 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.37331513,
+              "weight": "weight(content:的 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.5100408,
+              "weight": "weight(content:锁 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.0652304,
+              "weight": "weight(content:等待 in 111) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035561991778306": {
+          "rank": [
+            4,
+            10.619967
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "",
+          "sectionDominant": "0. 你怎样从整体解释 SELECT、UPDATE 和 INSERT？",
+          "title": "MySQL 面试参考问答",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "如何",
+            "导致",
+            "的",
+            "等待",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 2.0216892,
+              "weight": "weight(content:如何 in 0) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.6938767,
+              "weight": "weight(content:mysql in 0) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.1459825,
+              "weight": "weight(content:事务 in 0) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.842031,
+              "weight": "weight(content:导致 in 0) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.31309253,
+              "weight": "weight(content:的 in 0) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.5100408,
+              "weight": "weight(content:锁 in 0) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.0932546,
+              "weight": "weight(content:等待 in 0) [PerFieldSimilarity], result of:"
+            }
+          ]
+        }
+      }
+    },
+    "C": {
+      "queryTerms": [
+        "mysql",
+        "事务",
+        "如何",
+        "导致",
+        "排查",
+        "的",
+        "等待",
+        "锁",
+        "长"
+      ],
+      "details": {
+        "2127035325001019394": {
+          "rank": [
+            14,
+            9.532617
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E01",
+              "complete": true
+            }
+          ],
+          "sectionStart": "2. Undo、版本链与 Read View 如何配合\n2.2 Read View 的可见性规则",
+          "sectionDominant": "2. Undo、版本链与 Read View 如何配合\n2.3 长事务、Undo 与 Purge",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务",
+            "的",
+            "锁",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 3.7655413,
+              "weight": "weight(content:长 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.4973212,
+              "weight": "weight(content:事务 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.4130386,
+              "weight": "weight(content:的 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3002815,
+              "weight": "weight(content:锁 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:锁 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.472924,
+              "weight": "weight(document_title:等待 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.8556495,
+              "weight": "weight(section_path:如何 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.5847995,
+              "weight": "weight(section_path:的 in 151) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035325009408002": {
+          "rank": [
+            10,
+            10.207985
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E01",
+              "complete": false
+            }
+          ],
+          "sectionStart": "2. Undo、版本链与 Read View 如何配合\n2.3 长事务、Undo 与 Purge",
+          "sectionDominant": "2. Undo、版本链与 Read View 如何配合\n2.3 长事务、Undo 与 Purge",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "的",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 2.2602336,
+              "weight": "weight(content:mysql in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.5983655,
+              "weight": "weight(content:长 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3778301,
+              "weight": "weight(content:事务 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.33498698,
+              "weight": "weight(content:的 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:锁 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.472924,
+              "weight": "weight(document_title:等待 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.8849473,
+              "weight": "weight(section_path:如何 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.98342884,
+              "weight": "weight(section_path:长 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.6522076,
+              "weight": "weight(section_path:事务 in 152) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035325068128258": {
+          "rank": [
+            4,
+            12.492048
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "6. 锁等待、死锁与业务方案分别解决什么",
+          "sectionDominant": "已知证据边界与官方依据",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "如何",
+            "的",
+            "等待",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 2.4980147,
+              "weight": "weight(content:如何 in 158) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.4339626,
+              "weight": "weight(content:mysql in 158) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.140898,
+              "weight": "weight(content:事务 in 158) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.34965783,
+              "weight": "weight(content:的 in 158) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.5033411,
+              "weight": "weight(content:锁 in 158) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3508339,
+              "weight": "weight(content:等待 in 158) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 158) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:锁 in 158) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.472924,
+              "weight": "weight(document_title:等待 in 158) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.9127821,
+              "weight": "weight(section_path:锁 in 158) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.1865731,
+              "weight": "weight(section_path:等待 in 158) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035402222350339": {
+          "rank": [
+            46,
+            6.2882576
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E02",
+              "complete": false
+            }
+          ],
+          "sectionStart": "1. 一条 SQL 很快，为何接口仍然很慢",
+          "sectionDominant": "1. 一条 SQL 很快，为何接口仍然很慢",
+          "title": "线上排障与连接池：从接口耗时追到阻塞连接",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "的",
+            "等待",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 1.2554741,
+              "weight": "weight(content:mysql in 114) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3399243,
+              "weight": "weight(content:事务 in 114) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3479838,
+              "weight": "weight(content:的 in 114) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3457241,
+              "weight": "weight(content:锁 in 114) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.9991515,
+              "weight": "weight(content:等待 in 114) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035402222350340": {
+          "rank": [
+            42,
+            6.4671903
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E02",
+              "complete": false
+            },
+            {
+              "evidenceId": "E03",
+              "complete": false
+            }
+          ],
+          "sectionStart": "2. 从症状到证据链",
+          "sectionDominant": "2. 从症状到证据链",
+          "title": "线上排障与连接池：从接口耗时追到阻塞连接",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "的",
+            "等待",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 1.287703,
+              "weight": "weight(content:mysql in 115) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.2877232,
+              "weight": "weight(content:事务 in 115) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.399533,
+              "weight": "weight(content:的 in 115) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3696575,
+              "weight": "weight(content:锁 in 115) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.1225734,
+              "weight": "weight(content:等待 in 115) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035402222350341": {
+          "rank": [
+            12,
+            9.637524
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E03",
+              "complete": false
+            }
+          ],
+          "sectionStart": "3. 本轮真实阻塞链逐项解释",
+          "sectionDominant": "3. 本轮真实阻塞链逐项解释",
+          "title": "线上排障与连接池：从接口耗时追到阻塞连接",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "的",
+            "等待",
+            "锁",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 1.81656,
+              "weight": "weight(content:mysql in 116) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.5299058,
+              "weight": "weight(content:长 in 116) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.2092087,
+              "weight": "weight(content:事务 in 116) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.38532662,
+              "weight": "weight(content:的 in 116) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.798582,
+              "weight": "weight(content:锁 in 116) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.8979408,
+              "weight": "weight(content:等待 in 116) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035450553315331": {
+          "rank": [
+            6,
+            10.880495
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E04",
+              "complete": true
+            }
+          ],
+          "sectionStart": "7. RR 与 RC 的差异与生命周期",
+          "sectionDominant": "7. RR 与 RC 的差异与生命周期",
+          "title": "InnoDB 锁机制：先理解对象、模式、范围",
+          "bodyTermMatches": [
+            "事务",
+            "如何",
+            "导致",
+            "的",
+            "等待",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 2.0216892,
+              "weight": "weight(content:如何 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.4050168,
+              "weight": "weight(content:事务 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.842031,
+              "weight": "weight(content:导致 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.383863,
+              "weight": "weight(content:的 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.0085194,
+              "weight": "weight(content:锁 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.0932546,
+              "weight": "weight(content:等待 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3963612,
+              "weight": "weight(document_title:锁 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.72976017,
+              "weight": "weight(section_path:的 in 95) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035475077410822": {
+          "rank": [
+            109,
+            1.5697871
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E05",
+              "complete": false
+            }
+          ],
+          "sectionStart": "6. 用数据库验证而不是背口诀",
+          "sectionDominant": "6. 用数据库验证而不是背口诀",
+          "title": "SQL 加锁分析：索引、范围与并发推演",
+          "bodyTermMatches": [
+            "mysql"
+          ],
+          "contributions": [
+            {
+              "score": 1.5697871,
+              "weight": "weight(content:mysql in 87) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035475077410823": {
+          "rank": [
+            83,
+            3.3457222
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E05",
+              "complete": false
+            }
+          ],
+          "sectionStart": "6. 用数据库验证而不是背口诀",
+          "sectionDominant": "6. 用数据库验证而不是背口诀",
+          "title": "SQL 加锁分析：索引、范围与并发推演",
+          "bodyTermMatches": [
+            "mysql",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 1.4773237,
+              "weight": "weight(content:mysql in 88) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.8683985,
+              "weight": "weight(content:锁 in 88) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035500301955075": {
+          "rank": [
+            2,
+            14.190719
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "四、阶段复盘",
+          "sectionDominant": "五、下次从第 15 题继续（尚未回答）",
+          "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "排查",
+            "的",
+            "等待",
+            "锁",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 4.1412764,
+              "weight": "weight(content:排查 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3216304,
+              "weight": "weight(content:mysql in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.5299058,
+              "weight": "weight(content:长 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.2092087,
+              "weight": "weight(content:事务 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3303665,
+              "weight": "weight(content:的 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.9390714,
+              "weight": "weight(content:锁 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.8979408,
+              "weight": "weight(content:等待 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.24369031,
+              "weight": "weight(document_title:mysql in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.2888143,
+              "weight": "weight(document_title:事务 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.2888143,
+              "weight": "weight(document_title:锁 in 79) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035500301955076": {
+          "rank": [
+            1,
+            15.944433
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "五、下次从第 15 题继续（尚未回答）",
+          "sectionDominant": "五、下次从第 15 题继续（尚未回答）",
+          "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "bodyTermMatches": [
+            "事务",
+            "排查",
+            "等待",
+            "锁",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 6.267254,
+              "weight": "weight(content:排查 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 3.8286653,
+              "weight": "weight(content:长 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3799735,
+              "weight": "weight(content:事务 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.8183666,
+              "weight": "weight(content:锁 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.8288553,
+              "weight": "weight(content:等待 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.24369031,
+              "weight": "weight(document_title:mysql in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.2888143,
+              "weight": "weight(document_title:事务 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.2888143,
+              "weight": "weight(document_title:锁 in 80) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035535320199176": {
+          "rank": [
+            3,
+            13.251948
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "12. prepare / binlog / commit 与刷盘承诺",
+          "sectionDominant": "13. 快 SQL、慢接口与空的 blocking_query",
+          "title": "本轮真实讨论与纠错",
+          "bodyTermMatches": [
+            "事务",
+            "如何",
+            "排查",
+            "的",
+            "等待",
+            "锁",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 2.0216892,
+              "weight": "weight(content:如何 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 3.7464437,
+              "weight": "weight(content:排查 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.2887027,
+              "weight": "weight(content:长 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.2465262,
+              "weight": "weight(content:事务 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.37331513,
+              "weight": "weight(content:的 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.5100408,
+              "weight": "weight(content:锁 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.0652304,
+              "weight": "weight(content:等待 in 111) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035561991778306": {
+          "rank": [
+            5,
+            11.008681
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "",
+          "sectionDominant": "0. 你怎样从整体解释 SELECT、UPDATE 和 INSERT？",
+          "title": "MySQL 面试参考问答",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "如何",
+            "导致",
+            "的",
+            "等待",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 2.0216892,
+              "weight": "weight(content:如何 in 204) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.6938767,
+              "weight": "weight(content:mysql in 204) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.1459825,
+              "weight": "weight(content:事务 in 204) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.842031,
+              "weight": "weight(content:导致 in 204) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.31309253,
+              "weight": "weight(content:的 in 204) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.5100408,
+              "weight": "weight(content:锁 in 204) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.0932546,
+              "weight": "weight(content:等待 in 204) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.38871437,
+              "weight": "weight(document_title:mysql in 204) [PerFieldSimilarity], result of:"
+            }
+          ]
+        }
+      }
+    },
+    "D": {
+      "queryTerms": [
+        "mysql",
+        "事务",
+        "如何",
+        "导致",
+        "排查",
+        "的",
+        "等待",
+        "锁",
+        "长"
+      ],
+      "details": {
+        "2127035325001019394": {
+          "rank": [
+            8,
+            10.428846
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E01",
+              "complete": true
+            }
+          ],
+          "sectionStart": "2. Undo、版本链与 Read View 如何配合\n2.2 Read View 的可见性规则",
+          "sectionDominant": "2. Undo、版本链与 Read View 如何配合\n2.3 长事务、Undo 与 Purge",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "事务",
+            "的",
+            "锁",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 3.7655413,
+              "weight": "weight(content:长 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.4973212,
+              "weight": "weight(content:事务 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.4130386,
+              "weight": "weight(content:的 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3002815,
+              "weight": "weight(content:锁 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:锁 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.472924,
+              "weight": "weight(document_title:等待 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.78262424,
+              "weight": "weight(section_path:如何 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.8805815,
+              "weight": "weight(section_path:长 in 151) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.67347264,
+              "weight": "weight(section_path:事务 in 151) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035325009408002": {
+          "rank": [
+            12,
+            10.024079
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E01",
+              "complete": false
+            }
+          ],
+          "sectionStart": "2. Undo、版本链与 Read View 如何配合\n2.3 长事务、Undo 与 Purge",
+          "sectionDominant": "2. Undo、版本链与 Read View 如何配合\n2.3 长事务、Undo 与 Purge",
+          "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "的",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 2.2602336,
+              "weight": "weight(content:mysql in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.5983655,
+              "weight": "weight(content:长 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3778301,
+              "weight": "weight(content:事务 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.33498698,
+              "weight": "weight(content:的 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:事务 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3215303,
+              "weight": "weight(document_title:锁 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.472924,
+              "weight": "weight(document_title:等待 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.78262424,
+              "weight": "weight(section_path:如何 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.8805815,
+              "weight": "weight(section_path:长 in 152) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.67347264,
+              "weight": "weight(section_path:事务 in 152) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035402222350339": {
+          "rank": [
+            47,
+            6.2882576
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E02",
+              "complete": false
+            }
+          ],
+          "sectionStart": "1. 一条 SQL 很快，为何接口仍然很慢",
+          "sectionDominant": "1. 一条 SQL 很快，为何接口仍然很慢",
+          "title": "线上排障与连接池：从接口耗时追到阻塞连接",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "的",
+            "等待",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 1.2554741,
+              "weight": "weight(content:mysql in 114) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3399243,
+              "weight": "weight(content:事务 in 114) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3479838,
+              "weight": "weight(content:的 in 114) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3457241,
+              "weight": "weight(content:锁 in 114) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.9991515,
+              "weight": "weight(content:等待 in 114) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035402222350340": {
+          "rank": [
+            41,
+            6.4671903
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E02",
+              "complete": false
+            },
+            {
+              "evidenceId": "E03",
+              "complete": false
+            }
+          ],
+          "sectionStart": "2. 从症状到证据链",
+          "sectionDominant": "2. 从症状到证据链",
+          "title": "线上排障与连接池：从接口耗时追到阻塞连接",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "的",
+            "等待",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 1.287703,
+              "weight": "weight(content:mysql in 115) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.2877232,
+              "weight": "weight(content:事务 in 115) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.399533,
+              "weight": "weight(content:的 in 115) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3696575,
+              "weight": "weight(content:锁 in 115) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.1225734,
+              "weight": "weight(content:等待 in 115) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035402222350341": {
+          "rank": [
+            13,
+            9.637524
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E03",
+              "complete": false
+            }
+          ],
+          "sectionStart": "3. 本轮真实阻塞链逐项解释",
+          "sectionDominant": "3. 本轮真实阻塞链逐项解释",
+          "title": "线上排障与连接池：从接口耗时追到阻塞连接",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "的",
+            "等待",
+            "锁",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 1.81656,
+              "weight": "weight(content:mysql in 116) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.5299058,
+              "weight": "weight(content:长 in 116) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.2092087,
+              "weight": "weight(content:事务 in 116) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.38532662,
+              "weight": "weight(content:的 in 116) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.798582,
+              "weight": "weight(content:锁 in 116) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.8979408,
+              "weight": "weight(content:等待 in 116) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035450553315331": {
+          "rank": [
+            5,
+            10.875522
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E04",
+              "complete": true
+            }
+          ],
+          "sectionStart": "7. RR 与 RC 的差异与生命周期",
+          "sectionDominant": "7. RR 与 RC 的差异与生命周期",
+          "title": "InnoDB 锁机制：先理解对象、模式、范围",
+          "bodyTermMatches": [
+            "事务",
+            "如何",
+            "导致",
+            "的",
+            "等待",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 2.0216892,
+              "weight": "weight(content:如何 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.4050168,
+              "weight": "weight(content:事务 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.842031,
+              "weight": "weight(content:导致 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.383863,
+              "weight": "weight(content:的 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.0085194,
+              "weight": "weight(content:锁 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.0932546,
+              "weight": "weight(content:等待 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3963612,
+              "weight": "weight(document_title:锁 in 95) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.7247863,
+              "weight": "weight(section_path:的 in 95) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035475077410822": {
+          "rank": [
+            109,
+            1.5697871
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E05",
+              "complete": false
+            }
+          ],
+          "sectionStart": "6. 用数据库验证而不是背口诀",
+          "sectionDominant": "6. 用数据库验证而不是背口诀",
+          "title": "SQL 加锁分析：索引、范围与并发推演",
+          "bodyTermMatches": [
+            "mysql"
+          ],
+          "contributions": [
+            {
+              "score": 1.5697871,
+              "weight": "weight(content:mysql in 87) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035475077410823": {
+          "rank": [
+            85,
+            3.3457222
+          ],
+          "goldOverlaps": [
+            {
+              "evidenceId": "E05",
+              "complete": false
+            }
+          ],
+          "sectionStart": "6. 用数据库验证而不是背口诀",
+          "sectionDominant": "6. 用数据库验证而不是背口诀",
+          "title": "SQL 加锁分析：索引、范围与并发推演",
+          "bodyTermMatches": [
+            "mysql",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 1.4773237,
+              "weight": "weight(content:mysql in 88) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.8683985,
+              "weight": "weight(content:锁 in 88) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035500301955075": {
+          "rank": [
+            2,
+            14.190719
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "四、阶段复盘",
+          "sectionDominant": "五、下次从第 15 题继续（尚未回答）",
+          "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "排查",
+            "的",
+            "等待",
+            "锁",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 4.1412764,
+              "weight": "weight(content:排查 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3216304,
+              "weight": "weight(content:mysql in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.5299058,
+              "weight": "weight(content:长 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.2092087,
+              "weight": "weight(content:事务 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.3303665,
+              "weight": "weight(content:的 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.9390714,
+              "weight": "weight(content:锁 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.8979408,
+              "weight": "weight(content:等待 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.24369031,
+              "weight": "weight(document_title:mysql in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.2888143,
+              "weight": "weight(document_title:事务 in 79) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.2888143,
+              "weight": "weight(document_title:锁 in 79) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035500301955076": {
+          "rank": [
+            1,
+            15.944433
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "五、下次从第 15 题继续（尚未回答）",
+          "sectionDominant": "五、下次从第 15 题继续（尚未回答）",
+          "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "bodyTermMatches": [
+            "事务",
+            "排查",
+            "等待",
+            "锁",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 6.267254,
+              "weight": "weight(content:排查 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 3.8286653,
+              "weight": "weight(content:长 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.3799735,
+              "weight": "weight(content:事务 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.8183666,
+              "weight": "weight(content:锁 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.8288553,
+              "weight": "weight(content:等待 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.24369031,
+              "weight": "weight(document_title:mysql in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.2888143,
+              "weight": "weight(document_title:事务 in 80) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.2888143,
+              "weight": "weight(document_title:锁 in 80) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035535320199176": {
+          "rank": [
+            3,
+            13.9469795
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "12. prepare / binlog / commit 与刷盘承诺",
+          "sectionDominant": "13. 快 SQL、慢接口与空的 blocking_query",
+          "title": "本轮真实讨论与纠错",
+          "bodyTermMatches": [
+            "事务",
+            "如何",
+            "排查",
+            "的",
+            "等待",
+            "锁",
+            "长"
+          ],
+          "contributions": [
+            {
+              "score": 2.0216892,
+              "weight": "weight(content:如何 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 3.7464437,
+              "weight": "weight(content:排查 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.2887027,
+              "weight": "weight(content:长 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.2465262,
+              "weight": "weight(content:事务 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.37331513,
+              "weight": "weight(content:的 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.5100408,
+              "weight": "weight(content:锁 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.0652304,
+              "weight": "weight(content:等待 in 111) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.69503164,
+              "weight": "weight(section_path:的 in 111) [PerFieldSimilarity], result of:"
+            }
+          ]
+        },
+        "2127035561991778306": {
+          "rank": [
+            4,
+            11.008681
+          ],
+          "goldOverlaps": [],
+          "sectionStart": "",
+          "sectionDominant": "0. 你怎样从整体解释 SELECT、UPDATE 和 INSERT？",
+          "title": "MySQL 面试参考问答",
+          "bodyTermMatches": [
+            "mysql",
+            "事务",
+            "如何",
+            "导致",
+            "的",
+            "等待",
+            "锁"
+          ],
+          "contributions": [
+            {
+              "score": 2.0216892,
+              "weight": "weight(content:如何 in 204) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.6938767,
+              "weight": "weight(content:mysql in 204) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.1459825,
+              "weight": "weight(content:事务 in 204) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 2.842031,
+              "weight": "weight(content:导致 in 204) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.31309253,
+              "weight": "weight(content:的 in 204) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.5100408,
+              "weight": "weight(content:锁 in 204) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 1.0932546,
+              "weight": "weight(content:等待 in 204) [PerFieldSimilarity], result of:"
+            },
+            {
+              "score": 0.38871437,
+              "weight": "weight(document_title:mysql in 204) [PerFieldSimilarity], result of:"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

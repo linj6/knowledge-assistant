@@ -1,0 +1,4 @@
+# 冻结协议按原始字节计算 SHA-256，检出时保留实验 JSON 的换行。
+p3-ret-06b/*.json -text whitespace=cr-at-eol
+p3-ret-06b2/*.json -text whitespace=cr-at-eol
+p3-ret-06b2a/*.json -text whitespace=cr-at-eol

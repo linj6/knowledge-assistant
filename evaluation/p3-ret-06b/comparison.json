@@ -1,0 +1,1115 @@
+{
+  "VECTOR": {
+    "baseline": "ARCHIVED_RRF",
+    "macroRecall": {
+      "vector": 0.8416666666666667,
+      "bm25": 0.0,
+      "fusion": 0.0,
+      "recallUnion": 0.8416666666666667,
+      "final": 0.5958333333333333,
+      "context": 0.54375
+    },
+    "contextSemanticCompleteCount": 13,
+    "budgetExcluded": 31,
+    "perQuestionDelta": {
+      "P3-MYSQL-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": -0.66666667,
+        "recallUnion": 0.0,
+        "final": 0.66666667,
+        "context": 0.66666667,
+        "semanticComplete": 1
+      },
+      "P3-MYSQL-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": -0.16666667,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-03": {
+        "vector": 0.0,
+        "bm25": -1.0,
+        "fusion": -1.0,
+        "recallUnion": 0.0,
+        "final": -0.5,
+        "context": 0.5,
+        "semanticComplete": 1
+      },
+      "P3-MYSQL-04": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": -0.5,
+        "recallUnion": 0.0,
+        "final": 0.5,
+        "context": 0.5,
+        "semanticComplete": 1
+      },
+      "P3-MYSQL-05": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": -1.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-06": {
+        "vector": 0.0,
+        "bm25": -0.5,
+        "fusion": -0.5,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.5,
+        "semanticComplete": 1
+      },
+      "P3-MYSQL-07": {
+        "vector": 0.0,
+        "bm25": -1.0,
+        "fusion": -1.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-08": {
+        "vector": 0.0,
+        "bm25": -0.5,
+        "fusion": -0.5,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": -1
+      },
+      "P3-MYSQL-09": {
+        "vector": 0.0,
+        "bm25": -0.66666667,
+        "fusion": -1.0,
+        "recallUnion": 0.0,
+        "final": 0.33333333,
+        "context": 0.33333333,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-10": {
+        "vector": 0.0,
+        "bm25": -0.2,
+        "fusion": -0.6,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": -1
+      },
+      "SPRING-01": {
+        "vector": 0.0,
+        "bm25": -1.0,
+        "fusion": -1.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-02": {
+        "vector": 0.0,
+        "bm25": -1.0,
+        "fusion": -1.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-03": {
+        "vector": 0.0,
+        "bm25": -1.0,
+        "fusion": -1.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "REDIS-01": {
+        "vector": 0.0,
+        "bm25": -1.0,
+        "fusion": -1.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "JAVA-01": {
+        "vector": 0.0,
+        "bm25": -1.0,
+        "fusion": -1.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "JAVA-02": {
+        "vector": 0.0,
+        "bm25": -1.0,
+        "fusion": -1.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      }
+    }
+  },
+  "ARCHIVED_RRF": {
+    "baseline": "ARCHIVED_RRF",
+    "macroRecall": {
+      "vector": 0.8416666666666667,
+      "bm25": 0.6166666666666667,
+      "fusion": 0.8083333333333333,
+      "recallUnion": 0.8416666666666667,
+      "final": 0.5333333333333333,
+      "context": 0.3875
+    },
+    "contextSemanticCompleteCount": 11,
+    "budgetExcluded": 33,
+    "perQuestionDelta": {
+      "P3-MYSQL-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-03": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-04": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-05": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-06": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-07": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-08": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-09": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-10": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-03": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "REDIS-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "JAVA-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "JAVA-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      }
+    }
+  },
+  "OR_RRF": {
+    "baseline": "ARCHIVED_RRF",
+    "macroRecall": {
+      "vector": 0.8416666666666667,
+      "bm25": 0.6166666666666667,
+      "fusion": 0.8083333333333333,
+      "recallUnion": 0.8416666666666667,
+      "final": 0.5333333333333333,
+      "context": 0.3875
+    },
+    "contextSemanticCompleteCount": 11,
+    "budgetExcluded": 33,
+    "perQuestionDelta": {
+      "P3-MYSQL-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-03": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-04": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-05": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-06": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-07": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-08": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-09": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-10": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-03": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "REDIS-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "JAVA-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "JAVA-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      }
+    }
+  },
+  "MSM_RRF": {
+    "baseline": "OR_RRF",
+    "macroRecall": {
+      "vector": 0.8416666666666667,
+      "bm25": 0.05208333333333333,
+      "fusion": 0.83125,
+      "recallUnion": 0.8416666666666667,
+      "final": 0.54375,
+      "context": 0.4583333333333333
+    },
+    "contextSemanticCompleteCount": 11,
+    "budgetExcluded": 31,
+    "perQuestionDelta": {
+      "P3-MYSQL-01": {
+        "vector": 0.0,
+        "bm25": 0.33333333,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.33333333,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.16666667,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-03": {
+        "vector": 0.0,
+        "bm25": -1.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": -0.5,
+        "context": 0.5,
+        "semanticComplete": 1
+      },
+      "P3-MYSQL-04": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.5,
+        "context": 0.5,
+        "semanticComplete": 1
+      },
+      "P3-MYSQL-05": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-06": {
+        "vector": 0.0,
+        "bm25": -0.5,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": -0.5,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-07": {
+        "vector": 0.0,
+        "bm25": -1.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-08": {
+        "vector": 0.0,
+        "bm25": -0.5,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": -1
+      },
+      "P3-MYSQL-09": {
+        "vector": 0.0,
+        "bm25": -0.66666667,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.33333333,
+        "context": 0.33333333,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-10": {
+        "vector": 0.0,
+        "bm25": -0.2,
+        "fusion": 0.2,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": -0.2,
+        "semanticComplete": -1
+      },
+      "SPRING-01": {
+        "vector": 0.0,
+        "bm25": -0.5,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-02": {
+        "vector": 0.0,
+        "bm25": -1.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-03": {
+        "vector": 0.0,
+        "bm25": -1.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "REDIS-01": {
+        "vector": 0.0,
+        "bm25": -1.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "JAVA-01": {
+        "vector": 0.0,
+        "bm25": -1.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "JAVA-02": {
+        "vector": 0.0,
+        "bm25": -1.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      }
+    }
+  },
+  "PHRASE_RRF": {
+    "baseline": "OR_RRF",
+    "macroRecall": {
+      "vector": 0.8416666666666667,
+      "bm25": 0.6166666666666667,
+      "fusion": 0.8083333333333333,
+      "recallUnion": 0.8416666666666667,
+      "final": 0.5333333333333333,
+      "context": 0.3875
+    },
+    "contextSemanticCompleteCount": 11,
+    "budgetExcluded": 33,
+    "perQuestionDelta": {
+      "P3-MYSQL-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-03": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-04": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-05": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-06": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-07": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-08": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-09": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-10": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-03": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "REDIS-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "JAVA-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "JAVA-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      }
+    }
+  },
+  "VECTOR_HEAD_1": {
+    "baseline": "ARCHIVED_RRF",
+    "macroRecall": {
+      "vector": 0.8416666666666667,
+      "bm25": 0.6166666666666667,
+      "fusion": 0.8083333333333333,
+      "recallUnion": 0.8416666666666667,
+      "final": 0.54375,
+      "context": 0.41875
+    },
+    "contextSemanticCompleteCount": 12,
+    "budgetExcluded": 33,
+    "perQuestionDelta": {
+      "P3-MYSQL-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-03": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-04": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.5,
+        "context": 0.5,
+        "semanticComplete": 1
+      },
+      "P3-MYSQL-05": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-06": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-07": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-08": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-09": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": -0.33333333,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-10": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-03": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "REDIS-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "JAVA-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "JAVA-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      }
+    }
+  },
+  "VECTOR_AND_BM25_HEAD_1": {
+    "baseline": "ARCHIVED_RRF",
+    "macroRecall": {
+      "vector": 0.8416666666666667,
+      "bm25": 0.6166666666666667,
+      "fusion": 0.8083333333333333,
+      "recallUnion": 0.8416666666666667,
+      "final": 0.54375,
+      "context": 0.41875
+    },
+    "contextSemanticCompleteCount": 10,
+    "budgetExcluded": 33,
+    "perQuestionDelta": {
+      "P3-MYSQL-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-03": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-04": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.5,
+        "context": 0.5,
+        "semanticComplete": 1
+      },
+      "P3-MYSQL-05": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-06": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-07": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-08": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "P3-MYSQL-09": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": -0.33333333,
+        "context": 0.0,
+        "semanticComplete": -1
+      },
+      "P3-MYSQL-10": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": -1
+      },
+      "SPRING-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "SPRING-03": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "REDIS-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "JAVA-01": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      },
+      "JAVA-02": {
+        "vector": 0.0,
+        "bm25": 0.0,
+        "fusion": 0.0,
+        "recallUnion": 0.0,
+        "final": 0.0,
+        "context": 0.0,
+        "semanticComplete": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "inputs": {
+    "p3-baseline-01a/gold.json": "367d539668a8fdb582b31531dc6890d474dfb5d49a81b3386df32396834ade09",
+    "p3-baseline-01a/published-snapshot.json": "6afe06129efa2f8fe1306385b08f9a5b15c54711e6d1d70e371dc2a1cfaf258c",
+    "p3-baseline-01b/results.json": "5bf7c8b6a738cfa815c8b7f56a1d595f0e1d9f598649b6190104c09a2044c4d7",
+    "p3-ret-05/gold.json": "85a14d0ceaa2fa09561dec5ceb17eca49d472b0441ab8fddf8ec363e6d3fb2fd",
+    "p3-ret-05/published-snapshots.json": "aa398440293e295243969a80f0a2d49afd724f7299b49e3def0c479e0bf32c11",
+    "p3-ret-05/results.json": "1b734a35af9a438518357aa12d7eab58a1bd2e2806bcfcd78032e484a676dc9b"
+  },
+  "tuning": [
+    "P3-MYSQL-01",
+    "P3-MYSQL-02"
+  ],
+  "independent": [
+    "P3-MYSQL-03",
+    "P3-MYSQL-04",
+    "P3-MYSQL-05",
+    "P3-MYSQL-06",
+    "P3-MYSQL-07",
+    "P3-MYSQL-08",
+    "P3-MYSQL-09",
+    "P3-MYSQL-10",
+    "SPRING-01",
+    "SPRING-02",
+    "SPRING-03",
+    "REDIS-01",
+    "JAVA-01",
+    "JAVA-02"
+  ],
+  "exactTerms": [
+    "P3-MYSQL-06",
+    "P3-MYSQL-09",
+    "SPRING-02"
+  ],
+  "vectorTopK": 20,
+  "bm25TopK": 20,
+  "rrfK": 60,
+  "fusionTopK": 20,
+  "finalTopK": 5,
+  "evidenceTokens": 4000,
+  "evidenceCharacters": 16000,
+  "bm25": {
+    "OR": {},
+    "MSM": {
+      "minimum_should_match": "2<-25%"
+    },
+    "PHRASE": {
+      "phraseBoost": 2
+    }
+  },
+  "reserve": [
+    "VECTOR_HEAD_1",
+    "VECTOR_AND_BM25_HEAD_1"
+  ],
+  "coverage": "Gold 按区间并集完整覆盖，RET-05 按冻结 chunk ID。另行评审语义完整覆盖。",
+  "combinationGate": "两项分别恢复关键证据且无独立验证题覆盖退化后才运行组合"
+}

@@ -1,0 +1,6507 @@
+[
+  {
+    "chunkId": "2127034288299094018",
+    "documentId": "2125978483709759489",
+    "evaluatedLibrary": false,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "",
+    "paths": [
+      {
+        "path": [],
+        "nonWhitespaceCodePoints": 9
+      }
+    ]
+  },
+  {
+    "chunkId": "2120055097183719426",
+    "documentId": "2120055079429230593",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "中文知识导入验收 M1-MANUAL-20261110",
+    "paths": [
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110"
+        ],
+        "nonWhitespaceCodePoints": 27
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 1 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 2 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 3 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 4 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 5 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 6 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 37
+      }
+    ]
+  },
+  {
+    "chunkId": "2120055097183719427",
+    "documentId": "2120055079429230593",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "第 5 段：索引与发布",
+    "dominant": "第 5 段：索引与发布",
+    "title": "中文知识导入验收 M1-MANUAL-20261110",
+    "paths": [
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 5 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 72
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 6 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 7 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 8 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 9 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 10 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      }
+    ]
+  },
+  {
+    "chunkId": "2120055097246633986",
+    "documentId": "2120055079429230593",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "第 10 段：索引与发布",
+    "dominant": "第 10 段：索引与发布",
+    "title": "中文知识导入验收 M1-MANUAL-20261110",
+    "paths": [
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 10 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 116
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 11 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 12 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 13 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 14 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 15 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 85
+      }
+    ]
+  },
+  {
+    "chunkId": "2120055097246633987",
+    "documentId": "2120055079429230593",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "第 14 段：索引与发布",
+    "dominant": "第 14 段：索引与发布",
+    "title": "中文知识导入验收 M1-MANUAL-20261110",
+    "paths": [
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 14 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 24
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 15 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 16 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 17 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 18 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      }
+    ]
+  },
+  {
+    "chunkId": "2127034350236381186",
+    "documentId": "2125978484997410818",
+    "evaluatedLibrary": false,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "Title",
+    "paths": [
+      {
+        "path": [
+          "Title"
+        ],
+        "nonWhitespaceCodePoints": 31
+      }
+    ]
+  },
+  {
+    "chunkId": "2127034373615431681",
+    "documentId": "2125978933288816642",
+    "evaluatedLibrary": false,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "",
+    "paths": [
+      {
+        "path": [],
+        "nonWhitespaceCodePoints": 9
+      }
+    ]
+  },
+  {
+    "chunkId": "2127034396633772034",
+    "documentId": "2125978935360802817",
+    "evaluatedLibrary": false,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "Title",
+    "paths": [
+      {
+        "path": [
+          "Title"
+        ],
+        "nonWhitespaceCodePoints": 31
+      }
+    ]
+  },
+  {
+    "chunkId": "2127034419530477570",
+    "documentId": "2125979182082347009",
+    "evaluatedLibrary": false,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "",
+    "paths": [
+      {
+        "path": [],
+        "nonWhitespaceCodePoints": 9
+      }
+    ]
+  },
+  {
+    "chunkId": "2127034442615926785",
+    "documentId": "2125979188499632130",
+    "evaluatedLibrary": false,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "Title",
+    "paths": [
+      {
+        "path": [
+          "Title"
+        ],
+        "nonWhitespaceCodePoints": 31
+      }
+    ]
+  },
+  {
+    "chunkId": "2127034465751707650",
+    "documentId": "2125979226214813698",
+    "evaluatedLibrary": false,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "",
+    "paths": [
+      {
+        "path": [],
+        "nonWhitespaceCodePoints": 17
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035299596120066",
+    "documentId": "2127035162211692546",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "1. 为什么需要 B+Tree",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本"
+        ],
+        "nonWhitespaceCodePoints": 177
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "1. 为什么需要 B+Tree"
+        ],
+        "nonWhitespaceCodePoints": 418
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "2. 聚簇索引、二级索引、回表和覆盖"
+        ],
+        "nonWhitespaceCodePoints": 124
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035299671617537",
+    "documentId": "2127035162211692546",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. 聚簇索引、二级索引、回表和覆盖",
+    "dominant": "2. 聚簇索引、二级索引、回表和覆盖",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "2. 聚簇索引、二级索引、回表和覆盖"
+        ],
+        "nonWhitespaceCodePoints": 670
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "3. 联合索引的扫描区间与 ICP"
+        ],
+        "nonWhitespaceCodePoints": 57
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035299680006146",
+    "documentId": "2127035162211692546",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. 聚簇索引、二级索引、回表和覆盖",
+    "dominant": "3. 联合索引的扫描区间与 ICP",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "2. 聚簇索引、二级索引、回表和覆盖"
+        ],
+        "nonWhitespaceCodePoints": 54
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "3. 联合索引的扫描区间与 ICP"
+        ],
+        "nonWhitespaceCodePoints": 673
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035299684200449",
+    "documentId": "2127035162211692546",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "3. 联合索引的扫描区间与 ICP",
+    "dominant": "3. 联合索引的扫描区间与 ICP",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "3. 联合索引的扫描区间与 ICP"
+        ],
+        "nonWhitespaceCodePoints": 698
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "4. WHERE、ORDER BY、GROUP BY、LIMIT"
+        ],
+        "nonWhitespaceCodePoints": 24
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035299692589057",
+    "documentId": "2127035162211692546",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "3. 联合索引的扫描区间与 ICP",
+    "dominant": "4. WHERE、ORDER BY、GROUP BY、LIMIT",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "3. 联合索引的扫描区间与 ICP"
+        ],
+        "nonWhitespaceCodePoints": 86
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "4. WHERE、ORDER BY、GROUP BY、LIMIT"
+        ],
+        "nonWhitespaceCodePoints": 629
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035299700977665",
+    "documentId": "2127035162211692546",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "4. WHERE、ORDER BY、GROUP BY、LIMIT",
+    "dominant": "4. WHERE、ORDER BY、GROUP BY、LIMIT",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "4. WHERE、ORDER BY、GROUP BY、LIMIT"
+        ],
+        "nonWhitespaceCodePoints": 444
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "5. 读真实执行计划"
+        ],
+        "nonWhitespaceCodePoints": 264
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035299705171969",
+    "documentId": "2127035162211692546",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "5. 读真实执行计划",
+    "dominant": "5. 读真实执行计划",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "5. 读真实执行计划"
+        ],
+        "nonWhitespaceCodePoints": 702
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035299713560578",
+    "documentId": "2127035162211692546",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "5. 读真实执行计划",
+    "dominant": "5. 读真实执行计划",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "5. 读真实执行计划"
+        ],
+        "nonWhitespaceCodePoints": 697
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035299717754881",
+    "documentId": "2127035162211692546",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "5. 读真实执行计划",
+    "dominant": "5. 读真实执行计划",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "5. 读真实执行计划"
+        ],
+        "nonWhitespaceCodePoints": 617
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "官方依据"
+        ],
+        "nonWhitespaceCodePoints": 96
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035299721949186",
+    "documentId": "2127035162211692546",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "5. 读真实执行计划",
+    "dominant": "官方依据",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "5. 读真实执行计划"
+        ],
+        "nonWhitespaceCodePoints": 17
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "官方依据"
+        ],
+        "nonWhitespaceCodePoints": 390
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035354403090433",
+    "documentId": "2127035171711791106",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "旧入口：日志、排障、复制与扩展",
+    "paths": [
+      {
+        "path": [
+          "旧入口：日志、排障、复制与扩展"
+        ],
+        "nonWhitespaceCodePoints": 258
+      }
+    ]
+  },
+  {
+    "chunkId": "2120055304269090817",
+    "documentId": "2120055297256214530",
+    "evaluatedLibrary": false,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "",
+    "paths": [
+      {
+        "path": [],
+        "nonWhitespaceCodePoints": 727
+      }
+    ]
+  },
+  {
+    "chunkId": "2120055304269090818",
+    "documentId": "2120055297256214530",
+    "evaluatedLibrary": false,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "",
+    "paths": [
+      {
+        "path": [],
+        "nonWhitespaceCodePoints": 728
+      }
+    ]
+  },
+  {
+    "chunkId": "2120055304269090819",
+    "documentId": "2120055297256214530",
+    "evaluatedLibrary": false,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "",
+    "paths": [
+      {
+        "path": [],
+        "nonWhitespaceCodePoints": 585
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035162597568516",
+    "documentId": "2127035142603321346",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "第二轮理论补强",
+    "dominant": "图示导航",
+    "title": "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+    "paths": [
+      {
+        "path": [
+          "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+          "第二轮理论补强"
+        ],
+        "nonWhitespaceCodePoints": 241
+      },
+      {
+        "path": [
+          "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+          "图示导航"
+        ],
+        "nonWhitespaceCodePoints": 483
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035162597568514",
+    "documentId": "2127035142603321346",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "学习资料地图",
+    "title": "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+    "paths": [
+      {
+        "path": [
+          "MySQL 专项复习（MySQL 8.0 + InnoDB）"
+        ],
+        "nonWhitespaceCodePoints": 203
+      },
+      {
+        "path": [
+          "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+          "学习资料地图"
+        ],
+        "nonWhitespaceCodePoints": 522
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035162597568515",
+    "documentId": "2127035142603321346",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "学习资料地图",
+    "dominant": "学习资料地图",
+    "title": "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+    "paths": [
+      {
+        "path": [
+          "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+          "学习资料地图"
+        ],
+        "nonWhitespaceCodePoints": 500
+      },
+      {
+        "path": [
+          "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+          "第二轮理论补强"
+        ],
+        "nonWhitespaceCodePoints": 220
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035162664677378",
+    "documentId": "2127035142603321346",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "图示导航",
+    "dominant": "图示导航",
+    "title": "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+    "paths": [
+      {
+        "path": [
+          "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+          "图示导航"
+        ],
+        "nonWhitespaceCodePoints": 503
+      },
+      {
+        "path": [
+          "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+          "复习与表达"
+        ],
+        "nonWhitespaceCodePoints": 234
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035162664677379",
+    "documentId": "2127035142603321346",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "复习与表达",
+    "dominant": "来源、版本和证据边界",
+    "title": "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+    "paths": [
+      {
+        "path": [
+          "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+          "复习与表达"
+        ],
+        "nonWhitespaceCodePoints": 315
+      },
+      {
+        "path": [
+          "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+          "来源、版本和证据边界"
+        ],
+        "nonWhitespaceCodePoints": 440
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035162664677380",
+    "documentId": "2127035142603321346",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "来源、版本和证据边界",
+    "dominant": "来源、版本和证据边界",
+    "title": "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+    "paths": [
+      {
+        "path": [
+          "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+          "来源、版本和证据边界"
+        ],
+        "nonWhitespaceCodePoints": 215
+      },
+      {
+        "path": [
+          "MySQL 专项复习（MySQL 8.0 + InnoDB）",
+          "新增独立实验"
+        ],
+        "nonWhitespaceCodePoints": 100
+      }
+    ]
+  },
+  {
+    "chunkId": "2120055326909943809",
+    "documentId": "2120055306596929538",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "中文知识导入验收 M1-MANUAL-20261110",
+    "paths": [
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110"
+        ],
+        "nonWhitespaceCodePoints": 27
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 1 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 2 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 3 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 4 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 5 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 6 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 37
+      }
+    ]
+  },
+  {
+    "chunkId": "2120055326909943810",
+    "documentId": "2120055306596929538",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "第 5 段：索引与发布",
+    "dominant": "第 5 段：索引与发布",
+    "title": "中文知识导入验收 M1-MANUAL-20261110",
+    "paths": [
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 5 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 72
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 6 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 7 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 8 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 9 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 133
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 10 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      }
+    ]
+  },
+  {
+    "chunkId": "2120055326977052673",
+    "documentId": "2120055306596929538",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "第 10 段：索引与发布",
+    "dominant": "第 10 段：索引与发布",
+    "title": "中文知识导入验收 M1-MANUAL-20261110",
+    "paths": [
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 10 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 116
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 11 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 12 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 13 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 14 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 15 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 85
+      }
+    ]
+  },
+  {
+    "chunkId": "2120055326977052674",
+    "documentId": "2120055306596929538",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "第 14 段：索引与发布",
+    "dominant": "第 14 段：索引与发布",
+    "title": "中文知识导入验收 M1-MANUAL-20261110",
+    "paths": [
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 14 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 24
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 15 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 16 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 17 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      },
+      {
+        "path": [
+          "中文知识导入验收 M1-MANUAL-20261110",
+          "第 18 段：索引与发布"
+        ],
+        "nonWhitespaceCodePoints": 134
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893470060351494",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "四、核心业务流程\n4.7 商户停车券管理\n4.7.2 关键接口",
+    "dominant": "四、核心业务流程\n4.7 商户停车券管理\n4.7.2 关键接口",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.7 商户停车券管理",
+          "4.7.2 关键接口"
+        ],
+        "nonWhitespaceCodePoints": 224
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.8 MCU停车权益配置"
+        ],
+        "nonWhitespaceCodePoints": 297
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.9 停车缴费记录管理（商管后台）"
+        ],
+        "nonWhitespaceCodePoints": 178
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893470060351495",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "四、核心业务流程\n4.9 停车缴费记录管理（商管后台）",
+    "dominant": "五、Web接口总览",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.9 停车缴费记录管理（商管后台）"
+        ],
+        "nonWhitespaceCodePoints": 206
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "五、Web接口总览"
+        ],
+        "nonWhitespaceCodePoints": 485
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893470123266053",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "八、数据流关系",
+    "dominant": "八、数据流关系",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "八、数据流关系"
+        ],
+        "nonWhitespaceCodePoints": 302
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893469997436930",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "二、代码架构分层",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析"
+        ],
+        "nonWhitespaceCodePoints": 11
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "一、模块概述"
+        ],
+        "nonWhitespaceCodePoints": 188
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "二、代码架构分层"
+        ],
+        "nonWhitespaceCodePoints": 489
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "三、核心领域模型"
+        ],
+        "nonWhitespaceCodePoints": 10
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "三、核心领域模型",
+          "3.1 聚合根一览"
+        ],
+        "nonWhitespaceCodePoints": 17
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893469997436931",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "二、代码架构分层",
+    "dominant": "三、核心领域模型\n3.1 聚合根一览",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "二、代码架构分层"
+        ],
+        "nonWhitespaceCodePoints": 70
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "三、核心领域模型"
+        ],
+        "nonWhitespaceCodePoints": 10
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "三、核心领域模型",
+          "3.1 聚合根一览"
+        ],
+        "nonWhitespaceCodePoints": 628
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893469997436932",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "三、核心领域模型\n3.1 聚合根一览",
+    "dominant": "三、核心领域模型\n3.1 聚合根一览",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "三、核心领域模型",
+          "3.1 聚合根一览"
+        ],
+        "nonWhitespaceCodePoints": 260
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "三、核心领域模型",
+          "3.2 核心值对象与ID"
+        ],
+        "nonWhitespaceCodePoints": 261
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程"
+        ],
+        "nonWhitespaceCodePoints": 10
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.1 停车场管理"
+        ],
+        "nonWhitespaceCodePoints": 187
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893469997436933",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "四、核心业务流程\n4.1 停车场管理",
+    "dominant": "四、核心业务流程\n4.2 停车规则配置",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.1 停车场管理"
+        ],
+        "nonWhitespaceCodePoints": 278
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.2 停车规则配置"
+        ],
+        "nonWhitespaceCodePoints": 361
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.3 第三方停车平台对接"
+        ],
+        "nonWhitespaceCodePoints": 66
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893469997436934",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "四、核心业务流程\n4.2 停车规则配置",
+    "dominant": "四、核心业务流程\n4.3 第三方停车平台对接",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.2 停车规则配置"
+        ],
+        "nonWhitespaceCodePoints": 39
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.3 第三方停车平台对接"
+        ],
+        "nonWhitespaceCodePoints": 657
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893470060351489",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "四、核心业务流程\n4.3 第三方停车平台对接",
+    "dominant": "四、核心业务流程\n4.4 车辆绑定管理",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.3 第三方停车平台对接"
+        ],
+        "nonWhitespaceCodePoints": 117
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.4 车辆绑定管理"
+        ],
+        "nonWhitespaceCodePoints": 516
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.5 停车计费"
+        ],
+        "nonWhitespaceCodePoints": 59
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893470060351490",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "四、核心业务流程\n4.4 车辆绑定管理",
+    "dominant": "四、核心业务流程\n4.5 停车计费",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.4 车辆绑定管理"
+        ],
+        "nonWhitespaceCodePoints": 48
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.5 停车计费"
+        ],
+        "nonWhitespaceCodePoints": 377
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.6 停车缴费（核心流程）"
+        ],
+        "nonWhitespaceCodePoints": 52
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.6 停车缴费（核心流程）",
+          "4.6.1 优惠类型"
+        ],
+        "nonWhitespaceCodePoints": 188
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893470060351491",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "四、核心业务流程\n4.6 停车缴费（核心流程）\n4.6.1 优惠类型",
+    "dominant": "四、核心业务流程\n4.6 停车缴费（核心流程）\n4.6.1 优惠类型",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.6 停车缴费（核心流程）",
+          "4.6.1 优惠类型"
+        ],
+        "nonWhitespaceCodePoints": 135
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.6 停车缴费（核心流程）",
+          "4.6.2 下单流程"
+        ],
+        "nonWhitespaceCodePoints": 289
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.6 停车缴费（核心流程）",
+          "4.6.3 支付成功后置处理"
+        ],
+        "nonWhitespaceCodePoints": 141
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.6 停车缴费（核心流程）",
+          "4.6.4 异常回滚机制"
+        ],
+        "nonWhitespaceCodePoints": 58
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893470060351492",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "四、核心业务流程\n4.6 停车缴费（核心流程）\n4.6.3 支付成功后置处理",
+    "dominant": "四、核心业务流程\n4.6 停车缴费（核心流程）\n4.6.4 异常回滚机制",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.6 停车缴费（核心流程）",
+          "4.6.3 支付成功后置处理"
+        ],
+        "nonWhitespaceCodePoints": 47
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.6 停车缴费（核心流程）",
+          "4.6.4 异常回滚机制"
+        ],
+        "nonWhitespaceCodePoints": 379
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.7 商户停车券管理"
+        ],
+        "nonWhitespaceCodePoints": 48
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.7 商户停车券管理",
+          "4.7.1 核心流程"
+        ],
+        "nonWhitespaceCodePoints": 161
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.7 商户停车券管理",
+          "4.7.2 关键接口"
+        ],
+        "nonWhitespaceCodePoints": 24
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893470060351493",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "四、核心业务流程\n4.7 商户停车券管理\n4.7.1 核心流程",
+    "dominant": "四、核心业务流程\n4.7 商户停车券管理\n4.7.2 关键接口",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.7 商户停车券管理",
+          "4.7.1 核心流程"
+        ],
+        "nonWhitespaceCodePoints": 67
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "四、核心业务流程",
+          "4.7 商户停车券管理",
+          "4.7.2 关键接口"
+        ],
+        "nonWhitespaceCodePoints": 650
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893470123266050",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "五、Web接口总览",
+    "dominant": "五、Web接口总览",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "五、Web接口总览"
+        ],
+        "nonWhitespaceCodePoints": 317
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "六、多平台支持"
+        ],
+        "nonWhitespaceCodePoints": 216
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "七、关键技术设计"
+        ],
+        "nonWhitespaceCodePoints": 10
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "七、关键技术设计",
+          "7.1 并发控制"
+        ],
+        "nonWhitespaceCodePoints": 152
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893470123266051",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "七、关键技术设计\n7.1 并发控制",
+    "dominant": "七、关键技术设计\n7.1 并发控制",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "七、关键技术设计",
+          "7.1 并发控制"
+        ],
+        "nonWhitespaceCodePoints": 145
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "七、关键技术设计",
+          "7.2 事务消息"
+        ],
+        "nonWhitespaceCodePoints": 91
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "七、关键技术设计",
+          "7.3 策略模式"
+        ],
+        "nonWhitespaceCodePoints": 106
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "七、关键技术设计",
+          "7.4 缓存策略"
+        ],
+        "nonWhitespaceCodePoints": 72
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "七、关键技术设计",
+          "7.5 异常告警"
+        ],
+        "nonWhitespaceCodePoints": 75
+      },
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "八、数据流关系"
+        ],
+        "nonWhitespaceCodePoints": 86
+      }
+    ]
+  },
+  {
+    "chunkId": "2120893470123266052",
+    "documentId": "2120893451093708802",
+    "evaluatedLibrary": false,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "八、数据流关系",
+    "dominant": "八、数据流关系",
+    "title": "停车中台核心业务分析",
+    "paths": [
+      {
+        "path": [
+          "停车中台核心业务分析",
+          "八、数据流关系"
+        ],
+        "nonWhitespaceCodePoints": 424
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035190091231234",
+    "documentId": "2127035146600493058",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "运行",
+    "title": "05 联合索引扫描成本与 LIMIT 提前终止",
+    "paths": [
+      {
+        "path": [
+          "05 联合索引扫描成本与 LIMIT 提前终止"
+        ],
+        "nonWhitespaceCodePoints": 144
+      },
+      {
+        "path": [
+          "05 联合索引扫描成本与 LIMIT 提前终止",
+          "运行"
+        ],
+        "nonWhitespaceCodePoints": 560
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035190091231235",
+    "documentId": "2127035146600493058",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "运行",
+    "dominant": "数据与理论预测",
+    "title": "05 联合索引扫描成本与 LIMIT 提前终止",
+    "paths": [
+      {
+        "path": [
+          "05 联合索引扫描成本与 LIMIT 提前终止",
+          "运行"
+        ],
+        "nonWhitespaceCodePoints": 313
+      },
+      {
+        "path": [
+          "05 联合索引扫描成本与 LIMIT 提前终止",
+          "数据与理论预测"
+        ],
+        "nonWhitespaceCodePoints": 375
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035190091231236",
+    "documentId": "2127035146600493058",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "数据与理论预测",
+    "dominant": "本次实测与边界",
+    "title": "05 联合索引扫描成本与 LIMIT 提前终止",
+    "paths": [
+      {
+        "path": [
+          "05 联合索引扫描成本与 LIMIT 提前终止",
+          "数据与理论预测"
+        ],
+        "nonWhitespaceCodePoints": 251
+      },
+      {
+        "path": [
+          "05 联合索引扫描成本与 LIMIT 提前终止",
+          "本次实测与边界"
+        ],
+        "nonWhitespaceCodePoints": 422
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035190158340098",
+    "documentId": "2127035146600493058",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "本次实测与边界",
+    "dominant": "本次实测与边界",
+    "title": "05 联合索引扫描成本与 LIMIT 提前终止",
+    "paths": [
+      {
+        "path": [
+          "05 联合索引扫描成本与 LIMIT 提前终止",
+          "本次实测与边界"
+        ],
+        "nonWhitespaceCodePoints": 656
+      },
+      {
+        "path": [
+          "05 联合索引扫描成本与 LIMIT 提前终止",
+          "复跑填写模板"
+        ],
+        "nonWhitespaceCodePoints": 39
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035190158340099",
+    "documentId": "2127035146600493058",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "本次实测与边界",
+    "dominant": "复跑填写模板",
+    "title": "05 联合索引扫描成本与 LIMIT 提前终止",
+    "paths": [
+      {
+        "path": [
+          "05 联合索引扫描成本与 LIMIT 提前终止",
+          "本次实测与边界"
+        ],
+        "nonWhitespaceCodePoints": 64
+      },
+      {
+        "path": [
+          "05 联合索引扫描成本与 LIMIT 提前终止",
+          "复跑填写模板"
+        ],
+        "nonWhitespaceCodePoints": 260
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843787358912516",
+    "documentId": "2121843785014296577",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "5. 读真实执行计划",
+    "dominant": "官方依据",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "5. 读真实执行计划"
+        ],
+        "nonWhitespaceCodePoints": 145
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "官方依据"
+        ],
+        "nonWhitespaceCodePoints": 390
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843787233083394",
+    "documentId": "2121843785014296577",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "1. 为什么需要 B+Tree",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本"
+        ],
+        "nonWhitespaceCodePoints": 177
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "1. 为什么需要 B+Tree"
+        ],
+        "nonWhitespaceCodePoints": 418
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "2. 聚簇索引、二级索引、回表和覆盖"
+        ],
+        "nonWhitespaceCodePoints": 107
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843787295997953",
+    "documentId": "2121843785014296577",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. 聚簇索引、二级索引、回表和覆盖",
+    "dominant": "2. 聚簇索引、二级索引、回表和覆盖",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "2. 聚簇索引、二级索引、回表和覆盖"
+        ],
+        "nonWhitespaceCodePoints": 687
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "3. 联合索引的扫描区间与 ICP"
+        ],
+        "nonWhitespaceCodePoints": 19
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843787295997954",
+    "documentId": "2121843785014296577",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. 聚簇索引、二级索引、回表和覆盖",
+    "dominant": "3. 联合索引的扫描区间与 ICP",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "2. 聚簇索引、二级索引、回表和覆盖"
+        ],
+        "nonWhitespaceCodePoints": 89
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "3. 联合索引的扫描区间与 ICP"
+        ],
+        "nonWhitespaceCodePoints": 628
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843787295997955",
+    "documentId": "2121843785014296577",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "3. 联合索引的扫描区间与 ICP",
+    "dominant": "3. 联合索引的扫描区间与 ICP",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "3. 联合索引的扫描区间与 ICP"
+        ],
+        "nonWhitespaceCodePoints": 708
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843787295997956",
+    "documentId": "2121843785014296577",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "3. 联合索引的扫描区间与 ICP",
+    "dominant": "4. WHERE、ORDER BY、GROUP BY、LIMIT",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "3. 联合索引的扫描区间与 ICP"
+        ],
+        "nonWhitespaceCodePoints": 146
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "4. WHERE、ORDER BY、GROUP BY、LIMIT"
+        ],
+        "nonWhitespaceCodePoints": 562
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843787295997957",
+    "documentId": "2121843785014296577",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "4. WHERE、ORDER BY、GROUP BY、LIMIT",
+    "dominant": "4. WHERE、ORDER BY、GROUP BY、LIMIT",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "4. WHERE、ORDER BY、GROUP BY、LIMIT"
+        ],
+        "nonWhitespaceCodePoints": 515
+      },
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "5. 读真实执行计划"
+        ],
+        "nonWhitespaceCodePoints": 180
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843787295997958",
+    "documentId": "2121843785014296577",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "5. 读真实执行计划",
+    "dominant": "5. 读真实执行计划",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "5. 读真实执行计划"
+        ],
+        "nonWhitespaceCodePoints": 680
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843787358912514",
+    "documentId": "2121843785014296577",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "5. 读真实执行计划",
+    "dominant": "5. 读真实执行计划",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "5. 读真实执行计划"
+        ],
+        "nonWhitespaceCodePoints": 692
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843787358912515",
+    "documentId": "2121843785014296577",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "5. 读真实执行计划",
+    "dominant": "5. 读真实执行计划",
+    "title": "索引与 SQL 优化：从记录位置推到执行成本",
+    "paths": [
+      {
+        "path": [
+          "索引与 SQL 优化：从记录位置推到执行成本",
+          "5. 读真实执行计划"
+        ],
+        "nonWhitespaceCodePoints": 692
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035215944921089",
+    "documentId": "2127035150262120450",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "01 联合索引、覆盖和排序",
+    "title": "四组集中实验",
+    "paths": [
+      {
+        "path": [
+          "四组集中实验"
+        ],
+        "nonWhitespaceCodePoints": 296
+      },
+      {
+        "path": [
+          "四组集中实验",
+          "01 联合索引、覆盖和排序"
+        ],
+        "nonWhitespaceCodePoints": 424
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035215944921090",
+    "documentId": "2127035150262120450",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "01 联合索引、覆盖和排序",
+    "dominant": "01 联合索引、覆盖和排序",
+    "title": "四组集中实验",
+    "paths": [
+      {
+        "path": [
+          "四组集中实验",
+          "01 联合索引、覆盖和排序"
+        ],
+        "nonWhitespaceCodePoints": 690
+      },
+      {
+        "path": [
+          "四组集中实验",
+          "02 RC/RR 与当前读"
+        ],
+        "nonWhitespaceCodePoints": 19
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035216007835649",
+    "documentId": "2127035150262120450",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "01 联合索引、覆盖和排序",
+    "dominant": "02 RC/RR 与当前读",
+    "title": "四组集中实验",
+    "paths": [
+      {
+        "path": [
+          "四组集中实验",
+          "01 联合索引、覆盖和排序"
+        ],
+        "nonWhitespaceCodePoints": 89
+      },
+      {
+        "path": [
+          "四组集中实验",
+          "02 RC/RR 与当前读"
+        ],
+        "nonWhitespaceCodePoints": 603
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035216007835650",
+    "documentId": "2127035150262120450",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "02 RC/RR 与当前读",
+    "dominant": "03 锁等待、死锁、库存条件更新",
+    "title": "四组集中实验",
+    "paths": [
+      {
+        "path": [
+          "四组集中实验",
+          "02 RC/RR 与当前读"
+        ],
+        "nonWhitespaceCodePoints": 204
+      },
+      {
+        "path": [
+          "四组集中实验",
+          "03 锁等待、死锁、库存条件更新"
+        ],
+        "nonWhitespaceCodePoints": 506
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035216007835651",
+    "documentId": "2127035150262120450",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "03 锁等待、死锁、库存条件更新",
+    "dominant": "04 长事务阻塞的排障证据链",
+    "title": "四组集中实验",
+    "paths": [
+      {
+        "path": [
+          "四组集中实验",
+          "03 锁等待、死锁、库存条件更新"
+        ],
+        "nonWhitespaceCodePoints": 332
+      },
+      {
+        "path": [
+          "四组集中实验",
+          "04 长事务阻塞的排障证据链"
+        ],
+        "nonWhitespaceCodePoints": 386
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035216007835652",
+    "documentId": "2127035150262120450",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "04 长事务阻塞的排障证据链",
+    "dominant": "04 长事务阻塞的排障证据链",
+    "title": "四组集中实验",
+    "paths": [
+      {
+        "path": [
+          "四组集中实验",
+          "04 长事务阻塞的排障证据链"
+        ],
+        "nonWhitespaceCodePoints": 467
+      },
+      {
+        "path": [
+          "四组集中实验",
+          "清理"
+        ],
+        "nonWhitespaceCodePoints": 258
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035216007835653",
+    "documentId": "2127035150262120450",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "清理",
+    "dominant": "清理",
+    "title": "四组集中实验",
+    "paths": [
+      {
+        "path": [
+          "四组集中实验",
+          "清理"
+        ],
+        "nonWhitespaceCodePoints": 126
+      },
+      {
+        "path": [
+          "四组集中实验",
+          "新增独立实验"
+        ],
+        "nonWhitespaceCodePoints": 95
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843878593413122",
+    "documentId": "2121843828492451842",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "1. 先解析，再决定切分策略",
+    "title": "04 多格式文档、Chunk 与上下文组装",
+    "paths": [
+      {
+        "path": [
+          "04 多格式文档、Chunk 与上下文组装"
+        ],
+        "nonWhitespaceCodePoints": 207
+      },
+      {
+        "path": [
+          "04 多格式文档、Chunk 与上下文组装",
+          "1. 先解析，再决定切分策略"
+        ],
+        "nonWhitespaceCodePoints": 479
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843878593413123",
+    "documentId": "2121843828492451842",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "1. 先解析，再决定切分策略",
+    "dominant": "2. 实验 B：为什么固定长度会丢信息",
+    "title": "04 多格式文档、Chunk 与上下文组装",
+    "paths": [
+      {
+        "path": [
+          "04 多格式文档、Chunk 与上下文组装",
+          "1. 先解析，再决定切分策略"
+        ],
+        "nonWhitespaceCodePoints": 306
+      },
+      {
+        "path": [
+          "04 多格式文档、Chunk 与上下文组装",
+          "2. 实验 B：为什么固定长度会丢信息"
+        ],
+        "nonWhitespaceCodePoints": 405
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843878593413124",
+    "documentId": "2121843828492451842",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. 实验 B：为什么固定长度会丢信息",
+    "dominant": "3. Chunk 太大或太小各有什么风险",
+    "title": "04 多格式文档、Chunk 与上下文组装",
+    "paths": [
+      {
+        "path": [
+          "04 多格式文档、Chunk 与上下文组装",
+          "2. 实验 B：为什么固定长度会丢信息"
+        ],
+        "nonWhitespaceCodePoints": 252
+      },
+      {
+        "path": [
+          "04 多格式文档、Chunk 与上下文组装",
+          "3. Chunk 太大或太小各有什么风险"
+        ],
+        "nonWhitespaceCodePoints": 356
+      },
+      {
+        "path": [
+          "04 多格式文档、Chunk 与上下文组装",
+          "4. 从候选到最终上下文"
+        ],
+        "nonWhitespaceCodePoints": 65
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843878656327681",
+    "documentId": "2121843828492451842",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "3. Chunk 太大或太小各有什么风险",
+    "dominant": "4. 从候选到最终上下文",
+    "title": "04 多格式文档、Chunk 与上下文组装",
+    "paths": [
+      {
+        "path": [
+          "04 多格式文档、Chunk 与上下文组装",
+          "3. Chunk 太大或太小各有什么风险"
+        ],
+        "nonWhitespaceCodePoints": 36
+      },
+      {
+        "path": [
+          "04 多格式文档、Chunk 与上下文组装",
+          "4. 从候选到最终上下文"
+        ],
+        "nonWhitespaceCodePoints": 531
+      },
+      {
+        "path": [
+          "04 多格式文档、Chunk 与上下文组装",
+          "5. 衡量切分和组装"
+        ],
+        "nonWhitespaceCodePoints": 155
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843878656327682",
+    "documentId": "2121843828492451842",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "5. 衡量切分和组装",
+    "dominant": "5. 衡量切分和组装",
+    "title": "04 多格式文档、Chunk 与上下文组装",
+    "paths": [
+      {
+        "path": [
+          "04 多格式文档、Chunk 与上下文组装",
+          "5. 衡量切分和组装"
+        ],
+        "nonWhitespaceCodePoints": 221
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843903906037762",
+    "documentId": "2121843891339902977",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "一次事务调用到底由谁完成",
+    "title": "Spring 事务：先找边界，再看异常与资源",
+    "paths": [
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源"
+        ],
+        "nonWhitespaceCodePoints": 22
+      },
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "一次事务调用到底由谁完成"
+        ],
+        "nonWhitespaceCodePoints": 560
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843903968952325",
+    "documentId": "2121843891339902977",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "六个组合：先限定实验条件\nNESTED：局部回滚不是独立提交",
+    "dominant": "六个组合：先限定实验条件\nNESTED：局部回滚不是独立提交",
+    "title": "Spring 事务：先找边界，再看异常与资源",
+    "paths": [
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "六个组合：先限定实验条件",
+          "NESTED：局部回滚不是独立提交"
+        ],
+        "nonWhitespaceCodePoints": 191
+      },
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "根据业务选择传播"
+        ],
+        "nonWhitespaceCodePoints": 251
+      },
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "线程、隔离级别、只读和超时"
+        ],
+        "nonWhitespaceCodePoints": 292
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843903968952326",
+    "documentId": "2121843891339902977",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "线程、隔离级别、只读和超时",
+    "dominant": "线程、隔离级别、只读和超时",
+    "title": "Spring 事务：先找边界，再看异常与资源",
+    "paths": [
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "线程、隔离级别、只读和超时"
+        ],
+        "nonWhitespaceCodePoints": 375
+      },
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "事务不等于并发互斥"
+        ],
+        "nonWhitespaceCodePoints": 255
+      },
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "最小源码与证据"
+        ],
+        "nonWhitespaceCodePoints": 112
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843903968952322",
+    "documentId": "2121843891339902977",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "一次事务调用到底由谁完成",
+    "dominant": "三步判断事务是否按预期工作",
+    "title": "Spring 事务：先找边界，再看异常与资源",
+    "paths": [
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "一次事务调用到底由谁完成"
+        ],
+        "nonWhitespaceCodePoints": 129
+      },
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "三步判断事务是否按预期工作"
+        ],
+        "nonWhitespaceCodePoints": 562
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843903968952323",
+    "documentId": "2121843891339902977",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "三步判断事务是否按预期工作",
+    "dominant": "六个组合：先限定实验条件",
+    "title": "Spring 事务：先找边界，再看异常与资源",
+    "paths": [
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "三步判断事务是否按预期工作"
+        ],
+        "nonWhitespaceCodePoints": 140
+      },
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "六个组合：先限定实验条件"
+        ],
+        "nonWhitespaceCodePoints": 405
+      },
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "六个组合：先限定实验条件",
+          "REQUIRED：捕获异常为什么仍失败"
+        ],
+        "nonWhitespaceCodePoints": 150
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843903968952324",
+    "documentId": "2121843891339902977",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "六个组合：先限定实验条件\nREQUIRED：捕获异常为什么仍失败",
+    "dominant": "六个组合：先限定实验条件\nREQUIRED：捕获异常为什么仍失败",
+    "title": "Spring 事务：先找边界，再看异常与资源",
+    "paths": [
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "六个组合：先限定实验条件",
+          "REQUIRED：捕获异常为什么仍失败"
+        ],
+        "nonWhitespaceCodePoints": 318
+      },
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "六个组合：先限定实验条件",
+          "REQUIRES_NEW：独立事务与异常传播分开判断"
+        ],
+        "nonWhitespaceCodePoints": 263
+      },
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "六个组合：先限定实验条件",
+          "NESTED：局部回滚不是独立提交"
+        ],
+        "nonWhitespaceCodePoints": 167
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843903968952327",
+    "documentId": "2121843891339902977",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "事务不等于并发互斥",
+    "dominant": "最小源码与证据",
+    "title": "Spring 事务：先找边界，再看异常与资源",
+    "paths": [
+      {
+        "path": [
+          "Spring 事务：先找边界，再看异常与资源",
+          "最小源码与证据"
+        ],
+        "nonWhitespaceCodePoints": 359
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035241223991298",
+    "documentId": "2127035154322206721",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "01 索引、覆盖与排序",
+    "title": "用户手动实测记录（2026-10-18）",
+    "paths": [
+      {
+        "path": [
+          "用户手动实测记录（2026-10-18）"
+        ],
+        "nonWhitespaceCodePoints": 221
+      },
+      {
+        "path": [
+          "用户手动实测记录（2026-10-18）",
+          "01 索引、覆盖与排序"
+        ],
+        "nonWhitespaceCodePoints": 486
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035241223991299",
+    "documentId": "2127035154322206721",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "01 索引、覆盖与排序",
+    "dominant": "01 索引、覆盖与排序",
+    "title": "用户手动实测记录（2026-10-18）",
+    "paths": [
+      {
+        "path": [
+          "用户手动实测记录（2026-10-18）",
+          "01 索引、覆盖与排序"
+        ],
+        "nonWhitespaceCodePoints": 694
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035241223991300",
+    "documentId": "2127035154322206721",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "01 索引、覆盖与排序",
+    "dominant": "02 事务与 MVCC",
+    "title": "用户手动实测记录（2026-10-18）",
+    "paths": [
+      {
+        "path": [
+          "用户手动实测记录（2026-10-18）",
+          "01 索引、覆盖与排序"
+        ],
+        "nonWhitespaceCodePoints": 273
+      },
+      {
+        "path": [
+          "用户手动实测记录（2026-10-18）",
+          "02 事务与 MVCC"
+        ],
+        "nonWhitespaceCodePoints": 376
+      },
+      {
+        "path": [
+          "用户手动实测记录（2026-10-18）",
+          "03 锁、死锁和条件更新"
+        ],
+        "nonWhitespaceCodePoints": 34
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035241223991301",
+    "documentId": "2127035154322206721",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "02 事务与 MVCC",
+    "dominant": "03 锁、死锁和条件更新",
+    "title": "用户手动实测记录（2026-10-18）",
+    "paths": [
+      {
+        "path": [
+          "用户手动实测记录（2026-10-18）",
+          "02 事务与 MVCC"
+        ],
+        "nonWhitespaceCodePoints": 74
+      },
+      {
+        "path": [
+          "用户手动实测记录（2026-10-18）",
+          "03 锁、死锁和条件更新"
+        ],
+        "nonWhitespaceCodePoints": 504
+      },
+      {
+        "path": [
+          "用户手动实测记录（2026-10-18）",
+          "04 长事务阻塞排障"
+        ],
+        "nonWhitespaceCodePoints": 97
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035241286905857",
+    "documentId": "2127035154322206721",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "04 长事务阻塞排障",
+    "dominant": "04 长事务阻塞排障",
+    "title": "用户手动实测记录（2026-10-18）",
+    "paths": [
+      {
+        "path": [
+          "用户手动实测记录（2026-10-18）",
+          "04 长事务阻塞排障"
+        ],
+        "nonWhitespaceCodePoints": 570
+      },
+      {
+        "path": [
+          "用户手动实测记录（2026-10-18）",
+          "未进行的验证"
+        ],
+        "nonWhitespaceCodePoints": 79
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843970255732737",
+    "documentId": "2121843964757000194",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "可视化：TTL 重试如何让 E2 超过 E1",
+    "title": "RabbitMQ 顺序消息：原理、方案与面试",
+    "paths": [
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试"
+        ],
+        "nonWhitespaceCodePoints": 61
+      },
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "可视化：TTL 重试如何让 E2 超过 E1"
+        ],
+        "nonWhitespaceCodePoints": 339
+      },
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "可视化：固定 Key 分区及扩容迁移风险"
+        ],
+        "nonWhitespaceCodePoints": 205
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843970255732738",
+    "documentId": "2121843964757000194",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "可视化：固定 Key 分区及扩容迁移风险",
+    "dominant": "可视化：固定 Key 分区及扩容迁移风险",
+    "title": "RabbitMQ 顺序消息：原理、方案与面试",
+    "paths": [
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "可视化：固定 Key 分区及扩容迁移风险"
+        ],
+        "nonWhitespaceCodePoints": 216
+      },
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "一、队列 FIFO 为什么不等于业务有序？"
+        ],
+        "nonWhitespaceCodePoints": 223
+      },
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "二、单队列方案"
+        ],
+        "nonWhitespaceCodePoints": 202
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843970255732739",
+    "documentId": "2121843964757000194",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "二、单队列方案",
+    "dominant": "二、单队列方案",
+    "title": "RabbitMQ 顺序消息：原理、方案与面试",
+    "paths": [
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "二、单队列方案"
+        ],
+        "nonWhitespaceCodePoints": 322
+      },
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "三、TTL + DLX 如何破坏顺序？"
+        ],
+        "nonWhitespaceCodePoints": 317
+      },
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "四、按 orderId 分区实现局部有序"
+        ],
+        "nonWhitespaceCodePoints": 4
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843970255732743",
+    "documentId": "2121843964757000194",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "九、实验与参考",
+    "dominant": "九、实验与参考",
+    "title": "RabbitMQ 顺序消息：原理、方案与面试",
+    "paths": [
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "九、实验与参考"
+        ],
+        "nonWhitespaceCodePoints": 204
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843970255732740",
+    "documentId": "2121843964757000194",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "三、TTL + DLX 如何破坏顺序？",
+    "dominant": "三、TTL + DLX 如何破坏顺序？",
+    "title": "RabbitMQ 顺序消息：原理、方案与面试",
+    "paths": [
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "三、TTL + DLX 如何破坏顺序？"
+        ],
+        "nonWhitespaceCodePoints": 102
+      },
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "四、按 orderId 分区实现局部有序"
+        ],
+        "nonWhitespaceCodePoints": 284
+      },
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "五、版本号保证业务状态正确"
+        ],
+        "nonWhitespaceCodePoints": 315
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843970255732741",
+    "documentId": "2121843964757000194",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "五、版本号保证业务状态正确",
+    "dominant": "五、版本号保证业务状态正确",
+    "title": "RabbitMQ 顺序消息：原理、方案与面试",
+    "paths": [
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "五、版本号保证业务状态正确"
+        ],
+        "nonWhitespaceCodePoints": 150
+      },
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "六、方案比较"
+        ],
+        "nonWhitespaceCodePoints": 156
+      },
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "七、面试回答"
+        ],
+        "nonWhitespaceCodePoints": 234
+      },
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "八、典型追问"
+        ],
+        "nonWhitespaceCodePoints": 132
+      }
+    ]
+  },
+  {
+    "chunkId": "2121843970255732742",
+    "documentId": "2121843964757000194",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "八、典型追问",
+    "dominant": "八、典型追问",
+    "title": "RabbitMQ 顺序消息：原理、方案与面试",
+    "paths": [
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "八、典型追问"
+        ],
+        "nonWhitespaceCodePoints": 359
+      },
+      {
+        "path": [
+          "RabbitMQ 顺序消息：原理、方案与面试",
+          "九、实验与参考"
+        ],
+        "nonWhitespaceCodePoints": 339
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844099851337729",
+    "documentId": "2121844080284909570",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "ChatModel 和 ChatClient 为什么同时存在",
+    "title": "05 Spring AI：模型适配、客户端链与工具执行",
+    "paths": [
+      {
+        "path": [
+          "05 Spring AI：模型适配、客户端链与工具执行"
+        ],
+        "nonWhitespaceCodePoints": 26
+      },
+      {
+        "path": [
+          "05 Spring AI：模型适配、客户端链与工具执行",
+          "版本与阅读范围"
+        ],
+        "nonWhitespaceCodePoints": 239
+      },
+      {
+        "path": [
+          "05 Spring AI：模型适配、客户端链与工具执行",
+          "ChatModel 和 ChatClient 为什么同时存在"
+        ],
+        "nonWhitespaceCodePoints": 386
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844099851337730",
+    "documentId": "2121844080284909570",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "ChatModel 和 ChatClient 为什么同时存在",
+    "dominant": "ChatModel 和 ChatClient 为什么同时存在",
+    "title": "05 Spring AI：模型适配、客户端链与工具执行",
+    "paths": [
+      {
+        "path": [
+          "05 Spring AI：模型适配、客户端链与工具执行",
+          "ChatModel 和 ChatClient 为什么同时存在"
+        ],
+        "nonWhitespaceCodePoints": 268
+      },
+      {
+        "path": [
+          "05 Spring AI：模型适配、客户端链与工具执行",
+          "为什么不能只取 content"
+        ],
+        "nonWhitespaceCodePoints": 254
+      },
+      {
+        "path": [
+          "05 Spring AI：模型适配、客户端链与工具执行",
+          "从 @Tool 到本地业务方法"
+        ],
+        "nonWhitespaceCodePoints": 156
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844099851337731",
+    "documentId": "2121844080284909570",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "从 @Tool 到本地业务方法",
+    "dominant": "从 @Tool 到本地业务方法",
+    "title": "05 Spring AI：模型适配、客户端链与工具执行",
+    "paths": [
+      {
+        "path": [
+          "05 Spring AI：模型适配、客户端链与工具执行",
+          "从 @Tool 到本地业务方法"
+        ],
+        "nonWhitespaceCodePoints": 640
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844099851337732",
+    "documentId": "2121844080284909570",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "从 @Tool 到本地业务方法",
+    "dominant": "从 @Tool 到本地业务方法",
+    "title": "05 Spring AI：模型适配、客户端链与工具执行",
+    "paths": [
+      {
+        "path": [
+          "05 Spring AI：模型适配、客户端链与工具执行",
+          "从 @Tool 到本地业务方法"
+        ],
+        "nonWhitespaceCodePoints": 126
+      },
+      {
+        "path": [
+          "05 Spring AI：模型适配、客户端链与工具执行",
+          "ToolContext 的作用和边界"
+        ],
+        "nonWhitespaceCodePoints": 253
+      },
+      {
+        "path": [
+          "05 Spring AI：模型适配、客户端链与工具执行",
+          "自动执行与手动控制到底差在哪"
+        ],
+        "nonWhitespaceCodePoints": 310
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844099851337733",
+    "documentId": "2121844080284909570",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "自动执行与手动控制到底差在哪",
+    "dominant": "自动执行与手动控制到底差在哪",
+    "title": "05 Spring AI：模型适配、客户端链与工具执行",
+    "paths": [
+      {
+        "path": [
+          "05 Spring AI：模型适配、客户端链与工具执行",
+          "自动执行与手动控制到底差在哪"
+        ],
+        "nonWhitespaceCodePoints": 273
+      },
+      {
+        "path": [
+          "05 Spring AI：模型适配、客户端链与工具执行",
+          "用量和循环的观察方法"
+        ],
+        "nonWhitespaceCodePoints": 259
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035267069292545",
+    "documentId": "2127035157786701826",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "四、一条 UPDATE：先定位并争用当前行，再形成新版本",
+    "dominant": "四、一条 UPDATE：先定位并争用当前行，再形成新版本",
+    "title": "先看全局：MySQL 架构与三类 SQL 的执行过程",
+    "paths": [
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "四、一条 UPDATE：先定位并争用当前行，再形成新版本"
+        ],
+        "nonWhitespaceCodePoints": 731
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035267102846977",
+    "documentId": "2127035157786701826",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "五、一条 INSERT：新行进入聚簇索引，也进入二级索引",
+    "dominant": "五、一条 INSERT：新行进入聚簇索引，也进入二级索引",
+    "title": "先看全局：MySQL 架构与三类 SQL 的执行过程",
+    "paths": [
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "五、一条 INSERT：新行进入聚簇索引，也进入二级索引"
+        ],
+        "nonWhitespaceCodePoints": 722
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035267014766594",
+    "documentId": "2127035157786701826",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "一、先记住两层和四个问题",
+    "title": "先看全局：MySQL 架构与三类 SQL 的执行过程",
+    "paths": [
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程"
+        ],
+        "nonWhitespaceCodePoints": 212
+      },
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "一、先记住两层和四个问题"
+        ],
+        "nonWhitespaceCodePoints": 504
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035267023155201",
+    "documentId": "2127035157786701826",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "一、先记住两层和四个问题",
+    "dominant": "一、先记住两层和四个问题",
+    "title": "先看全局：MySQL 架构与三类 SQL 的执行过程",
+    "paths": [
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "一、先记住两层和四个问题"
+        ],
+        "nonWhitespaceCodePoints": 443
+      },
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "二、统一案例和必要条件"
+        ],
+        "nonWhitespaceCodePoints": 272
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035267035738113",
+    "documentId": "2127035157786701826",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "二、统一案例和必要条件",
+    "dominant": "二、统一案例和必要条件",
+    "title": "先看全局：MySQL 架构与三类 SQL 的执行过程",
+    "paths": [
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "二、统一案例和必要条件"
+        ],
+        "nonWhitespaceCodePoints": 515
+      },
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "三、一条 SELECT：从 SQL 到可见的结果"
+        ],
+        "nonWhitespaceCodePoints": 184
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035267144790018",
+    "documentId": "2127035157786701826",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "官方参考",
+    "dominant": "官方参考",
+    "title": "先看全局：MySQL 架构与三类 SQL 的执行过程",
+    "paths": [
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "官方参考"
+        ],
+        "nonWhitespaceCodePoints": 147
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035267052515329",
+    "documentId": "2127035157786701826",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "三、一条 SELECT：从 SQL 到可见的结果",
+    "dominant": "三、一条 SELECT：从 SQL 到可见的结果",
+    "title": "先看全局：MySQL 架构与三类 SQL 的执行过程",
+    "paths": [
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "三、一条 SELECT：从 SQL 到可见的结果"
+        ],
+        "nonWhitespaceCodePoints": 722
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035267060903937",
+    "documentId": "2127035157786701826",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "三、一条 SELECT：从 SQL 到可见的结果",
+    "dominant": "三、一条 SELECT：从 SQL 到可见的结果",
+    "title": "先看全局：MySQL 架构与三类 SQL 的执行过程",
+    "paths": [
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "三、一条 SELECT：从 SQL 到可见的结果"
+        ],
+        "nonWhitespaceCodePoints": 569
+      },
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "四、一条 UPDATE：先定位并争用当前行，再形成新版本"
+        ],
+        "nonWhitespaceCodePoints": 128
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035267094458370",
+    "documentId": "2127035157786701826",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "四、一条 UPDATE：先定位并争用当前行，再形成新版本",
+    "dominant": "五、一条 INSERT：新行进入聚簇索引，也进入二级索引",
+    "title": "先看全局：MySQL 架构与三类 SQL 的执行过程",
+    "paths": [
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "四、一条 UPDATE：先定位并争用当前行，再形成新版本"
+        ],
+        "nonWhitespaceCodePoints": 334
+      },
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "五、一条 INSERT：新行进入聚簇索引，也进入二级索引"
+        ],
+        "nonWhitespaceCodePoints": 406
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035267119624193",
+    "documentId": "2127035157786701826",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "五、一条 INSERT：新行进入聚簇索引，也进入二级索引",
+    "dominant": "六、把三条路径放回一张表",
+    "title": "先看全局：MySQL 架构与三类 SQL 的执行过程",
+    "paths": [
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "五、一条 INSERT：新行进入聚簇索引，也进入二级索引"
+        ],
+        "nonWhitespaceCodePoints": 211
+      },
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "六、把三条路径放回一张表"
+        ],
+        "nonWhitespaceCodePoints": 486
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035267136401409",
+    "documentId": "2127035157786701826",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "六、把三条路径放回一张表",
+    "dominant": "官方参考",
+    "title": "先看全局：MySQL 架构与三类 SQL 的执行过程",
+    "paths": [
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "六、把三条路径放回一张表"
+        ],
+        "nonWhitespaceCodePoints": 189
+      },
+      {
+        "path": [
+          "先看全局：MySQL 架构与三类 SQL 的执行过程",
+          "官方参考"
+        ],
+        "nonWhitespaceCodePoints": 593
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035324942299138",
+    "documentId": "2127035167421018114",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+    "paths": [
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待"
+        ],
+        "nonWhitespaceCodePoints": 164
+      },
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "1. 事务保证什么，隔离要解决什么"
+        ],
+        "nonWhitespaceCodePoints": 357
+      },
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "1. 事务保证什么，隔离要解决什么",
+          "1.1 ACID 与隔离级别"
+        ],
+        "nonWhitespaceCodePoints": 201
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035324963270657",
+    "documentId": "2127035167421018114",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "1. 事务保证什么，隔离要解决什么\n1.1 ACID 与隔离级别",
+    "dominant": "1. 事务保证什么，隔离要解决什么\n1.1 ACID 与隔离级别",
+    "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+    "paths": [
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "1. 事务保证什么，隔离要解决什么",
+          "1.1 ACID 与隔离级别"
+        ],
+        "nonWhitespaceCodePoints": 685
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035324971659266",
+    "documentId": "2127035167421018114",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "1. 事务保证什么，隔离要解决什么\n1.1 ACID 与隔离级别",
+    "dominant": "2. Undo、版本链与 Read View 如何配合",
+    "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+    "paths": [
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "1. 事务保证什么，隔离要解决什么",
+          "1.1 ACID 与隔离级别"
+        ],
+        "nonWhitespaceCodePoints": 227
+      },
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "2. Undo、版本链与 Read View 如何配合"
+        ],
+        "nonWhitespaceCodePoints": 496
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035324980047873",
+    "documentId": "2127035167421018114",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. Undo、版本链与 Read View 如何配合",
+    "dominant": "2. Undo、版本链与 Read View 如何配合\n2.1 隐藏字段与版本链如何形成",
+    "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+    "paths": [
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "2. Undo、版本链与 Read View 如何配合"
+        ],
+        "nonWhitespaceCodePoints": 179
+      },
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "2. Undo、版本链与 Read View 如何配合",
+          "2.1 隐藏字段与版本链如何形成"
+        ],
+        "nonWhitespaceCodePoints": 469
+      },
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "2. Undo、版本链与 Read View 如何配合",
+          "2.2 Read View 的可见性规则"
+        ],
+        "nonWhitespaceCodePoints": 57
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035325059739649",
+    "documentId": "2127035167421018114",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "6. 锁等待、死锁与业务方案分别解决什么",
+    "dominant": "6. 锁等待、死锁与业务方案分别解决什么",
+    "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+    "paths": [
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "6. 锁等待、死锁与业务方案分别解决什么"
+        ],
+        "nonWhitespaceCodePoints": 696
+      },
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "已知证据边界与官方依据"
+        ],
+        "nonWhitespaceCodePoints": 37
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035325068128258",
+    "documentId": "2127035167421018114",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "6. 锁等待、死锁与业务方案分别解决什么",
+    "dominant": "已知证据边界与官方依据",
+    "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+    "paths": [
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "6. 锁等待、死锁与业务方案分别解决什么"
+        ],
+        "nonWhitespaceCodePoints": 75
+      },
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "已知证据边界与官方依据"
+        ],
+        "nonWhitespaceCodePoints": 535
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035324988436482",
+    "documentId": "2127035167421018114",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. Undo、版本链与 Read View 如何配合\n2.1 隐藏字段与版本链如何形成",
+    "dominant": "2. Undo、版本链与 Read View 如何配合\n2.2 Read View 的可见性规则",
+    "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+    "paths": [
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "2. Undo、版本链与 Read View 如何配合",
+          "2.1 隐藏字段与版本链如何形成"
+        ],
+        "nonWhitespaceCodePoints": 49
+      },
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "2. Undo、版本链与 Read View 如何配合",
+          "2.2 Read View 的可见性规则"
+        ],
+        "nonWhitespaceCodePoints": 588
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035325001019394",
+    "documentId": "2127035167421018114",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. Undo、版本链与 Read View 如何配合\n2.2 Read View 的可见性规则",
+    "dominant": "2. Undo、版本链与 Read View 如何配合\n2.3 长事务、Undo 与 Purge",
+    "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+    "paths": [
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "2. Undo、版本链与 Read View 如何配合",
+          "2.2 Read View 的可见性规则"
+        ],
+        "nonWhitespaceCodePoints": 170
+      },
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "2. Undo、版本链与 Read View 如何配合",
+          "2.3 长事务、Undo 与 Purge"
+        ],
+        "nonWhitespaceCodePoints": 542
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035325009408002",
+    "documentId": "2127035167421018114",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. Undo、版本链与 Read View 如何配合\n2.3 长事务、Undo 与 Purge",
+    "dominant": "2. Undo、版本链与 Read View 如何配合\n2.3 长事务、Undo 与 Purge",
+    "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+    "paths": [
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "2. Undo、版本链与 Read View 如何配合",
+          "2.3 长事务、Undo 与 Purge"
+        ],
+        "nonWhitespaceCodePoints": 397
+      },
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "3. 两连接逐步推演：RC 与 RR"
+        ],
+        "nonWhitespaceCodePoints": 299
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035325017796609",
+    "documentId": "2127035167421018114",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "3. 两连接逐步推演：RC 与 RR",
+    "dominant": "4. 快照读、当前读与自己的写入",
+    "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+    "paths": [
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "3. 两连接逐步推演：RC 与 RR"
+        ],
+        "nonWhitespaceCodePoints": 310
+      },
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "4. 快照读、当前读与自己的写入"
+        ],
+        "nonWhitespaceCodePoints": 336
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035325021990914",
+    "documentId": "2127035167421018114",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "4. 快照读、当前读与自己的写入",
+    "dominant": "4. 快照读、当前读与自己的写入",
+    "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+    "paths": [
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "4. 快照读、当前读与自己的写入"
+        ],
+        "nonWhitespaceCodePoints": 480
+      },
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "4. 快照读、当前读与自己的写入",
+          "4.1 读类型速查"
+        ],
+        "nonWhitespaceCodePoints": 199
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035325034573825",
+    "documentId": "2127035167421018114",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "4. 快照读、当前读与自己的写入\n4.1 读类型速查",
+    "dominant": "5. 记录、间隙、next-key 锁与访问路径",
+    "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+    "paths": [
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "4. 快照读、当前读与自己的写入",
+          "4.1 读类型速查"
+        ],
+        "nonWhitespaceCodePoints": 131
+      },
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "5. 记录、间隙、next-key 锁与访问路径"
+        ],
+        "nonWhitespaceCodePoints": 601
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035325047156737",
+    "documentId": "2127035167421018114",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "5. 记录、间隙、next-key 锁与访问路径",
+    "dominant": "6. 锁等待、死锁与业务方案分别解决什么",
+    "title": "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+    "paths": [
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "5. 记录、间隙、next-key 锁与访问路径"
+        ],
+        "nonWhitespaceCodePoints": 269
+      },
+      {
+        "path": [
+          "事务、MVCC 与锁：用时间线判断读到什么、谁在等待",
+          "6. 锁等待、死锁与业务方案分别解决什么"
+        ],
+        "nonWhitespaceCodePoints": 442
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844123796619266",
+    "documentId": "2121844121569443842",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "1. 为什么要组合而不是到处 get",
+    "title": "CompletableFuture：把依赖关系与执行资源分别说清楚",
+    "paths": [
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚"
+        ],
+        "nonWhitespaceCodePoints": 34
+      },
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "1. 为什么要组合而不是到处 get"
+        ],
+        "nonWhitespaceCodePoints": 535
+      },
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "2. 画两条时间线，分清执行与等待"
+        ],
+        "nonWhitespaceCodePoints": 116
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844123796619267",
+    "documentId": "2121844121569443842",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. 画两条时间线，分清执行与等待",
+    "dominant": "3. 返回值类型为什么容易混淆",
+    "title": "CompletableFuture：把依赖关系与执行资源分别说清楚",
+    "paths": [
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "2. 画两条时间线，分清执行与等待"
+        ],
+        "nonWhitespaceCodePoints": 302
+      },
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "3. 返回值类型为什么容易混淆"
+        ],
+        "nonWhitespaceCodePoints": 316
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844123796619268",
+    "documentId": "2121844121569443842",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "3. 返回值类型为什么容易混淆",
+    "dominant": "3. 返回值类型为什么容易混淆",
+    "title": "CompletableFuture：把依赖关系与执行资源分别说清楚",
+    "paths": [
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "3. 返回值类型为什么容易混淆"
+        ],
+        "nonWhitespaceCodePoints": 623
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844123796619269",
+    "documentId": "2121844121569443842",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "3. 返回值类型为什么容易混淆",
+    "dominant": "3. 返回值类型为什么容易混淆",
+    "title": "CompletableFuture：把依赖关系与执行资源分别说清楚",
+    "paths": [
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "3. 返回值类型为什么容易混淆"
+        ],
+        "nonWhitespaceCodePoints": 312
+      },
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "4. 依赖和独立应同时利用"
+        ],
+        "nonWhitespaceCodePoints": 246
+      },
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "5. 异常会沿链传播，恢复位置决定业务含义"
+        ],
+        "nonWhitespaceCodePoints": 124
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844123796619270",
+    "documentId": "2121844121569443842",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "5. 异常会沿链传播，恢复位置决定业务含义",
+    "dominant": "5. 异常会沿链传播，恢复位置决定业务含义",
+    "title": "CompletableFuture：把依赖关系与执行资源分别说清楚",
+    "paths": [
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "5. 异常会沿链传播，恢复位置决定业务含义"
+        ],
+        "nonWhitespaceCodePoints": 575
+      },
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "6. 后续函数到底在哪个线程执行"
+        ],
+        "nonWhitespaceCodePoints": 74
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844123796619271",
+    "documentId": "2121844121569443842",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "5. 异常会沿链传播，恢复位置决定业务含义",
+    "dominant": "6. 后续函数到底在哪个线程执行",
+    "title": "CompletableFuture：把依赖关系与执行资源分别说清楚",
+    "paths": [
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "5. 异常会沿链传播，恢复位置决定业务含义"
+        ],
+        "nonWhitespaceCodePoints": 30
+      },
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "6. 后续函数到底在哪个线程执行"
+        ],
+        "nonWhitespaceCodePoints": 642
+      },
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "7. 组合 API 不消除饥饿"
+        ],
+        "nonWhitespaceCodePoints": 6
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844123796619272",
+    "documentId": "2121844121569443842",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "6. 后续函数到底在哪个线程执行",
+    "dominant": "8. 超时的是结果，不一定是底层调用",
+    "title": "CompletableFuture：把依赖关系与执行资源分别说清楚",
+    "paths": [
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "6. 后续函数到底在哪个线程执行"
+        ],
+        "nonWhitespaceCodePoints": 95
+      },
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "7. 组合 API 不消除饥饿"
+        ],
+        "nonWhitespaceCodePoints": 234
+      },
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "8. 超时的是结果，不一定是底层调用"
+        ],
+        "nonWhitespaceCodePoints": 357
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844123796619273",
+    "documentId": "2121844121569443842",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "8. 超时的是结果，不一定是底层调用",
+    "dominant": "9. 面试口述与追问",
+    "title": "CompletableFuture：把依赖关系与执行资源分别说清楚",
+    "paths": [
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "8. 超时的是结果，不一定是底层调用"
+        ],
+        "nonWhitespaceCodePoints": 223
+      },
+      {
+        "path": [
+          "CompletableFuture：把依赖关系与执行资源分别说清楚",
+          "9. 面试口述与追问"
+        ],
+        "nonWhitespaceCodePoints": 491
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035475010301953",
+    "documentId": "2127035192507150338",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "1. 固定表结构与数据",
+    "title": "SQL 加锁分析：索引、范围与并发推演",
+    "paths": [
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演"
+        ],
+        "nonWhitespaceCodePoints": 184
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "1. 固定表结构与数据"
+        ],
+        "nonWhitespaceCodePoints": 508
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035475077410817",
+    "documentId": "2127035192507150338",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "1. 固定表结构与数据",
+    "dominant": "1. 固定表结构与数据",
+    "title": "SQL 加锁分析：索引、范围与并发推演",
+    "paths": [
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "1. 固定表结构与数据"
+        ],
+        "nonWhitespaceCodePoints": 354
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "2. 分析方法"
+        ],
+        "nonWhitespaceCodePoints": 234
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "3. 主键索引案例"
+        ],
+        "nonWhitespaceCodePoints": 28
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "3. 主键索引案例",
+          "3.1 唯一定位命中"
+        ],
+        "nonWhitespaceCodePoints": 81
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035475077410818",
+    "documentId": "2127035192507150338",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "3. 主键索引案例",
+    "dominant": "3. 主键索引案例",
+    "title": "SQL 加锁分析：索引、范围与并发推演",
+    "paths": [
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "3. 主键索引案例"
+        ],
+        "nonWhitespaceCodePoints": 17
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "3. 主键索引案例",
+          "3.1 唯一定位命中"
+        ],
+        "nonWhitespaceCodePoints": 131
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "3. 主键索引案例",
+          "3.2 唯一定位未命中"
+        ],
+        "nonWhitespaceCodePoints": 177
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "3. 主键索引案例",
+          "3.3 主键范围"
+        ],
+        "nonWhitespaceCodePoints": 252
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "4. 二级索引与无可用索引"
+        ],
+        "nonWhitespaceCodePoints": 14
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "4. 二级索引与无可用索引",
+          "4.1 唯一二级索引命中与未命中"
+        ],
+        "nonWhitespaceCodePoints": 98
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035475077410819",
+    "documentId": "2127035192507150338",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "4. 二级索引与无可用索引",
+    "dominant": "4. 二级索引与无可用索引",
+    "title": "SQL 加锁分析：索引、范围与并发推演",
+    "paths": [
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "4. 二级索引与无可用索引"
+        ],
+        "nonWhitespaceCodePoints": 4
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "4. 二级索引与无可用索引",
+          "4.1 唯一二级索引命中与未命中"
+        ],
+        "nonWhitespaceCodePoints": 263
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "4. 二级索引与无可用索引",
+          "4.2 普通二级索引等值"
+        ],
+        "nonWhitespaceCodePoints": 348
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "4. 二级索引与无可用索引",
+          "4.3 普通索引范围"
+        ],
+        "nonWhitespaceCodePoints": 86
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035475077410820",
+    "documentId": "2127035192507150338",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "4. 二级索引与无可用索引\n4.2 普通二级索引等值",
+    "dominant": "4. 二级索引与无可用索引\n4.2 普通二级索引等值",
+    "title": "SQL 加锁分析：索引、范围与并发推演",
+    "paths": [
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "4. 二级索引与无可用索引",
+          "4.2 普通二级索引等值"
+        ],
+        "nonWhitespaceCodePoints": 14
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "4. 二级索引与无可用索引",
+          "4.3 普通索引范围"
+        ],
+        "nonWhitespaceCodePoints": 198
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "4. 二级索引与无可用索引",
+          "4.4 联合唯一索引前缀"
+        ],
+        "nonWhitespaceCodePoints": 212
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "4. 二级索引与无可用索引",
+          "4.5 无可用索引"
+        ],
+        "nonWhitespaceCodePoints": 185
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "5. INSERT、幻读与死锁"
+        ],
+        "nonWhitespaceCodePoints": 74
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035475077410821",
+    "documentId": "2127035192507150338",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "4. 二级索引与无可用索引\n4.5 无可用索引",
+    "dominant": "5. INSERT、幻读与死锁",
+    "title": "SQL 加锁分析：索引、范围与并发推演",
+    "paths": [
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "4. 二级索引与无可用索引",
+          "4.5 无可用索引"
+        ],
+        "nonWhitespaceCodePoints": 15
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "5. INSERT、幻读与死锁"
+        ],
+        "nonWhitespaceCodePoints": 506
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "6. 用数据库验证而不是背口诀"
+        ],
+        "nonWhitespaceCodePoints": 155
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035475077410822",
+    "documentId": "2127035192507150338",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "6. 用数据库验证而不是背口诀",
+    "dominant": "6. 用数据库验证而不是背口诀",
+    "title": "SQL 加锁分析：索引、范围与并发推演",
+    "paths": [
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "6. 用数据库验证而不是背口诀"
+        ],
+        "nonWhitespaceCodePoints": 708
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035475077410823",
+    "documentId": "2127035192507150338",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "6. 用数据库验证而不是背口诀",
+    "dominant": "6. 用数据库验证而不是背口诀",
+    "title": "SQL 加锁分析：索引、范围与并发推演",
+    "paths": [
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "6. 用数据库验证而不是背口诀"
+        ],
+        "nonWhitespaceCodePoints": 705
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035475077410824",
+    "documentId": "2127035192507150338",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "6. 用数据库验证而不是背口诀",
+    "dominant": "7. 面试练习与证据边界",
+    "title": "SQL 加锁分析：索引、范围与并发推演",
+    "paths": [
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "6. 用数据库验证而不是背口诀"
+        ],
+        "nonWhitespaceCodePoints": 166
+      },
+      {
+        "path": [
+          "SQL 加锁分析：索引、范围与并发推演",
+          "7. 面试练习与证据边界"
+        ],
+        "nonWhitespaceCodePoints": 478
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844446099521537",
+    "documentId": "2121844442345619457",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "第二轮：D03 固定候选重排",
+    "title": "实验 D 第一轮：纯向量与混合检索",
+    "paths": [
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索"
+        ],
+        "nonWhitespaceCodePoints": 16
+      },
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "第二轮：D03 固定候选重排"
+        ],
+        "nonWhitespaceCodePoints": 666
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844446162436098",
+    "documentId": "2121844442345619457",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "第二轮：D03 固定候选重排",
+    "dominant": "第二轮：D03 固定候选重排",
+    "title": "实验 D 第一轮：纯向量与混合检索",
+    "paths": [
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "第二轮：D03 固定候选重排"
+        ],
+        "nonWhitespaceCodePoints": 741
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844446162436099",
+    "documentId": "2121844442345619457",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "第二轮：D03 固定候选重排",
+    "dominant": "复用与比较边界",
+    "title": "实验 D 第一轮：纯向量与混合检索",
+    "paths": [
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "第二轮：D03 固定候选重排"
+        ],
+        "nonWhitespaceCodePoints": 274
+      },
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "复用与比较边界"
+        ],
+        "nonWhitespaceCodePoints": 442
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844446162436100",
+    "documentId": "2121844442345619457",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "复用与比较边界",
+    "dominant": "复用与比较边界",
+    "title": "实验 D 第一轮：纯向量与混合检索",
+    "paths": [
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "复用与比较边界"
+        ],
+        "nonWhitespaceCodePoints": 622
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844446162436101",
+    "documentId": "2121844442345619457",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "复用与比较边界",
+    "dominant": "复用与比较边界",
+    "title": "实验 D 第一轮：纯向量与混合检索",
+    "paths": [
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "复用与比较边界"
+        ],
+        "nonWhitespaceCodePoints": 313
+      },
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "来源与冻结标注"
+        ],
+        "nonWhitespaceCodePoints": 291
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844446162436102",
+    "documentId": "2121844442345619457",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "来源与冻结标注",
+    "dominant": "来源与冻结标注",
+    "title": "实验 D 第一轮：纯向量与混合检索",
+    "paths": [
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "来源与冻结标注"
+        ],
+        "nonWhitespaceCodePoints": 663
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844446162436103",
+    "documentId": "2121844442345619457",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "来源与冻结标注",
+    "dominant": "来源与冻结标注",
+    "title": "实验 D 第一轮：纯向量与混合检索",
+    "paths": [
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "来源与冻结标注"
+        ],
+        "nonWhitespaceCodePoints": 636
+      },
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "分词与融合"
+        ],
+        "nonWhitespaceCodePoints": 23
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844446162436104",
+    "documentId": "2121844442345619457",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "来源与冻结标注",
+    "dominant": "分词与融合",
+    "title": "实验 D 第一轮：纯向量与混合检索",
+    "paths": [
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "来源与冻结标注"
+        ],
+        "nonWhitespaceCodePoints": 71
+      },
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "分词与融合"
+        ],
+        "nonWhitespaceCodePoints": 631
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844446162436105",
+    "documentId": "2121844442345619457",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "分词与融合",
+    "dominant": "分词与融合",
+    "title": "实验 D 第一轮：纯向量与混合检索",
+    "paths": [
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "分词与融合"
+        ],
+        "nonWhitespaceCodePoints": 758
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844446229544962",
+    "documentId": "2121844442345619457",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "分词与融合",
+    "dominant": "指标与耗时",
+    "title": "实验 D 第一轮：纯向量与混合检索",
+    "paths": [
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "分词与融合"
+        ],
+        "nonWhitespaceCodePoints": 128
+      },
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "指标与耗时"
+        ],
+        "nonWhitespaceCodePoints": 586
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844446229544963",
+    "documentId": "2121844442345619457",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "指标与耗时",
+    "dominant": "IDEA 与命令行",
+    "title": "实验 D 第一轮：纯向量与混合检索",
+    "paths": [
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "指标与耗时"
+        ],
+        "nonWhitespaceCodePoints": 222
+      },
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "IDEA 与命令行"
+        ],
+        "nonWhitespaceCodePoints": 493
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844446229544964",
+    "documentId": "2121844442345619457",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "IDEA 与命令行",
+    "dominant": "IDEA 与命令行",
+    "title": "实验 D 第一轮：纯向量与混合检索",
+    "paths": [
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "IDEA 与命令行"
+        ],
+        "nonWhitespaceCodePoints": 621
+      },
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "实际结果与验证范围（2026-11-05）"
+        ],
+        "nonWhitespaceCodePoints": 110
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844446229544965",
+    "documentId": "2121844442345619457",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "实际结果与验证范围（2026-11-05）",
+    "dominant": "实际结果与验证范围（2026-11-05）",
+    "title": "实验 D 第一轮：纯向量与混合检索",
+    "paths": [
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "实际结果与验证范围（2026-11-05）"
+        ],
+        "nonWhitespaceCodePoints": 713
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844446229544966",
+    "documentId": "2121844442345619457",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "实际结果与验证范围（2026-11-05）",
+    "dominant": "后续在线结果与阶段归档",
+    "title": "实验 D 第一轮：纯向量与混合检索",
+    "paths": [
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "实际结果与验证范围（2026-11-05）"
+        ],
+        "nonWhitespaceCodePoints": 231
+      },
+      {
+        "path": [
+          "实验 D 第一轮：纯向量与混合检索",
+          "后续在线结果与阶段归档"
+        ],
+        "nonWhitespaceCodePoints": 429
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035500301955074",
+    "documentId": "2127035197154439170",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "三、InnoDB 锁机制与 SQL 推演\n第 14 题：临键锁使用场景（简化版）",
+    "dominant": "四、阶段复盘",
+    "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+    "paths": [
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "三、InnoDB 锁机制与 SQL 推演",
+          "第 14 题：临键锁使用场景（简化版）"
+        ],
+        "nonWhitespaceCodePoints": 241
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "四、阶段复盘"
+        ],
+        "nonWhitespaceCodePoints": 429
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "五、下次从第 15 题继续（尚未回答）"
+        ],
+        "nonWhitespaceCodePoints": 21
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035500176125954",
+    "documentId": "2127035197154439170",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+    "paths": [
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）"
+        ],
+        "nonWhitespaceCodePoints": 563
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "一、事务与隔离级别"
+        ],
+        "nonWhitespaceCodePoints": 11
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "一、事务与隔离级别",
+          "第 1 题：ACID 及 InnoDB 如何实现"
+        ],
+        "nonWhitespaceCodePoints": 169
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035500239040514",
+    "documentId": "2127035197154439170",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "一、事务与隔离级别\n第 1 题：ACID 及 InnoDB 如何实现",
+    "dominant": "一、事务与隔离级别\n第 1 题：ACID 及 InnoDB 如何实现",
+    "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+    "paths": [
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "一、事务与隔离级别",
+          "第 1 题：ACID 及 InnoDB 如何实现"
+        ],
+        "nonWhitespaceCodePoints": 318
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "一、事务与隔离级别",
+          "第 2 题：四种隔离级别"
+        ],
+        "nonWhitespaceCodePoints": 250
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "一、事务与隔离级别",
+          "第 3 题：不可重复读与幻读"
+        ],
+        "nonWhitespaceCodePoints": 166
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035500239040515",
+    "documentId": "2127035197154439170",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "一、事务与隔离级别\n第 3 题：不可重复读与幻读",
+    "dominant": "一、事务与隔离级别\n第 3 题：不可重复读与幻读",
+    "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+    "paths": [
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "一、事务与隔离级别",
+          "第 3 题：不可重复读与幻读"
+        ],
+        "nonWhitespaceCodePoints": 140
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "一、事务与隔离级别",
+          "第 4 题：快照读与当前读"
+        ],
+        "nonWhitespaceCodePoints": 312
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "一、事务与隔离级别",
+          "第 5 题：混合读取与自己的写入"
+        ],
+        "nonWhitespaceCodePoints": 232
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "二、MVCC 实现原理"
+        ],
+        "nonWhitespaceCodePoints": 12
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "二、MVCC 实现原理",
+          "第 6 题：版本链如何形成"
+        ],
+        "nonWhitespaceCodePoints": 27
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035500239040516",
+    "documentId": "2127035197154439170",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "一、事务与隔离级别\n第 5 题：混合读取与自己的写入",
+    "dominant": "二、MVCC 实现原理\n第 6 题：版本链如何形成",
+    "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+    "paths": [
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "一、事务与隔离级别",
+          "第 5 题：混合读取与自己的写入"
+        ],
+        "nonWhitespaceCodePoints": 61
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "二、MVCC 实现原理"
+        ],
+        "nonWhitespaceCodePoints": 12
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "二、MVCC 实现原理",
+          "第 6 题：版本链如何形成"
+        ],
+        "nonWhitespaceCodePoints": 423
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "二、MVCC 实现原理",
+          "第 7 题：Read View 的创建时机"
+        ],
+        "nonWhitespaceCodePoints": 202
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035500239040517",
+    "documentId": "2127035197154439170",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "二、MVCC 实现原理\n第 7 题：Read View 的创建时机",
+    "dominant": "二、MVCC 实现原理\n第 8 题：Read View 可见性",
+    "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+    "paths": [
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "二、MVCC 实现原理",
+          "第 7 题：Read View 的创建时机"
+        ],
+        "nonWhitespaceCodePoints": 121
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "二、MVCC 实现原理",
+          "第 8 题：Read View 可见性"
+        ],
+        "nonWhitespaceCodePoints": 440
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "二、MVCC 实现原理",
+          "第 9 题：只读长事务与 Purge"
+        ],
+        "nonWhitespaceCodePoints": 122
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035500239040518",
+    "documentId": "2127035197154439170",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "二、MVCC 实现原理\n第 9 题：只读长事务与 Purge",
+    "dominant": "二、MVCC 实现原理\n第 9 题：只读长事务与 Purge",
+    "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+    "paths": [
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "二、MVCC 实现原理",
+          "第 9 题：只读长事务与 Purge"
+        ],
+        "nonWhitespaceCodePoints": 340
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "三、InnoDB 锁机制与 SQL 推演"
+        ],
+        "nonWhitespaceCodePoints": 159
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "三、InnoDB 锁机制与 SQL 推演",
+          "第 10 题：锁分类（讲解）"
+        ],
+        "nonWhitespaceCodePoints": 219
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035500239040519",
+    "documentId": "2127035197154439170",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "三、InnoDB 锁机制与 SQL 推演\n第 10 题：锁分类（讲解）",
+    "dominant": "三、InnoDB 锁机制与 SQL 推演\n第 10 题：锁分类（讲解）",
+    "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+    "paths": [
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "三、InnoDB 锁机制与 SQL 推演",
+          "第 10 题：锁分类（讲解）"
+        ],
+        "nonWhitespaceCodePoints": 177
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "三、InnoDB 锁机制与 SQL 推演",
+          "第 11 题：主键等值未命中"
+        ],
+        "nonWhitespaceCodePoints": 329
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "三、InnoDB 锁机制与 SQL 推演",
+          "第 12 题：索引末尾间隙与 RC 追问"
+        ],
+        "nonWhitespaceCodePoints": 161
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035500239040520",
+    "documentId": "2127035197154439170",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "三、InnoDB 锁机制与 SQL 推演\n第 12 题：索引末尾间隙与 RC 追问",
+    "dominant": "三、InnoDB 锁机制与 SQL 推演\n第 12 题：索引末尾间隙与 RC 追问",
+    "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+    "paths": [
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "三、InnoDB 锁机制与 SQL 推演",
+          "第 12 题：索引末尾间隙与 RC 追问"
+        ],
+        "nonWhitespaceCodePoints": 355
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "三、InnoDB 锁机制与 SQL 推演",
+          "第 13 题：临键锁冲突"
+        ],
+        "nonWhitespaceCodePoints": 328
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035500239040521",
+    "documentId": "2127035197154439170",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "三、InnoDB 锁机制与 SQL 推演\n第 13 题：临键锁冲突",
+    "dominant": "三、InnoDB 锁机制与 SQL 推演\n第 14 题：临键锁使用场景（简化版）",
+    "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+    "paths": [
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "三、InnoDB 锁机制与 SQL 推演",
+          "第 13 题：临键锁冲突"
+        ],
+        "nonWhitespaceCodePoints": 204
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "三、InnoDB 锁机制与 SQL 推演",
+          "第 14 题：临键锁使用场景（简化版）"
+        ],
+        "nonWhitespaceCodePoints": 371
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035500301955075",
+    "documentId": "2127035197154439170",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "四、阶段复盘",
+    "dominant": "五、下次从第 15 题继续（尚未回答）",
+    "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+    "paths": [
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "四、阶段复盘"
+        ],
+        "nonWhitespaceCodePoints": 90
+      },
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "五、下次从第 15 题继续（尚未回答）"
+        ],
+        "nonWhitespaceCodePoints": 559
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035500301955076",
+    "documentId": "2127035197154439170",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "五、下次从第 15 题继续（尚未回答）",
+    "dominant": "五、下次从第 15 题继续（尚未回答）",
+    "title": "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+    "paths": [
+      {
+        "path": [
+          "2026-11-29 MySQL 事务、MVCC 与锁机制针对性训练（阶段归档）",
+          "五、下次从第 15 题继续（尚未回答）"
+        ],
+        "nonWhitespaceCodePoints": 111
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844494363377666",
+    "documentId": "2121844489640591362",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "实验06实际验证记录",
+    "paths": [
+      {
+        "path": [
+          "实验06实际验证记录"
+        ],
+        "nonWhitespaceCodePoints": 691
+      },
+      {
+        "path": [
+          "实验06实际验证记录",
+          "首轮失败与修复"
+        ],
+        "nonWhitespaceCodePoints": 57
+      }
+    ]
+  },
+  {
+    "chunkId": "2121844494363377667",
+    "documentId": "2121844489640591362",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "实验06实际验证记录",
+    "paths": [
+      {
+        "path": [
+          "实验06实际验证记录"
+        ],
+        "nonWhitespaceCodePoints": 52
+      },
+      {
+        "path": [
+          "实验06实际验证记录",
+          "首轮失败与修复"
+        ],
+        "nonWhitespaceCodePoints": 288
+      },
+      {
+        "path": [
+          "实验06实际验证记录",
+          "未执行与边界"
+        ],
+        "nonWhitespaceCodePoints": 257
+      }
+    ]
+  },
+  {
+    "chunkId": "2124793994082029570",
+    "documentId": "2124793976159768578",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "Redis 缓存一致性",
+    "dominant": "Redis 缓存一致性\nCache-aside",
+    "title": "",
+    "paths": [
+      {
+        "path": [
+          "Redis 缓存一致性"
+        ],
+        "nonWhitespaceCodePoints": 12
+      },
+      {
+        "path": [
+          "Redis 缓存一致性",
+          "Cache-aside"
+        ],
+        "nonWhitespaceCodePoints": 71
+      }
+    ]
+  },
+  {
+    "chunkId": "2124794028655677441",
+    "documentId": "2124794017054232577",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "",
+    "paths": [
+      {
+        "path": [],
+        "nonWhitespaceCodePoints": 540
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035377488539649",
+    "documentId": "2127035176673652738",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "1. 为什么改完数据页不立即写数据文件",
+    "title": "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+    "paths": [
+      {
+        "path": [
+          "日志与崩溃恢复：余额从 100 改到 90 的全过程"
+        ],
+        "nonWhitespaceCodePoints": 189
+      },
+      {
+        "path": [
+          "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "1. 为什么改完数据页不立即写数据文件"
+        ],
+        "nonWhitespaceCodePoints": 526
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035377488539650",
+    "documentId": "2127035176673652738",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "1. 为什么改完数据页不立即写数据文件",
+    "dominant": "1. 为什么改完数据页不立即写数据文件",
+    "title": "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+    "paths": [
+      {
+        "path": [
+          "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "1. 为什么改完数据页不立即写数据文件"
+        ],
+        "nonWhitespaceCodePoints": 687
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035377551454211",
+    "documentId": "2127035176673652738",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "官方依据",
+    "dominant": "官方依据",
+    "title": "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+    "paths": [
+      {
+        "path": [
+          "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "官方依据"
+        ],
+        "nonWhitespaceCodePoints": 570
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035377488539651",
+    "documentId": "2127035176673652738",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "1. 为什么改完数据页不立即写数据文件",
+    "dominant": "1. 为什么改完数据页不立即写数据文件",
+    "title": "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+    "paths": [
+      {
+        "path": [
+          "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "1. 为什么改完数据页不立即写数据文件"
+        ],
+        "nonWhitespaceCodePoints": 361
+      },
+      {
+        "path": [
+          "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "2. 为什么要协调 redo 与 binlog"
+        ],
+        "nonWhitespaceCodePoints": 328
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035377488539652",
+    "documentId": "2127035176673652738",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. 为什么要协调 redo 与 binlog",
+    "dominant": "2. 为什么要协调 redo 与 binlog",
+    "title": "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+    "paths": [
+      {
+        "path": [
+          "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "2. 为什么要协调 redo 与 binlog"
+        ],
+        "nonWhitespaceCodePoints": 683
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035377551454210",
+    "documentId": "2127035176673652738",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. 为什么要协调 redo 与 binlog",
+    "dominant": "2. 为什么要协调 redo 与 binlog",
+    "title": "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+    "paths": [
+      {
+        "path": [
+          "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "2. 为什么要协调 redo 与 binlog"
+        ],
+        "nonWhitespaceCodePoints": 309
+      },
+      {
+        "path": [
+          "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "3. 回滚、崩溃恢复与时间点恢复并不相同"
+        ],
+        "nonWhitespaceCodePoints": 307
+      },
+      {
+        "path": [
+          "日志与崩溃恢复：余额从 100 改到 90 的全过程",
+          "官方依据"
+        ],
+        "nonWhitespaceCodePoints": 135
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035402222350338",
+    "documentId": "2127035180993785858",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "1. 一条 SQL 很快，为何接口仍然很慢",
+    "title": "线上排障与连接池：从接口耗时追到阻塞连接",
+    "paths": [
+      {
+        "path": [
+          "线上排障与连接池：从接口耗时追到阻塞连接"
+        ],
+        "nonWhitespaceCodePoints": 135
+      },
+      {
+        "path": [
+          "线上排障与连接池：从接口耗时追到阻塞连接",
+          "1. 一条 SQL 很快，为何接口仍然很慢"
+        ],
+        "nonWhitespaceCodePoints": 581
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035402222350339",
+    "documentId": "2127035180993785858",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "1. 一条 SQL 很快，为何接口仍然很慢",
+    "dominant": "1. 一条 SQL 很快，为何接口仍然很慢",
+    "title": "线上排障与连接池：从接口耗时追到阻塞连接",
+    "paths": [
+      {
+        "path": [
+          "线上排障与连接池：从接口耗时追到阻塞连接",
+          "1. 一条 SQL 很快，为何接口仍然很慢"
+        ],
+        "nonWhitespaceCodePoints": 441
+      },
+      {
+        "path": [
+          "线上排障与连接池：从接口耗时追到阻塞连接",
+          "2. 从症状到证据链"
+        ],
+        "nonWhitespaceCodePoints": 292
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035402222350340",
+    "documentId": "2127035180993785858",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. 从症状到证据链",
+    "dominant": "2. 从症状到证据链",
+    "title": "线上排障与连接池：从接口耗时追到阻塞连接",
+    "paths": [
+      {
+        "path": [
+          "线上排障与连接池：从接口耗时追到阻塞连接",
+          "2. 从症状到证据链"
+        ],
+        "nonWhitespaceCodePoints": 463
+      },
+      {
+        "path": [
+          "线上排障与连接池：从接口耗时追到阻塞连接",
+          "3. 本轮真实阻塞链逐项解释"
+        ],
+        "nonWhitespaceCodePoints": 244
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035402222350341",
+    "documentId": "2127035180993785858",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "3. 本轮真实阻塞链逐项解释",
+    "dominant": "3. 本轮真实阻塞链逐项解释",
+    "title": "线上排障与连接池：从接口耗时追到阻塞连接",
+    "paths": [
+      {
+        "path": [
+          "线上排障与连接池：从接口耗时追到阻塞连接",
+          "3. 本轮真实阻塞链逐项解释"
+        ],
+        "nonWhitespaceCodePoints": 720
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035402222350342",
+    "documentId": "2127035180993785858",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "3. 本轮真实阻塞链逐项解释",
+    "dominant": "官方依据",
+    "title": "线上排障与连接池：从接口耗时追到阻塞连接",
+    "paths": [
+      {
+        "path": [
+          "线上排障与连接池：从接口耗时追到阻塞连接",
+          "3. 本轮真实阻塞链逐项解释"
+        ],
+        "nonWhitespaceCodePoints": 282
+      },
+      {
+        "path": [
+          "线上排障与连接池：从接口耗时追到阻塞连接",
+          "官方依据"
+        ],
+        "nonWhitespaceCodePoints": 452
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035426285072385",
+    "documentId": "2127035184529584130",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "1. 为什么从库会读到旧订单",
+    "title": "复制、读写分离与分片：按业务一致性和热点决策",
+    "paths": [
+      {
+        "path": [
+          "复制、读写分离与分片：按业务一致性和热点决策"
+        ],
+        "nonWhitespaceCodePoints": 95
+      },
+      {
+        "path": [
+          "复制、读写分离与分片：按业务一致性和热点决策",
+          "1. 为什么从库会读到旧订单"
+        ],
+        "nonWhitespaceCodePoints": 616
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035426347986946",
+    "documentId": "2127035184529584130",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "1. 为什么从库会读到旧订单",
+    "dominant": "1. 为什么从库会读到旧订单",
+    "title": "复制、读写分离与分片：按业务一致性和热点决策",
+    "paths": [
+      {
+        "path": [
+          "复制、读写分离与分片：按业务一致性和热点决策",
+          "1. 为什么从库会读到旧订单"
+        ],
+        "nonWhitespaceCodePoints": 177
+      },
+      {
+        "path": [
+          "复制、读写分离与分片：按业务一致性和热点决策",
+          "2. 读写分离先算账"
+        ],
+        "nonWhitespaceCodePoints": 200
+      },
+      {
+        "path": [
+          "复制、读写分离与分片：按业务一致性和热点决策",
+          "3. 分库分表不是默认的下一步"
+        ],
+        "nonWhitespaceCodePoints": 351
+      },
+      {
+        "path": [
+          "复制、读写分离与分片：按业务一致性和热点决策",
+          "官方依据"
+        ],
+        "nonWhitespaceCodePoints": 32
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035426347986947",
+    "documentId": "2127035184529584130",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "3. 分库分表不是默认的下一步",
+    "dominant": "官方依据",
+    "title": "复制、读写分离与分片：按业务一致性和热点决策",
+    "paths": [
+      {
+        "path": [
+          "复制、读写分离与分片：按业务一致性和热点决策",
+          "3. 分库分表不是默认的下一步"
+        ],
+        "nonWhitespaceCodePoints": 82
+      },
+      {
+        "path": [
+          "复制、读写分离与分片：按业务一致性和热点决策",
+          "官方依据"
+        ],
+        "nonWhitespaceCodePoints": 168
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035450490400770",
+    "documentId": "2127035188266708994",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "InnoDB 锁机制：先理解对象、模式、范围",
+    "paths": [
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围"
+        ],
+        "nonWhitespaceCodePoints": 211
+      },
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "1. 整体分类：三个维度不是三套互斥的锁"
+        ],
+        "nonWhitespaceCodePoints": 302
+      },
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "2. S 与 X：已有记录能否同时被访问"
+        ],
+        "nonWhitespaceCodePoints": 167
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035450490400771",
+    "documentId": "2127035188266708994",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. S 与 X：已有记录能否同时被访问",
+    "dominant": "3. 表级与行级、意向锁",
+    "title": "InnoDB 锁机制：先理解对象、模式、范围",
+    "paths": [
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "2. S 与 X：已有记录能否同时被访问"
+        ],
+        "nonWhitespaceCodePoints": 250
+      },
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "3. 表级与行级、意向锁"
+        ],
+        "nonWhitespaceCodePoints": 400
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035450553315329",
+    "documentId": "2127035188266708994",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "4. 三种索引加锁范围",
+    "dominant": "4. 三种索引加锁范围",
+    "title": "InnoDB 锁机制：先理解对象、模式、范围",
+    "paths": [
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "4. 三种索引加锁范围"
+        ],
+        "nonWhitespaceCodePoints": 325
+      },
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "5. 插入意向锁与 INSERT"
+        ],
+        "nonWhitespaceCodePoints": 295
+      },
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "6. 为什么锁依赖索引"
+        ],
+        "nonWhitespaceCodePoints": 104
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035450553315330",
+    "documentId": "2127035188266708994",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "5. 插入意向锁与 INSERT",
+    "dominant": "7. RR 与 RC 的差异与生命周期",
+    "title": "InnoDB 锁机制：先理解对象、模式、范围",
+    "paths": [
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "5. 插入意向锁与 INSERT"
+        ],
+        "nonWhitespaceCodePoints": 2
+      },
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "6. 为什么锁依赖索引"
+        ],
+        "nonWhitespaceCodePoints": 203
+      },
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "7. RR 与 RC 的差异与生命周期"
+        ],
+        "nonWhitespaceCodePoints": 429
+      },
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "8. MDL 与 AUTO-INC"
+        ],
+        "nonWhitespaceCodePoints": 61
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035450490400772",
+    "documentId": "2127035188266708994",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "3. 表级与行级、意向锁",
+    "dominant": "4. 三种索引加锁范围",
+    "title": "InnoDB 锁机制：先理解对象、模式、范围",
+    "paths": [
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "3. 表级与行级、意向锁"
+        ],
+        "nonWhitespaceCodePoints": 176
+      },
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "4. 三种索引加锁范围"
+        ],
+        "nonWhitespaceCodePoints": 363
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035450553315331",
+    "documentId": "2127035188266708994",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "7. RR 与 RC 的差异与生命周期",
+    "dominant": "7. RR 与 RC 的差异与生命周期",
+    "title": "InnoDB 锁机制：先理解对象、模式、范围",
+    "paths": [
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "7. RR 与 RC 的差异与生命周期"
+        ],
+        "nonWhitespaceCodePoints": 44
+      },
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "8. MDL 与 AUTO-INC"
+        ],
+        "nonWhitespaceCodePoints": 222
+      },
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "9. 如何观察真实锁"
+        ],
+        "nonWhitespaceCodePoints": 304
+      },
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "10. 面试口述"
+        ],
+        "nonWhitespaceCodePoints": 167
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035450553315332",
+    "documentId": "2127035188266708994",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "10. 面试口述",
+    "dominant": "官方资料",
+    "title": "InnoDB 锁机制：先理解对象、模式、范围",
+    "paths": [
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "10. 面试口述"
+        ],
+        "nonWhitespaceCodePoints": 117
+      },
+      {
+        "path": [
+          "InnoDB 锁机制：先理解对象、模式、范围",
+          "官方资料"
+        ],
+        "nonWhitespaceCodePoints": 559
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035562058887171",
+    "documentId": "2127035207183020033",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. 联合索引范围条件后面的列还能做什么？",
+    "dominant": "3. 为什么 LIMIT 20 有时仍扫描 50,000 行？",
+    "title": "MySQL 面试参考问答",
+    "paths": [
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "2. 联合索引范围条件后面的列还能做什么？"
+        ],
+        "nonWhitespaceCodePoints": 191
+      },
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "3. 为什么 LIMIT 20 有时仍扫描 50,000 行？"
+        ],
+        "nonWhitespaceCodePoints": 408
+      },
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "4. 怎样分析一个 SQL 的 EXPLAIN 与 EXPLAIN ANALYZE？"
+        ],
+        "nonWhitespaceCodePoints": 120
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035562058887174",
+    "documentId": "2127035207183020033",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "7. RR 普通 SELECT 100，FOR UPDATE 为什么可能返回 70？",
+    "dominant": "7. RR 普通 SELECT 100，FOR UPDATE 为什么可能返回 70？",
+    "title": "MySQL 面试参考问答",
+    "paths": [
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "7. RR 普通 SELECT 100，FOR UPDATE 为什么可能返回 70？"
+        ],
+        "nonWhitespaceCodePoints": 128
+      },
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "8. 记录锁、间隙锁和 next-key lock 如何联系业务 SQL？"
+        ],
+        "nonWhitespaceCodePoints": 326
+      },
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "9. 怎样处理死锁、条件扣库存与重复下单？"
+        ],
+        "nonWhitespaceCodePoints": 288
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035561991778306",
+    "documentId": "2127035207183020033",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "0. 你怎样从整体解释 SELECT、UPDATE 和 INSERT？",
+    "title": "MySQL 面试参考问答",
+    "paths": [
+      {
+        "path": [
+          "MySQL 面试参考问答"
+        ],
+        "nonWhitespaceCodePoints": 148
+      },
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "0. 你怎样从整体解释 SELECT、UPDATE 和 INSERT？"
+        ],
+        "nonWhitespaceCodePoints": 546
+      },
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "1. 聚簇索引和二级索引如何导致回表？覆盖有什么收益？"
+        ],
+        "nonWhitespaceCodePoints": 45
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035562058887170",
+    "documentId": "2127035207183020033",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "0. 你怎样从整体解释 SELECT、UPDATE 和 INSERT？",
+    "dominant": "0. 你怎样从整体解释 SELECT、UPDATE 和 INSERT？",
+    "title": "MySQL 面试参考问答",
+    "paths": [
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "0. 你怎样从整体解释 SELECT、UPDATE 和 INSERT？"
+        ],
+        "nonWhitespaceCodePoints": 67
+      },
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "1. 聚簇索引和二级索引如何导致回表？覆盖有什么收益？"
+        ],
+        "nonWhitespaceCodePoints": 342
+      },
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "2. 联合索引范围条件后面的列还能做什么？"
+        ],
+        "nonWhitespaceCodePoints": 330
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035562058887172",
+    "documentId": "2127035207183020033",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "4. 怎样分析一个 SQL 的 EXPLAIN 与 EXPLAIN ANALYZE？",
+    "dominant": "4. 怎样分析一个 SQL 的 EXPLAIN 与 EXPLAIN ANALYZE？",
+    "title": "MySQL 面试参考问答",
+    "paths": [
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "4. 怎样分析一个 SQL 的 EXPLAIN 与 EXPLAIN ANALYZE？"
+        ],
+        "nonWhitespaceCodePoints": 402
+      },
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "5. RC 和 RR 中为何同一事务两次 SELECT 可能不同？"
+        ],
+        "nonWhitespaceCodePoints": 308
+      },
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "6. Undo、版本链与 Read View 如何一起工作？"
+        ],
+        "nonWhitespaceCodePoints": 11
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035562058887173",
+    "documentId": "2127035207183020033",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "5. RC 和 RR 中为何同一事务两次 SELECT 可能不同？",
+    "dominant": "5. RC 和 RR 中为何同一事务两次 SELECT 可能不同？",
+    "title": "MySQL 面试参考问答",
+    "paths": [
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "5. RC 和 RR 中为何同一事务两次 SELECT 可能不同？"
+        ],
+        "nonWhitespaceCodePoints": 99
+      },
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "6. Undo、版本链与 Read View 如何一起工作？"
+        ],
+        "nonWhitespaceCodePoints": 337
+      },
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "7. RR 普通 SELECT 100，FOR UPDATE 为什么可能返回 70？"
+        ],
+        "nonWhitespaceCodePoints": 292
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035562058887175",
+    "documentId": "2127035207183020033",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "9. 怎样处理死锁、条件扣库存与重复下单？",
+    "dominant": "9. 怎样处理死锁、条件扣库存与重复下单？",
+    "title": "MySQL 面试参考问答",
+    "paths": [
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "9. 怎样处理死锁、条件扣库存与重复下单？"
+        ],
+        "nonWhitespaceCodePoints": 159
+      },
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "10. 为什么脏页没落盘也能恢复已提交事务？"
+        ],
+        "nonWhitespaceCodePoints": 360
+      },
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "11. SQL 执行很快但接口慢，先看什么？"
+        ],
+        "nonWhitespaceCodePoints": 219
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035562058887176",
+    "documentId": "2127035207183020033",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "11. SQL 执行很快但接口慢，先看什么？",
+    "dominant": "12. 读写分离和按 shopId 分库何时有价值？",
+    "title": "MySQL 面试参考问答",
+    "paths": [
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "11. SQL 执行很快但接口慢，先看什么？"
+        ],
+        "nonWhitespaceCodePoints": 254
+      },
+      {
+        "path": [
+          "MySQL 面试参考问答",
+          "12. 读写分离和按 shopId 分库何时有价值？"
+        ],
+        "nonWhitespaceCodePoints": 282
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035535253090305",
+    "documentId": "2127035201675898882",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "本轮真实讨论与纠错",
+    "paths": [
+      {
+        "path": [
+          "本轮真实讨论与纠错"
+        ],
+        "nonWhitespaceCodePoints": 305
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "1. “用了索引”还可能很慢"
+        ],
+        "nonWhitespaceCodePoints": 324
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "2. 回表与覆盖：A/B 两条查询"
+        ],
+        "nonWhitespaceCodePoints": 122
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035535320199174",
+    "documentId": "2127035201675898882",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "9. 死锁与提交前读到 100/100 的异常",
+    "dominant": "10. 防超卖与幂等是两类约束",
+    "title": "本轮真实讨论与纠错",
+    "paths": [
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "9. 死锁与提交前读到 100/100 的异常"
+        ],
+        "nonWhitespaceCodePoints": 139
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "10. 防超卖与幂等是两类约束"
+        ],
+        "nonWhitespaceCodePoints": 420
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "11. WAL 需要过程，不是只给术语"
+        ],
+        "nonWhitespaceCodePoints": 173
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035535320199176",
+    "documentId": "2127035201675898882",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "12. prepare / binlog / commit 与刷盘承诺",
+    "dominant": "13. 快 SQL、慢接口与空的 blocking_query",
+    "title": "本轮真实讨论与纠错",
+    "paths": [
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "12. prepare / binlog / commit 与刷盘承诺"
+        ],
+        "nonWhitespaceCodePoints": 121
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "13. 快 SQL、慢接口与空的 blocking_query"
+        ],
+        "nonWhitespaceCodePoints": 395
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "14. 复制和分片要看业务分布"
+        ],
+        "nonWhitespaceCodePoints": 216
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035535253090306",
+    "documentId": "2127035201675898882",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "2. 回表与覆盖：A/B 两条查询",
+    "dominant": "3. 范围后的 status 与 ICP",
+    "title": "本轮真实讨论与纠错",
+    "paths": [
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "2. 回表与覆盖：A/B 两条查询"
+        ],
+        "nonWhitespaceCodePoints": 311
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "3. 范围后的 status 与 ICP"
+        ],
+        "nonWhitespaceCodePoints": 410
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035535320199170",
+    "documentId": "2127035201675898882",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "3. 范围后的 status 与 ICP",
+    "dominant": "4. 排序、深分页和稳定游标",
+    "title": "本轮真实讨论与纠错",
+    "paths": [
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "3. 范围后的 status 与 ICP"
+        ],
+        "nonWhitespaceCodePoints": 178
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "4. 排序、深分页和稳定游标"
+        ],
+        "nonWhitespaceCodePoints": 496
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "5. EXPLAIN 不能把 key、rows 和 Extra 混为一谈"
+        ],
+        "nonWhitespaceCodePoints": 41
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035535320199171",
+    "documentId": "2127035201675898882",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "4. 排序、深分页和稳定游标",
+    "dominant": "5. EXPLAIN 不能把 key、rows 和 Extra 混为一谈",
+    "title": "本轮真实讨论与纠错",
+    "paths": [
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "4. 排序、深分页和稳定游标"
+        ],
+        "nonWhitespaceCodePoints": 62
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "5. EXPLAIN 不能把 key、rows 和 Extra 混为一谈"
+        ],
+        "nonWhitespaceCodePoints": 384
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "6. 事务开始不等于 RR 快照建立"
+        ],
+        "nonWhitespaceCodePoints": 252
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035535320199172",
+    "documentId": "2127035201675898882",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "6. 事务开始不等于 RR 快照建立",
+    "dominant": "6. 事务开始不等于 RR 快照建立",
+    "title": "本轮真实讨论与纠错",
+    "paths": [
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "6. 事务开始不等于 RR 快照建立"
+        ],
+        "nonWhitespaceCodePoints": 262
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "7. 快照读、FOR UPDATE 与自己的修改"
+        ],
+        "nonWhitespaceCodePoints": 321
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "8. 间隙端点不能按闭区间理解"
+        ],
+        "nonWhitespaceCodePoints": 122
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035535320199173",
+    "documentId": "2127035201675898882",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "8. 间隙端点不能按闭区间理解",
+    "dominant": "9. 死锁与提交前读到 100/100 的异常",
+    "title": "本轮真实讨论与纠错",
+    "paths": [
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "8. 间隙端点不能按闭区间理解"
+        ],
+        "nonWhitespaceCodePoints": 313
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "9. 死锁与提交前读到 100/100 的异常"
+        ],
+        "nonWhitespaceCodePoints": 406
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035535320199175",
+    "documentId": "2127035201675898882",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "11. WAL 需要过程，不是只给术语",
+    "dominant": "12. prepare / binlog / commit 与刷盘承诺",
+    "title": "本轮真实讨论与纠错",
+    "paths": [
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "11. WAL 需要过程，不是只给术语"
+        ],
+        "nonWhitespaceCodePoints": 246
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "12. prepare / binlog / commit 与刷盘承诺"
+        ],
+        "nonWhitespaceCodePoints": 475
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035535320199177",
+    "documentId": "2127035201675898882",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "14. 复制和分片要看业务分布",
+    "dominant": "14. 复制和分片要看业务分布",
+    "title": "本轮真实讨论与纠错",
+    "paths": [
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "14. 复制和分片要看业务分布"
+        ],
+        "nonWhitespaceCodePoints": 195
+      },
+      {
+        "path": [
+          "本轮真实讨论与纠错",
+          "第二轮针对性训练（独立归档）"
+        ],
+        "nonWhitespaceCodePoints": 135
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035611291627523",
+    "documentId": "2127035214908928002",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "MySQL 考前速查",
+    "paths": [
+      {
+        "path": [
+          "MySQL 考前速查"
+        ],
+        "nonWhitespaceCodePoints": 403
+      },
+      {
+        "path": [
+          "MySQL 考前速查",
+          "第二轮理论补强速查"
+        ],
+        "nonWhitespaceCodePoints": 249
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035611291627522",
+    "documentId": "2127035214908928002",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "",
+    "title": "MySQL 考前速查",
+    "paths": [
+      {
+        "path": [
+          "MySQL 考前速查"
+        ],
+        "nonWhitespaceCodePoints": 695
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035611291627524",
+    "documentId": "2127035214908928002",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "第二轮理论补强速查",
+    "dominant": "第二轮理论补强速查",
+    "title": "MySQL 考前速查",
+    "paths": [
+      {
+        "path": [
+          "MySQL 考前速查",
+          "第二轮理论补强速查"
+        ],
+        "nonWhitespaceCodePoints": 383
+      },
+      {
+        "path": [
+          "MySQL 考前速查",
+          "实验证据短索引"
+        ],
+        "nonWhitespaceCodePoints": 327
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035611291627525",
+    "documentId": "2127035214908928002",
+    "evaluatedLibrary": true,
+    "crossSection": false,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "实验证据短索引",
+    "dominant": "实验证据短索引",
+    "title": "MySQL 考前速查",
+    "paths": [
+      {
+        "path": [
+          "MySQL 考前速查",
+          "实验证据短索引"
+        ],
+        "nonWhitespaceCodePoints": 383
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035587249876994",
+    "documentId": "2127035210853036034",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "",
+    "dominant": "已建立的分析框架",
+    "title": "MySQL 第一轮学习复盘",
+    "paths": [
+      {
+        "path": [
+          "MySQL 第一轮学习复盘"
+        ],
+        "nonWhitespaceCodePoints": 13
+      },
+      {
+        "path": [
+          "MySQL 第一轮学习复盘",
+          "已建立的分析框架"
+        ],
+        "nonWhitespaceCodePoints": 395
+      },
+      {
+        "path": [
+          "MySQL 第一轮学习复盘",
+          "实验证据与限制"
+        ],
+        "nonWhitespaceCodePoints": 186
+      },
+      {
+        "path": [
+          "MySQL 第一轮学习复盘",
+          "后续定向复习"
+        ],
+        "nonWhitespaceCodePoints": 134
+      }
+    ]
+  },
+  {
+    "chunkId": "2127035587312791553",
+    "documentId": "2127035210853036034",
+    "evaluatedLibrary": true,
+    "crossSection": true,
+    "uncoveredPrefix": false,
+    "matchesStart": true,
+    "start": "后续定向复习",
+    "dominant": "后续定向复习",
+    "title": "MySQL 第一轮学习复盘",
+    "paths": [
+      {
+        "path": [
+          "MySQL 第一轮学习复盘",
+          "后续定向复习"
+        ],
+        "nonWhitespaceCodePoints": 241
+      },
+      {
+        "path": [
+          "MySQL 第一轮学习复盘",
+          "2026-11-29 第二轮阶段复盘"
+        ],
+        "nonWhitespaceCodePoints": 190
+      }
+    ]
+  }
+]

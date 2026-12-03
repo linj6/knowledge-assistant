@@ -1,0 +1,12 @@
+{
+  "inputSha256": {
+    ".local\\evaluation\\p3-ret-06b2\\b64a5573e60f40ff808823b5f5728aba.json": "bd8519ada0dd0d8d4184cc50ba2e4ca231a19b1b99b66a08267b293300c3f5a1",
+    "evaluation\\p3-ret-06b2\\results.json": "ba4c23a398bbcbc66885897ef555e67d50b9dbed8e27c0129337c9f3810c9d31",
+    "evaluation\\p3-ret-06b2\\protocol.json": "028465e1be6be872f7fccbf6d7eb7c75120725b71720a37198e30751ed008e40",
+    "evaluation\\p3-ret-06b\\results.json": "e11d93409d7cd997dfd26453dc3c7a86d3437be34a55fe0f3773df44a313cbeb"
+  },
+  "base": "RET-06B2 C",
+  "candidate": "重解析原文。只有非空白码点严格过半落在同一解析路径时采用该路径。其他情况沿用起点路径。保留原文、根标题和各字段权重。",
+  "crossSection": "块内至少两个不同的非空解析路径各有非空白码点；未分节前缀另计。",
+  "scope": "冻结19题、同单分片全部218块；原16题复算固定RRF。"
+}

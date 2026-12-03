@@ -1,0 +1,81 @@
+{
+  "tuning": [
+    "P3-MYSQL-01",
+    "P3-MYSQL-02"
+  ],
+  "independent": "RET-06B 其余 14 题及下列 3 道新题。权重在全部检索前固定。",
+  "exactTerms": [
+    "P3-MYSQL-06",
+    "P3-MYSQL-09",
+    "SPRING-02",
+    "B2-RABBIT-01"
+  ],
+  "newCases": [
+    {
+      "questionId": "B2-MYSQL-01",
+      "query": "为什么读写分离后仍不能仅凭复制延迟秒数判断某笔订单在从库可见？",
+      "knowledgeBaseId": "2127024483081752577",
+      "evidence": [
+        {
+          "chunkId": "2127035426347986946",
+          "fact": "延迟涉及发送、接收和应用等环节，单一秒数无法证明单笔订单已可见，应明确业务可容忍滞后和回退策略。"
+        }
+      ]
+    },
+    {
+      "questionId": "B2-RABBIT-01",
+      "query": "RabbitMQ 按 orderId 取模分区时，为什么从四个队列直接扩到八个会破坏同订单顺序？",
+      "knowledgeBaseId": "2121841352406056961",
+      "evidence": [
+        {
+          "chunkId": "2121843970255732740",
+          "fact": "同一键可能映射到新分区，旧事件仍在旧队列，新队列并行消费会让后续事件先提交。"
+        }
+      ]
+    },
+    {
+      "questionId": "B2-CHUNK-01",
+      "query": "固定长度切分为什么可能拆散 Consumer ACK 的标题和定义？",
+      "knowledgeBaseId": "2121841352406056961",
+      "evidence": [
+        {
+          "chunkId": "2121843878593413123",
+          "fact": "固定窗口不跟随句子和标题边界，样本中 ACK 标题和部分定义被划到前块。"
+        }
+      ]
+    }
+  ],
+  "schemes": {
+    "A": "原 content 字段，生产 match OR。",
+    "B": "单字段 match OR。去重后的可验证文档根标题、起点章节路径及正文，以换行连接；原 content 仍保存在 _source。",
+    "C": "bool should，content match 权重 1，文档根标题 match 0.2，起点章节路径 match 0.35，至少一个字段命中。"
+  },
+  "metadata": "只采用可用码点坐标逐字回验的标题。文档首块第一个 H1 作为文档标题，缺失时留空。章节使用起始路径中其余标题，遇到正文前缀无匹配标题不猜测，不用文件名回填。",
+  "metrics": "Gold 区间完整覆盖 Recall；MRR 为第一个完整 Gold 的倒数排名；NDCG 省略，未冻结候选级分级标注；同文档拥挤以 Top5/10/20 内最大单文档占比计。偏题以锁定复制块和人工文本抽查为准。",
+  "decision": "关注 MYSQL-02 Recall@20、独立验证组的宏平均和逐题变化，以及标题导致的同文档挤占。无稳定收益则不采纳。",
+  "controls": {
+    "shards": 1,
+    "replicas": 0,
+    "analyzer": "ik_max_word",
+    "searchAnalyzer": "ik_smart",
+    "depths": [
+      5,
+      10,
+      20,
+      40
+    ],
+    "fusionTopK": 20,
+    "rrfK": 60,
+    "finalTopK": 5,
+    "evidenceTokens": 4000,
+    "evidenceCharacters": 16000
+  },
+  "inputSha256": {
+    "p3-ret-06b/protocol.json": "eca4b8172dd6d3db41458abc6f35e544dfd478c70ab32021a141af7cb74d5430",
+    "p3-ret-06b/results.json": "e11d93409d7cd997dfd26453dc3c7a86d3437be34a55fe0f3773df44a313cbeb",
+    "p3-baseline-01a/gold.json": "367d539668a8fdb582b31531dc6890d474dfb5d49a81b3386df32396834ade09",
+    "p3-baseline-01a/published-snapshot.json": "6afe06129efa2f8fe1306385b08f9a5b15c54711e6d1d70e371dc2a1cfaf258c",
+    "p3-ret-05/gold.json": "85a14d0ceaa2fa09561dec5ceb17eca49d472b0441ab8fddf8ec363e6d3fb2fd",
+    "p3-ret-05/published-snapshots.json": "aa398440293e295243969a80f0a2d49afd724f7299b49e3def0c479e0bf32c11"
+  }
+}

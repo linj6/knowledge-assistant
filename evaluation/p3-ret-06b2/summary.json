@@ -1,0 +1,350 @@
+{
+  "productionBaselineExactMatches": 19,
+  "metadataAll": {
+    "documents": 39,
+    "documentsWithRootTitle": 32,
+    "documentsWithGitPath": 18,
+    "documentsWithFullTextHashMatch": 39,
+    "chunks": 218,
+    "chunksWithPath": 210,
+    "chunksWithRootTitle": 209,
+    "chunksWithSection": 176,
+    "chunksWithObservedInteriorHeading": 148
+  },
+  "metadataScope": {
+    "documents": 28,
+    "documentsWithRootTitle": 26,
+    "documentsWithGitPath": 18,
+    "documentsWithFullTextHashMatch": 28,
+    "chunks": 184,
+    "chunksWithPath": 183,
+    "chunksWithRootTitle": 182,
+    "chunksWithSection": 155,
+    "chunksWithObservedInteriorHeading": 128
+  },
+  "storage": {
+    "A": {
+      "storeBytes": 372568,
+      "documents": 218,
+      "segments": 1
+    },
+    "B": {
+      "storeBytes": 487579,
+      "documents": 218,
+      "segments": 1
+    },
+    "C": {
+      "storeBytes": 454725,
+      "documents": 218,
+      "segments": 1
+    }
+  },
+  "groups": {
+    "all": {
+      "A": {
+        "count": 19,
+        "recall": {
+          "5": 0.5763157894736842,
+          "10": 0.6026315789473684,
+          "20": 0.6771929824561403,
+          "40": 0.7964912280701755
+        },
+        "mrr": 0.5804978131603519,
+        "meanTop10MaxDocumentShare": 0.42105263157894735,
+        "medianTookMillis": 3,
+        "hybridRecall": {
+          "fusion": 0.8083333333333333,
+          "final": 0.5333333333333333,
+          "context": 0.3875
+        }
+      },
+      "B": {
+        "count": 19,
+        "recall": {
+          "5": 0.5921052631578947,
+          "10": 0.6789473684210526,
+          "20": 0.6964912280701754,
+          "40": 0.775438596491228
+        },
+        "mrr": 0.6027126986745861,
+        "meanTop10MaxDocumentShare": 0.46842105263157896,
+        "medianTookMillis": 3,
+        "hybridRecall": {
+          "fusion": 0.7895833333333333,
+          "final": 0.5333333333333333,
+          "context": 0.4708333333333333
+        }
+      },
+      "C": {
+        "count": 19,
+        "recall": {
+          "5": 0.5921052631578947,
+          "10": 0.6289473684210526,
+          "20": 0.7578947368421053,
+          "40": 0.8105263157894737
+        },
+        "mrr": 0.5922064777327936,
+        "meanTop10MaxDocumentShare": 0.43157894736842106,
+        "medianTookMillis": 3,
+        "hybridRecall": {
+          "fusion": 0.7770833333333333,
+          "final": 0.5854166666666667,
+          "context": 0.496875
+        }
+      }
+    },
+    "tuning": {
+      "A": {
+        "count": 2,
+        "recall": {
+          "5": 0.0,
+          "10": 0.0,
+          "20": 0.0,
+          "40": 0.16666666666666666
+        },
+        "mrr": 0.023809523809523808,
+        "meanTop10MaxDocumentShare": 0.25,
+        "medianTookMillis": 3.5,
+        "hybridRecall": {
+          "fusion": 0.41666666666666663,
+          "final": 0.0,
+          "context": 0.0
+        }
+      },
+      "B": {
+        "count": 2,
+        "recall": {
+          "5": 0.0,
+          "10": 0.0,
+          "20": 0.0,
+          "40": 0.16666666666666666
+        },
+        "mrr": 0.017241379310344827,
+        "meanTop10MaxDocumentShare": 0.30000000000000004,
+        "medianTookMillis": 3.0,
+        "hybridRecall": {
+          "fusion": 0.41666666666666663,
+          "final": 0.0,
+          "context": 0.0
+        }
+      },
+      "C": {
+        "count": 2,
+        "recall": {
+          "5": 0.0,
+          "10": 0.0,
+          "20": 0.16666666666666666,
+          "40": 0.5
+        },
+        "mrr": 0.025,
+        "meanTop10MaxDocumentShare": 0.2,
+        "medianTookMillis": 4.0,
+        "hybridRecall": {
+          "fusion": 0.41666666666666663,
+          "final": 0.16666666666666666,
+          "context": 0.0
+        }
+      }
+    },
+    "heldOut": {
+      "A": {
+        "count": 17,
+        "recall": {
+          "5": 0.6441176470588236,
+          "10": 0.6735294117647059,
+          "20": 0.7568627450980392,
+          "40": 0.8705882352941177
+        },
+        "mrr": 0.6459905530839787,
+        "meanTop10MaxDocumentShare": 0.4411764705882353,
+        "medianTookMillis": 3,
+        "hybridRecall": {
+          "fusion": 0.8642857142857143,
+          "final": 0.6095238095238096,
+          "context": 0.44285714285714284
+        }
+      },
+      "B": {
+        "count": 17,
+        "recall": {
+          "5": 0.6617647058823529,
+          "10": 0.7588235294117647,
+          "20": 0.7784313725490196,
+          "40": 0.8470588235294118
+        },
+        "mrr": 0.6715916774233204,
+        "meanTop10MaxDocumentShare": 0.48823529411764705,
+        "medianTookMillis": 3,
+        "hybridRecall": {
+          "fusion": 0.8428571428571429,
+          "final": 0.6095238095238096,
+          "context": 0.5380952380952381
+        }
+      },
+      "C": {
+        "count": 17,
+        "recall": {
+          "5": 0.6617647058823529,
+          "10": 0.7029411764705882,
+          "20": 0.8274509803921568,
+          "40": 0.8470588235294118
+        },
+        "mrr": 0.6589366515837104,
+        "meanTop10MaxDocumentShare": 0.4588235294117647,
+        "medianTookMillis": 3,
+        "hybridRecall": {
+          "fusion": 0.8285714285714285,
+          "final": 0.6452380952380953,
+          "context": 0.5678571428571428
+        }
+      }
+    },
+    "new": {
+      "A": {
+        "count": 3,
+        "recall": {
+          "5": 1.0,
+          "10": 1.0,
+          "20": 1.0,
+          "40": 1.0
+        },
+        "mrr": 0.8333333333333334,
+        "meanTop10MaxDocumentShare": 0.43333333333333335,
+        "medianTookMillis": 4,
+        "hybridRecall": null
+      },
+      "B": {
+        "count": 3,
+        "recall": {
+          "5": 1.0,
+          "10": 1.0,
+          "20": 1.0,
+          "40": 1.0
+        },
+        "mrr": 0.8333333333333334,
+        "meanTop10MaxDocumentShare": 0.4666666666666667,
+        "medianTookMillis": 4,
+        "hybridRecall": null
+      },
+      "C": {
+        "count": 3,
+        "recall": {
+          "5": 1.0,
+          "10": 1.0,
+          "20": 1.0,
+          "40": 1.0
+        },
+        "mrr": 0.8333333333333334,
+        "meanTop10MaxDocumentShare": 0.43333333333333335,
+        "medianTookMillis": 4,
+        "hybridRecall": null
+      }
+    },
+    "exact": {
+      "A": {
+        "count": 4,
+        "recall": {
+          "5": 0.5,
+          "10": 0.625,
+          "20": 0.7916666666666666,
+          "40": 1.0
+        },
+        "mrr": 0.5486111111111112,
+        "meanTop10MaxDocumentShare": 0.4,
+        "medianTookMillis": 3.0,
+        "hybridRecall": {
+          "fusion": 0.8333333333333334,
+          "final": 0.6111111111111112,
+          "context": 0.3333333333333333
+        }
+      },
+      "B": {
+        "count": 4,
+        "recall": {
+          "5": 0.75,
+          "10": 0.75,
+          "20": 0.8333333333333334,
+          "40": 1.0
+        },
+        "mrr": 0.6477272727272727,
+        "meanTop10MaxDocumentShare": 0.45,
+        "medianTookMillis": 3.0,
+        "hybridRecall": {
+          "fusion": 1.0,
+          "final": 0.6111111111111112,
+          "context": 0.6111111111111112
+        }
+      },
+      "C": {
+        "count": 4,
+        "recall": {
+          "5": 0.625,
+          "10": 0.625,
+          "20": 0.9166666666666666,
+          "40": 1.0
+        },
+        "mrr": 0.5833333333333334,
+        "meanTop10MaxDocumentShare": 0.4,
+        "medianTookMillis": 3.0,
+        "hybridRecall": {
+          "fusion": 1.0,
+          "final": 0.6111111111111112,
+          "context": 0.5
+        }
+      }
+    },
+    "cross": {
+      "A": {
+        "count": 6,
+        "recall": {
+          "5": 1.0,
+          "10": 1.0,
+          "20": 1.0,
+          "40": 1.0
+        },
+        "mrr": 1.0,
+        "meanTop10MaxDocumentShare": 0.5666666666666667,
+        "medianTookMillis": 3.0,
+        "hybridRecall": {
+          "fusion": 1.0,
+          "final": 1.0,
+          "context": 0.9166666666666666
+        }
+      },
+      "B": {
+        "count": 6,
+        "recall": {
+          "5": 0.9166666666666666,
+          "10": 1.0,
+          "20": 1.0,
+          "40": 1.0
+        },
+        "mrr": 1.0,
+        "meanTop10MaxDocumentShare": 0.5833333333333333,
+        "medianTookMillis": 3.0,
+        "hybridRecall": {
+          "fusion": 1.0,
+          "final": 1.0,
+          "context": 0.9166666666666666
+        }
+      },
+      "C": {
+        "count": 6,
+        "recall": {
+          "5": 1.0,
+          "10": 1.0,
+          "20": 1.0,
+          "40": 1.0
+        },
+        "mrr": 1.0,
+        "meanTop10MaxDocumentShare": 0.5666666666666667,
+        "medianTookMillis": 3.0,
+        "hybridRecall": {
+          "fusion": 1.0,
+          "final": 1.0,
+          "context": 0.9166666666666666
+        }
+      }
+    }
+  }
+}
