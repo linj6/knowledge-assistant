@@ -41,3 +41,7 @@ Gold Recall 按题宏平均。语义草案按实际 Context 正文所支持的�
 ## 复现与限制
 
 在仓库根目录执行 `python -B evaluation/p3-ret-06b4/run.py replay`，随后执行 `python -B evaluation/p3-ret-06b4/review.py`。离线复算依赖冻结本地输入和原始模型档案，以及 Java 21、已编译项目类和 `target/surefire-reports` 中的测试类路径。HTTP 由评估脚本按生产请求字段、索引映射及同分规则执行，Context 使用生产 Java 装配入口。本批冻结案例已经参与过早期实验，单次 HTTP 观测不能判断生产尾延迟。答案效果及独立人工语义评审待验证。生产代码、索引和配置未改动，未重建索引或执行全量回归。
+
+## 审核结论
+
+RET-06B4 审核通过。RET-06 最终候选采用多字段 BM25-C，保留 `headingPath` 窗口起点语义，使用标准 RRF，在 Fusion Top 20 后执行 Rerank，Final Top-K 为 5，Evidence 预算为 4,000。完整并集没有带来实际 Context 收益，候选池维持 Top 20。其余候选结束实验。生产落地由 RET-06C 综合评估。

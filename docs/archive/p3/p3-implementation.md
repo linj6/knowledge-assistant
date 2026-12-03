@@ -310,3 +310,7 @@ Spring 文档为 04-transaction-boundaries-and-propagation.md。后续先确认�
 
 - RET-06B3 已审核通过。保留标准 RRF，不采纳加权 RRF 或归一化分数融合。[实验报告及逐题归档](../../../evaluation/p3-ret-06b3/README.md)
 - RET-06B4 复用同快照的 VECTOR 与多字段 BM25-C，比较标准 RRF Top 20 和完整去重并集的在线重排效果，固定 Final Top 5 与 Evidence 预算 4000。
+
+### RET-06B4 候选池审核
+
+- RET-06B4 审核通过。最终候选固定多字段 BM25-C、`headingPath` 窗口起点语义、标准 RRF、Fusion Top 20 后重排、Final Top 5 和 Evidence 预算 4,000。其余候选结束实验。 [实验报告及审核决定](../../../evaluation/p3-ret-06b4/README.md)
