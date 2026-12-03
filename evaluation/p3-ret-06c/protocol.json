@@ -1,0 +1,640 @@
+{
+  "cases": {
+    "P3-MYSQL-01": {
+      "group": "tuning",
+      "query": "MySQL 事务",
+      "gold": [
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 199,
+          "sourceEnd": 343,
+          "lineStart": 7,
+          "lineEnd": 7,
+          "quote": "事务把一组数据库操作当作提交或回滚的单位。原子性保证这组**已经正确写出的**数据库修改整体生效或撤销；它不会自动证明“转账两边金额恰好相等”之类的业务不变量。比如程序仅对付款方减 10 后提交，数据库可完全原子地提交一个业务错误；程序必须同时写收款方并检查结果，必要时用约束和幂等控制。",
+          "evidenceId": "E01",
+          "documentId": 2127035167421018114
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 609,
+          "sourceEnd": 826,
+          "lineStart": 15,
+          "lineEnd": 18,
+          "quote": "| A 原子性 | 事务中的修改整体提交或回滚；Undo 支持撤销，崩溃恢复也依赖日志与事务状态 |\n| C 一致性 | 从一个符合约束和业务规则的状态变到另一个合法状态；数据库约束、事务机制和正确业务逻辑共同保障 |\n| I 隔离性 | 并发事务按照选定隔离级别限制相互影响；主要依靠 MVCC 和锁 |\n| D 持久性 | 成功提交的修改在故障后可恢复；依赖 redo、正确刷盘及存储可靠性，启用 binlog 时还需协调提交 |",
+          "evidenceId": "E02",
+          "documentId": 2127035167421018114
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 1054,
+          "sourceEnd": 1505,
+          "lineStart": 26,
+          "lineEnd": 33,
+          "quote": "| SQL 标准隔离级别 | 脏读 | 不可重复读 | 幻读 |\n| --- | --- | --- | --- |\n| READ UNCOMMITTED (RU) | 允许 | 允许 | 允许 |\n| READ COMMITTED (RC) | 禁止 | 允许 | 允许 |\n| REPEATABLE READ (RR) | 禁止 | 禁止 | 允许 |\n| SERIALIZABLE | 禁止 | 禁止 | 禁止 |\n\nInnoDB 默认 RR：普通一致性读复用快照，锁定读依靠索引范围锁保护谓词；不能把二者混用视作同一快照，也不能据此声称 RR 等同串行化。例如 A 首次普通读查不到 id=15，B 插入 15 并提交，A 当前读可以看到 15；若 A 更新该行，之后普通读还能看见自己的修改。这里是不同读取语义及自身写入可见性，并非同一固定快照自动更新。串行化要求结果等价于某个串行顺序，不是一次只能运行一个事务；InnoDB 在该级别下显式事务中的普通 SELECT 通常转换成共享锁定读。",
+          "evidenceId": "E03",
+          "documentId": 2127035167421018114
+        }
+      ],
+      "snapshotHash": "72066f15a7f3b6ab8f70da01c3ed37097754da3a59c73ed93f40a96db91e0531",
+      "kb": 2127024483081752577,
+      "published": [
+        [
+          2127035142603321346,
+          2127035142603321347
+        ],
+        [
+          2127035146600493058,
+          2127035146600493059
+        ],
+        [
+          2127035150262120450,
+          2127035150262120451
+        ],
+        [
+          2127035154322206721,
+          2127035154322206722
+        ],
+        [
+          2127035157786701826,
+          2127035157786701827
+        ],
+        [
+          2127035162211692546,
+          2127035162211692547
+        ],
+        [
+          2127035167421018114,
+          2127035167421018115
+        ],
+        [
+          2127035171711791106,
+          2127035171711791107
+        ],
+        [
+          2127035176673652738,
+          2127035176673652739
+        ],
+        [
+          2127035180993785858,
+          2127035180993785859
+        ],
+        [
+          2127035184529584130,
+          2127035184592498689
+        ],
+        [
+          2127035188266708994,
+          2127035188266708995
+        ],
+        [
+          2127035192507150338,
+          2127035192507150339
+        ],
+        [
+          2127035197154439170,
+          2127035197154439171
+        ],
+        [
+          2127035201675898882,
+          2127035201675898883
+        ],
+        [
+          2127035207183020033,
+          2127035207183020034
+        ],
+        [
+          2127035210853036034,
+          2127035210853036035
+        ],
+        [
+          2127035214908928002,
+          2127035214908928003
+        ]
+      ]
+    },
+    "P3-MYSQL-02": {
+      "group": "tuning",
+      "query": "MySQL 事务原理",
+      "gold": [
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 1849,
+          "sourceEnd": 2027,
+          "lineStart": 47,
+          "lineEnd": 47,
+          "quote": "Undo 不只是“出错时回滚”的工具：一致性读还用它找到对本次读取可见的旧版本。Read View 是一次一致性读判断**哪些其他事务的版本可见**的视图。可直观理解为：建视图时已经提交的其他事务通常可见，当时仍活跃的事务不可见；本事务自己的修改可读。实际判断还依据版本的事务 ID、活跃事务集合及其上下界。面试第一轮应会按时间线判断，不必死记这些字段名。",
+          "evidenceId": "E01",
+          "documentId": 2127035167421018114
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 2405,
+          "sourceEnd": 2539,
+          "lineStart": 59,
+          "lineEnd": 59,
+          "quote": "假设事务100插入 age=20，事务200更新为25，事务300更新为30。每次更新先保留恢复旧版本所需的 Undo 信息（包含旧事务信息和旧回滚指针），当前聚簇记录写入新值及事务信息。以下是逻辑版本而非 Undo 文件物理布局；历史版本是否尚在取决于 Purge。",
+          "evidenceId": "E02",
+          "documentId": 2127035167421018114
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 5808,
+          "sourceEnd": 6016,
+          "lineStart": 150,
+          "lineEnd": 150,
+          "quote": "若 B 更新 70 **尚未提交**，A 的普通 SELECT 通常不必等这条记录的 X 锁，依旧读可见的旧版本 100；A 的 `FOR UPDATE` 则必须等 B 释放冲突锁，B 提交后通常见 70，若 B 回滚则重新按当时状态判断。所谓“当前读”也不能承诺无等待，且不能把它简单等同于在旧 RR 快照上加锁。当前读与此前快照读混用时可能看到不同时间的状态；设计业务逻辑时需明确要锁定哪条记录及竞争时如何处理。",
+          "evidenceId": "E03",
+          "documentId": 2127035167421018114
+        },
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 8058,
+          "sourceEnd": 8235,
+          "lineStart": 187,
+          "lineEnd": 187,
+          "quote": "用于保护修改及 RR 锁定读的锁通常持有到事务提交或回滚；RC 下非匹配记录锁可能提前释放，特殊语句锁也有不同生命周期。事务内等待 10 秒第三方服务，即使 UPDATE 自身只花几毫秒，也会延长其他请求的锁等待。将外部调用从数据库事务中移出时，必须明确“数据库提交了但第三方失败”如何用状态、幂等重试或可靠消息补偿，不能假设外部系统和本地事务天然原子。",
+          "evidenceId": "E04",
+          "documentId": 2127035167421018114
+        },
+        {
+          "path": "mysql/notes/03-logs-recovery.md",
+          "sourceSha256": "64348d2ff393b3878d1677e658ef29ca5059342fb23613f1e6f2cd800b122ae8",
+          "sourceStart": 880,
+          "sourceEnd": 1098,
+          "lineStart": 17,
+          "lineEnd": 17,
+          "quote": "简化流程是“内存修改 → 写必要的 redo/undo 信息 → 提交协同与日志持久化 → 给客户端成功 → 日后刷脏页”。实际缓存、组提交和 IO 调度比此图复杂，面试不必把这条逻辑顺序当成逐条同步物理写顺序。若提交所需日志已可靠保存，崩溃后即使数据文件仍是 100，也可通过 redo 使已提交的 90 恢复；未提交修改则用 Undo 撤销或使其不可见。持久性承诺来自**可恢复的持久日志及提交状态**，不是要求每次提交立即刷整页。",
+          "evidenceId": "E05",
+          "documentId": 2127035176673652738
+        },
+        {
+          "path": "mysql/notes/03-logs-recovery.md",
+          "sourceSha256": "64348d2ff393b3878d1677e658ef29ca5059342fb23613f1e6f2cd800b122ae8",
+          "sourceStart": 3079,
+          "sourceEnd": 3255,
+          "lineStart": 70,
+          "lineEnd": 70,
+          "quote": "主动 `ROLLBACK` 要撤销事务未提交的逻辑修改，主要依靠 Undo；已提交但脏页未刷的意外宕机靠 redo 重放并判定提交状态；误删数据后要回到历史业务时点，通常从可用备份恢复再应用需要范围的 binlog。binlog 单独不能从零凭空还原没有备份的所有历史状态。也不要把“Undo 让普通读看到旧版本”描述为每次查询先把数据库真实数据回滚。",
+          "evidenceId": "E06",
+          "documentId": 2127035176673652738
+        }
+      ],
+      "snapshotHash": "72066f15a7f3b6ab8f70da01c3ed37097754da3a59c73ed93f40a96db91e0531",
+      "kb": 2127024483081752577,
+      "published": [
+        [
+          2127035142603321346,
+          2127035142603321347
+        ],
+        [
+          2127035146600493058,
+          2127035146600493059
+        ],
+        [
+          2127035150262120450,
+          2127035150262120451
+        ],
+        [
+          2127035154322206721,
+          2127035154322206722
+        ],
+        [
+          2127035157786701826,
+          2127035157786701827
+        ],
+        [
+          2127035162211692546,
+          2127035162211692547
+        ],
+        [
+          2127035167421018114,
+          2127035167421018115
+        ],
+        [
+          2127035171711791106,
+          2127035171711791107
+        ],
+        [
+          2127035176673652738,
+          2127035176673652739
+        ],
+        [
+          2127035180993785858,
+          2127035180993785859
+        ],
+        [
+          2127035184529584130,
+          2127035184592498689
+        ],
+        [
+          2127035188266708994,
+          2127035188266708995
+        ],
+        [
+          2127035192507150338,
+          2127035192507150339
+        ],
+        [
+          2127035197154439170,
+          2127035197154439171
+        ],
+        [
+          2127035201675898882,
+          2127035201675898883
+        ],
+        [
+          2127035207183020033,
+          2127035207183020034
+        ],
+        [
+          2127035210853036034,
+          2127035210853036035
+        ],
+        [
+          2127035214908928002,
+          2127035214908928003
+        ]
+      ]
+    },
+    "P3-MYSQL-10": {
+      "group": "prior-fusion-validation",
+      "query": "如何排查 MySQL 长事务导致的锁等待",
+      "gold": [
+        {
+          "path": "mysql/notes/02-transactions-mvcc-locks.md",
+          "sourceSha256": "ff0742c5277f8ac12080aa35bf49b8ca638461128d21f139d593add4e6f569c1",
+          "sourceStart": 3785,
+          "sourceEnd": 4200,
+          "lineStart": 109,
+          "lineEnd": 113,
+          "quote": "- update undo 历史积压、undo 表空间可能增长，重建旧版本的访问成本可能上升。\n- DELETE 标记及相应索引历史的物理清理可能推迟。\n- 显式长事务通常持续占用连接；写事务或锁定读还可能持有行锁；普通 SELECT 在事务中也可能持有阻塞 DDL 的 MDL。\n- 观察 `information_schema.innodb_trx` 的事务年龄，结合 `SHOW ENGINE INNODB STATUS\\G` 的 History list length（历史列表长度，不是字节数、也不是历史行数）及变化趋势；还可查询 `information_schema.innodb_metrics` 中的 `trx_rseg_history_len`。不能只看一次指标就断定某事务是原因。\n- 结束不必要的事务、缩短数据库事务边界；不要未经确认直接杀生产连接。长事务结束后清理异步推进，空间也不一定立即归还操作系统。",
+          "evidenceId": "E01",
+          "documentId": 2127035167421018114
+        },
+        {
+          "path": "mysql/notes/04-operations-connections.md",
+          "sourceSha256": "a7a493148fafae10f33b69dd92e3f74e7dadd1f4cdc0948eed40463ebb3ddac8",
+          "sourceStart": 1151,
+          "sourceEnd": 1890,
+          "lineStart": 22,
+          "lineEnd": 34,
+          "quote": "## 2. 从症状到证据链\n\n先按请求 ID 把接口分段：线程等待取连接、SQL 开始/结束、第三方调用、提交/响应。同步看连接池 active、idle、pending 和超时数、请求并发与线程池积压；再到数据库核对活跃事务开始时间和锁等待。若某 SQL 本身慢，检查调用量是否突增、参数与数据分布、`EXPLAIN` 与 `EXPLAIN ANALYZE` 的访问区间、实际扫描/排序节点、回表代价，并结合 CPU/IO。若大量会话在等待某条记录，优先找到**阻塞者及它的事务边界**，而不是盲目增加池上限或新增索引。\n\n| 证据 | 能回答 | 不能单独证明 |\n| --- | --- | --- |\n| Java trace 与分段计时 | 慢在哪一段、是否在事务内等待外部调用 | 数据库具体锁对象 |\n| 连接池 active/pending/timeout | 物理连接是否被占满、请求是否在取连接排队 | 占连接原因一定是慢 SQL |\n| `information_schema.innodb_trx` | 活跃事务、线程 ID、开始与等待时间、当前 SQL | 历史每一条 SQL 的完整调用链 |\n| `sys.innodb_lock_waits` | 谁等待谁、锁定表和索引、等待时长 | 阻塞事务当前没有 SQL 就必然已释放锁 |\n| 执行计划和访问量 | 查询访问、过滤、排序的服务器路径 | Java 总耗时或客户端网络成本 |\n\n可以运行[实验 04](../labs/README.md)中的两条诊断 SQL。不同环境的权限和 performance_schema/sys 配置会影响可见数据；有些信息需要相应权限，命令输出也只是采样瞬间。",
+          "evidenceId": "E02",
+          "documentId": 2127035180993785858
+        },
+        {
+          "path": "mysql/notes/04-operations-connections.md",
+          "sourceSha256": "a7a493148fafae10f33b69dd92e3f74e7dadd1f4cdc0948eed40463ebb3ddac8",
+          "sourceStart": 1911,
+          "sourceEnd": 2358,
+          "lineStart": 38,
+          "lineEnd": 38,
+          "quote": "用户在 MySQL 8.0.46 的专用实验库中观察：A 的 **连接 ID 17**，`trx_state=RUNNING`，`trx_started=2026-10-18 13:30:47`，`trx_query` 为空；B 的 **连接 ID 18**，`trx_state=LOCK WAIT`，`trx_started=13:31:07`、`trx_wait_started=13:31:07`，当前 SQL 为 `UPDATE inventory_lab SET stock=stock-1 WHERE sku_id=1`。`sys.innodb_lock_waits` 显示 `waiting_pid=18`、`blocking_pid=17`、`wait_age_secs=95`、锁定 `mysql_interview_mvcc_lab.inventory_lab` 的 `PRIMARY`。这些 ID 是 MySQL 连接/线程标识，**不是 InnoDB 事务 ID**。",
+          "evidenceId": "E03",
+          "documentId": 2127035180993785858
+        },
+        {
+          "path": "mysql/notes/06-innodb-locking.md",
+          "sourceSha256": "c910ecbe518f911bffd85f8977a803d44975eb157919d218a2c84c710c7f847d",
+          "sourceStart": 3714,
+          "sourceEnd": 4022,
+          "lineStart": 100,
+          "lineEnd": 100,
+          "quote": "第三连接 C 用 performance_schema.data_locks / data_lock_waits 查看索引、模式、状态、数据和阻塞关系；用 sys.innodb_lock_waits、information_schema.innodb_trx 查看事务与连接；SHOW ENGINE INNODB STATUS 查看最近一次死锁和历史列表长度；MDL 使用 performance_schema.metadata_locks。完整查询及双连接例子见[SQL 加锁分析](07-sql-locking-analysis.md#6-用数据库验证而不是背口诀)。生产排障先确认影响和事务归属，不随意杀连接。",
+          "evidenceId": "E04",
+          "documentId": 2127035188266708994
+        },
+        {
+          "path": "mysql/notes/07-sql-locking-analysis.md",
+          "sourceSha256": "83e85c79850eea14c49333844d4c1298533c6af074238b7cb0ac1b9ceb1124ec",
+          "sourceStart": 4676,
+          "sourceEnd": 5217,
+          "lineStart": 139,
+          "lineEnd": 150,
+          "quote": "       r.THREAD_ID AS waiting_thread,b.THREAD_ID AS blocking_thread,\n       b.LOCK_MODE AS blocking_mode,b.LOCK_DATA AS blocking_data\nFROM performance_schema.data_lock_waits w\nJOIN performance_schema.data_locks r\n  ON r.ENGINE=w.ENGINE AND r.ENGINE_LOCK_ID=w.REQUESTING_ENGINE_LOCK_ID\nJOIN performance_schema.data_locks b\n  ON b.ENGINE=w.ENGINE AND b.ENGINE_LOCK_ID=w.BLOCKING_ENGINE_LOCK_ID\nWHERE r.OBJECT_SCHEMA='mysql_lock_theory_lab';\n\nSELECT THREAD_ID,PROCESSLIST_ID FROM performance_schema.threads\nWHERE PROCESSLIST_ID IS NOT NULL;\n```",
+          "evidenceId": "E05",
+          "documentId": 2127035192507150338
+        }
+      ],
+      "snapshotHash": "72066f15a7f3b6ab8f70da01c3ed37097754da3a59c73ed93f40a96db91e0531",
+      "kb": 2127024483081752577,
+      "published": [
+        [
+          2127035142603321346,
+          2127035142603321347
+        ],
+        [
+          2127035146600493058,
+          2127035146600493059
+        ],
+        [
+          2127035150262120450,
+          2127035150262120451
+        ],
+        [
+          2127035154322206721,
+          2127035154322206722
+        ],
+        [
+          2127035157786701826,
+          2127035157786701827
+        ],
+        [
+          2127035162211692546,
+          2127035162211692547
+        ],
+        [
+          2127035167421018114,
+          2127035167421018115
+        ],
+        [
+          2127035171711791106,
+          2127035171711791107
+        ],
+        [
+          2127035176673652738,
+          2127035176673652739
+        ],
+        [
+          2127035180993785858,
+          2127035180993785859
+        ],
+        [
+          2127035184529584130,
+          2127035184592498689
+        ],
+        [
+          2127035188266708994,
+          2127035188266708995
+        ],
+        [
+          2127035192507150338,
+          2127035192507150339
+        ],
+        [
+          2127035197154439170,
+          2127035197154439171
+        ],
+        [
+          2127035201675898882,
+          2127035201675898883
+        ],
+        [
+          2127035207183020033,
+          2127035207183020034
+        ],
+        [
+          2127035210853036034,
+          2127035210853036035
+        ],
+        [
+          2127035214908928002,
+          2127035214908928003
+        ]
+      ]
+    },
+    "SPRING-02": {
+      "group": "prior-fusion-validation",
+      "query": "请假业务失败后仍要保留操作尝试日志，REQUIRES_NEW 和 NESTED 应怎么选？",
+      "gold": [
+        {
+          "path": "04-transaction-boundaries-and-propagation.md",
+          "sourceSha256": "5441d647f5eee2e17870e9be1ff5bca8add8322ed7a2ba7dbe88219caafe85f9",
+          "sourceStart": 2040,
+          "sourceEnd": 2840,
+          "quote": "事务。内层运行时异常穿过内层代理，默认参与者失败处理将共享事务标记为 rollbackOnly。外层 catch 只处理 Java 异常，不清除标记。外层目标正常结束，代理请求提交时只能回滚，并以 UnexpectedRollbackException 告诉调用者“没有成功提交”。实验中内层 new=false/savepoint=false，外层 catch 后 rollbackOnly=true。\r\n\r\n如果审批方法不加事务注解，但在相同线程通过 Spring JDBC 使用同一数据源，也能参与已有外层事务。不同点在于没有该方法自己的事务拦截器边界；它抛出而被外层目标捕获的普通业务异常，不会仅凭这个未注解方法自动设置 rollbackOnly。底层资源错误另论。\r\n\r\n### REQUIRES_NEW：独立事务与异常传播分开判断\r\n\r\n外层资源被挂起但没有提交，仍占连接；内层另取连接开启独立事务，完成后恢复外层资源。成功的内层提交不被后续外层回滚撤销。内层失败若外层捕获，外层可继续；不捕获时运行时异常穿过外层代理，外层会按自己的规则回滚，并非内层事务直接“传染”了外层状态。\r\n\r\n实验 inner new=true、savepoint=false，连接 A→B→A。连接池需容纳外层占用与内层额外需求；并发下所有外层都占住连接再申请内层连接，可能造成等待甚至耗尽。实验池大小 4 只为单线程观察，不作为生产容量建议。\r\n\r\n### NESTED：局部回滚不是独立提交\r\n\r\n同一连接在外层写入后建立保存点。内层失败时回滚到保存点，撤销附加记录，保留之前请假写入；外层捕获后仍可提交。内层成功只完成保存点范围，没有独立提交，外层最终回滚会撤销两者。\r\n\r\n实验 inner new=false、savepoint=true，同一连接；DataSourceTransactionMan",
+          "chunkId": "2121843903968952324"
+        },
+        {
+          "path": "04-transaction-boundaries-and-propagation.md",
+          "sourceSha256": "5441d647f5eee2e17870e9be1ff5bca8add8322ed7a2ba7dbe88219caafe85f9",
+          "sourceStart": 2720,
+          "sourceEnd": 3520,
+          "quote": "录，保留之前请假写入；外层捕获后仍可提交。内层成功只完成保存点范围，没有独立提交，外层最终回滚会撤销两者。\r\n\r\n实验 inner new=false、savepoint=true，同一连接；DataSourceTransactionManager 允许嵌套，驱动支持 JDBC 保存点，两表 InnoDB。NESTED 不是所有事务管理器都支持，不能把 JDBC 保存点语义直接套给所有 JPA/JTA 场景。\r\n\r\n## 根据业务选择传播\r\n\r\n请假单和审批必须原子：外层 REQUIRED，审批可 REQUIRED，也可无注解依赖调用契约；若明确禁止脱离事务调用，可 MANDATORY。操作尝试日志要求业务失败仍保留：通过另一个 Bean 的 REQUIRES_NEW 保存，并对是否让日志异常影响业务作明确决策。日志自身失败回滚时当然不会有“保证保存成功”的记录，必须区分独立性与成功保证。\r\n\r\n不要用 NESTED 保存“必须独立保留”的日志，因为外层失败仍会回滚它。操作尝试与请假成功是不同语义，不能提前提交一条“成功”日志，事后外层却回滚。\r\n\r\n## 线程、隔离级别、只读和超时\r\n\r\n命令式 JDBC 事务通过线程绑定资源。新线程不自动继承父线程事务；Future.get 等待完成也不共享连接。子线程通过代理调用 REQUIRED 时，在该线程无事务的前提下会新开独立事务；父线程回滚不撤销已提交的子线程事务。父线程可以因等待异常而自己失败，但这是异常传播造成的另一条回滚路径。\r\n\r\n隔离级别与 timeout 通常应用于新建物理事务。外层 REPEATABLE_READ，内层 REQUIRED 声明 READ_COMMITTED，默认仍参与外层事务，不会把隔离级别改为 RC。启用已有事务特征校验可拒绝不兼容配置；不能把忽略内层配置说成永远静默接受。\r\n\r\nreadOn",
+          "chunkId": "2121843903968952325"
+        }
+      ],
+      "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+      "kb": 2121841352406056961,
+      "published": [
+        [
+          2121843785014296577,
+          2121843785077211138
+        ],
+        [
+          2121843828492451842,
+          2121843828492451843
+        ],
+        [
+          2121843891339902977,
+          2121843891407011842
+        ],
+        [
+          2121843964757000194,
+          2121843964824109058
+        ],
+        [
+          2121844080284909570,
+          2121844080347824129
+        ],
+        [
+          2121844121569443842,
+          2121844121569443843
+        ],
+        [
+          2121844442345619457,
+          2121844442345619458
+        ],
+        [
+          2121844489640591362,
+          2121844489640591363
+        ]
+      ]
+    },
+    "B2-MYSQL-01": {
+      "group": "independent-broad",
+      "query": "为什么读写分离后仍不能仅凭复制延迟秒数判断某笔订单在从库可见？",
+      "gold": [
+        {
+          "chunkId": "2127035426347986946",
+          "fact": "延迟涉及发送、接收和应用等环节，单一秒数无法证明单笔订单已可见，应明确业务可容忍滞后和回退策略。"
+        }
+      ],
+      "snapshotHash": "72066f15a7f3b6ab8f70da01c3ed37097754da3a59c73ed93f40a96db91e0531",
+      "kb": 2127024483081752577,
+      "published": [
+        [
+          2127035142603321346,
+          2127035142603321347
+        ],
+        [
+          2127035146600493058,
+          2127035146600493059
+        ],
+        [
+          2127035150262120450,
+          2127035150262120451
+        ],
+        [
+          2127035154322206721,
+          2127035154322206722
+        ],
+        [
+          2127035157786701826,
+          2127035157786701827
+        ],
+        [
+          2127035162211692546,
+          2127035162211692547
+        ],
+        [
+          2127035167421018114,
+          2127035167421018115
+        ],
+        [
+          2127035171711791106,
+          2127035171711791107
+        ],
+        [
+          2127035176673652738,
+          2127035176673652739
+        ],
+        [
+          2127035180993785858,
+          2127035180993785859
+        ],
+        [
+          2127035184529584130,
+          2127035184592498689
+        ],
+        [
+          2127035188266708994,
+          2127035188266708995
+        ],
+        [
+          2127035192507150338,
+          2127035192507150339
+        ],
+        [
+          2127035197154439170,
+          2127035197154439171
+        ],
+        [
+          2127035201675898882,
+          2127035201675898883
+        ],
+        [
+          2127035207183020033,
+          2127035207183020034
+        ],
+        [
+          2127035210853036034,
+          2127035210853036035
+        ],
+        [
+          2127035214908928002,
+          2127035214908928003
+        ]
+      ]
+    },
+    "B2-RABBIT-01": {
+      "group": "independent-exact",
+      "query": "RabbitMQ 按 orderId 取模分区时，为什么从四个队列直接扩到八个会破坏同订单顺序？",
+      "gold": [
+        {
+          "chunkId": "2121843970255732740",
+          "fact": "同一键可能映射到新分区，旧事件仍在旧队列，新队列并行消费会让后续事件先提交。"
+        }
+      ],
+      "snapshotHash": "833a7965aa28d3afd0828904d272ee5cb460a0b551b27ddc3f3a7d6999115c98",
+      "kb": 2121841352406056961,
+      "published": [
+        [
+          2121843785014296577,
+          2121843785077211138
+        ],
+        [
+          2121843828492451842,
+          2121843828492451843
+        ],
+        [
+          2121843891339902977,
+          2121843891407011842
+        ],
+        [
+          2121843964757000194,
+          2121843964824109058
+        ],
+        [
+          2121844080284909570,
+          2121844080347824129
+        ],
+        [
+          2121844121569443842,
+          2121844121569443843
+        ],
+        [
+          2121844442345619457,
+          2121844442345619458
+        ],
+        [
+          2121844489640591362,
+          2121844489640591363
+        ]
+      ]
+    }
+  },
+  "inputs": {
+    "evaluation/p3-ret-06b/results.json": "e11d93409d7cd997dfd26453dc3c7a86d3437be34a55fe0f3773df44a313cbeb",
+    "evaluation/p3-ret-06b2/results.json": "ba4c23a398bbcbc66885897ef555e67d50b9dbed8e27c0129337c9f3810c9d31",
+    ".local/evaluation/p3-ret-06b/inputs.json": "400920c5977fa6320423b318b2f284b54c949c08cc1ea2ee5b4d24c433fec992",
+    "evaluation\\p3-ret-06b3\\results.json": "39eff480d7ec1918178e2dbadd65285b41bd6f7fc673b948e63b68fdf38ce00c",
+    "evaluation\\p3-ret-06b2\\results.json": "ba4c23a398bbcbc66885897ef555e67d50b9dbed8e27c0129337c9f3810c9d31",
+    "evaluation\\p3-ret-06b2\\protocol.json": "028465e1be6be872f7fccbf6d7eb7c75120725b71720a37198e30751ed008e40",
+    "evaluation\\p3-ret-06c\\run.py": "713230131c32add9c6a4e95b2c6d41d0ea07e0810f336148cf4b3c3d4023f1bb",
+    "evaluation\\p3-ret-06c\\Prepare.java": "2ea5f280b2cc56b9d20921922476d2cc859f954637f609c3f7e05f6924aff002",
+    "evaluation\\p3-ret-06c\\rules.md": "9e044c411a73e9da9dbd44cd5e6681bbc179515cf5e0b26d5d747b13cd14d70c",
+    "src\\main\\resources\\prompts\\rag-answer-v1.txt": "8b061995e5c92b5a0205145daf70a12ea898cbf931b7c59cc45c99ef4a0d0f01"
+  },
+  "arms": {
+    "A": "content BM25",
+    "C": "multi-field BM25"
+  },
+  "rrfK": 60,
+  "routeDepth": 20,
+  "fusionTop": 20,
+  "finalTop": 5,
+  "evidenceTokens": 4000,
+  "evidenceUtf16": 16000,
+  "history": [],
+  "memory": [],
+  "rewrite": false,
+  "rerank": false,
+  "chatModel": "qwen-plus",
+  "embeddingModel": "text-embedding-v4",
+  "embeddingDimensions": 1024,
+  "host": "dashscope.aliyuncs.com",
+  "temperature": 0.1,
+  "thinking": false,
+  "requestBudget": 12000,
+  "maxOutput": 1024,
+  "maxCalls": {
+    "chat": 12,
+    "embedding": 2,
+    "rerank": 0,
+    "rewrite": 0
+  },
+  "cnyPerMillion": {
+    "chatInput": 0.8,
+    "chatOutput": 2,
+    "embedding": 0.5
+  },
+  "planningEstimateCny": 0.140032
+}

@@ -314,3 +314,10 @@ Spring 文档为 04-transaction-boundaries-and-propagation.md。后续先确认�
 ### RET-06B4 候选池审核
 
 - RET-06B4 审核通过。最终候选固定多字段 BM25-C、`headingPath` 窗口起点语义、标准 RRF、Fusion Top 20 后重排、Final Top 5 和 Evidence 预算 4,000。其余候选结束实验。 [实验报告及审核决定](../../../evaluation/p3-ret-06b4/README.md)
+
+### RET-06C 综合质量验证与 RET-06 结项
+
+- RET-06C 审核通过。多字段 BM25-C 提升了离线检索覆盖。六题真实回答对照中，MYSQL-01 改善，MYSQL-10 退化，其余四题基本持平，两道新增验证题的实际证据逐题相同。真实回答质量的整体收益尚不明确。 [实验报告、冻结协议及逐题结果](../../../evaluation/p3-ret-06c/README.md)
+- 保留多字段 BM25-C 为后续生产候选，保留 `headingPath` 窗口起点语义、标准 RRF 和 Fusion Top 20 后重排。沿用现有生产索引和检索配置、Final Top-K=5 与 Evidence 预算 4,000 估算 Token／16,000 UTF-16 字符。不实施 RET-06D 生产索引迁移，RET-06 结项，实验范围到此为止。 [迁移备选方案](../../../evaluation/p3-ret-06c/production.md)
+- MYSQL-02 宽泛问题仍有初始召回和实际证据覆盖缺口。MYSQL-10 的逐题退化及新增回答错误尚未完成归因。BM25-C 在重排链路下的端到端回答质量尚未验证。现有评估集经过多轮实验，独立泛化能力尚未充分验证，语义评价待独立人工确认。
+- 后续可结合真实使用数据重新评估多字段 BM25、Query Expansion 和 Query Decomposition。上述 RET-06 质量课题不作为 P3 合并阻断项。P3 仍待 FINAL-02 真实登录态产品验收及必要的定向冒烟，重点核对历史 Trace、参数实际生效、核心问答与引用。独立人工语义复核仍待完成。FINAL-01／01A 工程验收沿用原有结论。 [FINAL-02 验收清单](final-02-product-acceptance.md)
