@@ -2,3 +2,6 @@
 /src/main/resources/static/**/*.css text eol=lf
 /src/main/resources/static/**/*.js text eol=lf
 /src/test/js/**/*.mjs text eol=lf
+
+# 冻结证据按文件原始字节计算哈希，检出后保留 LF。
+/evaluation/p3-baseline-01a/corpus/** text eol=lf
