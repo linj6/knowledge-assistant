@@ -4,6 +4,7 @@ import com.openai.errors.OpenAIInvalidDataException;
 import com.openai.errors.OpenAIIoException;
 import com.openai.errors.OpenAIServiceException;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.util.concurrent.TimeoutException;
@@ -65,7 +66,11 @@ public final class ModelFailures {
             if (configurationCode(cause) != null) return Kind.CONFIGURATION;
             if (cause instanceof SocketTimeoutException
                     || cause instanceof TimeoutException
-                    || cause instanceof HttpTimeoutException) return Kind.TIMEOUT;
+                    || cause instanceof HttpTimeoutException
+                    // OkHttp 整次调用到期时使用 InterruptedIOException("timeout")。
+                    || (cause instanceof InterruptedIOException && "timeout".equals(cause.getMessage()))) {
+                return Kind.TIMEOUT;
+            }
             if (cause instanceof OpenAIServiceException service) {
                 int status = service.statusCode();
                 if (status == 401 || status == 403) return Kind.AUTHENTICATION;

@@ -3,9 +3,11 @@ package com.lnjecit.knowledge.assistant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelConfiguration;
 import com.lnjecit.knowledge.assistant.infrastructure.config.ModelProperties;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 @ExtendWith(OutputCaptureExtension.class)
 class OnlineAuthorizationTests {
@@ -64,6 +67,27 @@ class OnlineAuthorizationTests {
                 .hasMessage("Invalid assistant.model configuration")
                 .hasNoCause();
         assertThat(output.getAll()).doesNotContain("FAKE_LOCAL_SECRET");
+    }
+
+    @Test
+    void processEnvironmentOverridesChatTimeoutOnly() {
+        Map<String, Object> values = complete();
+        values.put("assistant.model.online-authorized", true);
+        values.put("assistant.model.timeout-seconds", 30);
+        StandardEnvironment environment = environment(values);
+        assertThat(OnlineConfiguration.model(environment).getChatTimeoutSeconds())
+                .isEqualTo(30);
+        environment
+                .getPropertySources()
+                .addFirst(new SystemEnvironmentPropertySource(
+                        StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+                        Map.of("ASSISTANT_MODEL_CHATTIMEOUTSECONDS", "120")));
+
+        ModelProperties properties = OnlineConfiguration.model(environment);
+        assertThat(properties.getChatTimeoutSeconds()).isEqualTo(120);
+        assertThat(properties.getTimeoutSeconds()).isEqualTo(30);
+        assertThat(new ModelConfiguration().chatModel(properties).getOptions().getTimeout())
+                .isEqualTo(Duration.ofSeconds(120));
     }
 
     @Test

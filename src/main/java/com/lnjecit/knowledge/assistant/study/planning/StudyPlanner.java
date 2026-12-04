@@ -5,8 +5,10 @@ import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
 import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
+import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
 import com.lnjecit.knowledge.assistant.study.model.PlanningResult;
 import com.lnjecit.knowledge.assistant.study.model.PlanningResult.TokenUsage;
+import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
 import java.io.IOException;
@@ -58,6 +60,10 @@ public class StudyPlanner {
     }
 
     public PlanningResult plan(StudyRequest request) {
+        return plan(request, new StudyChatBudget());
+    }
+
+    public PlanningResult plan(StudyRequest request, StudyChatBudget budget) {
         // 输入和归属校验均在获取模型之前执行，账号及知识库 ID 不发送给模型。
         validate(request);
         knowledgeBases.requireOwned(request.knowledgeBaseId(), request.ownerUserId());
@@ -68,7 +74,9 @@ public class StudyPlanner {
         try {
             String user = mapper.writeValueAsString(new PlanningInput(request.topic(), request.learningGoal()));
             // 完整序列化输入与预留输出共同计入本地估算预算。
-            if (estimator.estimate(contract + user).estimatedTokens() + MAX_OUTPUT_TOKENS > REQUEST_BUDGET) {
+            long estimated = estimator.estimate(contract + user).estimatedTokens();
+            int requestLimit = budget.limit(REQUEST_BUDGET);
+            if (estimated + MAX_OUTPUT_TOKENS > requestLimit) {
                 throw new PlanningException("REQUEST_BUDGET_EXCEEDED");
             }
 
@@ -90,8 +98,10 @@ public class StudyPlanner {
             modelName = options.getModel();
             Prompt prompt = new Prompt(List.of(new SystemMessage(contract), new UserMessage(user)), options);
             ModelCallCancellation.checkpoint();
-            ChatResponse response = ModelCallCancellation.duringModelCall(() -> model.call(prompt));
-            ModelCallCancellation.checkpoint();
+            StudyModelCall pending =
+                    new StudyModelCall(modelName, PROMPT_VERSION, null, null, 0, estimated, MAX_OUTPUT_TOKENS);
+            ChatResponse response = ModelCallCancellation.duringModelCall(
+                    () -> budget.invoke(pending, List.of(), List.of(), requestLimit, prompt, () -> model.call(prompt)));
             if (response != null && response.getMetadata() != null) {
                 String reportedModel = response.getMetadata().getModel();
                 if (reportedModel != null && !reportedModel.isBlank()) modelName = reportedModel;
@@ -101,22 +111,33 @@ public class StudyPlanner {
             String finish = generation == null || generation.getMetadata() == null
                     ? null
                     : generation.getMetadata().getFinishReason();
-            if ("length".equalsIgnoreCase(finish)) throw new PlanningException("MODEL_RESPONSE_TRUNCATED");
             String text = generation == null || generation.getOutput() == null
                     ? null
                     : generation.getOutput().getText();
-            if (text == null || text.isBlank()) throw new PlanningException("MODEL_RESPONSE_EMPTY");
-
-            StudyPlan plan = parser.parse(text);
-            Usage source = response.getMetadata() == null
+            Usage source = response == null || response.getMetadata() == null
                     ? null
                     : response.getMetadata().getUsage();
             TokenUsage usage = source == null || source instanceof EmptyUsage
                     ? null
                     : new TokenUsage(source.getPromptTokens(), source.getCompletionTokens(), source.getTotalTokens());
+            budget.received(
+                    new StudyModelCall(
+                            modelName,
+                            PROMPT_VERSION,
+                            usage,
+                            finish,
+                            budget.requestElapsedMillis(),
+                            estimated,
+                            MAX_OUTPUT_TOKENS),
+                    text);
+            ModelCallCancellation.checkpoint();
+            if ("length".equalsIgnoreCase(finish)) throw new PlanningException("MODEL_RESPONSE_TRUNCATED");
+            if (text == null || text.isBlank()) throw new PlanningException("MODEL_RESPONSE_EMPTY");
+            StudyPlan plan = parser.parse(text);
             return new PlanningResult(plan, modelName, PROMPT_VERSION, usage, finish, elapsedMillis(started));
         } catch (PlanningException failure) {
             error = failure.getMessage();
+            budget.diagnostic(PROMPT_VERSION, failure.violation);
             throw failure;
         } catch (RuntimeException failure) {
             error = "MODEL_" + ModelFailures.classify(failure).name();
@@ -158,8 +179,15 @@ public class StudyPlanner {
     private record PlanningInput(String topic, String learningGoal) {}
 
     public static final class PlanningException extends IllegalStateException {
+        private final StudyChatBudget.Violation violation;
+
         PlanningException(String error) {
+            this(error, error, "/");
+        }
+
+        PlanningException(String error, String rule, String path) {
             super(error);
+            this.violation = new StudyChatBudget.Violation(rule, path);
         }
     }
 }

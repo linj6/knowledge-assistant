@@ -45,6 +45,42 @@ class LiveEvaluationRunnerTests {
     }
 
     @Test
+    void studyRunnerWritesCredentialRedactedArtifactsWithoutOverwriting(@org.junit.jupiter.api.io.TempDir Path output)
+            throws Exception {
+        com.lnjecit.knowledge.assistant.study.StudyChatBudget.Artifact artifact =
+                new com.lnjecit.knowledge.assistant.study.StudyChatBudget.Artifact(
+                        "study-outlining-v2", "response", Map.of("text", "Authorization: Bearer fake-key"));
+        LiveStudyRunner.writeArtifact(output, LiveEvaluationRunner.JSON, artifact);
+        Path file = output.resolve("study-outlining-v2-response.json");
+        assertThat(LiveEvaluationRunner.JSON
+                        .readTree(Files.readString(file))
+                        .path("text")
+                        .asString())
+                .isEqualTo("Authorization: [REDACTED]");
+        assertThatThrownBy(() -> LiveStudyRunner.writeArtifact(output, LiveEvaluationRunner.JSON, artifact))
+                .hasMessage("STUDY_ARTIFACT_WRITE_FAILED");
+    }
+
+    @Test
+    void studyRunnerRequiresExplicitAuthorizationAndIsolatesOutput() {
+        String[] args = {
+            "--user-id=1",
+            "--knowledge-base-id=7",
+            "--topic=MySQL 事务机制",
+            "--goal=理解隔离级别与并发异常",
+            "--output=.local/evaluation/wf-04a-live-mysql-transactions"
+        };
+        assertThatThrownBy(() -> LiveStudyRunner.parse(args)).hasMessageContaining("AUTHORIZATION_REQUIRED");
+        String[] authorized = java.util.Arrays.copyOf(args, args.length + 1);
+        authorized[args.length] = "--authorize-online-cost";
+        assertThat(LiveStudyRunner.parse(authorized).request().knowledgeBaseId())
+                .isEqualTo(7);
+        assertThat(LiveStudyRunner.parse(authorized).request().topic()).isEqualTo("MySQL 事务机制");
+        authorized[4] = "--output=.local/evaluation/m4-c02-live-bm25-v1";
+        assertThatThrownBy(() -> LiveStudyRunner.parse(authorized)).hasMessage("INVALID_STUDY_RUNNER_OUTPUT");
+    }
+
+    @Test
     void authorizationAndParameterValidationBeforeStartup() {
         assertThatThrownBy(() -> LiveEvaluationRunner.parse(
                         new String[] {"--knowledge-base-id=800000", "--chunking=FIXED_CODE_POINT", "--strategies=VECTOR"

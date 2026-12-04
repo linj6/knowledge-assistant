@@ -125,18 +125,7 @@ public final class LiveEvaluationRunner {
         Options options = parse(args);
         if (Files.exists(options.output())) throw new IllegalArgumentException("OUTPUT_ERROR: 目录已存在");
         FrozenRankingEvaluation.Frozen frozen = load();
-        SpringApplication app = new SpringApplication(KnowledgeAssistantApplication.class);
-        app.setWebApplicationType(WebApplicationType.NONE);
-        // 使用标准 application 配置加载；命令行最高优先级关闭写入和无关模型路径。
-        try (ConfigurableApplicationContext context = app.run(
-                "--spring.main.web-application-type=none",
-                "--spring.flyway.enabled=false",
-                "--spring.sql.init.mode=never",
-                "--spring.datasource.hikari.read-only=true",
-                "--assistant.worker.enabled=false",
-                "--assistant.rerank.enabled=false",
-                "--assistant.model.enabled=" + options.authorizeEmbedding(),
-                "--spring.main.lazy-initialization=true")) {
+        try (ConfigurableApplicationContext context = openReadOnly(options.authorizeEmbedding(), false)) {
             JdbcTemplate jdbc = context.getBean(JdbcTemplate.class);
             Map<Long, String> sources = new LinkedHashMap<>();
             jdbc.query(
@@ -146,6 +135,23 @@ public final class LiveEvaluationRunner {
                     options.knowledgeBaseId());
             execute(options, frozen, context.getBean(RetrievalService.class), sources);
         }
+    }
+
+    static ConfigurableApplicationContext openReadOnly(boolean modelEnabled, boolean authorizeOnline) {
+        SpringApplication app = new SpringApplication(KnowledgeAssistantApplication.class);
+        app.setWebApplicationType(WebApplicationType.NONE);
+        // 使用标准 application 配置加载；命令行最高优先级关闭写入和无关模型路径。
+        java.util.List<String> arguments = new java.util.ArrayList<>(List.of(
+                "--spring.main.web-application-type=none",
+                "--spring.flyway.enabled=false",
+                "--spring.sql.init.mode=never",
+                "--spring.datasource.hikari.read-only=true",
+                "--assistant.worker.enabled=false",
+                "--assistant.rerank.enabled=false",
+                "--assistant.model.enabled=" + modelEnabled,
+                "--spring.main.lazy-initialization=true"));
+        if (authorizeOnline) arguments.add("--assistant.model.online-authorized=true");
+        return app.run(arguments.toArray(String[]::new));
     }
 
     static FrozenRankingEvaluation.Frozen load() throws Exception {

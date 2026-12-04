@@ -29,30 +29,34 @@ final class StudyPlanParser {
         try {
             root = mapper.readTree(text);
         } catch (JacksonException invalidJson) {
-            throw invalidPlan();
+            throw invalidPlan(invalidJson.getClass().getSimpleName(), "/");
         }
-        requireObject(root, 2);
-        String learningObjective = requiredText(root.path("learningObjective"));
+        requireObject(root, 2, "/");
+        String learningObjective = requiredText(root.path("learningObjective"), "/learningObjective");
         JsonNode topics = root.path("subtopics");
-        requireArray(topics, MAX_SUBTOPICS);
+        requireArray(topics, MAX_SUBTOPICS, "/subtopics");
 
         List<Subtopic> subtopics = new ArrayList<>();
-        for (JsonNode topic : topics) {
-            requireObject(topic, 3);
-            String title = requiredText(topic.path("title"));
-            String objective = requiredText(topic.path("objective"));
+        for (int i = 0; i < topics.size(); i++) {
+            JsonNode topic = topics.get(i);
+            String path = "/subtopics/" + i;
+            requireObject(topic, 3, path);
+            String title = requiredText(topic.path("title"), path + "/title");
+            String objective = requiredText(topic.path("objective"), path + "/objective");
             JsonNode queries = topic.path("queries");
-            requireArray(queries, MAX_QUERIES);
+            requireArray(queries, MAX_QUERIES, path + "/queries");
 
             // 先校验原始条数和每条查询，再按规范化键去重，保留首条查询及其原有顺序。
             Map<String, String> unique = new LinkedHashMap<>();
-            for (JsonNode query : queries) {
-                String value = requiredText(query);
+            for (int j = 0; j < queries.size(); j++) {
+                JsonNode query = queries.get(j);
+                String queryPath = path + "/queries/" + j;
+                String value = requiredText(query, queryPath);
                 if (query.asString().codePointCount(0, query.asString().length()) > MAX_QUERY_LENGTH) {
-                    throw invalidPlan();
+                    throw invalidPlan("QUERY_TOO_LONG", queryPath);
                 }
                 String key = StudyQuery.key(value);
-                if (key.isEmpty()) throw invalidPlan();
+                if (key.isEmpty()) throw invalidPlan("EXPECTED_NON_BLANK_TEXT", queryPath);
                 unique.putIfAbsent(key, value);
             }
             subtopics.add(new Subtopic(title, objective, List.copyOf(unique.values())));
@@ -60,24 +64,28 @@ final class StudyPlanParser {
         return new StudyPlan(learningObjective, subtopics);
     }
 
-    private static String requiredText(JsonNode field) {
+    private static String requiredText(JsonNode field, String path) {
         if (!field.isString()
                 || WHITESPACE.matcher(field.asString()).matches()
                 || field.asString().isEmpty()) {
-            throw invalidPlan();
+            throw invalidPlan("EXPECTED_NON_BLANK_TEXT", path);
         }
         return field.asString().strip();
     }
 
-    private static void requireObject(JsonNode node, int fields) {
-        if (node == null || !node.isObject() || node.size() != fields) throw invalidPlan();
+    private static void requireObject(JsonNode node, int fields, String path) {
+        if (node == null || !node.isObject() || node.size() != fields) {
+            throw invalidPlan("UNEXPECTED_OBJECT_FIELDS", path);
+        }
     }
 
-    private static void requireArray(JsonNode node, int max) {
-        if (!node.isArray() || node.size() < 1 || node.size() > max) throw invalidPlan();
+    private static void requireArray(JsonNode node, int max, String path) {
+        if (!node.isArray() || node.size() < 1 || node.size() > max) {
+            throw invalidPlan("INVALID_ARRAY_SIZE_OR_TYPE", path);
+        }
     }
 
-    private static StudyPlanner.PlanningException invalidPlan() {
-        return new StudyPlanner.PlanningException("INVALID_PLAN");
+    private static StudyPlanner.PlanningException invalidPlan(String rule, String path) {
+        return new StudyPlanner.PlanningException("INVALID_PLAN", rule, path);
     }
 }

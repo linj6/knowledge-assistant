@@ -47,6 +47,7 @@ public class ModelProperties implements InitializingBean {
     private boolean enabled;
     private String apiKey;
     private int timeoutSeconds = 30;
+    private Integer chatTimeoutSeconds;
 
     public boolean isEnabled() {
         return enabled;
@@ -72,6 +73,14 @@ public class ModelProperties implements InitializingBean {
         this.timeoutSeconds = timeoutSeconds;
     }
 
+    public int getChatTimeoutSeconds() {
+        return chatTimeoutSeconds == null ? timeoutSeconds : chatTimeoutSeconds;
+    }
+
+    public void setChatTimeoutSeconds(Integer chatTimeoutSeconds) {
+        this.chatTimeoutSeconds = chatTimeoutSeconds;
+    }
+
     @Override
     public void afterPropertiesSet() {
         // 只报告字段规则，避免绑定校验器把被拒绝的密钥值写入启动日志。
@@ -79,5 +88,7 @@ public class ModelProperties implements InitializingBean {
             throw new IllegalStateException("assistant.model.api-key is required when enabled");
         if (timeoutSeconds < 1 || timeoutSeconds > 300)
             throw new IllegalStateException("assistant.model.timeout-seconds must be between 1 and 300");
+        if (getChatTimeoutSeconds() < 1 || getChatTimeoutSeconds() > 300)
+            throw new IllegalStateException("assistant.model.chat-timeout-seconds must be between 1 and 300");
     }
 }

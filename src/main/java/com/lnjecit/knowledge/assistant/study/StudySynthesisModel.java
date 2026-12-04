@@ -85,11 +85,37 @@ public class StudySynthesisModel {
             StudyOutline outline,
             Set<String> preferred,
             Class<T> outputType) {
-        long started = System.nanoTime();
+        return call(
+                version,
+                contract,
+                new StudyChatBudget.Limits(REQUEST_BUDGET, maxOutput),
+                plan,
+                exploration,
+                outline,
+                preferred,
+                outputType,
+                new StudyChatBudget());
+    }
+
+    public <T> Result<T> call(
+            String version,
+            String contract,
+            StudyChatBudget.Limits limits,
+            StudyPlan plan,
+            ExplorationResult exploration,
+            StudyOutline outline,
+            Set<String> preferred,
+            Class<T> outputType,
+            StudyChatBudget budget) {
+        int requestBudget = budget.limit(limits.requestTokens());
+        int maxOutput = limits.outputTokens();
         List<Evidence> selected = new ArrayList<>();
         String user = serialize(plan, exploration, outline, selected);
         long estimated = estimate(contract, user);
-        if (estimated + maxOutput > REQUEST_BUDGET) throw new SynthesisException("REQUEST_BUDGET_EXCEEDED");
+        if (estimated + maxOutput > requestBudget) {
+            budget.diagnostic(version, new StudyChatBudget.Violation("REQUEST_BUDGET_EXCEEDED", "/"));
+            throw new SynthesisException("REQUEST_BUDGET_EXCEEDED");
+        }
 
         // 稳定分组保留 WF-02 的组内顺序，逐个尝试注入完整 Chunk。
         List<Evidence> ordered = new ArrayList<>(exploration.evidence());
@@ -98,7 +124,7 @@ public class StudySynthesisModel {
             selected.add(evidence);
             String candidate = serialize(plan, exploration, outline, selected);
             long candidateTokens = estimate(contract, candidate);
-            if (candidateTokens + maxOutput <= REQUEST_BUDGET) {
+            if (candidateTokens + maxOutput <= requestBudget) {
                 user = candidate;
                 estimated = candidateTokens;
             } else {
@@ -108,6 +134,12 @@ public class StudySynthesisModel {
 
         ChatResponse response;
         ChatOptions options;
+        List<String> evidenceIds = selected.stream().map(Evidence::id).toList();
+        Set<String> selectedIds = StudyCoverage.evidenceIds(selected);
+        List<String> excludedIds = ordered.stream()
+                .map(Evidence::id)
+                .filter(id -> !selectedIds.contains(id))
+                .toList();
         try {
             ChatModel model = models.getIfAvailable();
             if (model == null) throw new SynthesisException("MODEL_NOT_CONFIGURED");
@@ -124,8 +156,10 @@ public class StudySynthesisModel {
                             .build();
             Prompt prompt = new Prompt(List.of(new SystemMessage(contract), new UserMessage(user)), options);
             ModelCallCancellation.checkpoint();
-            response = ModelCallCancellation.duringModelCall(() -> model.call(prompt));
-            ModelCallCancellation.checkpoint();
+            StudyModelCall pending =
+                    new StudyModelCall(options.getModel(), version, null, null, 0, estimated, maxOutput);
+            response = ModelCallCancellation.duringModelCall(() ->
+                    budget.invoke(pending, evidenceIds, excludedIds, requestBudget, prompt, () -> model.call(prompt)));
         } catch (SynthesisException failure) {
             throw failure;
         } catch (RuntimeException failure) {
@@ -139,31 +173,61 @@ public class StudySynthesisModel {
         String finish = generation == null || generation.getMetadata() == null
                 ? null
                 : generation.getMetadata().getFinishReason();
-        if ("length".equalsIgnoreCase(finish)) throw new SynthesisException("MODEL_RESPONSE_TRUNCATED");
         String text = generation == null || generation.getOutput() == null
                 ? null
                 : generation.getOutput().getText();
-        if (text == null || text.isBlank()) throw new SynthesisException("MODEL_RESPONSE_EMPTY");
-
-        T output;
-        try {
-            output = mapper.readValue(text, outputType);
-        } catch (JacksonException failure) {
-            throw new SynthesisException("INVALID_STUDY_STRUCTURE");
-        }
-        if (output == null) throw new SynthesisException("INVALID_STUDY_STRUCTURE");
-
-        String modelName =
-                response.getMetadata() == null ? null : response.getMetadata().getModel();
+        String modelName = response == null || response.getMetadata() == null
+                ? null
+                : response.getMetadata().getModel();
         if (modelName == null || modelName.isBlank()) modelName = options.getModel();
-        Usage source =
-                response.getMetadata() == null ? null : response.getMetadata().getUsage();
+        Usage source = response == null || response.getMetadata() == null
+                ? null
+                : response.getMetadata().getUsage();
         TokenUsage usage = source == null || source instanceof EmptyUsage
                 ? null
                 : new TokenUsage(source.getPromptTokens(), source.getCompletionTokens(), source.getTotalTokens());
         StudyModelCall call = new StudyModelCall(
-                modelName, version, usage, finish, (System.nanoTime() - started) / 1_000_000, estimated, maxOutput);
+                modelName, version, usage, finish, budget.requestElapsedMillis(), estimated, maxOutput);
+        budget.received(call, text);
+        ModelCallCancellation.checkpoint();
+        if ("length".equalsIgnoreCase(finish)) {
+            budget.diagnostic(version, new StudyChatBudget.Violation("MODEL_RESPONSE_TRUNCATED", "/"));
+            throw new SynthesisException("MODEL_RESPONSE_TRUNCATED");
+        }
+        if (text == null || text.isBlank()) {
+            budget.diagnostic(version, new StudyChatBudget.Violation("MODEL_RESPONSE_EMPTY", "/"));
+            throw new SynthesisException("MODEL_RESPONSE_EMPTY");
+        }
+
+        T output = parseOutput(text, outputType, version, budget);
         return new Result<>(output, List.copyOf(selected), ordered.size() - selected.size(), call);
+    }
+
+    <T> T parseOutput(String text, Class<T> outputType, String version, StudyChatBudget budget) {
+        T output;
+        try {
+            output = mapper.readValue(text, outputType);
+        } catch (JacksonException failure) {
+            budget.diagnostic(
+                    version,
+                    new StudyChatBudget.Violation(
+                            failure.getClass().getSimpleName(),
+                            failure.getPath().isEmpty()
+                                    ? "/"
+                                    : failure.getPath().stream()
+                                            .map(ref -> ref.getPropertyName() == null
+                                                    ? Integer.toString(ref.getIndex())
+                                                    : ref.getPropertyName()
+                                                            .replace("~", "~0")
+                                                            .replace("/", "~1"))
+                                            .collect(java.util.stream.Collectors.joining("/", "/", ""))));
+            throw new SynthesisException("INVALID_STUDY_STRUCTURE");
+        }
+        if (output == null) {
+            budget.diagnostic(version, new StudyChatBudget.Violation("EXPECTED_OBJECT", "/"));
+            throw new SynthesisException("INVALID_STUDY_STRUCTURE");
+        }
+        return output;
     }
 
     private long estimate(String contract, String user) {
@@ -189,7 +253,7 @@ public class StudySynthesisModel {
                 .map(item -> new EvidenceInput(item.id(), item.content()))
                 .toList();
         return mapper.writeValueAsString(new Input(
-                plan, outline, exploration.status(), queries, StudyCoverage.requiredGaps(exploration, ids), evidence));
+                plan, outline, exploration.status(), queries, StudyCoverage.requiredGaps(plan, ids), evidence));
     }
 
     private record Input(

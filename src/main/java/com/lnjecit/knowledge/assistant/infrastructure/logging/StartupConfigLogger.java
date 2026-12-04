@@ -116,7 +116,7 @@ public class StartupConfigLogger {
                         "modelEnabled",
                         model.isEnabled(),
                         "timeoutSeconds",
-                        model.getTimeoutSeconds()));
+                        model.getChatTimeoutSeconds()));
         section(
                 "RERANK",
                 () -> emit(

@@ -61,7 +61,7 @@ public class ModelConfiguration {
                         .apiKey(p.getApiKey())
                         .baseUrl(p.getBaseUrl())
                         .model(p.getChatModel())
-                        .timeout(Duration.ofSeconds(p.getTimeoutSeconds()))
+                        .timeout(Duration.ofSeconds(p.getChatTimeoutSeconds()))
                         .maxRetries(0)
                         .maxTokens(128)
                         .build())

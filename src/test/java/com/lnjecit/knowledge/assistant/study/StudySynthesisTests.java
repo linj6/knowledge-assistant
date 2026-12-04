@@ -8,27 +8,49 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelConfiguration;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
+import com.lnjecit.knowledge.assistant.infrastructure.config.ModelProperties;
+import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
+import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
+import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer;
 import com.lnjecit.knowledge.assistant.study.generating.StudyReportGenerator;
 import com.lnjecit.knowledge.assistant.study.model.Evidence;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.GenerationResult;
 import com.lnjecit.knowledge.assistant.study.model.OutlineResult;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
+import com.lnjecit.knowledge.assistant.study.model.StudyOutline;
 import com.lnjecit.knowledge.assistant.study.model.StudyOutline.Coverage;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
+import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
+import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult;
+import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Status;
 import com.lnjecit.knowledge.assistant.study.model.Subtopic;
 import com.lnjecit.knowledge.assistant.study.model.ValidationResult;
 import com.lnjecit.knowledge.assistant.study.outlining.StudyOutliner;
+import com.lnjecit.knowledge.assistant.study.planning.StudyPlanner;
 import com.lnjecit.knowledge.assistant.study.validating.StudyReportValidator;
+import com.sun.net.httpserver.HttpServer;
+import java.io.InterruptedIOException;
+import java.net.InetSocketAddress;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -113,7 +135,7 @@ class StudySynthesisTests {
 
         GenerationResult withoutGap = generator.generate(PLAN, exploration, outline.outline());
         assertThat(validator.validate(PLAN, exploration, withoutGap).status())
-                .isEqualTo(ValidationResult.Status.INVALID);
+                .isEqualTo(ValidationResult.Status.COMPLETE);
         GenerationResult withGap = generator.generate(PLAN, exploration, outline.outline());
         assertThat(validator.validate(PLAN, exploration, withGap).status()).isEqualTo(ValidationResult.Status.PARTIAL);
     }
@@ -141,7 +163,7 @@ class StudySynthesisTests {
     }
 
     @Test
-    void requiresGapWhenBudgetRemovesAnEntireQuery() {
+    void requiresGapWhenBudgetRemovesAllEvidence() {
         ExplorationResult exploration =
                 exploration(List.of(evidence("E2", "x".repeat(25000))), List.of(query(false, "E2")), false);
         String missing =
@@ -154,6 +176,132 @@ class StudySynthesisTests {
         assertThat(outline.injectedEvidence()).isEmpty();
         assertThat(outline.budgetExcludedCount()).isEqualTo(1);
         assertThat(outline.outline().topics().getFirst().coverage()).isEqualTo(Coverage.MISSING);
+    }
+
+    @Test
+    void experimentWidensRequestsAndKeepsFailureArtifactsInExecutionOrder() {
+        Evidence first = evidence("E2", "a".repeat(16000));
+        Evidence second = evidence("E3", "b".repeat(16000));
+        ExplorationResult exploration = exploration(List.of(first, second), List.of(query(false, "E2", "E3")), false);
+        List<StudyChatBudget.Artifact> artifacts = new java.util.ArrayList<>();
+        StudyChatBudget budget = StudyChatBudget.liveExperiment(artifacts::add);
+        String invalidReport = REPORT.replace("\"coverage\":\"COVERED\"", "\"coverage\":0");
+        when(chat.call(any(Prompt.class))).thenReturn(measured(OUTLINE, 100), measured(invalidReport, 200));
+
+        OutlineResult outline = outliner.outline(PLAN, exploration, budget);
+        assertThat(outline.injectedEvidence()).containsExactly(first, second);
+        assertThatThrownBy(() -> generator.generate(PLAN, exploration, outline.outline(), budget))
+                .hasMessage("INVALID_STUDY_STRUCTURE");
+        assertThat(artifacts)
+                .extracting(StudyChatBudget.Artifact::kind)
+                .containsExactly("request", "response", "request", "response", "diagnostic");
+        StudyChatBudget.Request outlining =
+                (StudyChatBudget.Request) artifacts.get(0).content();
+        assertThat(outlining.requestLimit()).isEqualTo(80000);
+        assertThat(outlining.call().maxOutputTokens()).isEqualTo(8192);
+        assertThat(outlining.remainingBefore()).isEqualTo(200000);
+        StudyChatBudget.Request generating =
+                (StudyChatBudget.Request) artifacts.get(2).content();
+        assertThat(generating.requestLimit()).isEqualTo(100000);
+        assertThat(generating.call().maxOutputTokens()).isEqualTo(12288);
+        assertThat(generating.user()).contains(second.content());
+        assertThat(generating.excludedEvidenceIds()).isEmpty();
+        StudyChatBudget.Response response =
+                (StudyChatBudget.Response) artifacts.get(3).content();
+        assertThat(response.text()).isEqualTo(invalidReport);
+        assertThat(response.usage().tokens()).isEqualTo(200);
+        assertThat(response.remainingAfter()).isEqualTo(199700);
+        StudyChatBudget.Violation error =
+                (StudyChatBudget.Violation) artifacts.get(4).content();
+        assertThat(error.path()).isEqualTo("/topics/0/coverage");
+    }
+
+    @Test
+    void reportsSpecificCitationRuleAfterSavingOutline() {
+        ExplorationResult exploration =
+                exploration(List.of(evidence("E2", "raw")), List.of(query(false, "E2"), query(true)), true);
+        List<StudyChatBudget.Artifact> artifacts = new java.util.ArrayList<>();
+        StudyChatBudget budget = StudyChatBudget.liveExperiment(artifacts::add);
+        when(chat.call(any(Prompt.class)))
+                .thenReturn(response(OUTLINE, "stop"), response(OUTLINE.replace("E2", "E99"), "stop"));
+
+        assertThat(outliner.outline(PLAN, exploration, budget).outline().gaps()).isEmpty();
+        assertThatThrownBy(() -> outliner.outline(PLAN, exploration, budget)).hasMessage("INVALID_STUDY_OUTLINE");
+        assertThat(artifacts.get(3).kind()).isEqualTo("response");
+        assertThat(artifacts.get(4).content())
+                .isEqualTo(new StudyChatBudget.Violation("CITATION_NOT_INJECTED", "/overview/0/evidenceIds/0"));
+    }
+
+    @Test
+    void sharesInjectedEvidenceAcrossTopicsWithoutForcingRetrievalGaps() {
+        StudyPlan plan = new StudyPlan(
+                "Understand index updates",
+                List.of(PLAN.subtopics().getFirst(), new Subtopic("Updates", "Understand updates", List.of("update"))));
+        QueryRetrievalResult failed = query(true);
+        ExplorationResult exploration = exploration(
+                List.of(evidence("E2", "Index lookup and update evidence")),
+                List.of(
+                        query(false, "E2"),
+                        new QueryRetrievalResult("update", List.of(1), List.of(), failed.diagnostics(), 0)),
+                true);
+        String topics = TOPIC + "," + TOPIC.replace("subtopicIndex\":0", "subtopicIndex\":1");
+        String outlineJson =
+                """
+                {"overview":[%s],"topics":[%s],"relationships":[%s],"learningOrder":[0,1],"gaps":[]}"""
+                        .formatted(CLAIM, topics, CLAIM);
+        String reportJson = outlineJson.replace("\"relationships\"", "\"details\":[" + topics + "],\"relationships\"");
+        when(chat.call(any(Prompt.class))).thenReturn(response(outlineJson, "stop"), response(reportJson, "stop"));
+
+        OutlineResult outlined = outliner.outline(plan, exploration);
+        GenerationResult generated = generator.generate(plan, exploration, outlined.outline());
+        assertThat(outlined.outline().gaps()).isEmpty();
+        assertThat(validator.validate(plan, exploration, generated).status())
+                .isEqualTo(ValidationResult.Status.COMPLETE);
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(chat, times(2)).call(prompts.capture());
+        for (Prompt prompt : prompts.getAllValues()) {
+            JsonNode input = JsonMapper.builder()
+                    .build()
+                    .readTree(prompt.getUserMessage().getText());
+            assertThat(input.path("requiredGapIndexes").isEmpty()).isTrue();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named = "study.replay.v3", matches = "true")
+    void revalidatesCompleteSavedV3OutlineWithoutInvokingAChatModel() throws Exception {
+        java.nio.file.Path directory = java.nio.file.Path.of(".local/evaluation/wf-04c-live-mysql-transactions-v3");
+        JsonMapper json = JsonMapper.builder().build();
+        JsonNode request =
+                json.readTree(java.nio.file.Files.readString(directory.resolve("study-outlining-v2-request.json")));
+        JsonNode response =
+                json.readTree(java.nio.file.Files.readString(directory.resolve("study-outlining-v2-response.json")));
+        JsonNode trace = json.readTree(java.nio.file.Files.readString(directory.resolve("trace.json")))
+                .path("trace");
+        JsonNode diagnostic =
+                json.readTree(java.nio.file.Files.readString(directory.resolve("study-outlining-v2-diagnostic.json")));
+        JsonNode input = json.readTree(request.path("user").asString());
+        StudyPlan plan = json.treeToValue(input.path("plan"), StudyPlan.class);
+        assertThat(input.path("plan")).isEqualTo(trace.path("planning").path("plan"));
+
+        java.util.Set<String> injected = new java.util.LinkedHashSet<>();
+        for (JsonNode item : input.path("evidence"))
+            injected.add(item.path("id").asString());
+        assertThat(injected).hasSize(41);
+        assertThat(request.path("injectedEvidenceIds"))
+                .isEqualTo(trace.path("nodes").get(2).path("chat").path("evidenceIds"))
+                .isEqualTo(json.valueToTree(injected));
+        assertThat(response.path("usage").path("call").path("finishReason").asString())
+                .isEqualToIgnoringCase("STOP");
+
+        StudyOutline outline = model.parseOutput(
+                response.path("text").asString(), StudyOutline.class, "study-outlining-v2", new StudyChatBudget());
+        assertThat(diagnostic.path("path").asString()).isEqualTo("/topics/0/claims/0/evidenceIds/2");
+        assertThat(outline.topics().getFirst().claims().getFirst().evidenceIds().get(2))
+                .isEqualTo("E6");
+        assertThat(outline.topics()).hasSize(6);
+        assertThat(StudyCoverage.violation(outline, plan, injected, "/topics")).isNull();
+        verify(chat, times(0)).call(any(Prompt.class));
     }
 
     @Test
@@ -178,12 +326,270 @@ class StudySynthesisTests {
     }
 
     @Test
+    void classifiesSdkCallTimeoutAndRetainsSafeDiagnostics() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        AtomicInteger requests = new AtomicInteger();
+        CountDownLatch release = new CountDownLatch(1);
+        server.createContext("/", exchange -> {
+            requests.incrementAndGet();
+            try {
+                exchange.getRequestBody().readAllBytes();
+                release.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } finally {
+                exchange.close();
+            }
+        });
+        server.start();
+        try {
+            ModelProperties properties = new ModelProperties();
+            properties.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
+            properties.setApiKey("fake-loopback-key");
+            properties.setChatModel("local-stub");
+            properties.setChatTimeoutSeconds(1);
+            ChatModel client = new ModelConfiguration().chatModel(properties);
+            StudyOutliner localOutliner = new StudyOutliner(new StudySynthesisModel(
+                    new StaticListableBeanFactory(Map.of("chat", client)).getBeanProvider(ChatModel.class)));
+            StudyChatBudget budget = new StudyChatBudget();
+
+            assertThatThrownBy(() -> localOutliner.outline(PLAN, exploration(List.of(), List.of(), false), budget))
+                    .hasMessage("MODEL_TIMEOUT")
+                    .hasNoCause();
+            StudyChatBudget.Charge charge = budget.takeLastCall();
+            assertThat(charge.source()).isEqualTo(StudyChatBudget.Source.UNKNOWN);
+            assertThat(charge.failure().configuredTimeoutMillis()).isEqualTo(1000);
+            assertThat(charge.failure().exceptionTypes()).contains(InterruptedIOException.class.getName());
+            assertThat(charge.call().elapsedMillis()).isGreaterThanOrEqualTo(900);
+            assertThat(requests.get()).isEqualTo(1);
+            assertThat(ModelFailures.classify(new InterruptedIOException("interrupted")))
+                    .isEqualTo(ModelFailures.Kind.CONNECTION);
+        } finally {
+            release.countDown();
+            server.stop(0);
+        }
+    }
+
+    @Test
     void rejectsEmptyAndTruncatedResponsesWithoutRetry() {
         ExplorationResult exploration = exploration(List.of(), List.of(), false);
         when(chat.call(any(Prompt.class))).thenReturn(null, response(OUTLINE, "length"));
         assertThatThrownBy(() -> outliner.outline(PLAN, exploration)).hasMessage("MODEL_RESPONSE_EMPTY");
         assertThatThrownBy(() -> outliner.outline(PLAN, exploration)).hasMessage("MODEL_RESPONSE_TRUNCATED");
         verify(chat, times(2)).call(any(Prompt.class));
+    }
+
+    private static final String WORKFLOW_PLAN =
+            """
+            {"learningObjective":"Understand indexes","subtopics":[
+            {"title":"Indexes","objective":"Understand lookup","queries":["index","update"]}]}""";
+    private final RetrievalService retrieval = mock(RetrievalService.class);
+    private final KnowledgeBaseService knowledgeBases = mock(KnowledgeBaseService.class);
+    private final StudyWorkflowService workflow = new StudyWorkflowService(
+            new StudyPlanner(
+                    knowledgeBases,
+                    new StaticListableBeanFactory(java.util.Map.of("chat", chat)).getBeanProvider(ChatModel.class)),
+            new StudyExplorer(knowledgeBases, retrieval, RetrievalStrategy.BM25),
+            outliner,
+            generator,
+            validator);
+
+    @Test
+    void runsFiveStagesWithThreeCallsAndOriginalEvidence() {
+        search("index", RetrievalStatus.SUCCESS);
+        search("update", RetrievalStatus.SUCCESS);
+        when(chat.call(any(Prompt.class)))
+                .thenReturn(
+                        measured(WORKFLOW_PLAN, 100),
+                        measured(OUTLINE.replace("E2", "E1"), 200),
+                        measured(REPORT.replace("E2", "E1"), 300));
+
+        StudyWorkflowResult result = runWorkflow();
+
+        assertThat(result.status()).isEqualTo(Status.SUCCESS);
+        assertThat(result.report().sources().getFirst().documentId()).isEqualTo(11L);
+        assertThat(result.trace().nodes())
+                .extracting(StudyWorkflowResult.Node::status)
+                .containsExactly("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS", "COMPLETE");
+        assertThat(result.trace().nodes().get(3).chat().evidenceIds()).containsExactly("E1");
+        assertThat(result.trace().actualChatTokens()).isEqualTo(600);
+        assertThat(result.trace().remainingChatTokens()).isEqualTo(55400);
+        assertThat(result.trace().chatCalls()).isEqualTo(3);
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(chat, times(3)).call(prompts.capture());
+        assertThat(prompts.getValue().getUserMessage().getText()).contains("Raw workflow chunk");
+    }
+
+    @Test
+    void continuesPartialRetrievalAndRetainsDiagnostics() {
+        search("index", RetrievalStatus.SUCCESS);
+        search("update", RetrievalStatus.FAILED);
+        String gaps = """
+                [{"subtopicIndex":0,"missingKnowledge":"Update evidence unavailable"}]""";
+        when(chat.call(any(Prompt.class)))
+                .thenReturn(
+                        response(WORKFLOW_PLAN, "stop"),
+                        response(
+                                OUTLINE.replace("E2", "E1")
+                                        .replace("COVERED", "PARTIAL")
+                                        .replace("\"gaps\":[]", "\"gaps\":" + gaps),
+                                "stop"),
+                        response(
+                                REPORT.replace("E2", "E1")
+                                        .replace("COVERED", "PARTIAL")
+                                        .replace("\"gaps\":[]", "\"gaps\":" + gaps),
+                                "stop"));
+        StudyWorkflowResult result = runWorkflow();
+        assertThat(result.status()).isEqualTo(Status.PARTIAL);
+        assertThat(result.trace().exploration().queries().get(1).diagnostics().error())
+                .isEqualTo(RetrievalDiagnostics.Failure.BM25_FAILED);
+        assertThat(result.trace().estimatedChatTokens()).isPositive();
+        verify(chat, times(3)).call(any(Prompt.class));
+    }
+
+    @Test
+    void stopsAfterEmptyEvidence() {
+        search("index", RetrievalStatus.EMPTY_RESULT);
+        search("update", RetrievalStatus.EMPTY_RESULT);
+        when(chat.call(any(Prompt.class))).thenReturn(measured(WORKFLOW_PLAN, 100));
+        StudyWorkflowResult result = runWorkflow();
+        assertThat(result.status()).isEqualTo(Status.INSUFFICIENT_EVIDENCE);
+        assertThat(result.report()).isNull();
+        assertThat(result.trace().nodes())
+                .extracting(StudyWorkflowResult.Node::status)
+                .containsExactly("SUCCESS", "EMPTY_RESULT", "SKIPPED", "SKIPPED", "SKIPPED");
+        verify(chat).call(any(Prompt.class));
+    }
+
+    @Test
+    void stopsWhenRemainingBudgetCannotFitAnotherCall() {
+        search("index", RetrievalStatus.SUCCESS);
+        search("update", RetrievalStatus.SUCCESS);
+        when(chat.call(any(Prompt.class))).thenReturn(measured(WORKFLOW_PLAN, 55000));
+        StudyWorkflowResult result = runWorkflow();
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.trace().remainingChatTokens()).isEqualTo(1000);
+        assertThat(result.trace().nodes().get(2).error()).isEqualTo("REQUEST_BUDGET_EXCEEDED");
+        assertThat(result.trace().nodes().get(2).chat()).isNull();
+        verify(chat).call(any(Prompt.class));
+    }
+
+    @Test
+    void recordsUsageEvenWhenOutlineParsingFails() {
+        search("index", RetrievalStatus.SUCCESS);
+        search("update", RetrievalStatus.SUCCESS);
+        when(chat.call(any(Prompt.class))).thenReturn(measured(WORKFLOW_PLAN, 100), measured("invalid", 200));
+        StudyWorkflowResult result = runWorkflow();
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.trace().planning()).isNotNull();
+        assertThat(result.trace().exploration().evidence()).hasSize(1);
+        assertThat(result.trace().nodes().get(2).error()).isEqualTo("INVALID_STUDY_STRUCTURE");
+        assertThat(result.trace().actualChatTokens()).isEqualTo(300);
+        assertThat(result.trace().nodes().get(3).status()).isEqualTo("SKIPPED");
+        verify(chat, times(2)).call(any(Prompt.class));
+    }
+
+    @Test
+    void separatesUnknownConsumptionFromEstimatesWhenCallThrows() {
+        when(chat.call(any(Prompt.class))).thenThrow(new IllegalStateException("sensitive provider detail"));
+        StudyWorkflowResult result = runWorkflow();
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.trace().chatCalls()).isEqualTo(1);
+        assertThat(result.trace().unknownChatCalls()).isEqualTo(1);
+        assertThat(result.trace().reservedChatTokens()).isGreaterThan(2048);
+        assertThat(result.trace().estimatedChatTokens()).isZero();
+        assertThat(result.trace().actualChatTokens()).isZero();
+        assertThat(result.trace().nodes().getFirst().error()).startsWith("MODEL_");
+        assertThat(result.trace().nodes().get(1).status()).isEqualTo("SKIPPED");
+        verify(chat).call(any(Prompt.class));
+    }
+
+    @Test
+    void withholdsGapOnlyReportWhenNoClaimUsesEvidence() {
+        search("index", RetrievalStatus.SUCCESS);
+        search("update", RetrievalStatus.SUCCESS);
+        String missing =
+                """
+                {"overview":[],"topics":[{"subtopicIndex":0,"coverage":"MISSING","claims":[]}],
+                "relationships":[],"learningOrder":[0],
+                "gaps":[{"subtopicIndex":0,"missingKnowledge":"Insufficient injected evidence"}]}""";
+        String report = missing.replace(
+                "\"relationships\"",
+                """
+                "details":[{"subtopicIndex":0,"coverage":"MISSING","claims":[]}],"relationships" """);
+        when(chat.call(any(Prompt.class)))
+                .thenReturn(
+                        measured(WORKFLOW_PLAN, 100),
+                        measured(OUTLINE.replace("E2", "E1"), 200),
+                        measured(report, 300));
+        StudyWorkflowResult result = runWorkflow();
+        assertThat(result.status()).isEqualTo(Status.INSUFFICIENT_EVIDENCE);
+        assertThat(result.report()).isNull();
+        assertThat(result.trace().validationStatus()).isEqualTo(ValidationResult.Status.PARTIAL);
+    }
+
+    @Test
+    void withholdsInvalidReport() {
+        search("index", RetrievalStatus.SUCCESS);
+        search("update", RetrievalStatus.SUCCESS);
+        when(chat.call(any(Prompt.class)))
+                .thenReturn(
+                        measured(WORKFLOW_PLAN, 100),
+                        measured(OUTLINE.replace("E2", "E1"), 200),
+                        measured(REPORT, 300));
+        StudyWorkflowResult result = runWorkflow();
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.report()).isNull();
+        assertThat(result.trace().validationStatus()).isEqualTo(ValidationResult.Status.INVALID);
+        verify(chat, times(3)).call(any(Prompt.class));
+    }
+
+    private StudyWorkflowResult runWorkflow() {
+        return workflow.execute(new StudyRequest(1, 7L, "Indexes", "Understand lookup"));
+    }
+
+    private void search(String query, RetrievalStatus status) {
+        RetrievalStrategy strategy = RetrievalStrategy.BM25;
+        RetrievalParameters parameters = RetrievalParameters.defaults();
+        List<RankedChunk> chunks = status == RetrievalStatus.SUCCESS
+                ? List.of(new RankedChunk(
+                        1L,
+                        11L,
+                        12L,
+                        7L,
+                        "Raw workflow chunk",
+                        0,
+                        18,
+                        "heading",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        1))
+                : List.of();
+        boolean failed = status == RetrievalStatus.FAILED;
+        RetrievalDiagnostics diagnostics = new RetrievalDiagnostics(
+                strategy,
+                failed ? null : strategy,
+                false,
+                status,
+                "snapshot",
+                parameters,
+                List.of(),
+                failed ? RetrievalDiagnostics.Failure.BM25_FAILED : null);
+        when(retrieval.search(7L, query, List.of(strategy), parameters))
+                .thenReturn(List.of(new RetrievalResult(chunks, diagnostics)));
+    }
+
+    private static ChatResponse measured(String text, int tokens) {
+        return new ChatResponse(
+                List.of(response(text, "stop").getResult()),
+                ChatResponseMetadata.builder()
+                        .model("workflow-stub")
+                        .usage(new DefaultUsage(tokens - 1, 1))
+                        .build());
     }
 
     private static Evidence evidence(String id, String content) {
