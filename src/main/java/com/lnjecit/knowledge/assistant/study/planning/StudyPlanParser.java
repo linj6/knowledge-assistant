@@ -1,12 +1,11 @@
 package com.lnjecit.knowledge.assistant.study.planning;
 
+import com.lnjecit.knowledge.assistant.study.StudyQuery;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
 import com.lnjecit.knowledge.assistant.study.model.Subtopic;
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 import tools.jackson.core.JacksonException;
@@ -52,11 +51,7 @@ final class StudyPlanParser {
                 if (query.asString().codePointCount(0, query.asString().length()) > MAX_QUERY_LENGTH) {
                     throw invalidPlan();
                 }
-                String key = WHITESPACE
-                        .matcher(Normalizer.normalize(value, Normalizer.Form.NFKC))
-                        .replaceAll(" ")
-                        .strip()
-                        .toLowerCase(Locale.ROOT);
+                String key = StudyQuery.key(value);
                 if (key.isEmpty()) throw invalidPlan();
                 unique.putIfAbsent(key, value);
             }
