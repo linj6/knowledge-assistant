@@ -5,6 +5,7 @@ import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.PlanningResult.TokenUsage;
 import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -31,6 +32,8 @@ public final class StudyChatBudget {
     private static final TokenEstimator TOOL_CALL_ESTIMATOR = new TokenEstimator(8);
     private final int initialTokens;
     private final boolean live;
+    private final Duration chatTimeout;
+    private final StudyExecutionObserver observer;
     private final int exploringTotal;
     private final Consumer<Artifact> artifacts;
     private final List<Charge> charges = new ArrayList<>();
@@ -74,8 +77,25 @@ public final class StudyChatBudget {
     }
 
     private StudyChatBudget(boolean live, boolean dynamic, Consumer<Artifact> artifacts) {
+        this(live, dynamic, artifacts, null, null);
+    }
+
+    public static StudyChatBudget business(boolean dynamic, Duration chatTimeout, StudyExecutionObserver observer) {
+        return new StudyChatBudget(false, dynamic, null, Objects.requireNonNull(chatTimeout), observer);
+    }
+
+    private StudyChatBudget(
+            boolean live,
+            boolean dynamic,
+            Consumer<Artifact> artifacts,
+            Duration chatTimeout,
+            StudyExecutionObserver observer) {
         this.live = live;
-        this.initialTokens = dynamic ? (live ? 300000 : 100000) : (live ? 200000 : INITIAL_TOKENS);
+        this.chatTimeout = chatTimeout;
+        this.observer = observer;
+        this.initialTokens = chatTimeout != null
+                ? (dynamic ? 200000 : 120000)
+                : dynamic ? (live ? 300000 : 100000) : (live ? 200000 : INITIAL_TOKENS);
         this.remaining = initialTokens;
         this.exploringTotal = dynamic ? (live ? 100000 : 40000) : 0;
         this.artifacts = artifacts;
@@ -90,11 +110,25 @@ public final class StudyChatBudget {
     }
 
     public Limits outliningLimits() {
+        if (chatTimeout != null) return new Limits(50000, 6144);
         return live ? new Limits(80000, 8192) : new Limits(24000, 4096);
     }
 
     public Limits generatingLimits() {
+        if (chatTimeout != null) return new Limits(60000, 10240);
         return live ? new Limits(100000, 12288) : new Limits(24000, 6144);
+    }
+
+    public OpenAiChatOptions chatOptions(OpenAiChatOptions options) {
+        return chatTimeout == null
+                ? options
+                : options.mutate()
+                        .timeout(observer.limitChatTimeout(chatTimeout))
+                        .build();
+    }
+
+    public void checkpoint() {
+        if (observer != null) observer.checkpoint();
     }
 
     public int initialEvidenceLimit() {
@@ -226,6 +260,7 @@ public final class StudyChatBudget {
             int requestLimit,
             Prompt prompt,
             Supplier<ChatResponse> request) {
+        checkpoint();
         int stageLimit =
                 switch (stage) {
                     case PLANNING -> planningLimits().requestTokens();

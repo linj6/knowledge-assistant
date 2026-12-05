@@ -33,6 +33,7 @@ public class StudyTaskService {
     private final RedissonClient redis;
     private final TransactionTemplate submission;
     private final JsonMapper json;
+    private final StudyTaskExecutor executor;
 
     public StudyTaskService(
             StudyTaskMapper tasks,
@@ -40,12 +41,14 @@ public class StudyTaskService {
             KnowledgeBaseService bases,
             RedissonClient redis,
             PlatformTransactionManager transactions,
-            JsonMapper json) {
+            JsonMapper json,
+            StudyTaskExecutor executor) {
         this.tasks = tasks;
         this.results = results;
         this.bases = bases;
         this.redis = redis;
         this.json = json;
+        this.executor = executor;
         submission = new TransactionTemplate(transactions);
         submission.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -57,17 +60,29 @@ public class StudyTaskService {
             throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
         }
         RLock lock = acquire(request.ownerUserId());
+        StudyTask task;
+        boolean unlocked = false;
         try {
             // 独立事务实际提交或回滚后 execute 才返回，随后释放同一线程持有的锁。
-            return StudyTaskResponse.from(submission.execute(status -> insertPending(request)), json);
+            task = submission.execute(status -> insertPending(request));
         } finally {
             try {
                 lock.unlock();
+                unlocked = true;
             } catch (RedisException | IllegalMonitorStateException ex) {
-                // 任务可能已经提交，保留原响应，剩余锁由 Redis 到期清理。
+                // 释放结果未知时停止投递。
                 LOG.warn("专题学习提交锁释放失败");
             }
         }
+        if (!unlocked) {
+            long taskId = task.getId();
+            submission.executeWithoutResult(
+                    status -> tasks.failPending(taskId, "TASK_SUBMISSION_UNLOCK_FAILED", "专题学习提交锁释放失败"));
+            task = tasks.selectOwned(taskId, request.ownerUserId());
+        } else if (!executor.submit(task.getId())) {
+            task = tasks.selectOwned(task.getId(), request.ownerUserId());
+        }
+        return StudyTaskResponse.from(task, json);
     }
 
     private RLock acquire(long ownerUserId) {

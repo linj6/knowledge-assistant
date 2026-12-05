@@ -15,6 +15,7 @@ import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -79,7 +80,7 @@ public class StudyPlanner {
 
             // 从 OpenAI 客户端配置派生参数，保留供应商配置和超时，关闭 SDK 重试。
             ChatOptions options = model instanceof OpenAiChatModel openAi
-                    ? openAi.getOptions()
+                    ? budget.chatOptions(openAi.getOptions())
                             .mutate()
                             .temperature(TEMPERATURE)
                             .maxTokens(maxOutput)
@@ -108,7 +109,10 @@ public class StudyPlanner {
             error = failure.getMessage();
             budget.diagnostic(PROMPT_VERSION, failure.violation);
             throw failure;
+        } catch (CancellationException stopped) {
+            throw stopped;
         } catch (RuntimeException failure) {
+            budget.checkpoint();
             error = "MODEL_" + ModelFailures.classify(failure).name();
             ModelCallCancellation.checkpoint();
             // 供应商异常可能包含请求内容或凭据，只传播安全分类。

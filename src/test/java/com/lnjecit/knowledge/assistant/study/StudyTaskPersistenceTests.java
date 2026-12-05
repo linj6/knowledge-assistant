@@ -1,23 +1,49 @@
 package com.lnjecit.knowledge.assistant.study;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.lnjecit.knowledge.assistant.KnowledgeAssistantApplication;
+import com.lnjecit.knowledge.assistant.auth.service.AuthPrincipal;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
+import com.lnjecit.knowledge.assistant.study.controller.StudyTaskController;
+import com.lnjecit.knowledge.assistant.study.dto.StudyTaskResponse;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTask;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTaskResult;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTaskStatus;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskMapper;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskResultMapper;
 import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
+import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
+import com.lnjecit.knowledge.assistant.study.service.StudyTaskExecutor;
+import com.lnjecit.knowledge.assistant.study.service.StudyTaskService;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -33,15 +59,28 @@ class StudyTaskPersistenceTests {
             .withImagePullPolicy(image -> false);
 
     @Test
-    void persistsTaskLifecycleAndRetainsHistoryAfterKnowledgeBaseDeletion() {
+    void persistsTaskLifecycleAndRetainsHistoryAfterKnowledgeBaseDeletion() throws Exception {
         SpringApplication application = new SpringApplication(KnowledgeAssistantApplication.class);
         application.setWebApplicationType(WebApplicationType.NONE);
+        AtomicReference<StudyWorkflowService> fixture = new AtomicReference<>();
+        StudyWorkflowService routing = mock(StudyWorkflowService.class);
+        when(routing.execute(any(StudyRequest.class), any(StudyChatBudget.class), any(StudyExecutionObserver.class)))
+                .thenAnswer(invocation -> fixture.get()
+                        .execute(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
+        application.addInitializers(context -> ((GenericApplicationContext) context)
+                .registerBean(
+                        "offlineStudyWorkflow",
+                        StudyWorkflowService.class,
+                        () -> routing,
+                        definition -> definition.setPrimary(true)));
+
         try (ConfigurableApplicationContext context = application.run(
                 "--spring.datasource.url=" + postgres.getJdbcUrl(),
                 "--spring.datasource.username=" + postgres.getUsername(),
                 "--spring.datasource.password=" + postgres.getPassword(),
                 "--assistant.model.enabled=false",
-                "--assistant.rerank.enabled=false")) {
+                "--assistant.rerank.enabled=false",
+                "--assistant.study.queue-capacity=1")) {
             assertThat(context.getBean(Flyway.class).info().applied())
                     .anySatisfy(migration ->
                             assertThat(migration.getVersion().getVersion()).isEqualTo("18"));
@@ -164,7 +203,197 @@ class StudyTaskPersistenceTests {
             assertThat(tasks.finishActive(secondId, StudyTaskStatus.CANCELLED, null, null))
                     .isEqualTo(1);
             assertThat(tasks.existsActiveByOwner(1)).isFalse();
+
+            verifyExecution(context, fixture, otherBaseId);
         }
+    }
+
+    private void verifyExecution(
+            ConfigurableApplicationContext context, AtomicReference<StudyWorkflowService> fixture, long baseId)
+            throws Exception {
+        StudyTaskMapper tasks = context.getBean(StudyTaskMapper.class);
+        StudyTaskResultMapper results = context.getBean(StudyTaskResultMapper.class);
+        StudyTaskExecutor executor = context.getBean(StudyTaskExecutor.class);
+        RedissonClient redis = mock(RedissonClient.class);
+        RLock lock = mock(RLock.class);
+        when(redis.getLock("knowledge-assistant:study:submit:1")).thenReturn(lock);
+        when(lock.tryLock(1, TimeUnit.SECONDS)).thenReturn(true);
+        StudyTaskService service = new StudyTaskService(
+                tasks,
+                results,
+                context.getBean(KnowledgeBaseService.class),
+                redis,
+                context.getBean(PlatformTransactionManager.class),
+                context.getBean(JsonMapper.class),
+                executor);
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        fixture.set(new StudySynthesisTests()
+                .executionFixture(
+                        baseId,
+                        StudyExplorationMode.FIXED,
+                        () -> {
+                            verify(lock).unlock();
+                            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                                    .isFalse();
+                            entered.countDown();
+                            await(release);
+                        },
+                        RetrievalStatus.SUCCESS));
+        String response = MockMvcBuilders.standaloneSetup(new StudyTaskController(service))
+                .build()
+                .perform(post("/v1/study/tasks")
+                        .principal(new UsernamePasswordAuthenticationToken(
+                                new AuthPrincipal(1L, "owner"), null, List.of()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"knowledgeBaseId":%d,"topic":"Fixed"}
+                                """
+                                        .formatted(baseId)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long id = context.getBean(JsonMapper.class)
+                .readTree(response)
+                .path("data")
+                .path("id")
+                .asLong();
+        try {
+            await(entered);
+            StudyTaskResponse running = service.get(id, 1);
+            assertThat(running.status()).isEqualTo(StudyTaskStatus.RUNNING);
+            assertThat(running.progress().path("PLANNING").path("status").asText())
+                    .isEqualTo("RUNNING");
+            assertThat(executor.submit(id)).isTrue();
+            long rejected = insert(tasks, baseId, "Rejected");
+            assertThat(executor.submit(rejected)).isFalse();
+            assertThat(tasks.selectById(rejected).getErrorCode()).isEqualTo("TASK_QUEUE_REJECTED");
+        } finally {
+            release.countDown();
+        }
+        awaitStatus(tasks, id, StudyTaskStatus.SUCCESS);
+        assertThat(results.selectById(id).getReport()).isNotBlank();
+        assertThat(results.selectById(id).getTrace())
+                .contains("injectedEvidenceIds")
+                .doesNotContain("Raw workflow chunk");
+        assertThat(service.get(id, 1)
+                        .progress()
+                        .path("VALIDATING")
+                        .path("elapsedMillis")
+                        .asLong())
+                .isNotNegative();
+
+        fixture.set(new StudySynthesisTests()
+                .executionFixture(baseId, StudyExplorationMode.DYNAMIC, () -> {}, RetrievalStatus.SUCCESS));
+        long dynamic = service.create(new StudyRequest(1, baseId, "Dynamic", null, StudyExplorationMode.DYNAMIC))
+                .id();
+        awaitStatus(tasks, dynamic, StudyTaskStatus.SUCCESS);
+        assertThat(results.selectById(dynamic).getReport()).isNotBlank();
+        assertThat(results.selectById(dynamic).getTrace())
+                .contains("initialInjectedIds")
+                .doesNotContain("Raw workflow chunk");
+
+        fixture.set(new StudySynthesisTests()
+                .executionFixture(baseId, StudyExplorationMode.FIXED, () -> {}, RetrievalStatus.EMPTY_RESULT));
+        long empty = service.create(new StudyRequest(1, baseId, "Empty", null)).id();
+        awaitStatus(tasks, empty, StudyTaskStatus.INSUFFICIENT_EVIDENCE);
+        assertThat(results.selectById(empty).getReport()).isNull();
+        assertThat(results.selectById(empty).getTrace()).isNotBlank();
+
+        fixture.set(new StudySynthesisTests()
+                .executionFixture(
+                        baseId,
+                        StudyExplorationMode.FIXED,
+                        () -> {
+                            throw new IllegalStateException("offline failure");
+                        },
+                        RetrievalStatus.SUCCESS));
+        long failed =
+                service.create(new StudyRequest(1, baseId, "Failed", null)).id();
+        awaitStatus(tasks, failed, StudyTaskStatus.FAILED);
+        assertThat(results.selectById(failed).getReport()).isNull();
+        assertThat(results.selectById(failed).getTrace()).contains("unknownChatCalls");
+
+        verifyFinalWriteGuards(tasks, results, executor, fixture, baseId);
+
+        doThrow(new IllegalMonitorStateException()).when(lock).unlock();
+        StudyTaskResponse unlocked = service.create(new StudyRequest(1, baseId, "Unlock failed", null));
+        assertThat(unlocked.status()).isEqualTo(StudyTaskStatus.FAILED);
+        assertThat(unlocked.errorCode()).isEqualTo("TASK_SUBMISSION_UNLOCK_FAILED");
+        assertThat(unlocked.startedAt()).isNull();
+    }
+
+    private void verifyFinalWriteGuards(
+            StudyTaskMapper tasks,
+            StudyTaskResultMapper results,
+            StudyTaskExecutor executor,
+            AtomicReference<StudyWorkflowService> fixture,
+            long baseId)
+            throws InterruptedException {
+        long rollback = insert(tasks, baseId, "Rollback");
+        StudyTaskResult existing = new StudyTaskResult();
+        existing.setTaskId(rollback);
+        existing.setTrace("{\"marker\":true}");
+        results.insert(existing);
+        fixture.set(new StudySynthesisTests()
+                .executionFixture(baseId, StudyExplorationMode.FIXED, () -> {}, RetrievalStatus.SUCCESS));
+        assertThat(executor.submit(rollback)).isTrue();
+        awaitStatus(tasks, rollback, StudyTaskStatus.FAILED);
+        assertThat(tasks.selectById(rollback).getErrorCode()).isEqualTo("TASK_PERSISTENCE_FAILED");
+        assertThat(tasks.selectById(rollback).getProgress()).contains("RUNNING").doesNotContain("COMPLETE");
+        assertThat(results.selectById(rollback).getTrace()).contains("marker");
+
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        fixture.set(new StudySynthesisTests()
+                .executionFixture(
+                        baseId,
+                        StudyExplorationMode.FIXED,
+                        () -> {
+                            entered.countDown();
+                            await(release);
+                        },
+                        RetrievalStatus.SUCCESS));
+        long late = insert(tasks, baseId, "Late");
+        assertThat(executor.submit(late)).isTrue();
+        try {
+            await(entered);
+            assertThat(tasks.finishActive(late, StudyTaskStatus.CANCELLED, null, null))
+                    .isEqualTo(1);
+            long barrier = insert(tasks, baseId, "Barrier");
+            assertThat(executor.submit(barrier)).isTrue();
+            release.countDown();
+            awaitStatus(tasks, barrier, StudyTaskStatus.FAILED);
+        } finally {
+            release.countDown();
+        }
+        assertThat(tasks.selectById(late).getStatus()).isEqualTo(StudyTaskStatus.CANCELLED);
+        assertThat(results.selectById(late)).isNull();
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(failure);
+        }
+    }
+
+    private static void awaitStatus(StudyTaskMapper tasks, long id, StudyTaskStatus expected)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        StudyTask task = tasks.selectById(id);
+        while ((task.getStatus() == StudyTaskStatus.PENDING || task.getStatus() == StudyTaskStatus.RUNNING)
+                && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+            task = tasks.selectById(id);
+        }
+        assertThat(task.getStatus())
+                .as("task %s progress %s", id, task.getProgress())
+                .isEqualTo(expected);
     }
 
     private long insert(StudyTaskMapper tasks, long baseId, String topic) {

@@ -27,6 +27,7 @@ import com.lnjecit.knowledge.assistant.study.validating.StudyReportValidator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -62,15 +63,21 @@ public class StudyWorkflowService {
     }
 
     public StudyWorkflowResult execute(StudyRequest request, StudyChatBudget budget) {
+        return execute(request, budget, new StudyExecutionObserver() {});
+    }
+
+    public StudyWorkflowResult execute(StudyRequest request, StudyChatBudget budget, StudyExecutionObserver observer) {
         boolean dynamic = request.explorationMode() == StudyExplorationMode.DYNAMIC;
         if (dynamic != (budget.exploringTotalLimit() > 0)) {
             throw new IllegalArgumentException("EXPLORATION_BUDGET_MODE_MISMATCH");
         }
-        Context context = new Context(budget);
+        Context context = new Context(budget, observer);
         try {
+            context.begin(Stage.PLANNING);
             context.planning = planner.plan(request, context.budget);
             context.finish("SUCCESS", null);
 
+            context.begin(Stage.EXPLORING);
             context.exploration = dynamic
                     ? explorer.exploreDynamic(request, context.planning.plan(), budget)
                     : explorer.explore(request.ownerUserId(), request.knowledgeBaseId(), context.planning.plan());
@@ -92,13 +99,16 @@ public class StudyWorkflowService {
                 ModelCallCancellation.checkpoint();
                 if (Thread.currentThread().isInterrupted()) throw new ExplorationException("EXPLORATION_INTERRUPTED");
             }
+            context.begin(Stage.OUTLINING);
             context.outlining = outliner.outline(context.planning.plan(), context.exploration, context.budget);
             context.finish("SUCCESS", null);
 
+            context.begin(Stage.GENERATING);
             GenerationResult generation = generator.generate(
                     context.planning.plan(), context.exploration, context.outlining.outline(), context.budget);
             context.finish("SUCCESS", null);
 
+            context.begin(Stage.VALIDATING);
             ValidationResult validation = validator.validate(context.planning.plan(), generation, budget);
             context.validation = validation.status();
             context.finish(validation.status().name(), validation.error());
@@ -111,17 +121,27 @@ public class StudyWorkflowService {
                 case INVALID -> context.result(Status.FAILED, null);
             };
         } catch (RuntimeException failure) {
-            String error = failure instanceof PlanningException
-                            || failure instanceof StudySynthesisModel.SynthesisException
-                            || failure instanceof ExplorationException
-                    ? failure.getMessage()
-                    : failure.getClass().getSimpleName();
-            Stage failedStage = Stage.values()[context.nodes.size()];
-            if (failedStage == Stage.EXPLORING) context.exploration = budget.failedExploration();
-            budget.workflowFailure(failedStage, error, failure, (System.nanoTime() - context.nodeStarted) / 1_000_000);
-            context.finish("FAILED", error);
+            String error = errorCode(failure);
+            Stage failedStage = context.active;
+            if (failedStage == Stage.EXPLORING && context.exploration == null) {
+                context.exploration = budget.failedExploration();
+            }
+            if (failedStage != null) {
+                budget.workflowFailure(
+                        failedStage, error, failure, (System.nanoTime() - context.nodeStarted) / 1_000_000);
+                context.recordNode("FAILED", error);
+            }
             return context.result(Status.FAILED, null);
         }
+    }
+
+    private static String errorCode(RuntimeException failure) {
+        if (failure instanceof StudyExecutionObserver.Stopped stop) return stop.code();
+        if (failure instanceof CancellationException) return "EXECUTION_CANCELLED";
+        if (failure instanceof PlanningException
+                || failure instanceof StudySynthesisModel.SynthesisException
+                || failure instanceof ExplorationException) return failure.getMessage();
+        return failure.getClass().getSimpleName();
     }
 
     private static final class Context {
@@ -130,8 +150,19 @@ public class StudyWorkflowService {
         private long nodeStarted = started;
         private final StudyChatBudget budget;
 
-        private Context(StudyChatBudget budget) {
+        private final StudyExecutionObserver observer;
+        private Stage active;
+
+        private Context(StudyChatBudget budget, StudyExecutionObserver observer) {
             this.budget = budget;
+            this.observer = observer;
+        }
+
+        private void begin(Stage stage) {
+            active = stage;
+            nodeStarted = System.nanoTime();
+            observer.checkpoint();
+            observer.started(stage);
         }
 
         private final List<Node> nodes = new ArrayList<>();
@@ -141,7 +172,12 @@ public class StudyWorkflowService {
         private ValidationResult.Status validation;
 
         private void finish(String status, String error) {
-            Stage stage = Stage.values()[nodes.size()];
+            observer.checkpoint();
+            observer.completed(recordNode(status, error));
+        }
+
+        private Node recordNode(String status, String error) {
+            Stage stage = active;
             List<Charge> calls = budget.charges().stream()
                     .filter(charge -> charge.stage() == stage)
                     .toList();
@@ -171,7 +207,8 @@ public class StudyWorkflowService {
                                     tool.failureType()));
                 }
             }
-            nodeStarted = now;
+            active = null;
+            return nodes.getLast();
         }
 
         private EvidenceFlow evidenceFlow(StudyReport report) {

@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -143,7 +144,7 @@ public class StudySynthesisModel {
             ChatModel model = models.getIfAvailable();
             if (model == null) throw new SynthesisException("MODEL_NOT_CONFIGURED");
             options = model instanceof OpenAiChatModel openAi
-                    ? openAi.getOptions()
+                    ? budget.chatOptions(openAi.getOptions())
                             .mutate()
                             .temperature(TEMPERATURE)
                             .maxTokens(maxOutput)
@@ -161,7 +162,10 @@ public class StudySynthesisModel {
                     stage, pending, evidenceIds, excludedIds, requestBudget, prompt, () -> model.call(prompt)));
         } catch (SynthesisException failure) {
             throw failure;
+        } catch (CancellationException stopped) {
+            throw stopped;
         } catch (RuntimeException failure) {
+            budget.checkpoint();
             ModelCallCancellation.checkpoint();
             // 供应商错误只保留安全分类，避免传播请求内容和凭据。
             throw new SynthesisException(

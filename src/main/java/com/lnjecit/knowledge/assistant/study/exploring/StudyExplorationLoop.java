@@ -260,13 +260,14 @@ public final class StudyExplorationLoop {
             ChatResponse response;
             run.checkpoint();
             Duration remainingTime = Duration.ofNanos(Math.max(1, run.remainingNanos()));
-            Duration configuredTimeout = requestOptions.getTimeout();
+            OpenAiChatOptions chatOptions = budget.chatOptions(requestOptions);
+            Duration configuredTimeout = chatOptions.getTimeout();
             // 缩短已配置的模型请求超时，本地工具仍通过边界检查执行软期限。
             Prompt request = configuredTimeout == null || configuredTimeout.compareTo(remainingTime) > 0
                     ? new Prompt(
                             run.history,
-                            requestOptions.mutate().timeout(remainingTime).build())
-                    : estimatedRequest;
+                            chatOptions.mutate().timeout(remainingTime).build())
+                    : new Prompt(run.history, chatOptions);
             long remainingBefore = budget.remaining();
             int callsBefore = run.chats;
             try {
@@ -416,6 +417,7 @@ public final class StudyExplorationLoop {
 
     private static final class Run {
         private final ExplorationContext context;
+        private final StudyChatBudget budget;
         private final Limits limits;
         private final LongSupplier nanoTime;
         private final long started;
@@ -451,6 +453,7 @@ public final class StudyExplorationLoop {
             this.initialQueryCount = initialQueryCount;
             this.responseLimit = budget.toolResponseLimit();
             this.context = context;
+            this.budget = budget;
             this.limits = limits;
             this.nanoTime = nanoTime;
             this.started = nanoTime.getAsLong();
@@ -512,6 +515,7 @@ public final class StudyExplorationLoop {
         }
 
         private void checkpoint() {
+            budget.checkpoint();
             ModelCallCancellation.checkpoint();
             if (Thread.currentThread().isInterrupted()) throw new CancellationException("EXPLORATION_INTERRUPTED");
             if (remainingNanos() <= 0) throw new TimeLimit();

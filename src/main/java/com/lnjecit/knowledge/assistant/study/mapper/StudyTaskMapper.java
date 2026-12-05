@@ -41,5 +41,8 @@ public interface StudyTaskMapper extends BaseMapper<StudyTask> {
             @Param("errorCode") String errorCode,
             @Param("errorMessage") String errorMessage);
 
+    int failPending(
+            @Param("id") long id, @Param("errorCode") String errorCode, @Param("errorMessage") String errorMessage);
+
     int deleteOwnedTerminal(@Param("id") long id, @Param("ownerUserId") long ownerUserId);
 }

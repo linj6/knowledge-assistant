@@ -39,6 +39,11 @@ spring:
     enabled: true
     baseline-on-migrate: false
 assistant:
+  study:
+    worker-threads: 1
+    queue-capacity: 8
+    execution-timeout: 600s
+    chat-timeout: 180s
   retrieval:
     default-strategy: HYBRID_RRF
   git:

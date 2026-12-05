@@ -72,6 +72,13 @@
           AND #{status,jdbcType=VARCHAR} IN <include refid="terminalStatuses"/>
     </update>
 
+    <update id="failPending">
+        UPDATE study_task
+        SET status = 'FAILED', error_code = #{errorCode}, error_message = #{errorMessage},
+            completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND status = 'PENDING'
+    </update>
+
     <delete id="deleteOwnedTerminal">
         DELETE FROM study_task
         WHERE id = #{id} AND owner_user_id = #{ownerUserId} AND status IN <include refid="terminalStatuses"/>

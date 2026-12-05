@@ -51,6 +51,7 @@ import com.lnjecit.knowledge.assistant.study.validating.StudyReportValidator;
 import com.sun.net.httpserver.HttpServer;
 import java.io.InterruptedIOException;
 import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -442,6 +443,26 @@ class StudySynthesisTests {
     }
 
     @Test
+    void keepsCompletedModelUsageWhenTheExecutionCheckpointStopsPlanning() {
+        StudyExecutionObserver observer = new StudyExecutionObserver() {
+            private int checks;
+
+            @Override
+            public void checkpoint() {
+                if (++checks == 3) throw new Stopped("TASK_TIMEOUT");
+            }
+        };
+        when(chat.call(any(Prompt.class))).thenReturn(measured(WORKFLOW_PLAN, 100));
+        StudyChatBudget budget = StudyChatBudget.business(false, Duration.ofSeconds(180), observer);
+        StudyWorkflowResult result = workflow.execute(new StudyRequest(1, 7L, "Indexes", null), budget, observer);
+
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.trace().actualChatTokens()).isEqualTo(100);
+        assertThat(result.trace().nodes().getFirst().error()).isEqualTo("TASK_TIMEOUT");
+        assertThat(result.trace().nodes().getFirst().chatCalls()).hasSize(1);
+    }
+
+    @Test
     void tracesMultipleExploringChargesWhenNodeFails() {
         StudyChatBudget budget = StudyChatBudget.dynamic();
         StudyExplorer failingExplorer = mock(StudyExplorer.class);
@@ -798,6 +819,33 @@ class StudySynthesisTests {
                 .hasMessage("EXPLORATION_BUDGET_MODE_MISMATCH");
     }
 
+    StudyWorkflowService executionFixture(
+            long baseId, StudyExplorationMode mode, Runnable beforePlanning, RetrievalStatus retrievalStatus) {
+        StudyWorkflowService service = mode == StudyExplorationMode.DYNAMIC ? dynamicWorkflow() : workflow;
+        List<RankedChunk> chunks = configureFixedSearch(baseId, "index", retrievalStatus);
+        configureFixedSearch(baseId, "update", retrievalStatus);
+        if (mode == StudyExplorationMode.DYNAMIC) {
+            PublishedVersionSnapshot taskSnapshot = PublishedVersionSnapshot.of(baseId, snapshot.documents());
+            when(snapshots.read(baseId)).thenReturn(taskSnapshot);
+            sharedSearch(taskSnapshot, "index", retrievalStatus, chunks);
+            sharedSearch(taskSnapshot, "update", retrievalStatus, chunks);
+        }
+        when(chat.call(any(Prompt.class)))
+                .thenAnswer(invocation -> {
+                    beforePlanning.run();
+                    return measured(WORKFLOW_PLAN, 100);
+                })
+                .thenReturn(
+                        mode == StudyExplorationMode.DYNAMIC
+                                ? measured("done", 100)
+                                : measured(OUTLINE.replace("E2", "E1"), 200),
+                        mode == StudyExplorationMode.DYNAMIC
+                                ? measured(OUTLINE.replace("E2", "E1"), 200)
+                                : measured(REPORT.replace("E2", "E1"), 300),
+                        measured(REPORT.replace("E2", "E1"), 300));
+        return service;
+    }
+
     private StudyWorkflowService dynamicWorkflow() {
         when(snapshots.read(7L)).thenReturn(snapshot);
         RetrievalStrategy strategy = RetrievalStrategy.BM25;
@@ -825,9 +873,14 @@ class StudySynthesisTests {
     }
 
     private void sharedSearch(String query, RetrievalStatus status, List<RankedChunk> chunks) {
+        sharedSearch(snapshot, query, status, chunks);
+    }
+
+    private void sharedSearch(
+            PublishedVersionSnapshot snapshot, String query, RetrievalStatus status, List<RankedChunk> chunks) {
         RetrievalStrategy strategy = RetrievalStrategy.BM25;
         RetrievalParameters parameters = RetrievalParameters.defaults();
-        when(retrieval.searchWithSnapshot(7L, query, List.of(strategy), parameters, snapshot))
+        when(retrieval.searchWithSnapshot(snapshot.knowledgeBaseId(), query, List.of(strategy), parameters, snapshot))
                 .thenReturn(List.of(new RetrievalResult(
                         chunks,
                         new RetrievalDiagnostics(
@@ -846,6 +899,10 @@ class StudySynthesisTests {
     }
 
     private void search(String query, RetrievalStatus status) {
+        configureFixedSearch(7L, query, status);
+    }
+
+    private List<RankedChunk> configureFixedSearch(long baseId, String query, RetrievalStatus status) {
         RetrievalStrategy strategy = RetrievalStrategy.BM25;
         RetrievalParameters parameters = RetrievalParameters.defaults();
         List<RankedChunk> chunks = status == RetrievalStatus.SUCCESS
@@ -853,7 +910,7 @@ class StudySynthesisTests {
                         1L,
                         11L,
                         12L,
-                        7L,
+                        baseId,
                         "Raw workflow chunk",
                         0,
                         18,
@@ -876,8 +933,9 @@ class StudySynthesisTests {
                 parameters,
                 List.of(),
                 failed ? RetrievalDiagnostics.Failure.BM25_FAILED : null);
-        when(retrieval.search(7L, query, List.of(strategy), parameters))
+        when(retrieval.search(baseId, query, List.of(strategy), parameters))
                 .thenReturn(List.of(new RetrievalResult(chunks, diagnostics)));
+        return chunks;
     }
 
     private static ChatResponse measured(String text, int tokens) {
