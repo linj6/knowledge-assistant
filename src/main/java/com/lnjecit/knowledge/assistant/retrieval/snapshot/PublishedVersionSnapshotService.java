@@ -14,10 +14,16 @@ public class PublishedVersionSnapshotService {
         return repository.read(knowledgeBaseId);
     }
 
+    public static final class SnapshotChangedException extends IllegalStateException {
+        public SnapshotChangedException() {
+            super("SNAPSHOT_CHANGED");
+        }
+    }
+
     /** 调用方在数据访问边界单独校验用户归属，再核对发布状态。 */
     public void requireCurrent(PublishedVersionSnapshot expected) {
         if (!expected.equals(read(expected.knowledgeBaseId()))) {
-            throw new IllegalStateException("SNAPSHOT_CHANGED");
+            throw new SnapshotChangedException();
         }
     }
 }

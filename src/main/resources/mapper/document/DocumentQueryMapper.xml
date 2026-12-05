@@ -65,7 +65,7 @@ SELECT <include refid="summaryColumns"/>,d.object_key FROM document d WHERE id=#
 SELECT id,knowledge_base_id,document_id,index_version_id,content,heading_path,source_start,source_end FROM document_chunk WHERE id=#{id}
 </select>
 <select id="chunks" resultType="com.lnjecit.knowledge.assistant.document.entity.DocumentChunk">
-SELECT id,chunk_order,content,heading_path,source_start,source_end,index_version_id FROM document_chunk
+SELECT id,knowledge_base_id,document_id,chunk_order,content,heading_path,source_start,source_end,index_version_id FROM document_chunk
 WHERE knowledge_base_id=#{kbId} AND document_id=#{id} AND index_version_id=#{versionId}
 ORDER BY chunk_order,id LIMIT #{size} OFFSET #{offset}
 </select>

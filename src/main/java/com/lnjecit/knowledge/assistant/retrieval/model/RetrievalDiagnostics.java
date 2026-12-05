@@ -1,7 +1,9 @@
 package com.lnjecit.knowledge.assistant.retrieval.model;
 
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import java.util.List;
 import java.util.Objects;
+import org.springframework.dao.QueryTimeoutException;
 
 public record RetrievalDiagnostics(
         RetrievalStrategy requestedStrategy,
@@ -21,7 +23,16 @@ public record RetrievalDiagnostics(
         BM25_FAILED,
         FUSION_FAILED,
         RERANK_FAILED,
-        INTERNAL_ERROR
+        INTERNAL_ERROR,
+        TIMEOUT;
+
+        public static Failure classify(Throwable failure, Failure fallback) {
+            ModelFailures.restoreInterrupt(failure);
+            return failure instanceof QueryTimeoutException
+                            || ModelFailures.classify(failure) == ModelFailures.Kind.TIMEOUT
+                    ? TIMEOUT
+                    : fallback;
+        }
     }
 
     public enum Phase {

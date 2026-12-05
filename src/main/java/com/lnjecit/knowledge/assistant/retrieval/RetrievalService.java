@@ -201,7 +201,10 @@ public class RetrievalService {
             vector = embeddings.getObject().embed(query);
         } catch (RuntimeException failure) {
             FailureLog.error(LoggerFactory.getLogger(RetrievalService.class), "EMBEDDING", failure);
-            return new Output(List.of(), List.of(stage(Phase.EMBEDDING, start, List.of())), Failure.EMBEDDING_FAILED);
+            return new Output(
+                    List.of(),
+                    List.of(stage(Phase.EMBEDDING, start, List.of())),
+                    Failure.classify(failure, Failure.EMBEDDING_FAILED));
         }
         stages.add(stage(Phase.EMBEDDING, start, List.of()));
         start = System.nanoTime();
@@ -214,7 +217,7 @@ public class RetrievalService {
         } catch (RuntimeException failure) {
             FailureLog.error(LoggerFactory.getLogger(RetrievalService.class), "VECTOR", failure);
             stages.add(stage(Phase.VECTOR, start, List.of()));
-            return new Output(List.of(), stages, Failure.INTERNAL_ERROR);
+            return new Output(List.of(), stages, Failure.classify(failure, Failure.INTERNAL_ERROR));
         }
     }
 
@@ -233,7 +236,10 @@ public class RetrievalService {
             return new Output(recall.chunks(), recall.stages(), recall.failure());
         } catch (RuntimeException failure) {
             FailureLog.error(LoggerFactory.getLogger(RetrievalService.class), "BM25", failure);
-            return new Output(List.of(), List.of(stage(Phase.BM25, start, List.of())), Failure.INTERNAL_ERROR);
+            return new Output(
+                    List.of(),
+                    List.of(stage(Phase.BM25, start, List.of())),
+                    Failure.classify(failure, Failure.INTERNAL_ERROR));
         }
     }
 
@@ -251,7 +257,7 @@ public class RetrievalService {
         } catch (RuntimeException failure) {
             FailureLog.error(LoggerFactory.getLogger(RetrievalService.class), "FUSION", failure);
             stages.add(stage(Phase.FUSION, start, List.of()));
-            return new Output(List.of(), stages, Failure.FUSION_FAILED);
+            return new Output(List.of(), stages, Failure.classify(failure, Failure.FUSION_FAILED));
         }
     }
 
@@ -267,7 +273,7 @@ public class RetrievalService {
         } catch (RuntimeException failure) {
             FailureLog.error(LoggerFactory.getLogger(RetrievalService.class), "RERANK", failure);
             stages.add(stage(Phase.RERANK, start, List.of()));
-            return new Output(List.of(), stages, Failure.RERANK_FAILED);
+            return new Output(List.of(), stages, Failure.classify(failure, Failure.RERANK_FAILED));
         }
     }
 

@@ -16,6 +16,8 @@ import com.lnjecit.knowledge.assistant.ingestion.git.GitImportRepository;
 import com.lnjecit.knowledge.assistant.ingestion.git.entity.DocumentGitSource;
 import com.lnjecit.knowledge.assistant.ingestion.task.entity.ImportTask;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshotService;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,6 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class DocumentQueryService {
     private static final Logger LOG = LoggerFactory.getLogger(DocumentQueryService.class);
     private final JsonMapper json;
+    private final PublishedVersionSnapshotService snapshots;
     private final GitImportRepository git;
     private final DocumentQueryRepository repository;
     private final KnowledgeBaseService knowledgeBases;
@@ -40,7 +43,9 @@ public class DocumentQueryService {
             DocumentQueryRepository repository,
             KnowledgeBaseService knowledgeBases,
             JsonMapper json,
-            GitImportRepository git) {
+            GitImportRepository git,
+            PublishedVersionSnapshotService snapshots) {
+        this.snapshots = snapshots;
         this.git = git;
         this.json = json;
         this.repository = repository;
@@ -67,6 +72,33 @@ public class DocumentQueryService {
         long total = repository.count(kbId, pattern, status);
         List<Document> documents = repository.page(kbId, ((long) page - 1) * pageSize, pageSize, pattern, status);
         return new DocumentListResponse(summaries(documents), page, pageSize, total);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public DocumentListResponse listPublished(PublishedVersionSnapshot snapshot, int page, int size, String keyword) {
+        // 计数和分页必须使用与任务发布快照一致的数据库视图。
+        snapshots.requireCurrent(snapshot);
+        return list(snapshot.knowledgeBaseId(), page, size, keyword, "PUBLISHED");
+    }
+
+    public record PublishedChunkPage(String filename, long total, List<DocumentChunk> chunks) {}
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PublishedChunkPage publishedChunks(
+            PublishedVersionSnapshot snapshot, Long id, Long versionId, int page, int size) {
+        // 同一只读事务内核对发布关系并读取指定版本的正文。
+        snapshots.requireCurrent(snapshot);
+        Document document = repository.document(id);
+        Long kbId = snapshot.knowledgeBaseId();
+        if (document == null
+                || !kbId.equals(document.getKnowledgeBaseId())
+                || !versionId.equals(document.getActiveVersionId())) {
+            return null;
+        }
+        return new PublishedChunkPage(
+                document.getFilename(),
+                document.getChunkCount(),
+                repository.chunks(kbId, id, versionId, size, ((long) page - 1) * size));
     }
 
     private List<DocumentSummaryResponse> summaries(List<Document> documents) {

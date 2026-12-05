@@ -3,6 +3,7 @@ package com.lnjecit.knowledge.assistant.document;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.lnjecit.knowledge.assistant.common.error.BusinessException;
@@ -14,16 +15,48 @@ import com.lnjecit.knowledge.assistant.document.repository.DocumentQueryReposito
 import com.lnjecit.knowledge.assistant.document.service.DocumentQueryService;
 import com.lnjecit.knowledge.assistant.ingestion.git.GitImportRepository;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedDocument;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshotService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class DocumentQueryTests {
     private final DocumentQueryRepository repository = mock(DocumentQueryRepository.class);
+    private final PublishedVersionSnapshotService snapshots = mock(PublishedVersionSnapshotService.class);
     private final DocumentQueryService service = new DocumentQueryService(
             repository,
             mock(KnowledgeBaseService.class),
             new tools.jackson.databind.json.JsonMapper(),
-            mock(GitImportRepository.class));
+            mock(GitImportRepository.class),
+            snapshots);
+
+    @Test
+    void publishedListReusesEscapedFilterAndPublishedScope() {
+        PublishedVersionSnapshot snapshot = PublishedVersionSnapshot.of(1L, List.of());
+        when(repository.count(1L, "%!%!!%", "PUBLISHED")).thenReturn(0L);
+        when(repository.page(1L, 20, 20, "%!%!!%", "PUBLISHED")).thenReturn(List.of());
+        assertThat(service.listPublished(snapshot, 2, 20, "%!").items()).isEmpty();
+        verify(snapshots).requireCurrent(snapshot);
+        verify(repository).count(1L, "%!%!!%", "PUBLISHED");
+        verify(repository).page(1L, 20, 20, "%!%!!%", "PUBLISHED");
+    }
+
+    @Test
+    void publishedChunksUseActiveVersionAndStableOffset() {
+        PublishedVersionSnapshot snapshot = PublishedVersionSnapshot.of(1L, List.of(new PublishedDocument(10L, 20L)));
+        Document d = new Document();
+        d.setKnowledgeBaseId(1L);
+        d.setActiveVersionId(20L);
+        d.setChunkCount(8L);
+        d.setFilename("notes.md");
+        when(repository.document(10L)).thenReturn(d);
+        DocumentChunk c = new DocumentChunk();
+        when(repository.chunks(1L, 10L, 20L, 3, 3)).thenReturn(List.of(c));
+        assertThat(service.publishedChunks(snapshot, 10L, 20L, 2, 3).chunks()).containsExactly(c);
+        verify(snapshots).requireCurrent(snapshot);
+        assertThat(service.publishedChunks(snapshot, 10L, 99L, 2, 3)).isNull();
+    }
 
     @Test
     void invalidPagination() {

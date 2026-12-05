@@ -96,7 +96,7 @@ public class VectorRetriever {
             return new Recall(
                     List.of(),
                     List.of(stage(RetrievalDiagnostics.Phase.VECTOR, start, List.of())),
-                    RetrievalDiagnostics.Failure.VECTOR_FAILED);
+                    RetrievalDiagnostics.Failure.classify(failure, RetrievalDiagnostics.Failure.VECTOR_FAILED));
         }
     }
 

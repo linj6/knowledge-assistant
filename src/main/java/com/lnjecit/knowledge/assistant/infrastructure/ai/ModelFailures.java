@@ -58,6 +58,15 @@ public final class ModelFailures {
         return Kind.INVALID_RESPONSE;
     }
 
+    public static void restoreInterrupt(Throwable failure) {
+        for (int depth = 0; failure != null && depth < 16; depth++, failure = failure.getCause()) {
+            if (failure instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
     public static Kind classify(Throwable failure) {
         int depth = 0;
         for (Throwable cause = failure; cause != null && depth++ < 16; cause = cause.getCause()) {
