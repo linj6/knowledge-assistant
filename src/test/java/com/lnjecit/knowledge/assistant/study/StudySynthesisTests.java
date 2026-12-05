@@ -680,9 +680,14 @@ class StudySynthesisTests {
         String body = "文".repeat(3800);
         sharedSearch("index", RetrievalStatus.SUCCESS, List.of(initialChunk(1L, body, 1), initialChunk(2L, body, 2)));
         sharedSearch("update", RetrievalStatus.EMPTY_RESULT, List.of());
+        List<JsonNode> inputs = new java.util.ArrayList<>();
+        JsonMapper json = JsonMapper.builder().build();
         when(chat.call(any(Prompt.class))).thenAnswer(invocation -> {
             Prompt prompt = invocation.getArgument(0);
-            if (prompt.getUserMessage().getText().contains("initialRetrievals")) return measured("done", 10);
+            if (prompt.getUserMessage().getText().contains("initialRetrievals")) {
+                inputs.add(json.readTree(prompt.getUserMessage().getText()));
+                return measured("done", 10);
+            }
             return measured(WORKFLOW_PLAN, 100);
         });
 
@@ -692,6 +697,21 @@ class StudySynthesisTests {
         ExplorationResult live = service.execute(dynamicRequest(), StudyChatBudget.liveDynamic())
                 .trace()
                 .exploration();
+        assertThat(inputs).hasSize(2);
+        JsonNode normalInput = inputs.getFirst();
+        assertThat(normalInput.path("matchedEvidenceCount").asInt()).isEqualTo(2);
+        assertThat(normalInput.path("providedEvidenceCount").asInt()).isEqualTo(1);
+        assertThat(normalInput.path("providedEvidenceIds")).isEqualTo(json.valueToTree(List.of("E1")));
+        assertThat(normalInput.path("notProvidedEvidenceIds")).isEqualTo(json.valueToTree(List.of("E2")));
+        assertThat(normalInput.path("initialRetrievals").get(0).path("matchedEvidenceIds"))
+                .isEqualTo(json.valueToTree(List.of("E1", "E2")));
+        assertThat(normalInput.path("initialRetrievals").get(0).has("evidenceIds"))
+                .isFalse();
+        assertThat(normalInput.path("evidence")).hasSize(1);
+        assertThat(normalInput.path("evidence").get(0).path("content").asString())
+                .isEqualTo(body);
+        assertThat(inputs.getLast().path("providedEvidenceCount").asInt()).isEqualTo(2);
+        assertThat(inputs.getLast().path("notProvidedEvidenceIds").isEmpty()).isTrue();
         assertThat(normal.dynamic().initialInjectedIds()).containsExactly("E1");
         assertThat(normal.dynamic().initialExcludedIds()).containsExactly("E2");
         assertThat(normal.evidence()).extracting(Evidence::id).containsExactly("E1", "E2");

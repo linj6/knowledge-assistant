@@ -60,7 +60,7 @@ public final class StudyExplorationLoop {
     private static final String LIST = "listDocuments";
     private static final String READ = "readDocumentChunks";
     private static final Set<String> TOOLS = Set.of(SEARCH, LIST, READ);
-    static final String PROMPT_VERSION = "study-exploring-v1";
+    static final String PROMPT_VERSION = "study-exploring-v2";
     // 为后续调用保留状态、分页字段和少量证据编号的序列化空间。
     private static final int MINIMUM_RESPONSE_TOKENS = 256;
     private static final int MAX_OUTPUT = 2048;

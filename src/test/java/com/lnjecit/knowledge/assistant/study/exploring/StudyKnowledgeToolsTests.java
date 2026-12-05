@@ -229,7 +229,11 @@ class StudyKnowledgeToolsTests {
 
     @Test
     void loopReturnsOrdinaryErrorsAndUsesFinalChatTools() {
-        stubSearch(11L);
+        RetrievalDiagnostics diagnostics = stubSearch(11L);
+        RankedChunk finalChunk = new RankedChunk(
+                42L, 21L, 31L, 11L, "final body", 0, 10, "Heading", null, null, null, null, null, null, 1);
+        when(retrieval.searchWithSnapshot(11L, "Other", List.of(STRATEGY), PARAMETERS, snapshot))
+                .thenReturn(List.of(new RetrievalResult(List.of(finalChunk), diagnostics)));
         when(documents.listPublished(snapshot, 1, 20, null)).thenThrow(new QueryTimeoutException("private"));
         when(model.call(any(Prompt.class)))
                 .thenReturn(
@@ -238,12 +242,13 @@ class StudyKnowledgeToolsTests {
                                 tool("2", "searchKnowledge", "{\"query\":\"Topic\"}")),
                         answer(
                                 tool("3", "searchKnowledge", "{\"query\":\"ＴＯＰＩＣ\"}"),
-                                tool("4", "searchKnowledge", "{\"query\":123}")));
+                                tool("4", "searchKnowledge", "{\"query\":123}"),
+                                tool("5", "searchKnowledge", "{\"query\":\"Other\"}")));
         Result result = run(StudyChatBudget.dynamic(), new Limits(2, 3, 10, 6, 2, 4, Duration.ofSeconds(180)));
         assertThat(result.reason()).isEqualTo(Stop.MAX_CHAT_CALLS);
         assertThat(result.chatCallCount()).isEqualTo(2);
-        assertThat(result.toolCallCount()).isEqualTo(4);
-        assertThat(result.executedToolCount()).isEqualTo(2);
+        assertThat(result.toolCallCount()).isEqualTo(5);
+        assertThat(result.executedToolCount()).isEqualTo(3);
         assertThat(result.history().stream()
                         .filter(ToolResponseMessage.class::isInstance)
                         .map(ToolResponseMessage.class::cast)
@@ -252,7 +257,24 @@ class StudyKnowledgeToolsTests {
                                 + json.readTree(response.responseData())
                                         .path("status")
                                         .asString()))
-                .containsExactly("1:TIMEOUT", "2:SUCCESS", "3:DUPLICATE_CALL", "4:INVALID_ARGUMENT");
+                .containsExactly("1:TIMEOUT", "2:SUCCESS", "3:DUPLICATE_CALL", "4:INVALID_ARGUMENT", "5:SUCCESS");
+
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(model, times(2)).call(prompts.capture());
+        List<org.springframework.ai.chat.messages.Message> submitted =
+                prompts.getAllValues().getLast().getInstructions();
+        AssistantMessage assistant = (AssistantMessage) submitted.get(submitted.size() - 2);
+        ToolResponseMessage replies = (ToolResponseMessage) submitted.getLast();
+        assertThat(replies.getResponses())
+                .extracting(ToolResponseMessage.ToolResponse::id)
+                .containsExactlyElementsOf(
+                        assistant.getToolCalls().stream().map(ToolCall::id).toList());
+        JsonNode search = json.readTree(replies.getResponses().getLast().responseData());
+        assertThat(search.path("status").asString()).isEqualTo("SUCCESS");
+        assertThat(search.path("items").get(0).path("evidenceId").asString()).isEqualTo("E1");
+        assertThat(search.path("items").get(0).path("content").asString()).isEqualTo("body");
+        assertThat(result.visibleIds()).containsExactly("E1");
+        assertThat(context.collector().evidence()).extracting(Evidence::id).containsExactly("E1", "E2");
     }
 
     @Test

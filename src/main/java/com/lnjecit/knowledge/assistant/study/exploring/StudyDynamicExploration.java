@@ -65,8 +65,16 @@ public class StudyDynamicExploration {
                                 .map(QueryRetrievalResult.Hit::evidenceId)
                                 .toList()))
                 .toList();
-        String user =
-                json.writeValueAsString(new Input(request.topic(), request.learningGoal(), plan, queries, selected));
+        String user = json.writeValueAsString(new Input(
+                request.topic(),
+                request.learningGoal(),
+                plan,
+                queries,
+                initial.evidence().size(),
+                selected.size(),
+                injected,
+                excluded,
+                selected));
         Prompt prompt = new Prompt(List.of(new SystemMessage(contract), new UserMessage(user)));
         ChatModel model = models.getIfAvailable();
         Result loop = model == null
@@ -114,9 +122,14 @@ public class StudyDynamicExploration {
             String learningGoal,
             StudyPlan plan,
             List<QueryInput> initialRetrievals,
+            int matchedEvidenceCount,
+            int providedEvidenceCount,
+            List<String> providedEvidenceIds,
+            List<String> notProvidedEvidenceIds,
             List<EvidenceInput> evidence) {}
 
-    private record QueryInput(String query, List<Integer> subtopicIndexes, String status, List<String> evidenceIds) {}
+    private record QueryInput(
+            String query, List<Integer> subtopicIndexes, String status, List<String> matchedEvidenceIds) {}
 
     private record EvidenceInput(String evidenceId, String content) {}
 }
