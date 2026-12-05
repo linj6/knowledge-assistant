@@ -259,6 +259,7 @@ public final class StudyChatBudget {
         long tokens = text == null ? 0 : OUTPUT_ESTIMATOR.estimate(text).estimatedTokens();
         // 每个工具调用额外计入结构开销，再估算名称、ID 和参数。
         for (AssistantMessage.ToolCall tool : toolCalls) {
+            if (tool == null) return null;
             tokens += TOOL_CALL_ESTIMATOR
                     .estimate(Objects.toString(tool.name(), "")
                             + Objects.toString(tool.id(), "")

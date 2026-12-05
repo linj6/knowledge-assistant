@@ -6,6 +6,7 @@ import com.lnjecit.knowledge.assistant.document.dto.DocumentListResponse;
 import com.lnjecit.knowledge.assistant.document.entity.DocumentChunk;
 import com.lnjecit.knowledge.assistant.document.service.DocumentQueryService;
 import com.lnjecit.knowledge.assistant.document.service.DocumentQueryService.PublishedChunkPage;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
@@ -25,7 +26,11 @@ import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult.Hit;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -116,7 +121,8 @@ public class StudyKnowledgeTools {
     private SearchResponse searchResponse(
             ExplorationContext context, String query, RetrievalResult result, long started) {
         String hash = result.diagnostics().snapshotHash();
-        if (hash != null && !context.snapshot().snapshotHash().equals(hash)) {
+        if (result.diagnostics().error() == Failure.SNAPSHOT_INVALID
+                || (hash != null && !context.snapshot().snapshotHash().equals(hash))) {
             throw new ExplorationException("EXPLORATION_SNAPSHOT_MISMATCH");
         }
         List<Hit> hits = new ArrayList<>();
@@ -268,6 +274,8 @@ public class StudyKnowledgeTools {
             ExplorationContext context, Supplier<T> query, Function<T, R> response, Function<Status, R> rejected) {
         T result;
         try {
+            checkInterrupted(null);
+            context.recordToolExecution();
             requireAccess(context);
             try {
                 result = query.get();
@@ -292,13 +300,21 @@ public class StudyKnowledgeTools {
     }
 
     private static void rethrowFatal(RuntimeException failure) {
-        if (failure instanceof ExplorationException fatal) throw fatal;
-        if (failure instanceof SnapshotInvalidException || failure instanceof SnapshotChangedException) {
-            throw new ExplorationException("EXPLORATION_SNAPSHOT_MISMATCH");
-        }
-        if (failure instanceof BusinessException business
-                && business.getErrorCode() == CommonErrorCode.KNOWLEDGE_BASE_NOT_FOUND) {
-            throw new ExplorationException("EXPLORATION_KNOWLEDGE_BASE_ACCESS_LOST");
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
+            if (cause instanceof ExplorationException fatal) throw fatal;
+            if (cause instanceof CancellationException cancelled) throw cancelled;
+            if (cause instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+                throw new ExplorationException("EXPLORATION_INTERRUPTED");
+            }
+            if (cause instanceof SnapshotInvalidException || cause instanceof SnapshotChangedException) {
+                throw new ExplorationException("EXPLORATION_SNAPSHOT_MISMATCH");
+            }
+            if (cause instanceof BusinessException business
+                    && business.getErrorCode() == CommonErrorCode.KNOWLEDGE_BASE_NOT_FOUND) {
+                throw new ExplorationException("EXPLORATION_KNOWLEDGE_BASE_ACCESS_LOST");
+            }
         }
     }
 
@@ -311,6 +327,7 @@ public class StudyKnowledgeTools {
 
     private static void checkInterrupted(Throwable failure) {
         ModelFailures.restoreInterrupt(failure);
+        ModelCallCancellation.checkpoint();
         if (Thread.currentThread().isInterrupted()) throw new ExplorationException("EXPLORATION_INTERRUPTED");
     }
 }

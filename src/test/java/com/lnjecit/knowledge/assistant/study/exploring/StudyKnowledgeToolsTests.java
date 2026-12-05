@@ -2,8 +2,12 @@ package com.lnjecit.knowledge.assistant.study.exploring;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -27,16 +31,42 @@ import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedDocument;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshotService;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshotService.SnapshotChangedException;
+import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
+import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Charge;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Limits;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Result;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Stop;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer.ExplorationException;
 import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyKnowledgeTools;
+import com.lnjecit.knowledge.assistant.study.model.Evidence;
+import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
+import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.chat.metadata.DefaultUsage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.dao.QueryTimeoutException;
 import tools.jackson.databind.JsonNode;
@@ -55,6 +85,303 @@ class StudyKnowledgeToolsTests {
     private final ToolCallback[] callbacks =
             ToolCallbacks.from(new StudyKnowledgeTools(knowledgeBases, snapshots, retrieval, documents, STRATEGY));
     private final JsonMapper json = new JsonMapper();
+    private final ChatModel model = mock(ChatModel.class);
+    private final StudyExplorationLoop loop = new StudyExplorationLoop(
+            model, new StudyKnowledgeTools(knowledgeBases, snapshots, retrieval, documents, STRATEGY));
+
+    @Test
+    void loopPreservesOrderEvidenceAndCompleteHistory() {
+        stubSearch(11L);
+        when(documents.publishedChunks(snapshot, 21L, 31L, 1, 3))
+                .thenReturn(new PublishedChunkPage("file.md", 2, List.of(chunk(41L, 0), chunk(42L, 1))));
+        when(model.call(any(Prompt.class)))
+                .thenReturn(
+                        answer(
+                                tool("s", "searchKnowledge", "{\"query\":\"Topic\"}"),
+                                tool("r", "readDocumentChunks", "{\"documentId\":\"21\",\"page\":1}")),
+                        answer());
+        StudyChatBudget budget = StudyChatBudget.dynamic();
+        Result result = run(budget, Limits.defaults());
+        assertThat(result.reason()).isEqualTo(Stop.MODEL_FINISHED);
+        assertThat(result.chatCallCount()).isEqualTo(2);
+        assertThat(result.toolRoundCount()).isEqualTo(1);
+        assertThat(result.toolCallCount()).isEqualTo(2);
+        assertThat(result.executedToolCount()).isEqualTo(2);
+        assertThat(context.collector().evidence()).extracting(Evidence::id).containsExactly("E1", "E2");
+        InOrder order = inOrder(retrieval, documents);
+        order.verify(retrieval).searchWithSnapshot(11L, "Topic", List.of(STRATEGY), PARAMETERS, snapshot);
+        order.verify(documents).publishedChunks(snapshot, 21L, 31L, 1, 3);
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(model, times(2)).call(prompts.capture());
+        Prompt first = prompts.getAllValues().getFirst();
+        Prompt second = prompts.getAllValues().getLast();
+        OpenAiChatOptions options = (OpenAiChatOptions) second.getOptions();
+        assertThat(options.getToolContext()).isNullOrEmpty();
+        assertThat(options.getToolCallbacks()).hasSize(3);
+        assertThat(options.getTimeout()).isEqualTo(Duration.ofSeconds(7));
+        assertThat(options.getMaxTokens()).isEqualTo(2048);
+        assertThat(second.getInstructions().subList(0, 2)).isEqualTo(first.getInstructions());
+        ToolResponseMessage replies =
+                (ToolResponseMessage) second.getInstructions().getLast();
+        assertThat(replies.getResponses())
+                .extracting(ToolResponseMessage.ToolResponse::id)
+                .containsExactly("s", "r");
+        assertThat(budget.charges()).extracting(Charge::stage).containsOnly(Stage.EXPLORING);
+        long initialInput = budget.charges().getFirst().call().estimatedInputTokens();
+        assertThat(initialInput).isGreaterThan(StudyExplorationLoop.estimate(first, List.of()));
+        assertThat(budget.charges().getLast().call().estimatedInputTokens()).isGreaterThan(initialInput);
+    }
+
+    @Test
+    void loopRejectsWholeBatchForProtocolAuthorizationAndLimits() {
+        ToolCall valid = tool("1", "searchKnowledge", "{\"query\":\"Topic\"}");
+        Limits defaults = Limits.defaults();
+        for (ToolCall invalid : List.of(
+                tool("2", "unregistered", "{}"),
+                tool("1", "listDocuments", "{\"page\":1}"),
+                tool("", "listDocuments", "{}"),
+                tool("2", "listDocuments", "[]"))) {
+            when(model.call(any(Prompt.class))).thenReturn(answer(valid, invalid));
+            Result result = run(StudyChatBudget.dynamic(), defaults);
+            assertThat(result.reason()).isEqualTo(Stop.INVALID_TOOL_CALL);
+            assertThat(result.toolRoundCount()).isZero();
+        }
+        ToolCall second = tool("2", "searchKnowledge", "{\"query\":\"Other\"}");
+        for (Limits limit : List.of(
+                new Limits(5, 1, 10, 6, 2, 4, defaults.time()),
+                new Limits(5, 3, 1, 6, 2, 4, defaults.time()),
+                new Limits(5, 3, 10, 1, 2, 4, defaults.time()))) {
+            when(model.call(any(Prompt.class))).thenReturn(answer(valid, second));
+            Result result = run(StudyChatBudget.dynamic(), limit);
+            assertThat(result.reason()).isEqualTo(Stop.MAX_TOOL_CALLS);
+            assertThat(result.toolCallCount()).isZero();
+        }
+        verifyNoInteractions(knowledgeBases, snapshots, documents, retrieval);
+    }
+
+    @Test
+    void loopReturnsOrdinaryErrorsAndUsesFinalChatTools() {
+        stubSearch(11L);
+        when(documents.listPublished(snapshot, 1, 20, null)).thenThrow(new QueryTimeoutException("private"));
+        when(model.call(any(Prompt.class)))
+                .thenReturn(
+                        answer(
+                                tool("1", "listDocuments", "{\"page\":1}"),
+                                tool("2", "searchKnowledge", "{\"query\":\"Topic\"}")),
+                        answer(
+                                tool("3", "searchKnowledge", "{\"query\":\"ＴＯＰＩＣ\"}"),
+                                tool("4", "searchKnowledge", "{\"query\":123}")));
+        Result result = run(StudyChatBudget.dynamic(), new Limits(2, 3, 10, 6, 2, 4, Duration.ofSeconds(180)));
+        assertThat(result.reason()).isEqualTo(Stop.MAX_CHAT_CALLS);
+        assertThat(result.chatCallCount()).isEqualTo(2);
+        assertThat(result.toolCallCount()).isEqualTo(4);
+        assertThat(result.executedToolCount()).isEqualTo(2);
+        assertThat(result.history().stream()
+                        .filter(ToolResponseMessage.class::isInstance)
+                        .map(ToolResponseMessage.class::cast)
+                        .flatMap(message -> message.getResponses().stream())
+                        .map(response -> response.id() + ":"
+                                + json.readTree(response.responseData())
+                                        .path("status")
+                                        .asString()))
+                .containsExactly("1:TIMEOUT", "2:SUCCESS", "3:DUPLICATE_CALL", "4:INVALID_ARGUMENT");
+    }
+
+    @Test
+    void loopPropagatesWrappedFatalAndSkipsRemainingCalls() {
+        stubSearch(12L);
+        when(model.call(any(Prompt.class)))
+                .thenReturn(answer(
+                        tool("1", "searchKnowledge", "{\"query\":\"Topic\"}"),
+                        tool("2", "listDocuments", "{\"page\":1}")));
+        StudyChatBudget budget = StudyChatBudget.dynamic();
+        assertThatThrownBy(() -> run(budget, Limits.defaults()))
+                .isInstanceOf(ExplorationException.class)
+                .hasMessage("EXPLORATION_EVIDENCE_KNOWLEDGE_BASE_MISMATCH");
+        verify(model).call(any(Prompt.class));
+        verifyNoInteractions(documents);
+        assertThat(budget.charges()).hasSize(1);
+    }
+
+    @Test
+    void loopStopsForModelFailureAndKeepsPriorEvidenceAndUnknownCharge() {
+        stubSearch(11L);
+        when(model.call(any(Prompt.class)))
+                .thenReturn(answer(tool("1", "searchKnowledge", "{\"query\":\"Topic\"}")))
+                .thenThrow(new IllegalStateException("private"));
+        StudyChatBudget budget = StudyChatBudget.dynamic();
+        Result result = run(budget, Limits.defaults());
+        assertThat(result.reason()).isEqualTo(Stop.MODEL_FAILURE);
+        assertThat(result.chatCallCount()).isEqualTo(2);
+        assertThat(budget.charges().getLast().source()).isEqualTo(StudyChatBudget.Source.UNKNOWN);
+        assertThat(context.collector().evidence()).hasSize(1);
+    }
+
+    @Test
+    void loopSeparatesTimeBudgetAndSingleRequestLimits() {
+        StudyChatBudget budget = StudyChatBudget.dynamic();
+        assertThat(run(budget, new Limits(5, 3, 10, 6, 2, 4, Duration.ZERO)).reason())
+                .isEqualTo(Stop.TIME_LIMIT);
+        assertThat(run(new StudyChatBudget(), Limits.defaults()).reason()).isEqualTo(Stop.BUDGET_EXHAUSTED);
+        Result oversized = loop.run(new Prompt("文".repeat(16000)), context, budget, Limits.defaults(), List.of());
+        assertThat(oversized.reason()).isEqualTo(Stop.REQUEST_TOKEN_LIMIT);
+        try {
+            Thread.currentThread().interrupt();
+            assertThatThrownBy(() -> run(budget, Limits.defaults())).isInstanceOf(CancellationException.class);
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+        verify(model, never()).call(any(Prompt.class));
+        verifyNoInteractions(documents, retrieval);
+    }
+
+    @Test
+    void loopTimeLimitDiscardsPartialBatchHistoryAndKeepsEvidence() {
+        AtomicLong nanos = new AtomicLong();
+        StudyExplorationLoop timed = new StudyExplorationLoop(
+                model, new StudyKnowledgeTools(knowledgeBases, snapshots, retrieval, documents, STRATEGY), nanos::get);
+        when(documents.publishedChunks(snapshot, 21L, 31L, 1, 3)).thenAnswer(invocation -> {
+            nanos.set(Duration.ofSeconds(2).toNanos());
+            return new PublishedChunkPage("file.md", 1, List.of(chunk(41L, 0)));
+        });
+        when(model.call(any(Prompt.class)))
+                .thenReturn(answer(
+                        tool("1", "readDocumentChunks", "{\"documentId\":\"21\",\"page\":1}"),
+                        tool("2", "searchKnowledge", "{\"query\":\"Topic\"}")));
+        Result result = timed.run(
+                initial(),
+                context,
+                StudyChatBudget.dynamic(),
+                new Limits(5, 3, 10, 6, 2, 4, Duration.ofSeconds(1)),
+                List.of());
+        assertThat(result.reason()).isEqualTo(Stop.TIME_LIMIT);
+        assertThat(result.toolRoundCount()).isEqualTo(1);
+        assertThat(result.toolCallCount()).isEqualTo(1);
+        assertThat(result.executedToolCount()).isEqualTo(1);
+        assertThat(result.history()).hasSize(2);
+        assertThat(context.collector().evidence()).hasSize(1);
+        ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
+        verify(model).call(prompt.capture());
+        assertThat(((OpenAiChatOptions) prompt.getValue().getOptions()).getTimeout())
+                .isEqualTo(Duration.ofSeconds(1));
+        verifyNoInteractions(retrieval);
+    }
+
+    @Test
+    void loopStopsAfterSettlingCumulativeBudget() {
+        stubSearch(11L);
+        ChatResponse request = answer(tool("1", "searchKnowledge", "{\"query\":\"Topic\"}"));
+        when(model.call(any(Prompt.class)))
+                .thenReturn(new ChatResponse(
+                        request.getResults(),
+                        ChatResponseMetadata.builder()
+                                .usage(new DefaultUsage(39000, 1000))
+                                .build()));
+        StudyChatBudget budget = StudyChatBudget.dynamic();
+        Result result = run(budget, Limits.defaults());
+        assertThat(result.reason()).isEqualTo(Stop.BUDGET_EXHAUSTED);
+        assertThat(result.chatCallCount()).isEqualTo(1);
+        assertThat(result.executedToolCount()).isEqualTo(1);
+        assertThat(budget.exploringAvailable()).isZero();
+        verify(model).call(any(Prompt.class));
+    }
+
+    @Test
+    void loopStopsImmediatelyWhenToolInterruptsThread() {
+        when(documents.listPublished(snapshot, 1, 20, null))
+                .thenThrow(new IllegalStateException(new InterruptedException()));
+        when(model.call(any(Prompt.class)))
+                .thenReturn(answer(
+                        tool("1", "listDocuments", "{\"page\":1}"),
+                        tool("2", "searchKnowledge", "{\"query\":\"Topic\"}")));
+        try {
+            assertThatThrownBy(() -> run(StudyChatBudget.dynamic(), Limits.defaults()))
+                    .isInstanceOf(ExplorationException.class)
+                    .hasMessage("EXPLORATION_INTERRUPTED");
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+        verify(model).call(any(Prompt.class));
+        verifyNoInteractions(retrieval);
+    }
+
+    @Test
+    void loopFinishesOnFirstResponseWithoutTools() {
+        ToolCallback unrelated = mock(ToolCallback.class);
+        when(unrelated.getToolDefinition())
+                .thenReturn(ToolDefinition.builder()
+                        .name("unrelated")
+                        .description("unrelated")
+                        .inputSchema("{}")
+                        .build());
+        when(model.getOptions())
+                .thenReturn(OpenAiChatOptions.builder()
+                        .model("offline")
+                        .timeout(Duration.ofSeconds(9))
+                        .toolCallbacks(List.of(unrelated))
+                        .toolContext(Map.of("unrelated", new Object()))
+                        .build());
+        when(model.call(any(Prompt.class))).thenReturn(answer());
+        Result result = loop.run(
+                new Prompt("initial evidence"), context, StudyChatBudget.dynamic(), Limits.defaults(), List.of());
+        assertThat(result.reason()).isEqualTo(Stop.MODEL_FINISHED);
+        assertThat(result.chatCallCount()).isEqualTo(1);
+        assertThat(result.toolRoundCount()).isZero();
+        ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
+        verify(model).call(prompt.capture());
+        OpenAiChatOptions options = (OpenAiChatOptions) prompt.getValue().getOptions();
+        assertThat(options.getModel()).isEqualTo("offline");
+        assertThat(options.getTimeout()).isEqualTo(Duration.ofSeconds(9));
+        assertThat(options.getToolContext()).isNullOrEmpty();
+        assertThat(options.getToolCallbacks())
+                .extracting(callback -> callback.getToolDefinition().name())
+                .containsExactlyInAnyOrder("searchKnowledge", "listDocuments", "readDocumentChunks");
+        verifyNoInteractions(knowledgeBases, retrieval, documents, snapshots);
+    }
+
+    @Test
+    void loopSeedsCompletedSearchAndKeepsTasksIsolated() {
+        stubSearch(11L);
+        QueryRetrievalResult fixed = new QueryRetrievalResult("topic", List.of(), List.of(), stubSearch(11L), 0);
+        when(model.call(any(Prompt.class)))
+                .thenReturn(
+                        answer(tool("1", "searchKnowledge", "{\"query\":\"Topic\"}")), answer(),
+                        answer(tool("1", "searchKnowledge", "{\"query\":\"Topic\"}")), answer());
+        Result seeded = loop.run(initial(), context, StudyChatBudget.dynamic(), Limits.defaults(), List.of(fixed));
+        ExplorationContext other = new ExplorationContext(8L, 11L, snapshot);
+        Result independent = loop.run(initial(), other, StudyChatBudget.dynamic(), Limits.defaults(), List.of());
+        assertThat(seeded.executedToolCount()).isZero();
+        assertThat(context.collector().evidence()).isEmpty();
+        assertThat(independent.executedToolCount()).isEqualTo(1);
+        assertThat(other.collector().evidence()).hasSize(1);
+    }
+
+    private Result run(StudyChatBudget budget, Limits limits) {
+        return loop.run(initial(), context, budget, limits, List.of());
+    }
+
+    private static Prompt initial() {
+        return new Prompt(
+                List.of(new SystemMessage("contract"), new UserMessage("initial evidence")),
+                OpenAiChatOptions.builder()
+                        .model("offline")
+                        .timeout(Duration.ofSeconds(7))
+                        .build());
+    }
+
+    private static ChatResponse answer(ToolCall... calls) {
+        AssistantMessage message = AssistantMessage.builder()
+                .content("decision")
+                .toolCalls(List.of(calls))
+                .build();
+        return new ChatResponse(List.of(new Generation(message)));
+    }
+
+    private static ToolCall tool(String id, String name, String arguments) {
+        return new ToolCall(id, "function", name, arguments);
+    }
 
     @Test
     void generatesOnlyModelParameters() {

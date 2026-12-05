@@ -15,6 +15,7 @@ public final class ExplorationContext {
     private final PublishedVersionSnapshot snapshot;
     private final StudyEvidenceCollector collector;
     private final List<QueryRetrievalResult> dynamicRetrievals = new ArrayList<>();
+    private int executedToolCount;
 
     public ExplorationContext(long ownerUserId, Long knowledgeBaseId, PublishedVersionSnapshot snapshot) {
         if (ownerUserId <= 0) throw new IllegalArgumentException("INVALID_EXPLORATION_OWNER");
@@ -46,5 +47,13 @@ public final class ExplorationContext {
 
     public List<QueryRetrievalResult> dynamicRetrievals() {
         return List.copyOf(dynamicRetrievals);
+    }
+
+    public void recordToolExecution() {
+        executedToolCount++;
+    }
+
+    int executedToolCount() {
+        return executedToolCount;
     }
 }

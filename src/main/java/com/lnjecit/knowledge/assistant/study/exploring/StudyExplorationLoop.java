@@ -1,0 +1,458 @@
+package com.lnjecit.knowledge.assistant.study.exploring;
+
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
+import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
+import com.lnjecit.knowledge.assistant.study.StudyQuery;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer.ExplorationException;
+import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyKnowledgeTools;
+import com.lnjecit.knowledge.assistant.study.model.Evidence;
+import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
+import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
+import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.function.LongSupplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.ToolResponseMessage.ToolResponse;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.support.ToolCallbacks;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 单任务同步探索，使用 Spring AI 组装完整工具消息历史。 */
+public final class StudyExplorationLoop {
+    private static final Logger LOG = LoggerFactory.getLogger(StudyExplorationLoop.class);
+    private static final String SEARCH = "searchKnowledge";
+    private static final String LIST = "listDocuments";
+    private static final String READ = "readDocumentChunks";
+    private static final Set<String> TOOLS = Set.of(SEARCH, LIST, READ);
+    private static final int MAX_OUTPUT = 2048;
+    private static final TokenEstimator ESTIMATOR = new TokenEstimator(16);
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .build();
+    private static final ToolCallingManager MANAGER = ToolCallingManager.builder()
+            .resolutionFallbackEnabled(false)
+            .unlimitedCallsPerTool()
+            .unlimitedTotalToolCalls()
+            .toolExecutionExceptionProcessor(failure -> {
+                throw failure;
+            })
+            .build();
+
+    private final ChatModel model;
+    private final List<ToolCallback> callbacks;
+    private final LongSupplier nanoTime;
+
+    public StudyExplorationLoop(ChatModel model, StudyKnowledgeTools tools) {
+        this(model, tools, System::nanoTime);
+    }
+
+    StudyExplorationLoop(ChatModel model, StudyKnowledgeTools tools, LongSupplier nanoTime) {
+        this.model = Objects.requireNonNull(model);
+        this.nanoTime = nanoTime;
+        callbacks = Arrays.stream(ToolCallbacks.from(tools))
+                .filter(callback -> TOOLS.contains(callback.getToolDefinition().name()))
+                .toList();
+    }
+
+    public record Limits(int chats, int batch, int total, int searches, int lists, int reads, Duration time) {
+        public Limits {
+            if (chats < 0 || batch < 0 || total < 0 || searches < 0 || lists < 0 || reads < 0 || time.isNegative()) {
+                throw new IllegalArgumentException("INVALID_EXPLORATION_LIMITS");
+            }
+            time.toNanos();
+        }
+
+        public static Limits defaults() {
+            return new Limits(5, 3, 10, 6, 2, 4, Duration.ofSeconds(180));
+        }
+
+        private int perTool(String name) {
+            return switch (name) {
+                case SEARCH -> searches;
+                case LIST -> lists;
+                case READ -> reads;
+                default -> 0;
+            };
+        }
+    }
+
+    public enum Stop {
+        MODEL_FINISHED,
+        MAX_CHAT_CALLS,
+        MAX_TOOL_CALLS,
+        REQUEST_TOKEN_LIMIT,
+        BUDGET_EXHAUSTED,
+        TIME_LIMIT,
+        MODEL_FAILURE,
+        INVALID_TOOL_CALL,
+        FRAMEWORK_FAILURE,
+        FATAL_ERROR,
+        CANCELLED
+    }
+
+    public record Result(
+            Stop reason,
+            int chatCallCount,
+            int toolRoundCount,
+            int toolCallCount,
+            int executedToolCount,
+            long elapsedMillis,
+            List<Message> history,
+            String failureType) {}
+
+    public Result run(
+            Prompt initial,
+            ExplorationContext context,
+            StudyChatBudget budget,
+            Limits limits,
+            List<QueryRetrievalResult> initialRetrievals) {
+        Run run = new Run(context, limits, initial.getInstructions(), nanoTime);
+        for (QueryRetrievalResult retrieval : initialRetrievals) {
+            RetrievalStatus status = retrieval.diagnostics().status();
+            if (status == RetrievalStatus.SUCCESS || status == RetrievalStatus.EMPTY_RESULT) {
+                run.completed.add(new Key(SEARCH, StudyQuery.key(retrieval.query()), 0));
+            }
+        }
+        try {
+            return explore(initial, budget, run);
+        } catch (TimeLimit ignored) {
+            return run.result(Stop.TIME_LIMIT, null);
+        } catch (RuntimeException failure) {
+            Stop reason = failure instanceof CancellationException
+                            || Thread.currentThread().isInterrupted()
+                    ? Stop.CANCELLED
+                    : Stop.FATAL_ERROR;
+            LOG.debug(
+                    "Exploration stopped: reason={}, chats={}, rounds={}, attempts={}, executed={}, type={}",
+                    reason,
+                    run.chats,
+                    run.rounds,
+                    run.attempts,
+                    run.executed(),
+                    failure.getClass().getName());
+            throw failure;
+        }
+    }
+
+    private Result explore(Prompt initial, StudyChatBudget budget, Run run) {
+        OpenAiChatOptions.Builder options = model.getOptions() instanceof OpenAiChatOptions configured
+                ? configured.mutate()
+                : OpenAiChatOptions.builder();
+        if (initial.getOptions() != null)
+            options.combineWith(initial.getOptions().mutate());
+        List<ToolCallback> registered =
+                callbacks.stream().map(callback -> run.wrap(callback)).toList();
+        // 模型请求仅携带工具定义，任务上下文只交给本地执行 Manager。
+        OpenAiChatOptions requestOptions = options.toolCallbacks(callbacks)
+                .toolContext(null)
+                .maxTokens(MAX_OUTPUT)
+                .maxCompletionTokens(null)
+                .maxRetries(0)
+                .n(1)
+                .build();
+        OpenAiChatOptions executionOptions = requestOptions
+                .mutate()
+                .toolCallbacks(registered)
+                .toolContext(Map.of(ExplorationContext.TOOL_CONTEXT_KEY, run.context))
+                .build();
+        while (true) {
+            run.checkpoint();
+            if (run.chats >= run.limits.chats()) return run.result(Stop.MAX_CHAT_CALLS, null);
+            int available = budget.exploringAvailable();
+            Prompt estimatedRequest = new Prompt(run.history, requestOptions);
+            long input = estimate(estimatedRequest, callbacks);
+            int requestLimit = budget.exploringLimits().requestTokens();
+            if (requestLimit > 0 && input + MAX_OUTPUT > requestLimit) {
+                return run.result(Stop.REQUEST_TOKEN_LIMIT, null);
+            }
+            if (input + MAX_OUTPUT > available) return run.result(Stop.BUDGET_EXHAUSTED, null);
+            StudyModelCall pending =
+                    new StudyModelCall(requestOptions.getModel(), "exploring", null, null, 0, input, MAX_OUTPUT);
+            ChatResponse response;
+            run.checkpoint();
+            Duration remainingTime = Duration.ofNanos(Math.max(1, run.remainingNanos()));
+            Duration configuredTimeout = requestOptions.getTimeout();
+            // 缩短已配置的模型请求超时，本地工具仍通过边界检查执行软期限。
+            Prompt request = configuredTimeout != null && configuredTimeout.compareTo(remainingTime) > 0
+                    ? new Prompt(
+                            run.history,
+                            requestOptions.mutate().timeout(remainingTime).build())
+                    : estimatedRequest;
+            try {
+                response = ModelCallCancellation.duringModelCall(() -> budget.invoke(
+                                Stage.EXPLORING,
+                                pending,
+                                run.context.collector().evidence().stream()
+                                        .map(Evidence::id)
+                                        .toList(),
+                                List.of(),
+                                available,
+                                request,
+                                () -> {
+                                    run.chats++;
+                                    return model.call(request);
+                                }))
+                        .response();
+            } catch (RuntimeException failure) {
+                propagateFatal(failure);
+                return run.result(Stop.MODEL_FAILURE, failure);
+            }
+            run.checkpoint();
+            if (response == null
+                    || response.getResults().size() != 1
+                    || response.getResult().getOutput() == null) {
+                return run.result(Stop.FRAMEWORK_FAILURE, null);
+            }
+            AssistantMessage output = response.getResult().getOutput();
+            if (!output.hasToolCalls()) {
+                run.history = new ArrayList<>(run.history);
+                run.history.add(output);
+                return run.result(Stop.MODEL_FINISHED, null);
+            }
+            Stop rejected = run.validate(output.getToolCalls());
+            if (rejected != null) return run.result(rejected, null);
+            run.checkpoint();
+            run.rounds++;
+            try {
+                run.history = MANAGER.executeToolCalls(new Prompt(run.history, executionOptions), response)
+                        .conversationHistory();
+            } catch (TimeLimit stop) {
+                throw stop;
+            } catch (RuntimeException failure) {
+                propagateFatal(failure);
+                return run.result(Stop.FRAMEWORK_FAILURE, failure);
+            }
+        }
+    }
+
+    static long estimate(Prompt request, List<ToolCallback> callbacks) {
+        long total = 0;
+        for (Message message : request.getInstructions()) {
+            total += tokens(message.getMessageType().getValue(), message.getText());
+            if (message instanceof AssistantMessage assistant) {
+                // OpenAI 适配器会重放这些字段，保留原消息并计入估算。
+                if (!(request.getOptions() instanceof OpenAiChatOptions options)
+                        || !Boolean.FALSE.equals(options.getReplayReasoningContent())) {
+                    if (assistant.getMetadata().get("reasoningContent") instanceof String reasoning) {
+                        total += tokens(reasoning);
+                    }
+                }
+                if (assistant.getMetadata().get("openai.tool_calls.additional_properties") instanceof Map<?, ?> extra) {
+                    total += tokens(extra.toString());
+                }
+                for (ToolCall call : assistant.getToolCalls()) {
+                    total += tokens(call.id(), call.type(), call.name(), call.arguments());
+                }
+            } else if (message instanceof ToolResponseMessage tool) {
+                for (ToolResponse response : tool.getResponses()) {
+                    total += tokens(response.id(), response.name(), response.responseData());
+                }
+            }
+        }
+        for (ToolCallback callback : callbacks) {
+            ToolDefinition tool = callback.getToolDefinition();
+            total += tokens(tool.name(), tool.description(), tool.inputSchema());
+        }
+        return total;
+    }
+
+    private static long tokens(String... fields) {
+        StringBuilder text = new StringBuilder();
+        for (String field : fields) text.append(JSON.writeValueAsString(field)).append(',');
+        return ESTIMATOR.estimate(text.toString()).estimatedTokens();
+    }
+
+    private static void propagateFatal(RuntimeException failure) {
+        ModelFailures.restoreInterrupt(failure);
+        ModelCallCancellation.checkpoint();
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
+            if (cause instanceof InterruptedException) Thread.currentThread().interrupt();
+            if (cause instanceof CancellationException cancelled) throw cancelled;
+            if (cause instanceof ExplorationException fatal) throw fatal;
+        }
+        if (Thread.currentThread().isInterrupted()) throw failure;
+    }
+
+    private record Key(String tool, String value, int page) {}
+
+    private static final class TimeLimit extends RuntimeException {}
+
+    private static final class Run {
+        private final ExplorationContext context;
+        private final Limits limits;
+        private final LongSupplier nanoTime;
+        private final long started;
+        private final int startingExecutions;
+        private final Set<Key> completed = new HashSet<>();
+        private final Map<String, Integer> counts = new HashMap<>();
+        private List<Message> history;
+        private int chats;
+        private int rounds;
+        private int attempts;
+
+        private Run(ExplorationContext context, Limits limits, List<Message> history, LongSupplier nanoTime) {
+            this.context = context;
+            this.limits = limits;
+            this.nanoTime = nanoTime;
+            this.started = nanoTime.getAsLong();
+            this.history = List.copyOf(history);
+            this.startingExecutions = context.executedToolCount();
+        }
+
+        private int executed() {
+            return context.executedToolCount() - startingExecutions;
+        }
+
+        private Result result(Stop stop, Throwable failure) {
+            return new Result(
+                    stop,
+                    chats,
+                    rounds,
+                    attempts,
+                    executed(),
+                    (nanoTime.getAsLong() - started) / 1_000_000,
+                    List.copyOf(history),
+                    failure == null ? null : failure.getClass().getName());
+        }
+
+        private void checkpoint() {
+            ModelCallCancellation.checkpoint();
+            if (Thread.currentThread().isInterrupted()) throw new CancellationException("EXPLORATION_INTERRUPTED");
+            if (remainingNanos() <= 0) throw new TimeLimit();
+        }
+
+        private long remainingNanos() {
+            return limits.time().toNanos() - (nanoTime.getAsLong() - started);
+        }
+
+        private Stop validate(List<ToolCall> calls) {
+            Map<String, Integer> batch = new HashMap<>();
+            Set<String> ids = new HashSet<>();
+            for (ToolCall call : calls) {
+                if (call == null
+                        || call.name() == null
+                        || !TOOLS.contains(call.name())
+                        || !"function".equals(call.type())
+                        || call.id() == null
+                        || call.id().isBlank()
+                        || !ids.add(call.id())
+                        || call.arguments() == null
+                        || call.arguments().isBlank()) return Stop.INVALID_TOOL_CALL;
+                try {
+                    if (!JSON.readTree(call.arguments()).isObject()) return Stop.INVALID_TOOL_CALL;
+                } catch (JacksonException invalid) {
+                    return Stop.INVALID_TOOL_CALL;
+                }
+                batch.merge(call.name(), 1, Integer::sum);
+            }
+            if (calls.size() > limits.batch() || calls.size() > limits.total() - attempts) return Stop.MAX_TOOL_CALLS;
+            for (Map.Entry<String, Integer> entry : batch.entrySet()) {
+                if (entry.getValue() > limits.perTool(entry.getKey()) - counts.getOrDefault(entry.getKey(), 0)) {
+                    return Stop.MAX_TOOL_CALLS;
+                }
+            }
+            return null;
+        }
+
+        private ToolCallback wrap(ToolCallback delegate) {
+            return new ToolCallback() {
+                @Override
+                public ToolDefinition getToolDefinition() {
+                    return delegate.getToolDefinition();
+                }
+
+                @Override
+                public String call(String arguments) {
+                    throw new IllegalStateException("EXPLORATION_CONTEXT_REQUIRED");
+                }
+
+                @Override
+                public String call(String arguments, ToolContext toolContext) {
+                    checkpoint();
+                    String name = getToolDefinition().name();
+                    attempts++;
+                    counts.merge(name, 1, Integer::sum);
+                    Key key = key(name, JSON.readTree(arguments));
+                    String result;
+                    if (key == null) {
+                        result = "{\"status\":\"INVALID_ARGUMENT\"}";
+                    } else if (completed.contains(key)) {
+                        result = "{\"status\":\"DUPLICATE_CALL\"}";
+                    } else {
+                        result = delegate.call(arguments, toolContext);
+                        String status = JSON.readTree(result).path("status").asString();
+                        if ("SUCCESS".equals(status) || "EMPTY_RESULT".equals(status)) completed.add(key);
+                    }
+                    checkpoint();
+                    return result;
+                }
+            };
+        }
+    }
+
+    private static Key key(String name, JsonNode args) {
+        if (SEARCH.equals(name)) {
+            JsonNode query = args.path("query");
+            if (!args.propertyNames().equals(Set.of("query")) || !query.isTextual()) return null;
+            String text = query.asString();
+            String normalized = StudyQuery.key(text);
+            return normalized.isEmpty() || text.codePointCount(0, text.length()) > 200
+                    ? null
+                    : new Key(name, normalized, 0);
+        }
+        JsonNode page = args.path("page");
+        if (!page.isNumber() || !page.canConvertToExactIntegral() || !page.canConvertToInt() || page.intValue() <= 0) {
+            return null;
+        }
+        if (LIST.equals(name)) {
+            JsonNode keyword = args.path("keyword");
+            if (!Set.of("keyword", "page").containsAll(args.propertyNames())
+                    || !(keyword.isMissingNode() || keyword.isNull() || keyword.isTextual())) return null;
+            String normalized = keyword.isTextual() ? keyword.asString().strip().toLowerCase(Locale.ROOT) : "";
+            return new Key(name, normalized, page.intValue());
+        }
+        JsonNode id = args.path("documentId");
+        if (!args.propertyNames().equals(Set.of("documentId", "page"))
+                || !id.isTextual()
+                || !id.asString().matches("[1-9][0-9]{0,18}")) return null;
+        try {
+            return new Key(name, Long.toString(Long.parseLong(id.asString())), page.intValue());
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
+    }
+}
