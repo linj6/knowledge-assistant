@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.study.model;
 
+import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Round;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Stop;
 import java.util.List;
 
@@ -28,7 +29,11 @@ public record ExplorationResult(
             String failureType,
             List<String> initialInjectedIds,
             List<String> initialExcludedIds,
-            List<String> visibleIds) {}
+            List<String> visibleIds,
+            long elapsedMillis,
+            List<String> initialEvidenceIds,
+            List<String> addedEvidenceIds,
+            List<Round> rounds) {}
 
     public ExplorationResult {
         evidence = List.copyOf(evidence);

@@ -20,14 +20,32 @@ import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot;
+import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
+import com.lnjecit.knowledge.assistant.study.StudyChatBudget.MessageArtifact;
+import com.lnjecit.knowledge.assistant.study.exploring.ExplorationContext;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop;
+import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyKnowledgeTools;
+import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -50,7 +68,13 @@ class LiveEvaluationRunnerTests {
         com.lnjecit.knowledge.assistant.study.StudyChatBudget.Artifact artifact =
                 new com.lnjecit.knowledge.assistant.study.StudyChatBudget.Artifact(
                         "study-outlining-v2", "response", Map.of("text", "Authorization: Bearer fake-key"));
-        LiveStudyRunner.writeArtifact(output, LiveEvaluationRunner.JSON, artifact);
+        Thread.currentThread().interrupt();
+        try {
+            LiveStudyRunner.writeArtifact(output, LiveEvaluationRunner.JSON, artifact);
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
         Path file = output.resolve("study-outlining-v2-response.json");
         assertThat(LiveEvaluationRunner.JSON
                         .readTree(Files.readString(file))
@@ -76,8 +100,106 @@ class LiveEvaluationRunnerTests {
         assertThat(LiveStudyRunner.parse(authorized).request().knowledgeBaseId())
                 .isEqualTo(7);
         assertThat(LiveStudyRunner.parse(authorized).request().topic()).isEqualTo("MySQL 事务机制");
+        assertThat(LiveStudyRunner.parse(authorized).request().explorationMode())
+                .isEqualTo(StudyExplorationMode.FIXED);
+        String[] dynamic = Arrays.copyOf(authorized, authorized.length + 1);
+        dynamic[authorized.length] = "--mode=DYNAMIC";
+        StudyChatBudget budget =
+                LiveStudyRunner.budget(LiveStudyRunner.parse(dynamic).request().explorationMode(), artifact -> {});
+        assertThat(budget.initialTokens()).isEqualTo(300000);
+        assertThat(budget.exploringTotalLimit()).isEqualTo(100000);
+        assertThat(budget.exploringLimits().requestTokens()).isEqualTo(32000);
+        assertThat(LiveStudyRunner.budget(StudyExplorationMode.FIXED, artifact -> {})
+                        .initialTokens())
+                .isEqualTo(200000);
+        dynamic[authorized.length] = "--mode=unknown";
+        assertThatThrownBy(() -> LiveStudyRunner.parse(dynamic)).isInstanceOf(IllegalArgumentException.class);
         authorized[4] = "--output=.local/evaluation/m4-c02-live-bm25-v1";
         assertThatThrownBy(() -> LiveStudyRunner.parse(authorized)).hasMessage("INVALID_STUDY_RUNNER_OUTPUT");
+    }
+
+    @Test
+    void replaysExplorationToolMessagesAndKeepsEarlierArtifactsOnFailure(@org.junit.jupiter.api.io.TempDir Path output)
+            throws Exception {
+        ChatModel model = mock(ChatModel.class);
+        when(model.getOptions())
+                .thenReturn(OpenAiChatOptions.builder()
+                        .model("offline")
+                        .apiKey("never-export-key")
+                        .build());
+        ToolCall next = new ToolCall("tool-2", "function", "searchKnowledge", "{\"query\":123}");
+        AssistantMessage nextRequest =
+                AssistantMessage.builder().toolCalls(List.of(next)).build();
+        ToolCall call = new ToolCall("tool-1", "function", "listDocuments", "{\"page\":0}");
+        AssistantMessage toolRequest =
+                AssistantMessage.builder().toolCalls(List.of(call)).build();
+        when(model.call(any(Prompt.class)))
+                .thenReturn(new ChatResponse(List.of(new Generation(toolRequest))))
+                .thenReturn(new ChatResponse(List.of(new Generation(nextRequest))))
+                .thenThrow(new IllegalStateException("private-failure-message"));
+        StudyKnowledgeTools tools = new StudyKnowledgeTools(null, null, null, null, RetrievalStrategy.HYBRID_RRF);
+        ExplorationContext context = new ExplorationContext(1, 7L, PublishedVersionSnapshot.of(7L, List.of()));
+        StudyChatBudget budget = LiveStudyRunner.budget(
+                StudyExplorationMode.DYNAMIC,
+                artifact -> LiveStudyRunner.writeArtifact(output, LiveEvaluationRunner.JSON, artifact));
+        StudyExplorationLoop.Result result = new StudyExplorationLoop(model, tools)
+                .run(
+                        new Prompt(List.of(new SystemMessage("contract"), new UserMessage("topic"))),
+                        context,
+                        budget,
+                        StudyExplorationLoop.Limits.defaults(),
+                        List.of());
+
+        assertThat(result.reason()).isEqualTo(StudyExplorationLoop.Stop.MODEL_FAILURE);
+        Path first = output.resolve("exploring-round-001");
+        Path second = output.resolve("exploring-round-002");
+        JsonNode firstResponse = studyArtifact(first, "response");
+        JsonNode toolsArtifact = studyArtifact(first, "tools").get(0);
+        JsonNode secondRequest = studyArtifact(second, "request");
+        Path third = output.resolve("exploring-round-003");
+        JsonNode failure = studyArtifact(third, "failure");
+        assertThat(studyArtifact(second, "response")
+                        .at("/outputs/0/message/toolCalls/0/id")
+                        .asString())
+                .isEqualTo("tool-2");
+        assertThat(studyArtifact(second, "tools").at("/0/execution/id").asString())
+                .isEqualTo("tool-2");
+        assertThat(studyArtifact(third, "request")
+                        .at("/messages/5/toolResponses/0/id")
+                        .asString())
+                .isEqualTo("tool-2");
+        assertThat(studyArtifact(first, "request").path("tools").size()).isEqualTo(3);
+        assertThat(firstResponse.at("/outputs/0/message/toolCalls/0/id").asString())
+                .isEqualTo("tool-1");
+        assertThat(toolsArtifact.at("/execution/status").asString()).isEqualTo("INVALID_ARGUMENT");
+        assertThat(failure.at("/usage/failure/exceptionTypes/0").asString())
+                .isEqualTo(IllegalStateException.class.getName());
+        assertThat(failure.at("/usage/tokens").asLong()).isPositive();
+        assertThat(Files.readString(second.resolve("request.json"))).doesNotContain("never-export-key", "toolContext");
+        assertThat(Files.readString(third.resolve("failure.json"))).doesNotContain("private-failure-message");
+
+        List<MessageArtifact> messages = new ArrayList<>();
+        secondRequest
+                .path("messages")
+                .forEach(node -> messages.add(LiveEvaluationRunner.JSON.treeToValue(node, MessageArtifact.class)));
+        assertThat(messages).extracting(MessageArtifact::type).containsExactly("system", "user", "assistant", "tool");
+        AssistantMessage replayedAssistant = AssistantMessage.builder()
+                .content(messages.get(2).text())
+                .toolCalls(messages.get(2).toolCalls())
+                .build();
+        ToolResponseMessage replayedTool = ToolResponseMessage.builder()
+                .responses(messages.get(3).toolResponses())
+                .build();
+        assertThat(replayedAssistant.getToolCalls()).containsExactly(call);
+        assertThat(replayedTool.getResponses())
+                .containsExactly(new ToolResponseMessage.ToolResponse(
+                        call.id(), call.name(), toolsArtifact.path("response").asString()));
+        assertThat(firstResponse.path("remainingAfter").asLong())
+                .isEqualTo(secondRequest.at("/request/remainingBefore").asLong());
+    }
+
+    private static JsonNode studyArtifact(Path directory, String kind) throws Exception {
+        return LiveEvaluationRunner.JSON.readTree(Files.readString(directory.resolve(kind + ".json")));
     }
 
     @Test

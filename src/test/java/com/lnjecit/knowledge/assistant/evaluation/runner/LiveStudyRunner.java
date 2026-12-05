@@ -3,6 +3,7 @@ package com.lnjecit.knowledge.assistant.evaluation.runner;
 import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
 import com.lnjecit.knowledge.assistant.study.StudyWorkflowService;
+import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult;
 import java.io.IOException;
@@ -11,8 +12,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.context.ConfigurableApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -28,17 +32,28 @@ public final class LiveStudyRunner {
         Files.createDirectories(options.output().getParent());
         Files.createDirectory(options.output());
         JsonMapper json = JsonMapper.builder().build();
-        StudyChatBudget budget =
-                StudyChatBudget.liveExperiment(artifact -> writeArtifact(options.output(), json, artifact));
+        StudyChatBudget budget = budget(
+                options.request().explorationMode(), artifact -> writeArtifact(options.output(), json, artifact));
         try (ConfigurableApplicationContext context = LiveEvaluationRunner.openReadOnly(true, true)) {
             FailureLog.registerCredentials(context.getEnvironment());
+            ChatModel model = context.getBean(ChatModel.class);
+            System.out.printf(
+                    "LIVE mode=%s model=%s user=%d knowledgeBase=%d budget=%d exploration=%d request=%d output=%s%n",
+                    options.request().explorationMode(),
+                    model.getOptions().getModel(),
+                    options.request().ownerUserId(),
+                    options.request().knowledgeBaseId(),
+                    budget.initialTokens(),
+                    budget.exploringTotalLimit(),
+                    budget.exploringLimits().requestTokens(),
+                    options.output());
             StudyWorkflowResult result =
                     context.getBean(StudyWorkflowService.class).execute(options.request(), budget);
-            Files.writeString(
+            write(
                     options.output().resolve("trace.json"),
                     serialize(json, new RunTrace(result.status(), result.trace())));
             if (result.report() != null) {
-                Files.writeString(options.output().resolve("report.json"), serialize(json, result.report()));
+                write(options.output().resolve("report.json"), serialize(json, result.report()));
             }
             System.out.printf(
                     "LIVE %s, Chat calls=%d, actual tokens=%d, estimated tokens=%d, unknown calls=%d, reserved tokens=%d%n",
@@ -51,12 +66,31 @@ public final class LiveStudyRunner {
         }
     }
 
+    static StudyChatBudget budget(StudyExplorationMode mode, Consumer<StudyChatBudget.Artifact> artifacts) {
+        return mode == StudyExplorationMode.DYNAMIC
+                ? StudyChatBudget.liveDynamic(artifacts)
+                : StudyChatBudget.liveExperiment(artifacts);
+    }
+
     static void writeArtifact(Path directory, JsonMapper json, StudyChatBudget.Artifact artifact) {
-        Path output = directory.resolve(artifact.stage() + "-" + artifact.kind() + ".json");
+        boolean round = artifact.stage().startsWith("exploring-round-");
+        Path parent = round ? directory.resolve(artifact.stage()) : directory;
+        Path output = parent.resolve((round ? "" : artifact.stage() + "-") + artifact.kind() + ".json");
         try {
-            Files.writeString(output, serialize(json, artifact.content()), StandardOpenOption.CREATE_NEW);
+            Files.createDirectories(parent);
+            write(output, serialize(json, artifact.content()), StandardOpenOption.CREATE_NEW);
         } catch (IOException failure) {
             throw new UncheckedIOException("STUDY_ARTIFACT_WRITE_FAILED", failure);
+        }
+    }
+
+    private static void write(Path path, String content, StandardOpenOption... options) throws IOException {
+        // 中断任务仍需落盘诊断，写入结束后恢复调用线程原有的中断状态。
+        boolean interrupted = Thread.interrupted();
+        try {
+            Files.writeString(path, content, options);
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
         }
     }
 
@@ -86,14 +120,14 @@ public final class LiveStudyRunner {
             }
             String[] pair = arg.split("=", 2);
             if (pair.length != 2
-                    || !keys.contains(pair[0])
+                    || !(keys.contains(pair[0]) || pair[0].equals("--mode"))
                     || pair[1].isBlank()
                     || values.putIfAbsent(pair[0], pair[1]) != null) {
                 throw new IllegalArgumentException("INVALID_STUDY_RUNNER_ARGUMENT");
             }
         }
         if (!authorized) throw new IllegalArgumentException("AUTHORIZATION_REQUIRED: --authorize-online-cost");
-        if (!values.keySet().equals(keys)) throw new IllegalArgumentException("MISSING_STUDY_RUNNER_ARGUMENT");
+        if (!values.keySet().containsAll(keys)) throw new IllegalArgumentException("MISSING_STUDY_RUNNER_ARGUMENT");
         long user = Long.parseLong(values.get("--user-id"));
         long knowledgeBase = Long.parseLong(values.get("--knowledge-base-id"));
         String topic = values.get("--topic");
@@ -111,7 +145,9 @@ public final class LiveStudyRunner {
         if (!root.equals(output.getParent()) || !output.getFileName().toString().matches("wf-04[abcd]-live-.+")) {
             throw new IllegalArgumentException("INVALID_STUDY_RUNNER_OUTPUT");
         }
-        return new Options(new StudyRequest(user, knowledgeBase, topic, goal), output);
+        StudyExplorationMode mode = StudyExplorationMode.valueOf(
+                values.getOrDefault("--mode", "FIXED").toUpperCase(Locale.ROOT));
+        return new Options(new StudyRequest(user, knowledgeBase, topic, goal, mode), output);
     }
 
     record Options(StudyRequest request, Path output) {}

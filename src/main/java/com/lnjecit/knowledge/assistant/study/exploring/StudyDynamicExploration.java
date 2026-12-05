@@ -9,7 +9,6 @@ import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Stop
 import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyKnowledgeTools;
 import com.lnjecit.knowledge.assistant.study.model.Evidence;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
-import com.lnjecit.knowledge.assistant.study.model.ExplorationResult.DynamicSummary;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult.Status;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
@@ -71,7 +70,18 @@ public class StudyDynamicExploration {
         Prompt prompt = new Prompt(List.of(new SystemMessage(contract), new UserMessage(user)));
         ChatModel model = models.getIfAvailable();
         Result loop = model == null
-                ? new Result(Stop.MODEL_FAILURE, 0, 0, 0, 0, 0, List.of(), "MODEL_NOT_CONFIGURED", List.of(), false)
+                ? new Result(
+                        Stop.MODEL_FAILURE,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        List.of(),
+                        "MODEL_NOT_CONFIGURED",
+                        List.of(),
+                        false,
+                        List.of())
                 : new StudyExplorationLoop(model, tools)
                         .run(prompt, context, budget, Limits.defaults(), initial.queries(), injected, excluded);
         List<QueryRetrievalResult> allQueries = new ArrayList<>(initial.queries());
@@ -91,16 +101,12 @@ public class StudyDynamicExploration {
                 initial.snapshotHash(),
                 TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
                 initial.status() == Status.PARTIAL && status == Status.SUCCESS ? Status.PARTIAL : status,
-                new DynamicSummary(
-                        loop.reason(),
-                        loop.chatCallCount(),
-                        loop.toolRoundCount(),
-                        loop.toolCallCount(),
-                        loop.executedToolCount(),
-                        loop.failureType(),
+                StudyExplorationLoop.summary(
+                        loop,
+                        initial.evidence().stream().map(Evidence::id).toList(),
+                        evidence.stream().map(Evidence::id).toList(),
                         injected,
-                        List.copyOf(excluded),
-                        loop.visibleIds()));
+                        excluded));
     }
 
     private record Input(

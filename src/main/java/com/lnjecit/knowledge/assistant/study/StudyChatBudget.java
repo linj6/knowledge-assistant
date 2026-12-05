@@ -1,15 +1,19 @@
 package com.lnjecit.knowledge.assistant.study;
 
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
+import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.PlanningResult.TokenUsage;
 import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.metadata.EmptyUsage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -17,6 +21,7 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.tool.definition.ToolDefinition;
 
 /** 单次任务内顺序使用的 Chat 预算。 */
 public final class StudyChatBudget {
@@ -30,6 +35,15 @@ public final class StudyChatBudget {
     private final Consumer<Artifact> artifacts;
     private final List<Charge> charges = new ArrayList<>();
     private long remaining;
+    private ExplorationResult failedExploration;
+
+    public void recordFailedExploration(ExplorationResult result) {
+        failedExploration = result;
+    }
+
+    public ExplorationResult failedExploration() {
+        return failedExploration;
+    }
 
     public StudyChatBudget() {
         this(false, false, null);
@@ -45,6 +59,18 @@ public final class StudyChatBudget {
 
     public static StudyChatBudget liveDynamic() {
         return new StudyChatBudget(true, true, null);
+    }
+
+    public static StudyChatBudget liveDynamic(Consumer<Artifact> artifacts) {
+        return new StudyChatBudget(true, true, Objects.requireNonNull(artifacts));
+    }
+
+    private static String explorationRound(int sequence) {
+        return String.format(Locale.ROOT, "exploring-round-%03d", sequence);
+    }
+
+    public void explorationTools(int sequence, Supplier<?> content) {
+        if (artifacts != null) emit(explorationRound(sequence), "tools", content.get());
     }
 
     private StudyChatBudget(boolean live, boolean dynamic, Consumer<Artifact> artifacts) {
@@ -117,6 +143,65 @@ public final class StudyChatBudget {
 
     public record Response(String text, Charge usage, long remainingAfter) {}
 
+    public record MessageArtifact(
+            String type,
+            String text,
+            List<AssistantMessage.ToolCall> toolCalls,
+            List<ToolResponseMessage.ToolResponse> toolResponses,
+            String reasoningContent) {
+
+        static MessageArtifact from(Message message) {
+            return new MessageArtifact(
+                    message.getMessageType().getValue(),
+                    message.getText(),
+                    message instanceof AssistantMessage assistant ? assistant.getToolCalls() : List.of(),
+                    message instanceof ToolResponseMessage tool ? tool.getResponses() : List.of(),
+                    message.getMetadata().get("reasoningContent") instanceof String reasoning ? reasoning : null);
+        }
+    }
+
+    public record ExplorationRequest(
+            Request request,
+            List<MessageArtifact> messages,
+            List<ToolDefinitionArtifact> tools,
+            Double topP,
+            Boolean replayReasoningContent,
+            Integer candidates,
+            int configuredRequestLimit) {}
+
+    public record ToolDefinitionArtifact(String name, String description, String inputSchema) {
+        static ToolDefinitionArtifact from(ToolDefinition definition) {
+            return new ToolDefinitionArtifact(definition.name(), definition.description(), definition.inputSchema());
+        }
+    }
+
+    public record ExplorationResponse(Charge usage, long remainingAfter, List<OutputArtifact> outputs) {}
+
+    public record OutputArtifact(MessageArtifact message, String finishReason) {
+        static OutputArtifact from(Generation generation) {
+            return new OutputArtifact(
+                    generation.getOutput() == null ? null : MessageArtifact.from(generation.getOutput()),
+                    generation.getMetadata() == null
+                            ? null
+                            : generation.getMetadata().getFinishReason());
+        }
+    }
+
+    public record WorkflowFailure(
+            Stage stage, String error, List<String> causeTypes, long elapsedMillis, List<Charge> charges) {}
+
+    public void workflowFailure(Stage stage, String error, RuntimeException failure, long elapsedMillis) {
+        if (artifacts == null) return;
+        try {
+            emit(
+                    "workflow",
+                    "failure",
+                    new WorkflowFailure(stage, error, causeTypes(failure), elapsedMillis, charges()));
+        } catch (RuntimeException artifactFailure) {
+            failure.addSuppressed(artifactFailure);
+        }
+    }
+
     public record Violation(String rule, String path) {}
 
     public void diagnostic(String stage, Violation violation) {
@@ -161,6 +246,8 @@ public final class StudyChatBudget {
         List<String> evidence = List.copyOf(evidenceIds);
         int sequence =
                 (int) charges.stream().filter(charge -> charge.stage() == stage).count() + 1;
+        boolean exploration = stage == Stage.EXPLORING;
+        String artifactStage = exploration ? explorationRound(sequence) : call.promptVersion();
         ChatOptions options = prompt.getOptions();
         Long timeoutMillis = options instanceof OpenAiChatOptions openAi && openAi.getTimeout() != null
                 ? openAi.getTimeout().toMillis()
@@ -168,20 +255,33 @@ public final class StudyChatBudget {
         if (artifacts != null) {
             // 只保存重建 Chat 输入需要的字段，禁止序列化含凭据的 options。
             Integer retries = options instanceof OpenAiChatOptions openAi ? openAi.getMaxRetries() : null;
-            emit(
-                    call.promptVersion(),
-                    "request",
-                    new Request(
-                            call,
-                            prompt.getSystemMessage().getText(),
-                            prompt.getUserMessage().getText(),
-                            options.getTemperature(),
-                            timeoutMillis,
-                            retries,
-                            requestLimit,
-                            remaining(),
-                            evidenceIds,
-                            excludedIds));
+            Request input = new Request(
+                    call,
+                    prompt.getSystemMessage().getText(),
+                    prompt.getUserMessage().getText(),
+                    options.getTemperature(),
+                    timeoutMillis,
+                    retries,
+                    requestLimit,
+                    remaining(),
+                    evidenceIds,
+                    excludedIds);
+            Object content = input;
+            if (exploration && options instanceof OpenAiChatOptions openAi) {
+                content = new ExplorationRequest(
+                        input,
+                        prompt.getInstructions().stream()
+                                .map(MessageArtifact::from)
+                                .toList(),
+                        openAi.getToolCallbacks().stream()
+                                .map(callback -> ToolDefinitionArtifact.from(callback.getToolDefinition()))
+                                .toList(),
+                        openAi.getTopP(),
+                        openAi.getReplayReasoningContent(),
+                        openAi.getN(),
+                        exploringLimits().requestTokens());
+            }
+            emit(artifactStage, "request", content);
         }
         // 发起请求前预扣，收到响应后在业务解析前完成结算。
         remaining -= reserved;
@@ -190,10 +290,6 @@ public final class StudyChatBudget {
         try {
             response = request.get();
         } catch (RuntimeException failure) {
-            List<String> types = new ArrayList<>();
-            for (Throwable cause = failure; cause != null && types.size() < 16; cause = cause.getCause()) {
-                types.add(cause.getClass().getName());
-            }
             // 仅保留异常类型、耗时及预留额度。
             StudyModelCall failed = new StudyModelCall(
                     call.modelName(),
@@ -210,14 +306,18 @@ public final class StudyChatBudget {
                     reserved,
                     Source.UNKNOWN,
                     evidence,
-                    new Failure(List.copyOf(types), timeoutMillis));
+                    new Failure(causeTypes(failure), timeoutMillis));
             charges.add(charge);
-            emit(call.promptVersion(), "failure", new Response(null, charge, remaining()));
+            try {
+                emit(artifactStage, "failure", new Response(null, charge, remaining()));
+            } catch (RuntimeException artifactFailure) {
+                failure.addSuppressed(artifactFailure);
+            }
             throw failure;
         }
 
         long elapsed = elapsedMillis(started);
-        Generation generation = response == null ? null : response.getResult();
+        Generation generation = response == null || response.getResults().isEmpty() ? null : response.getResult();
         AssistantMessage output = generation == null ? null : generation.getOutput();
         String text = output == null ? null : output.getText();
         String finish = generation == null || generation.getMetadata() == null
@@ -255,8 +355,28 @@ public final class StudyChatBudget {
         remaining += reserved - tokens;
         Charge charge = new Charge(stage, sequence, completed, tokens, source, evidence, null);
         charges.add(charge);
-        emit(call.promptVersion(), "response", new Response(text, charge, remaining()));
+        if (artifacts != null) {
+            Object content = exploration
+                    ? new ExplorationResponse(
+                            charge,
+                            remaining(),
+                            response == null
+                                    ? List.of()
+                                    : response.getResults().stream()
+                                            .map(item -> item == null ? null : OutputArtifact.from(item))
+                                            .toList())
+                    : new Response(text, charge, remaining());
+            emit(artifactStage, "response", content);
+        }
         return new Invocation(response, text, completed);
+    }
+
+    private static List<String> causeTypes(Throwable failure) {
+        List<String> types = new ArrayList<>();
+        for (Throwable cause = failure; cause != null && types.size() < 16; cause = cause.getCause()) {
+            types.add(cause.getClass().getName());
+        }
+        return List.copyOf(types);
     }
 
     private static long elapsedMillis(long started) {

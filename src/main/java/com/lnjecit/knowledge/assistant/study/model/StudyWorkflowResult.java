@@ -26,6 +26,8 @@ public record StudyWorkflowResult(Status status, StudyReport report, Trace trace
         }
     }
 
+    public record EvidenceFlow(List<String> outliningIds, List<String> generatingIds, List<String> citedIds) {}
+
     public record Trace(
             UUID taskId,
             long elapsedMillis,
@@ -40,5 +42,6 @@ public record StudyWorkflowResult(Status status, StudyReport report, Trace trace
             PlanningResult planning,
             ExplorationResult exploration,
             OutlineResult outlining,
-            ValidationResult.Status validationStatus) {}
+            ValidationResult.Status validationStatus,
+            EvidenceFlow dynamicEvidenceFlow) {}
 }

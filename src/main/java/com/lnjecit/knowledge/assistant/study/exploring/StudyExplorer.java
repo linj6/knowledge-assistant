@@ -115,10 +115,35 @@ public class StudyExplorer {
                     snapshot.snapshotHash(),
                     elapsed(started),
                     initial.status(),
-                    new DynamicSummary(stop, 0, 0, 0, 0, null, List.of(), List.of(), List.of()));
+                    new DynamicSummary(
+                            stop,
+                            0,
+                            0,
+                            0,
+                            0,
+                            null,
+                            List.of(),
+                            List.of(),
+                            List.of(),
+                            0,
+                            initial.evidence().stream().map(Evidence::id).toList(),
+                            List.of(),
+                            List.of()));
         }
         ExplorationResult result = dynamicExploration.run(request, plan, initial, context, budget, started);
-        requireCurrent(context);
+        try {
+            requireCurrent(context);
+        } catch (RuntimeException failure) {
+            // 快照复核失败时，仅将已发生的探索诊断交给 Trace。
+            budget.recordFailedExploration(new ExplorationResult(
+                    List.of(),
+                    result.queries(),
+                    result.snapshotHash(),
+                    result.elapsedMillis(),
+                    Status.FAILED,
+                    result.dynamic()));
+            throw failure;
+        }
         return result;
     }
 

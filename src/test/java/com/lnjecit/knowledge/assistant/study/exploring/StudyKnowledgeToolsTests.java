@@ -210,6 +210,9 @@ class StudyKnowledgeToolsTests {
             Result result = run(StudyChatBudget.dynamic(), defaults);
             assertThat(result.reason()).isEqualTo(Stop.INVALID_TOOL_CALL);
             assertThat(result.toolRoundCount()).isZero();
+            assertThat(result.rounds().getFirst().tools())
+                    .extracting(StudyExplorationLoop.ToolExecution::status)
+                    .containsExactly("NOT_EXECUTED", "NOT_EXECUTED");
         }
         ToolCall second = tool("2", "searchKnowledge", "{\"query\":\"Other\"}");
         for (Limits limit : List.of(
@@ -266,6 +269,9 @@ class StudyKnowledgeToolsTests {
         verify(model).call(any(Prompt.class));
         verifyNoInteractions(documents);
         assertThat(budget.charges()).hasSize(1);
+        assertThat(budget.failedExploration().dynamic().rounds().getFirst().tools())
+                .extracting(StudyExplorationLoop.ToolExecution::status)
+                .containsExactly("FAILED", "NOT_EXECUTED");
     }
 
     @Test
@@ -325,6 +331,9 @@ class StudyKnowledgeToolsTests {
         assertThat(result.toolCallCount()).isEqualTo(1);
         assertThat(result.executedToolCount()).isEqualTo(1);
         assertThat(result.history()).hasSize(2);
+        assertThat(result.visibleIds()).isEmpty();
+        assertThat(result.rounds().getFirst().tools().getFirst().addedIds()).containsExactly("E1");
+        assertThat(result.rounds().getFirst().tools().getLast().failureType()).isEqualTo("TIME_LIMIT");
         assertThat(context.collector().evidence()).hasSize(1);
         ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
         verify(model).call(prompt.capture());
@@ -349,6 +358,11 @@ class StudyKnowledgeToolsTests {
         assertThat(result.chatCallCount()).isEqualTo(1);
         assertThat(result.executedToolCount()).isEqualTo(1);
         assertThat(budget.exploringAvailable()).isZero();
+        assertThat(result.visibleIds()).isEmpty();
+        StudyExplorationLoop.Round round = result.rounds().getFirst();
+        assertThat(round.tools().getFirst().returnedIds()).containsExactly("E1");
+        assertThat(round.chargeSequence()).isEqualTo(budget.charges().getFirst().sequence());
+        assertThat(round.remainingBefore() - round.remainingAfter()).isEqualTo(40000);
         verify(model).call(any(Prompt.class));
     }
 

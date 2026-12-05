@@ -2,6 +2,7 @@ package com.lnjecit.knowledge.assistant.study;
 
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Charge;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Round;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer.ExplorationException;
 import com.lnjecit.knowledge.assistant.study.generating.StudyReportGenerator;
@@ -13,6 +14,7 @@ import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyReport;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult;
+import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.EvidenceFlow;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Node;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Status;
@@ -25,10 +27,13 @@ import com.lnjecit.knowledge.assistant.study.validating.StudyReportValidator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
 public class StudyWorkflowService {
+    private static final Logger LOG = LoggerFactory.getLogger(StudyWorkflowService.class);
     private final StudyPlanner planner;
     private final StudyExplorer explorer;
     private final StudyOutliner outliner;
@@ -111,6 +116,9 @@ public class StudyWorkflowService {
                             || failure instanceof ExplorationException
                     ? failure.getMessage()
                     : failure.getClass().getSimpleName();
+            Stage failedStage = Stage.values()[context.nodes.size()];
+            if (failedStage == Stage.EXPLORING) context.exploration = budget.failedExploration();
+            budget.workflowFailure(failedStage, error, failure, (System.nanoTime() - context.nodeStarted) / 1_000_000);
             context.finish("FAILED", error);
             return context.result(Status.FAILED, null);
         }
@@ -139,7 +147,54 @@ public class StudyWorkflowService {
                     .toList();
             long now = System.nanoTime();
             nodes.add(new Node(stage, status, (now - nodeStarted) / 1_000_000, error, calls));
+            if (LOG.isDebugEnabled()
+                    && stage == Stage.EXPLORING
+                    && exploration != null
+                    && exploration.dynamic() != null) {
+                for (Round round : exploration.dynamic().rounds()) {
+                    Charge charge = calls.get(round.chargeSequence() - 1);
+                    LOG.debug(
+                            "taskId={} explorationRound={} elapsedMillis={} tokens={} source={}",
+                            taskId,
+                            round.chargeSequence(),
+                            charge.call().elapsedMillis(),
+                            charge.tokens(),
+                            charge.source());
+                    round.tools()
+                            .forEach(tool -> LOG.debug(
+                                    "taskId={} explorationRound={} tool={} status={} elapsedMillis={} error={}",
+                                    taskId,
+                                    round.chargeSequence(),
+                                    "NOT_EXECUTED".equals(tool.status()) ? null : tool.name(),
+                                    tool.status(),
+                                    tool.elapsedMillis(),
+                                    tool.failureType()));
+                }
+            }
             nodeStarted = now;
+        }
+
+        private EvidenceFlow evidenceFlow(StudyReport report) {
+            if (exploration == null || exploration.dynamic() == null) return null;
+            List<String> added = exploration.dynamic().addedEvidenceIds();
+            List<String> outlineIds = injectedDynamicIds(Stage.OUTLINING, added);
+            List<String> generationIds = injectedDynamicIds(Stage.GENERATING, added);
+            List<String> cited = report == null
+                    ? List.of()
+                    : report.sources().stream()
+                            .map(StudyReport.Source::evidenceId)
+                            .filter(added::contains)
+                            .toList();
+            return new EvidenceFlow(outlineIds, generationIds, cited);
+        }
+
+        private List<String> injectedDynamicIds(Stage stage, List<String> added) {
+            return budget.charges().stream()
+                    .filter(charge -> charge.stage() == stage)
+                    .flatMap(charge -> charge.evidenceIds().stream())
+                    .filter(added::contains)
+                    .distinct()
+                    .toList();
         }
 
         private StudyWorkflowResult result(Status status, StudyReport report) {
@@ -178,7 +233,8 @@ public class StudyWorkflowService {
                             planning,
                             exploration,
                             outlining,
-                            validation));
+                            validation,
+                            evidenceFlow(report)));
         }
     }
 }

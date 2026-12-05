@@ -8,6 +8,9 @@ import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
 import com.lnjecit.knowledge.assistant.study.StudyQuery;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer.ExplorationException;
 import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyKnowledgeTools;
+import com.lnjecit.knowledge.assistant.study.model.Evidence;
+import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
+import com.lnjecit.knowledge.assistant.study.model.ExplorationResult.DynamicSummary;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
@@ -130,6 +133,26 @@ public final class StudyExplorationLoop {
         CANCELLED
     }
 
+    public record Round(int chargeSequence, long remainingBefore, long remainingAfter, List<ToolExecution> tools) {}
+
+    public record ToolExecution(
+            String id,
+            String name,
+            String status,
+            long elapsedMillis,
+            boolean accessedService,
+            List<String> obtainedIds,
+            List<String> addedIds,
+            List<String> returnedIds,
+            List<String> repeatedIds,
+            List<String> excludedIds,
+            Integer retrievalIndex,
+            Integer page,
+            Integer documentCount,
+            String failureType) {}
+
+    private record ToolArtifact(ToolCall call, ToolExecution execution, String response) {}
+
     public record Result(
             Stop reason,
             int chatCallCount,
@@ -140,7 +163,8 @@ public final class StudyExplorationLoop {
             List<Message> history,
             String failureType,
             List<String> visibleIds,
-            boolean toolFailure) {}
+            boolean toolFailure,
+            List<Round> rounds) {}
 
     public Result run(
             Prompt initial,
@@ -159,9 +183,9 @@ public final class StudyExplorationLoop {
             List<QueryRetrievalResult> initialRetrievals,
             List<String> injected,
             List<String> excluded) {
-        Run run = new Run(context, limits, initial.getInstructions(), nanoTime, budget);
+        Run run = new Run(context, limits, initial.getInstructions(), nanoTime, budget, initialRetrievals.size());
         run.visible.addAll(injected);
-        run.initialExcluded = excluded;
+        run.excluded.addAll(excluded);
         for (QueryRetrievalResult retrieval : initialRetrievals) {
             RetrievalStatus status = retrieval.diagnostics().status();
             if (status == RetrievalStatus.SUCCESS || status == RetrievalStatus.EMPTY_RESULT) {
@@ -185,6 +209,16 @@ public final class StudyExplorationLoop {
                     run.attempts,
                     run.executed(),
                     failure.getClass().getName());
+            List<QueryRetrievalResult> diagnostics = new ArrayList<>(initialRetrievals);
+            diagnostics.addAll(context.dynamicRetrievals());
+            Result result = run.result(reason, failure);
+            budget.recordFailedExploration(new ExplorationResult(
+                    List.of(),
+                    diagnostics,
+                    context.snapshot().snapshotHash(),
+                    result.elapsedMillis(),
+                    ExplorationResult.Status.FAILED,
+                    summary(result, run.initialIds, evidenceIds(context), injected, excluded)));
             throw failure;
         }
     }
@@ -233,12 +267,16 @@ public final class StudyExplorationLoop {
                             run.history,
                             requestOptions.mutate().timeout(remainingTime).build())
                     : estimatedRequest;
+            long remainingBefore = budget.remaining();
+            int callsBefore = run.chats;
             try {
                 response = ModelCallCancellation.duringModelCall(() -> budget.invoke(
                                 Stage.EXPLORING,
                                 pending,
                                 List.copyOf(run.visible),
-                                run.chats == 0 ? run.initialExcluded : List.of(),
+                                run.excluded.stream()
+                                        .filter(id -> !run.visible.contains(id))
+                                        .toList(),
                                 available,
                                 request,
                                 () -> {
@@ -250,40 +288,77 @@ public final class StudyExplorationLoop {
             } catch (RuntimeException failure) {
                 propagateFatal(failure);
                 return run.result(Stop.MODEL_FAILURE, failure);
+            } finally {
+                if (run.chats > callsBefore) {
+                    run.modelRounds.add(new Round(run.chats, remainingBefore, budget.remaining(), List.of()));
+                }
             }
-            run.checkpoint();
             if (response == null
                     || response.getResults().size() != 1
                     || response.getResult().getOutput() == null) {
+                run.checkpoint();
                 return run.result(Stop.FRAMEWORK_FAILURE, null);
             }
             AssistantMessage output = response.getResult().getOutput();
             if (!output.hasToolCalls()) {
+                run.checkpoint();
                 run.history = new ArrayList<>(run.history);
                 run.history.add(output);
                 return run.result(Stop.MODEL_FINISHED, null);
             }
-            Stop rejected = run.validate(output.getToolCalls());
-            if (rejected != null) return run.result(rejected, null);
-            run.checkpoint();
-            run.rounds++;
-            run.callsRemaining = output.getToolCalls().size();
-            run.responseRemaining = budget.toolBatchResponseLimit();
-            run.batchVisible.clear();
+            run.batch = output.getToolCalls();
+            run.toolArtifacts.clear();
+            Stop stopped = Stop.FRAMEWORK_FAILURE;
+            RuntimeException frameworkFailure = null;
+            RuntimeException propagated = null;
             try {
-                if ((long) run.callsRemaining * MINIMUM_RESPONSE_TOKENS > run.responseRemaining) {
-                    return run.result(Stop.FRAMEWORK_FAILURE, null);
-                }
-                run.history = MANAGER.executeToolCalls(new Prompt(run.history, executionOptions), response)
-                        .conversationHistory();
-                run.visible.addAll(run.batchVisible);
+                run.checkpoint();
+                stopped = executeBatch(response, executionOptions, budget, run);
             } catch (TimeLimit stop) {
+                stopped = Stop.TIME_LIMIT;
+                propagated = stop;
                 throw stop;
             } catch (RuntimeException failure) {
-                propagateFatal(failure);
-                return run.result(Stop.FRAMEWORK_FAILURE, failure);
+                try {
+                    propagateFatal(failure);
+                } catch (RuntimeException fatal) {
+                    stopped = fatal instanceof CancellationException
+                                    || Thread.currentThread().isInterrupted()
+                            ? Stop.CANCELLED
+                            : Stop.FATAL_ERROR;
+                    propagated = fatal;
+                    throw fatal;
+                }
+                frameworkFailure = failure;
+                stopped = Stop.FRAMEWORK_FAILURE;
+            } finally {
+                try {
+                    run.finishBatch(budget, stopped);
+                } catch (RuntimeException artifactFailure) {
+                    if (propagated == null) throw artifactFailure;
+                    propagated.addSuppressed(artifactFailure);
+                }
             }
+            if (stopped != null) return run.result(stopped, frameworkFailure);
         }
+    }
+
+    private Stop executeBatch(ChatResponse response, OpenAiChatOptions options, StudyChatBudget budget, Run run) {
+        Stop rejected = run.validate(run.batch);
+        if (rejected != null) return rejected;
+        run.callsRemaining = run.batch.size();
+        run.responseRemaining = budget.toolBatchResponseLimit();
+        run.batchVisible.clear();
+        if ((long) run.callsRemaining * MINIMUM_RESPONSE_TOKENS > run.responseRemaining) {
+            return Stop.FRAMEWORK_FAILURE;
+        }
+        run.rounds++;
+        run.history = MANAGER.executeToolCalls(new Prompt(run.history, options), response)
+                .conversationHistory();
+        run.visible.addAll(run.batchVisible);
+        run.toolArtifacts.forEach(
+                artifact -> run.excluded.addAll(artifact.execution().excludedIds()));
+        return null;
     }
 
     static long estimate(Prompt request, List<ToolCallback> callbacks) {
@@ -356,16 +431,24 @@ public final class StudyExplorationLoop {
         private int callsRemaining;
         private final Set<String> visible = new LinkedHashSet<>();
         private final Set<String> batchVisible = new LinkedHashSet<>();
-        private List<String> initialExcluded = List.of();
+        private final Set<String> excluded = new LinkedHashSet<>();
         private List<String> submitted = List.of();
         private boolean toolFailure;
+        private final List<Round> modelRounds = new ArrayList<>();
+        private final List<ToolArtifact> toolArtifacts = new ArrayList<>();
+        private List<ToolCall> batch = List.of();
+        private final List<String> initialIds;
+        private final int initialQueryCount;
 
         private Run(
                 ExplorationContext context,
                 Limits limits,
                 List<Message> history,
                 LongSupplier nanoTime,
-                StudyChatBudget budget) {
+                StudyChatBudget budget,
+                int initialQueryCount) {
+            this.initialIds = evidenceIds(context);
+            this.initialQueryCount = initialQueryCount;
             this.responseLimit = budget.toolResponseLimit();
             this.context = context;
             this.limits = limits;
@@ -390,7 +473,42 @@ public final class StudyExplorationLoop {
                     List.copyOf(history),
                     failure == null ? null : failure.getClass().getName(),
                     submitted,
-                    toolFailure);
+                    toolFailure,
+                    List.copyOf(modelRounds));
+        }
+
+        private void finishBatch(StudyChatBudget budget, Stop stopped) {
+            for (int i = toolArtifacts.size(); i < batch.size(); i++) {
+                ToolCall call = batch.get(i);
+                toolArtifacts.add(new ToolArtifact(
+                        call,
+                        new ToolExecution(
+                                call == null ? null : call.id(),
+                                call == null ? null : call.name(),
+                                "NOT_EXECUTED",
+                                0,
+                                false,
+                                List.of(),
+                                List.of(),
+                                List.of(),
+                                List.of(),
+                                List.of(),
+                                null,
+                                null,
+                                null,
+                                stopped == null ? Stop.FRAMEWORK_FAILURE.name() : stopped.name()),
+                        null));
+            }
+            Round before = modelRounds.getLast();
+            modelRounds.set(
+                    modelRounds.size() - 1,
+                    new Round(
+                            before.chargeSequence(),
+                            before.remainingBefore(),
+                            before.remainingAfter(),
+                            toolArtifacts.stream().map(ToolArtifact::execution).toList()));
+            budget.explorationTools(chats, () -> List.copyOf(toolArtifacts));
+            toolArtifacts.clear();
         }
 
         private void checkpoint() {
@@ -448,21 +566,73 @@ public final class StudyExplorationLoop {
                 public String call(String arguments, ToolContext toolContext) {
                     checkpoint();
                     String name = getToolDefinition().name();
+                    ToolCall call = batch.get(toolArtifacts.size());
+                    int executedBefore = executed();
+                    int retrievalsBefore = context.dynamicRetrievals().size();
+                    List<String> idsBefore = evidenceIds(context);
+                    long toolStarted = nanoTime.getAsLong();
+                    String raw = null;
+                    String bounded = null;
+                    String failureType = null;
                     attempts++;
-                    counts.merge(name, 1, Integer::sum);
-                    Key key = key(name, JSON.readTree(arguments));
-                    String result;
-                    if (key == null) {
-                        result = "{\"status\":\"INVALID_ARGUMENT\"}";
-                    } else if (completed.contains(key)) {
-                        result = "{\"status\":\"DUPLICATE_CALL\"}";
-                    } else {
-                        result = delegate.call(arguments, toolContext);
-                        String status = JSON.readTree(result).path("status").asString();
-                        if ("SUCCESS".equals(status) || "EMPTY_RESULT".equals(status)) completed.add(key);
+                    try {
+                        counts.merge(name, 1, Integer::sum);
+                        Key key = key(name, JSON.readTree(arguments));
+                        if (key == null) {
+                            raw = "{\"status\":\"INVALID_ARGUMENT\"}";
+                        } else if (completed.contains(key)) {
+                            raw = "{\"status\":\"DUPLICATE_CALL\"}";
+                        } else {
+                            raw = delegate.call(arguments, toolContext);
+                            String status = JSON.readTree(raw).path("status").asString();
+                            if ("SUCCESS".equals(status) || "EMPTY_RESULT".equals(status)) completed.add(key);
+                        }
+                        checkpoint();
+                        bounded = boundResponse(raw);
+                        return bounded;
+                    } catch (RuntimeException failure) {
+                        failureType = failure.getClass().getSimpleName();
+                        throw failure;
+                    } finally {
+                        JsonNode original = raw == null ? JSON.createObjectNode() : JSON.readTree(raw);
+                        JsonNode returned = bounded == null ? JSON.createObjectNode() : JSON.readTree(bounded);
+                        toolArtifacts.add(new ToolArtifact(
+                                call,
+                                new ToolExecution(
+                                        call.id(),
+                                        name,
+                                        failureType == null
+                                                ? original.path("status").asString()
+                                                : "FAILED",
+                                        (nanoTime.getAsLong() - toolStarted) / 1_000_000,
+                                        executed() > executedBefore,
+                                        itemIds(original),
+                                        evidenceIds(context).stream()
+                                                .filter(id -> !idsBefore.contains(id))
+                                                .toList(),
+                                        itemIds(returned),
+                                        ids(returned.path("previouslyProvidedEvidenceIds")),
+                                        ids(returned.path("budgetExcludedEvidenceIds")),
+                                        context.dynamicRetrievals().size() > retrievalsBefore
+                                                ? initialQueryCount + retrievalsBefore
+                                                : null,
+                                        original.path("page").isNumber()
+                                                ? original.path("page").intValue()
+                                                : null,
+                                        LIST.equals(name)
+                                                ? original.path("items").size()
+                                                : null,
+                                        failureType == null
+                                                        && ("FAILED"
+                                                                        .equals(original.path("status")
+                                                                                .asString())
+                                                                || "TIMEOUT"
+                                                                        .equals(original.path("status")
+                                                                                .asString()))
+                                                ? original.path("status").asString()
+                                                : failureType),
+                                bounded));
                     }
-                    checkpoint();
-                    return boundResponse(result);
                 }
             };
         }
@@ -534,6 +704,42 @@ public final class StudyExplorationLoop {
         private static long size(ObjectNode node) {
             return tokens(JSON.writeValueAsString(node));
         }
+    }
+
+    static DynamicSummary summary(
+            Result result, List<String> initialIds, List<String> allIds, List<String> injected, List<String> excluded) {
+        return new DynamicSummary(
+                result.reason(),
+                result.chatCallCount(),
+                result.toolRoundCount(),
+                result.toolCallCount(),
+                result.executedToolCount(),
+                result.failureType(),
+                injected,
+                List.copyOf(excluded),
+                result.visibleIds(),
+                result.elapsedMillis(),
+                initialIds,
+                allIds.stream().filter(id -> !initialIds.contains(id)).toList(),
+                result.rounds());
+    }
+
+    private static List<String> evidenceIds(ExplorationContext context) {
+        return context.collector().evidence().stream().map(Evidence::id).toList();
+    }
+
+    private static List<String> itemIds(JsonNode response) {
+        List<String> ids = new ArrayList<>();
+        response.path("items").forEach(item -> {
+            if (item.has("evidenceId")) ids.add(item.path("evidenceId").asString());
+        });
+        return List.copyOf(ids);
+    }
+
+    private static List<String> ids(JsonNode array) {
+        List<String> ids = new ArrayList<>();
+        array.forEach(item -> ids.add(item.asString()));
+        return List.copyOf(ids);
     }
 
     private static Key key(String name, JsonNode args) {

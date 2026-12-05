@@ -301,8 +301,12 @@ class StudySynthesisTests {
         for (JsonNode item : input.path("evidence"))
             injected.add(item.path("id").asString());
         assertThat(injected).hasSize(41);
+        JsonNode outliningNode = trace.path("nodes").path(2);
+        // P4.2 的旧归档使用单个 chat 字段，后续归档使用 chatCalls。
+        JsonNode outliningCharge =
+                outliningNode.has("chatCalls") ? outliningNode.path("chatCalls").path(0) : outliningNode.path("chat");
         assertThat(request.path("injectedEvidenceIds"))
-                .isEqualTo(trace.path("nodes").get(2).path("chatCalls").get(0).path("evidenceIds"))
+                .isEqualTo(outliningCharge.path("evidenceIds"))
                 .isEqualTo(json.valueToTree(injected));
         assertThat(response.path("usage").path("call").path("finishReason").asString())
                 .isEqualToIgnoringCase("STOP");
@@ -645,6 +649,11 @@ class StudySynthesisTests {
                 .extracting(QueryRetrievalResult::query)
                 .containsExactly("index", "update", "lookup");
         assertThat(result.trace().exploration().dynamic().stop()).isEqualTo(Stop.MODEL_FAILURE);
+        assertThat(result.trace().exploration().dynamic().addedEvidenceIds()).containsExactly("E1");
+        assertThat(result.trace().exploration().dynamic().visibleIds()).containsExactly("E1");
+        assertThat(result.trace().dynamicEvidenceFlow().outliningIds()).containsExactly("E1");
+        assertThat(result.trace().dynamicEvidenceFlow().generatingIds()).containsExactly("E1");
+        assertThat(result.trace().dynamicEvidenceFlow().citedIds()).containsExactly("E1");
         assertThat(result.trace().nodes().get(3).chatCalls().getFirst().evidenceIds())
                 .containsExactly("E1");
         assertThat(result.trace().remainingChatTokens())
