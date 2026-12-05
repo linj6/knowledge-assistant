@@ -18,7 +18,9 @@ import com.lnjecit.knowledge.assistant.retrieval.fusion.RrfFusionService;
 import com.lnjecit.knowledge.assistant.retrieval.keyword.KeywordChunkRepository;
 import com.lnjecit.knowledge.assistant.retrieval.keyword.KeywordRetriever;
 import com.lnjecit.knowledge.assistant.retrieval.keyword.KeywordSearchRepository;
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics.Failure;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import com.lnjecit.knowledge.assistant.retrieval.rerank.RerankService;
@@ -212,13 +214,9 @@ class RetrievalServiceIT extends ElasticsearchIT {
                         .pauseContainerCmd(postgres.getContainerId())
                         .exec();
                 try {
-                    List<com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult> failed =
-                            service.search(601L, "body", ALL, parameters);
+                    List<RetrievalResult> failed = service.search(601L, "body", ALL, parameters);
                     assertThat(failed).allSatisfy(result -> {
-                        RetrievalServiceTests.failed(
-                                result,
-                                com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics.Failure
-                                        .SNAPSHOT_READ_FAILED);
+                        RetrievalServiceTests.failed(result, Failure.SNAPSHOT_READ_FAILED);
                         assertThat(result.diagnostics().stages()).isEmpty();
                     });
                 } finally {
@@ -234,14 +232,14 @@ class RetrievalServiceIT extends ElasticsearchIT {
                         .pauseContainerCmd(elasticsearch.getContainerId())
                         .exec();
                 try {
-                    List<com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult> failed =
-                            service.search(601L, "body", ALL, parameters);
+                    List<RetrievalResult> failed = service.search(601L, "body", ALL, parameters);
                     assertThat(failed.getFirst().diagnostics().status()).isEqualTo(RetrievalStatus.SUCCESS);
                     for (int i = 1; i < 4; i++) {
-                        RetrievalServiceTests.failed(
-                                failed.get(i),
-                                com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics.Failure
-                                        .BM25_FAILED);
+                        RetrievalResult result = failed.get(i);
+                        // 暂停容器后，客户端可能报告请求超时或普通 BM25 通信失败。
+                        Failure error = result.diagnostics().error();
+                        assertThat(error).isIn(Failure.TIMEOUT, Failure.BM25_FAILED);
+                        RetrievalServiceTests.failed(result, error);
                         assertThat(failed.get(i)
                                         .diagnostics()
                                         .stages()
