@@ -20,7 +20,7 @@ Knowledge Assistant 是一个基于 Java / Spring AI 的个人知识库与 RAG �
 - **索引按版本发布**。Worker 构建并校验 PostgreSQL 与 Elasticsearch 的数据，检索以 PostgreSQL 当前发布版本为边界。
 - **引用可回查**。后端校验引用与本次上下文的对应关系，界面可按文档、索引版本和 Chunk 查看证据。
 - **轮次可追踪**。同一会话内用轮次 ID 幂等提交，轮询读取持久化结果，服务启动时收敛遗留的处理中状态。
-- **专题学习**。后端按 Planning、Exploring、Outlining、Generating、Validating 五个节点执行固定 Workflow，通过独立 LIVE Runner 完成真实业务验证。
+- **专题学习**。后端按 Planning、Exploring、Outlining、Generating、Validating 五个节点执行 Workflow，默认 FIXED，显式选择 DYNAMIC 时可调用受控本地知识工具。
 - **评估可复算**。M4 冻结检索候选、Gold 与人工标注，记录离线指标和独立的 LIVE 联调结果。
 
 ## 快速启动
@@ -44,6 +44,7 @@ Knowledge Assistant 是一个基于 Java / Spring AI 的个人知识库与 RAG �
 | [代码风格与验证](docs/code-style.md) | 格式化、变更验证和提交规则 |
 | [Java 包结构](docs/package-structure.md) | 模块职责、类的归属和依赖 |
 | [历史资料](docs/archive/README.md) | 开发过程与阶段验证记录 |
+| [P4.3 实施与验收](docs/archive/p4.3/p4.3-implementation.md) | 受控动态探索、工具验证和工程回归 |
 | [P4.2 实施与验收](docs/archive/p4.2/p4.2-implementation.md) | 固定专题学习 Workflow、LIVE 验收和工程回归 |
 | [P2.6 实施与验收](docs/archive/p2.6/p2.6-implementation.md) | 本地 Git 导入实施与 GIT-04 验收记录 |
 
@@ -53,4 +54,4 @@ Windows Docker Desktop 下的独立空引擎已通过冷部署验收，初始镜
 
 完整导入与问答需要模型配置。在线模型默认关闭，须显式授权，真实请求可能计费。首次构建需为镜像、缓存及持久化卷预留资源，实测耗时和资源用量见 [Windows 一键部署](docs/getting-started.md#windows-一键部署)。MinIO 固定镜像的获取、校验和导入流程见[镜像交付说明](infra/minio/README.md)。
 
-对话历史限于单个会话。手动维护的长期记忆可在同一账号的多轮会话间复用。固定专题学习 Workflow 可由后端服务与 LIVE Runner 执行，当前没有对应的 HTTP 或 UI 入口。Agent、MCP、Skills 和 Harness 尚未实现。评估工作台的 HTTP 路由在当前安全配置中禁用。
+对话历史限于单个会话。手动维护的长期记忆可在同一账号的多轮会话间复用。专题学习 Workflow 可由后端服务与 LIVE Runner 执行，当前没有对应的 HTTP 或 UI 入口。Agent、MCP、Skills 和 Harness 尚未实现。评估工作台的 HTTP 路由在当前安全配置中禁用。

@@ -6,4 +6,6 @@ V1 归档保存研发期间的产品规格、架构决策、工程验证、运�
 
 M4 的九份评估数据位于 [docs/evaluation](../evaluation/)，公开说明见 [M4 评估](../evaluation.md)。M5-03 的验收记录见 [M5-03 最终工程验收](v1-development/engineering/m5-03-final-validation.md)。
 
+[P4.3 受控动态探索实施与验收](p4.3/p4.3-implementation.md)记录三个本地工具、动态证据流转、真实实验及工程回归。
+
 [P4.2 固定专题学习 Workflow 实施与验收](p4.2/p4.2-implementation.md)记录五节点实现、四轮真实实验和阶段回归。

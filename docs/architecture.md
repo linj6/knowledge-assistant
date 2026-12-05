@@ -9,7 +9,7 @@
 | `retrieval`、`rag` | 发布快照、策略编排、上下文构建、生成与引用校验 |
 | `conversation` | 会话归属、消息持久化、历史选择、轮次调度与取消 |
 | `memory` | 账号级记忆管理、按问题召回、注入快照协议 |
-| `study` | 固定专题学习 Workflow、证据汇聚、结构化大纲和报告、引用校验 |
+| `study` | 专题学习 Workflow、受控动态探索、证据汇聚、结构化大纲和报告、引用校验 |
 | `evaluation`、`infrastructure` | 评估数据与运行归档，以及数据库、对象存储、模型和 Web 基础设施适配 |
 
 [Java 源码](../src/main/java/com/lnjecit/knowledge/assistant) · [Flyway 迁移](../src/main/resources/db/migration)
@@ -59,11 +59,11 @@ flowchart TD
 
 RAG 层采集 Query、Retrieval、Context、Generation、Validation 和 Overall 六阶段。Conversation 层在轮次受理时解析请求配置，终态落库后独立尝试写入 Trace。Flyway V16 新增以助手消息为主键的 JSONB 快照表。回查先校验会话与知识库归属，再按会话和助手消息读取；旧数据无需补填。Trace 写入失败保持问答终态，故障或短暂写入窗口可能出现无快照的终态消息。
 
-## 固定专题学习 Workflow
+## 专题学习 Workflow
 
 `StudyWorkflowService` 以任务为单位串联 Planning → Exploring → Outlining → Generating → Validating。Planning 校验知识库归属后生成学习计划。Exploring 再校验归属，复用发布快照检索并给原始 Chunk 分配稳定的任务内 Evidence ID。Outlining 和 Generating 分别读取本次实际注入的原始证据。Validating 验证生成内容的结构和引用，引用可跨子主题共享，来源元数据由 Java 从实际证据解析。
 
-任务 Context 保存已完成结果、Chat 预算及 Trace。常规路径调用 Chat 三次，Exploring 使用所选检索策略，Validating 在本地运行。空证据、模型失败或非法输出会结束流程，未执行节点标记为 `SKIPPED`。部分有效报告可交付。Task Trace 记录节点状态、模型用量和证据流转，随服务结果返回。测试侧 LIVE Runner 在显式授权后使用独立实验预算，将脱敏请求、原始输出、诊断及报告保存到本地目录。当前入口为 Java 服务及命令行 Runner。[P4.2 实施与验收](archive/p4.2/p4.2-implementation.md)
+任务 Context 保存已完成结果、Chat 预算及 Trace。默认 FIXED 路径通常调用 Chat 三次。DYNAMIC 在初始检索后于 Exploring 节点追加受控 Chat 和三个本地知识工具，沿用任务发布快照和证据编号。Validating 在本地运行。空证据、模型失败或非法输出会结束流程，未执行节点标记为 `SKIPPED`。部分有效报告可交付。Task Trace 记录节点状态、模型用量和证据流转，随服务结果返回。测试侧 LIVE Runner 在显式授权后使用独立实验预算，将脱敏请求、原始输出、诊断及报告保存到本地目录。当前入口为 Java 服务及命令行 Runner。[P4.2 实施与验收](archive/p4.2/p4.2-implementation.md) · [P4.3 实施与验收](archive/p4.3/p4.3-implementation.md)
 
 ## 长期记忆
 

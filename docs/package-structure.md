@@ -12,7 +12,7 @@
 | `ingestion` | 文件上传与异步导入。按 `upload`、`task`、`parser`、`chunk`、`embedding`、`indexing`、`verification`、`publish` 等功能组织。 |
 | `retrieval` | 在发布快照限定的范围内检索，按 `snapshot`、`embedding`、`vector`、`keyword`、`fusion`、`rerank` 组织，由 `RetrievalService` 编排。 |
 | `rag` | 问答编排，按 `rewrite`、`context`、`generation`、`validation` 组织查询改写、上下文选取、生成及引用校验。 |
-| `study` | 专题学习任务编排，按 `planning`、`exploring`、`outlining`、`generating`、`validating` 组织节点，跨节点的请求、结果和证据位于 `model`。 |
+| `study` | 专题学习任务编排，按 `planning`、`exploring`、`outlining`、`generating`、`validating` 组织节点，跨节点的请求、结果和证据位于 `model`，动态探索的本地知识工具位于 `exploring.tool`。 |
 | `conversation` | 会话及消息持久化、历史读取和轮次提交、执行与取消，由轮次服务调用 RAG。 |
 | `evaluation` | 评估数据加载、指标计算、运行结果及人工评审记录，包含 `dataset`、`metrics`、`store` 和评估 HTTP 入口等。 |
 | `infrastructure` | 共享技术实现，包括模型适配与配置、Elasticsearch、MinIO、数据库类型处理、日志脱敏及 Web 安全与通用 Web 配置。 |
