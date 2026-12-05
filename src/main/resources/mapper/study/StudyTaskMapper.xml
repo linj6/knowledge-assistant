@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lnjecit.knowledge.assistant.study.mapper.StudyTaskMapper">
+    <resultMap id="studyTask" type="com.lnjecit.knowledge.assistant.study.entity.StudyTask" autoMapping="true">
+        <id property="id" column="id"/>
+        <result property="progress" column="progress"
+                typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+    </resultMap>
+
+    <sql id="activeStatuses">('PENDING', 'RUNNING', 'CANCEL_REQUESTED')</sql>
+    <sql id="terminalStatuses">('SUCCESS', 'PARTIAL', 'INSUFFICIENT_EVIDENCE', 'FAILED', 'CANCELLED')</sql>
+
+    <select id="selectOwned" resultMap="studyTask">
+        SELECT * FROM study_task WHERE id = #{id} AND owner_user_id = #{ownerUserId}
+    </select>
+
+    <select id="existsActiveByOwner" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM study_task WHERE owner_user_id = #{ownerUserId}
+            AND status IN <include refid="activeStatuses"/>
+        )
+    </select>
+
+    <select id="existsActiveByKnowledgeBase" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM study_task WHERE knowledge_base_id = #{knowledgeBaseId}
+            AND status IN <include refid="activeStatuses"/>
+        )
+    </select>
+
+    <sql id="historyFilters">
+        WHERE owner_user_id = #{ownerUserId}
+        <if test="keyword != null and !keyword.isBlank()">
+            AND strpos(lower(topic), lower(#{keyword})) > 0
+        </if>
+        <if test="knowledgeBaseId != null">AND knowledge_base_id = #{knowledgeBaseId}</if>
+        <if test="status != null">AND status = #{status}</if>
+    </sql>
+
+    <select id="selectHistory" resultMap="studyTask">
+        SELECT * FROM study_task
+        <include refid="historyFilters"/>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countHistory" resultType="long">
+        SELECT COUNT(*) FROM study_task
+        <include refid="historyFilters"/>
+    </select>
+
+    <update id="startPending">
+        UPDATE study_task
+        SET status = 'RUNNING', started_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND status = 'PENDING'
+    </update>
+
+    <!-- 将活动状态检查与写入放在同一条 SQL 中，防止并发写入覆盖终态。 -->
+    <update id="updateActiveProgress">
+        UPDATE study_task
+        SET current_stage = #{stage},
+            progress = #{progress,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND status IN <include refid="activeStatuses"/>
+    </update>
+
+    <update id="finishActive">
+        UPDATE study_task
+        SET status = #{status,jdbcType=VARCHAR}, error_code = #{errorCode}, error_message = #{errorMessage},
+            completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND status IN <include refid="activeStatuses"/>
+          AND #{status,jdbcType=VARCHAR} IN <include refid="terminalStatuses"/>
+    </update>
+
+    <delete id="deleteOwnedTerminal">
+        DELETE FROM study_task
+        WHERE id = #{id} AND owner_user_id = #{ownerUserId} AND status IN <include refid="terminalStatuses"/>
+    </delete>
+</mapper>
