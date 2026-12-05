@@ -5,13 +5,14 @@ import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics.Failure;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
+import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Invocation;
 import com.lnjecit.knowledge.assistant.study.model.Evidence;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
-import com.lnjecit.knowledge.assistant.study.model.PlanningResult.TokenUsage;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
 import com.lnjecit.knowledge.assistant.study.model.StudyOutline;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
+import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -20,11 +21,7 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.metadata.EmptyUsage;
-import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatModel;
@@ -41,7 +38,6 @@ import tools.jackson.databind.type.LogicalType;
 
 @Component
 public class StudySynthesisModel {
-    private static final int REQUEST_BUDGET = 24000;
     private static final double TEMPERATURE = 0.1;
     private final ObjectProvider<ChatModel> models;
     private final TokenEstimator estimator = new TokenEstimator(64);
@@ -85,19 +81,22 @@ public class StudySynthesisModel {
             StudyOutline outline,
             Set<String> preferred,
             Class<T> outputType) {
+        StudyChatBudget budget = new StudyChatBudget();
         return call(
+                outline == null ? Stage.OUTLINING : Stage.GENERATING,
                 version,
                 contract,
-                new StudyChatBudget.Limits(REQUEST_BUDGET, maxOutput),
+                new StudyChatBudget.Limits(budget.outliningLimits().requestTokens(), maxOutput),
                 plan,
                 exploration,
                 outline,
                 preferred,
                 outputType,
-                new StudyChatBudget());
+                budget);
     }
 
     public <T> Result<T> call(
+            Stage stage,
             String version,
             String contract,
             StudyChatBudget.Limits limits,
@@ -132,7 +131,7 @@ public class StudySynthesisModel {
             }
         }
 
-        ChatResponse response;
+        Invocation invocation;
         ChatOptions options;
         List<String> evidenceIds = selected.stream().map(Evidence::id).toList();
         Set<String> selectedIds = StudyCoverage.evidenceIds(selected);
@@ -158,8 +157,8 @@ public class StudySynthesisModel {
             ModelCallCancellation.checkpoint();
             StudyModelCall pending =
                     new StudyModelCall(options.getModel(), version, null, null, 0, estimated, maxOutput);
-            response = ModelCallCancellation.duringModelCall(() ->
-                    budget.invoke(pending, evidenceIds, excludedIds, requestBudget, prompt, () -> model.call(prompt)));
+            invocation = ModelCallCancellation.duringModelCall(() -> budget.invoke(
+                    stage, pending, evidenceIds, excludedIds, requestBudget, prompt, () -> model.call(prompt)));
         } catch (SynthesisException failure) {
             throw failure;
         } catch (RuntimeException failure) {
@@ -169,26 +168,9 @@ public class StudySynthesisModel {
                     "MODEL_" + ModelFailures.classify(failure).name());
         }
 
-        Generation generation = response == null ? null : response.getResult();
-        String finish = generation == null || generation.getMetadata() == null
-                ? null
-                : generation.getMetadata().getFinishReason();
-        String text = generation == null || generation.getOutput() == null
-                ? null
-                : generation.getOutput().getText();
-        String modelName = response == null || response.getMetadata() == null
-                ? null
-                : response.getMetadata().getModel();
-        if (modelName == null || modelName.isBlank()) modelName = options.getModel();
-        Usage source = response == null || response.getMetadata() == null
-                ? null
-                : response.getMetadata().getUsage();
-        TokenUsage usage = source == null || source instanceof EmptyUsage
-                ? null
-                : new TokenUsage(source.getPromptTokens(), source.getCompletionTokens(), source.getTotalTokens());
-        StudyModelCall call = new StudyModelCall(
-                modelName, version, usage, finish, budget.requestElapsedMillis(), estimated, maxOutput);
-        budget.received(call, text);
+        StudyModelCall call = invocation.call();
+        String text = invocation.text();
+        String finish = call.finishReason();
         ModelCallCancellation.checkpoint();
         if ("length".equalsIgnoreCase(finish)) {
             budget.diagnostic(version, new StudyChatBudget.Violation("MODEL_RESPONSE_TRUNCATED", "/"));

@@ -3,6 +3,7 @@ package com.lnjecit.knowledge.assistant.study;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -26,11 +27,13 @@ import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.GenerationResult;
 import com.lnjecit.knowledge.assistant.study.model.OutlineResult;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
+import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
 import com.lnjecit.knowledge.assistant.study.model.StudyOutline;
 import com.lnjecit.knowledge.assistant.study.model.StudyOutline.Coverage;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult;
+import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Status;
 import com.lnjecit.knowledge.assistant.study.model.Subtopic;
 import com.lnjecit.knowledge.assistant.study.model.ValidationResult;
@@ -289,7 +292,7 @@ class StudySynthesisTests {
             injected.add(item.path("id").asString());
         assertThat(injected).hasSize(41);
         assertThat(request.path("injectedEvidenceIds"))
-                .isEqualTo(trace.path("nodes").get(2).path("chat").path("evidenceIds"))
+                .isEqualTo(trace.path("nodes").get(2).path("chatCalls").get(0).path("evidenceIds"))
                 .isEqualTo(json.valueToTree(injected));
         assertThat(response.path("usage").path("call").path("finishReason").asString())
                 .isEqualToIgnoringCase("STOP");
@@ -356,7 +359,7 @@ class StudySynthesisTests {
             assertThatThrownBy(() -> localOutliner.outline(PLAN, exploration(List.of(), List.of(), false), budget))
                     .hasMessage("MODEL_TIMEOUT")
                     .hasNoCause();
-            StudyChatBudget.Charge charge = budget.takeLastCall();
+            StudyChatBudget.Charge charge = budget.charges().getFirst();
             assertThat(charge.source()).isEqualTo(StudyChatBudget.Source.UNKNOWN);
             assertThat(charge.failure().configuredTimeoutMillis()).isEqualTo(1000);
             assertThat(charge.failure().exceptionTypes()).contains(InterruptedIOException.class.getName());
@@ -411,13 +414,59 @@ class StudySynthesisTests {
         assertThat(result.trace().nodes())
                 .extracting(StudyWorkflowResult.Node::status)
                 .containsExactly("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS", "COMPLETE");
-        assertThat(result.trace().nodes().get(3).chat().evidenceIds()).containsExactly("E1");
+        assertThat(result.trace().nodes().get(3).chatCalls().getFirst().evidenceIds())
+                .containsExactly("E1");
+        assertThat(result.trace().nodes())
+                .extracting(node -> node.chatCalls().size())
+                .containsExactly(1, 0, 1, 1, 0);
         assertThat(result.trace().actualChatTokens()).isEqualTo(600);
         assertThat(result.trace().remainingChatTokens()).isEqualTo(55400);
         assertThat(result.trace().chatCalls()).isEqualTo(3);
         ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
         verify(chat, times(3)).call(prompts.capture());
         assertThat(prompts.getValue().getUserMessage().getText()).contains("Raw workflow chunk");
+    }
+
+    @Test
+    void tracesMultipleExploringChargesWhenNodeFails() {
+        StudyChatBudget budget = StudyChatBudget.dynamic();
+        StudyExplorer failingExplorer = mock(StudyExplorer.class);
+        when(failingExplorer.explore(eq(1L), eq(7L), any(StudyPlan.class))).thenAnswer(invocation -> {
+            StudyModelCall call = new StudyModelCall("stub", "exploring", null, null, 0, 100, 2048);
+            Prompt prompt = new Prompt("offline exploration");
+            budget.invoke(
+                    Stage.EXPLORING,
+                    call,
+                    List.of(),
+                    List.of(),
+                    budget.exploringAvailable(),
+                    prompt,
+                    () -> measured("first", 200));
+            return budget.invoke(
+                    Stage.EXPLORING, call, List.of(), List.of(), budget.exploringAvailable(), prompt, () -> {
+                        throw new IllegalStateException();
+                    });
+        });
+        when(chat.call(any(Prompt.class))).thenReturn(measured(WORKFLOW_PLAN, 100));
+        StudyWorkflowService service = new StudyWorkflowService(
+                new StudyPlanner(
+                        knowledgeBases,
+                        new StaticListableBeanFactory(Map.of("chat", chat)).getBeanProvider(ChatModel.class)),
+                failingExplorer,
+                outliner,
+                generator,
+                validator);
+
+        StudyWorkflowResult result = service.execute(new StudyRequest(1, 7L, "Indexes", "Understand lookup"), budget);
+
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.trace().nodes().get(1).status()).isEqualTo("FAILED");
+        assertThat(result.trace().nodes().get(1).chatCalls())
+                .containsExactlyElementsOf(budget.charges().subList(1, 3));
+        assertThat(result.trace().chatCalls()).isEqualTo(3);
+        assertThat(result.trace().actualChatTokens()).isEqualTo(300);
+        assertThat(result.trace().unknownChatCalls()).isEqualTo(1);
+        assertThat(result.trace().reservedChatTokens()).isEqualTo(2148);
     }
 
     @Test
@@ -470,7 +519,7 @@ class StudySynthesisTests {
         assertThat(result.status()).isEqualTo(Status.FAILED);
         assertThat(result.trace().remainingChatTokens()).isEqualTo(1000);
         assertThat(result.trace().nodes().get(2).error()).isEqualTo("REQUEST_BUDGET_EXCEEDED");
-        assertThat(result.trace().nodes().get(2).chat()).isNull();
+        assertThat(result.trace().nodes().get(2).chatCalls()).isEmpty();
         verify(chat).call(any(Prompt.class));
     }
 

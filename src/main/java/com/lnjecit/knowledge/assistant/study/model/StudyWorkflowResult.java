@@ -20,7 +20,11 @@ public record StudyWorkflowResult(Status status, StudyReport report, Trace trace
         VALIDATING
     }
 
-    public record Node(Stage stage, String status, long elapsedMillis, String error, Charge chat) {}
+    public record Node(Stage stage, String status, long elapsedMillis, String error, List<Charge> chatCalls) {
+        public Node {
+            chatCalls = List.copyOf(chatCalls);
+        }
+    }
 
     public record Trace(
             UUID taskId,

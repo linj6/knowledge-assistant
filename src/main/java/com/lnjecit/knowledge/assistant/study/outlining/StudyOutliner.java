@@ -9,6 +9,7 @@ import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.OutlineResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyOutline;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
+import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -28,6 +29,7 @@ public class StudyOutliner {
 
     public OutlineResult outline(StudyPlan plan, ExplorationResult exploration, StudyChatBudget budget) {
         Result<StudyOutline> result = model.call(
+                Stage.OUTLINING,
                 PROMPT_VERSION,
                 contract,
                 budget.outliningLimits(),

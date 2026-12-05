@@ -6,11 +6,12 @@ import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
 import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
+import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Invocation;
 import com.lnjecit.knowledge.assistant.study.model.PlanningResult;
-import com.lnjecit.knowledge.assistant.study.model.PlanningResult.TokenUsage;
 import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
+import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -18,11 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.metadata.EmptyUsage;
-import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatModel;
@@ -36,8 +33,6 @@ public class StudyPlanner {
     public static final String PROMPT_VERSION = "study-planning-v1";
     private static final int MAX_TOPIC_LENGTH = 200;
     private static final int MAX_GOAL_LENGTH = 1000;
-    private static final int REQUEST_BUDGET = 8000;
-    private static final int MAX_OUTPUT_TOKENS = 2048;
     private static final double TEMPERATURE = 0.1;
     private static final Logger log = LoggerFactory.getLogger(StudyPlanner.class);
 
@@ -75,8 +70,9 @@ public class StudyPlanner {
             String user = mapper.writeValueAsString(new PlanningInput(request.topic(), request.learningGoal()));
             // 完整序列化输入与预留输出共同计入本地估算预算。
             long estimated = estimator.estimate(contract + user).estimatedTokens();
-            int requestLimit = budget.limit(REQUEST_BUDGET);
-            if (estimated + MAX_OUTPUT_TOKENS > requestLimit) {
+            int requestLimit = budget.limit(budget.planningLimits().requestTokens());
+            int maxOutput = budget.planningLimits().outputTokens();
+            if (estimated + maxOutput > requestLimit) {
                 throw new PlanningException("REQUEST_BUDGET_EXCEEDED");
             }
 
@@ -88,53 +84,28 @@ public class StudyPlanner {
                     ? openAi.getOptions()
                             .mutate()
                             .temperature(TEMPERATURE)
-                            .maxTokens(MAX_OUTPUT_TOKENS)
+                            .maxTokens(maxOutput)
                             .maxRetries(0)
                             .build()
                     : ChatOptions.builder()
                             .temperature(TEMPERATURE)
-                            .maxTokens(MAX_OUTPUT_TOKENS)
+                            .maxTokens(maxOutput)
                             .build();
             modelName = options.getModel();
             Prompt prompt = new Prompt(List.of(new SystemMessage(contract), new UserMessage(user)), options);
             ModelCallCancellation.checkpoint();
-            StudyModelCall pending =
-                    new StudyModelCall(modelName, PROMPT_VERSION, null, null, 0, estimated, MAX_OUTPUT_TOKENS);
-            ChatResponse response = ModelCallCancellation.duringModelCall(
-                    () -> budget.invoke(pending, List.of(), List.of(), requestLimit, prompt, () -> model.call(prompt)));
-            if (response != null && response.getMetadata() != null) {
-                String reportedModel = response.getMetadata().getModel();
-                if (reportedModel != null && !reportedModel.isBlank()) modelName = reportedModel;
-            }
-
-            Generation generation = response == null ? null : response.getResult();
-            String finish = generation == null || generation.getMetadata() == null
-                    ? null
-                    : generation.getMetadata().getFinishReason();
-            String text = generation == null || generation.getOutput() == null
-                    ? null
-                    : generation.getOutput().getText();
-            Usage source = response == null || response.getMetadata() == null
-                    ? null
-                    : response.getMetadata().getUsage();
-            TokenUsage usage = source == null || source instanceof EmptyUsage
-                    ? null
-                    : new TokenUsage(source.getPromptTokens(), source.getCompletionTokens(), source.getTotalTokens());
-            budget.received(
-                    new StudyModelCall(
-                            modelName,
-                            PROMPT_VERSION,
-                            usage,
-                            finish,
-                            budget.requestElapsedMillis(),
-                            estimated,
-                            MAX_OUTPUT_TOKENS),
-                    text);
+            StudyModelCall pending = new StudyModelCall(modelName, PROMPT_VERSION, null, null, 0, estimated, maxOutput);
+            Invocation invocation = ModelCallCancellation.duringModelCall(() -> budget.invoke(
+                    Stage.PLANNING, pending, List.of(), List.of(), requestLimit, prompt, () -> model.call(prompt)));
+            StudyModelCall call = invocation.call();
+            modelName = call.modelName();
+            String finish = call.finishReason();
+            String text = invocation.text();
             ModelCallCancellation.checkpoint();
             if ("length".equalsIgnoreCase(finish)) throw new PlanningException("MODEL_RESPONSE_TRUNCATED");
             if (text == null || text.isBlank()) throw new PlanningException("MODEL_RESPONSE_EMPTY");
             StudyPlan plan = parser.parse(text);
-            return new PlanningResult(plan, modelName, PROMPT_VERSION, usage, finish, elapsedMillis(started));
+            return new PlanningResult(plan, modelName, PROMPT_VERSION, call.usage(), finish, elapsedMillis(started));
         } catch (PlanningException failure) {
             error = failure.getMessage();
             budget.diagnostic(PROMPT_VERSION, failure.violation);

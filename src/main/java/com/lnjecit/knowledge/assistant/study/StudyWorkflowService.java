@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.study;
 
+import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Charge;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer.ExplorationException;
 import com.lnjecit.knowledge.assistant.study.generating.StudyReportGenerator;
@@ -112,36 +113,32 @@ public class StudyWorkflowService {
 
         private void finish(String status, String error) {
             Stage stage = Stage.values()[nodes.size()];
-            StudyChatBudget.Charge call =
-                    switch (stage) {
-                        case PLANNING, OUTLINING, GENERATING -> budget.takeLastCall();
-                        default -> null;
-                    };
+            List<Charge> calls = budget.charges().stream()
+                    .filter(charge -> charge.stage() == stage)
+                    .toList();
             long now = System.nanoTime();
-            nodes.add(new Node(stage, status, (now - nodeStarted) / 1_000_000, error, call));
+            nodes.add(new Node(stage, status, (now - nodeStarted) / 1_000_000, error, calls));
             nodeStarted = now;
         }
 
         private StudyWorkflowResult result(Status status, StudyReport report) {
-            long calls = 0;
+            List<Charge> calls = budget.charges();
             long actual = 0;
             long estimated = 0;
             long unknown = 0;
             long reserved = 0;
-            for (Node node : nodes) {
-                if (node.chat() == null) continue;
-                calls++;
-                switch (node.chat().source()) {
-                    case ACTUAL -> actual += node.chat().tokens();
-                    case ESTIMATED -> estimated += node.chat().tokens();
+            for (Charge call : calls) {
+                switch (call.source()) {
+                    case ACTUAL -> actual += call.tokens();
+                    case ESTIMATED -> estimated += call.tokens();
                     case UNKNOWN -> {
                         unknown++;
-                        reserved += node.chat().tokens();
+                        reserved += call.tokens();
                     }
                 }
             }
             while (nodes.size() < Stage.values().length) {
-                nodes.add(new Node(Stage.values()[nodes.size()], "SKIPPED", 0, null, null));
+                nodes.add(new Node(Stage.values()[nodes.size()], "SKIPPED", 0, null, List.of()));
             }
             return new StudyWorkflowResult(
                     status,
@@ -152,7 +149,7 @@ public class StudyWorkflowService {
                             List.copyOf(nodes),
                             budget.initialTokens(),
                             budget.remaining(),
-                            calls,
+                            calls.size(),
                             actual,
                             estimated,
                             unknown,

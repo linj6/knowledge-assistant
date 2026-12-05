@@ -11,6 +11,7 @@ import com.lnjecit.knowledge.assistant.study.model.StudyOutline;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
 import com.lnjecit.knowledge.assistant.study.model.StudyReport;
 import com.lnjecit.knowledge.assistant.study.model.StudyReport.Content;
+import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -30,6 +31,7 @@ public class StudyReportGenerator {
     public GenerationResult generate(
             StudyPlan plan, ExplorationResult exploration, StudyOutline outline, StudyChatBudget budget) {
         Result<Content> result = model.call(
+                Stage.GENERATING,
                 PROMPT_VERSION,
                 contract,
                 budget.generatingLimits(),
