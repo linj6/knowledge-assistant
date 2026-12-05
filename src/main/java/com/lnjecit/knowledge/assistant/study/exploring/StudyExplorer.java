@@ -167,33 +167,14 @@ public class StudyExplorer {
             depth = Math.max(depth, chunks.size());
         }
 
-        Map<Long, Evidence> evidence = new LinkedHashMap<>();
+        StudyEvidenceCollector collector = new StudyEvidenceCollector(knowledgeBaseId);
         // 每轮从各查询取一条候选，首次出现时分配编号。重复命中仍保留本查询的排名。
         for (int rankIndex = 0; rankIndex < depth; rankIndex++) {
             for (int queryIndex = 0; queryIndex < queries.size(); queryIndex++) {
                 List<RankedChunk> chunks = ranked.get(queryIndex);
                 if (rankIndex >= chunks.size()) continue;
                 RankedChunk chunk = chunks.get(rankIndex);
-                if (!knowledgeBaseId.equals(chunk.knowledgeBaseId())) {
-                    throw new ExplorationException("EXPLORATION_EVIDENCE_KNOWLEDGE_BASE_MISMATCH");
-                }
-                Evidence previous = evidence.get(chunk.chunkId());
-                String id = previous == null ? "E" + (evidence.size() + 1) : previous.id();
-                Evidence candidate = new Evidence(
-                        id,
-                        Evidence.Source.LOCAL_KNOWLEDGE,
-                        chunk.knowledgeBaseId(),
-                        chunk.documentId(),
-                        chunk.indexVersionId(),
-                        chunk.chunkId(),
-                        chunk.headingPath(),
-                        chunk.sourceStart(),
-                        chunk.sourceEnd(),
-                        chunk.content());
-                if (previous != null && !previous.equals(candidate)) {
-                    throw new ExplorationException("EXPLORATION_EVIDENCE_CONFLICT");
-                }
-                evidence.putIfAbsent(chunk.chunkId(), candidate);
+                String id = collector.add(chunk);
                 hits.get(queryIndex).add(new Hit(id, chunk.finalRank()));
             }
         }
@@ -209,11 +190,11 @@ public class StudyExplorer {
                     search.result().diagnostics(),
                     search.elapsedMillis()));
         }
+        List<Evidence> evidence = collector.evidence();
         Status status = evidence.isEmpty()
                 ? (failed ? Status.FAILED : Status.EMPTY_RESULT)
                 : (failed ? Status.PARTIAL : Status.SUCCESS);
-        return new ExplorationResult(
-                List.copyOf(evidence.values()), queryResults, snapshotHash, elapsed(started), status);
+        return new ExplorationResult(evidence, queryResults, snapshotHash, elapsed(started), status);
     }
 
     private static long elapsed(long started) {

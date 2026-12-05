@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.lnjecit.knowledge.assistant.common.error.BusinessException;
 import com.lnjecit.knowledge.assistant.common.error.CommonErrorCode;
+import com.lnjecit.knowledge.assistant.document.entity.DocumentChunk;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
 import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
@@ -17,6 +18,8 @@ import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedDocument;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot;
 import com.lnjecit.knowledge.assistant.study.model.Evidence;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult.Status;
@@ -151,6 +154,38 @@ class StudyExplorerTests {
         BusinessException missing = new BusinessException(CommonErrorCode.KNOWLEDGE_BASE_NOT_FOUND);
         when(retrieval.search(7L, "missing", List.of(STRATEGY), PARAMETERS)).thenThrow(missing);
         assertThatThrownBy(() -> explore("a", "missing")).isSameAs(missing);
+    }
+
+    @Test
+    void collectsBothChunkTypesWithinOnePublishedSnapshot() {
+        StudyEvidenceCollector collector = new StudyEvidenceCollector(
+                7L, PublishedVersionSnapshot.of(7L, List.of(new PublishedDocument(11L, 12L))));
+        DocumentChunk stored = new DocumentChunk();
+        stored.setId(1L);
+        stored.setKnowledgeBaseId(7L);
+        stored.setDocumentId(11L);
+        stored.setIndexVersionId(12L);
+        stored.setContent("one");
+        stored.setSourceStart(3);
+        stored.setSourceEnd(9);
+        stored.setHeadingPath("heading");
+
+        assertThat(collector.add(chunk(1, 7, "one", 1))).isEqualTo("E1");
+        assertThat(collector.add(stored)).isEqualTo("E1");
+        List<Evidence> first = collector.evidence();
+        stored.setSourceEnd(10);
+        assertThatThrownBy(() -> collector.add(stored)).hasMessage("EXPLORATION_EVIDENCE_CONFLICT");
+        stored.setIndexVersionId(13L);
+        assertThatThrownBy(() -> collector.add(stored)).hasMessage("EXPLORATION_EVIDENCE_SNAPSHOT_MISMATCH");
+        stored.setIndexVersionId(12L);
+        stored.setDocumentId(99L);
+        assertThatThrownBy(() -> collector.add(stored)).hasMessage("EXPLORATION_EVIDENCE_SNAPSHOT_MISMATCH");
+        StudyEvidenceCollector fixed = new StudyEvidenceCollector(7L);
+        fixed.add(chunk(1, 7, "one", 1));
+        assertThatThrownBy(() -> fixed.add(stored)).hasMessage("EXPLORATION_EVIDENCE_CONFLICT");
+        assertThat(collector.add(chunk(2, 7, "two", 1))).isEqualTo("E2");
+        assertThat(first).hasSize(1);
+        assertThatThrownBy(first::clear).isInstanceOf(UnsupportedOperationException.class);
     }
 
     private static StudyPlan plan(String... queries) {

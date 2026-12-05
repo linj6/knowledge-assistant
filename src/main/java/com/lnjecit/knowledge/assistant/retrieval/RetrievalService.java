@@ -95,6 +95,34 @@ public class RetrievalService {
             FailureLog.error(LoggerFactory.getLogger(RetrievalService.class), "RetrievalService", failure);
             return failedSnapshot(knowledgeBaseId, requested, parameters, Failure.SNAPSHOT_READ_FAILED);
         }
+        return searchSnapshot(knowledgeBaseId, query, requested, parameters, snapshot, candidateObserver);
+    }
+
+    /** 供已校验归属的内部流程复用任务快照，由调用方检查当前发布状态。 */
+    public List<RetrievalResult> searchWithSnapshot(
+            Long knowledgeBaseId,
+            String query,
+            List<RetrievalStrategy> strategies,
+            RetrievalParameters parameters,
+            PublishedVersionSnapshot snapshot) {
+        validate(knowledgeBaseId, query, strategies, parameters);
+        List<RetrievalStrategy> requested = List.copyOf(strategies);
+        if (snapshot == null
+                || !knowledgeBaseId.equals(snapshot.knowledgeBaseId())
+                || snapshot.documents().stream()
+                        .anyMatch(entry -> entry.documentId() <= 0 || entry.indexVersionId() <= 0)) {
+            return failedSnapshot(knowledgeBaseId, requested, parameters, Failure.SNAPSHOT_INVALID);
+        }
+        return searchSnapshot(knowledgeBaseId, query, requested, parameters, snapshot, null);
+    }
+
+    private List<RetrievalResult> searchSnapshot(
+            Long knowledgeBaseId,
+            String query,
+            List<RetrievalStrategy> requested,
+            RetrievalParameters parameters,
+            PublishedVersionSnapshot snapshot,
+            BiConsumer<Phase, List<RankedChunk>> candidateObserver) {
         Output empty = new Output(List.of(), List.of(), null);
         if (snapshot.documents().isEmpty())
             return results(

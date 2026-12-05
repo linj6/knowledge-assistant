@@ -1,0 +1,110 @@
+package com.lnjecit.knowledge.assistant.study.exploring;
+
+import com.lnjecit.knowledge.assistant.document.entity.DocumentChunk;
+import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedDocument;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer.ExplorationException;
+import com.lnjecit.knowledge.assistant.study.model.Evidence;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** 由单个探索任务按证据出现顺序调用。 */
+public final class StudyEvidenceCollector {
+    private final Long knowledgeBaseId;
+    private final Map<Long, Long> publishedVersions;
+    private final Map<Long, Evidence> evidence = new LinkedHashMap<>();
+
+    public StudyEvidenceCollector(Long knowledgeBaseId) {
+        this(knowledgeBaseId, null);
+    }
+
+    public StudyEvidenceCollector(Long knowledgeBaseId, PublishedVersionSnapshot snapshot) {
+        if (knowledgeBaseId == null || knowledgeBaseId <= 0) {
+            throw new IllegalArgumentException("INVALID_EXPLORATION_INPUT");
+        }
+        this.knowledgeBaseId = knowledgeBaseId;
+        if (snapshot == null) {
+            publishedVersions = null;
+        } else {
+            if (!knowledgeBaseId.equals(snapshot.knowledgeBaseId())) {
+                throw new ExplorationException("EXPLORATION_SNAPSHOT_MISMATCH");
+            }
+            Map<Long, Long> versions = new HashMap<>();
+            for (PublishedDocument document : snapshot.documents()) {
+                versions.put(document.documentId(), document.indexVersionId());
+            }
+            publishedVersions = Map.copyOf(versions);
+        }
+    }
+
+    public String add(RankedChunk chunk) {
+        return add(
+                chunk.knowledgeBaseId(),
+                chunk.documentId(),
+                chunk.indexVersionId(),
+                chunk.chunkId(),
+                chunk.headingPath(),
+                chunk.sourceStart(),
+                chunk.sourceEnd(),
+                chunk.content());
+    }
+
+    public String add(DocumentChunk chunk) {
+        return add(
+                chunk.getKnowledgeBaseId(),
+                chunk.getDocumentId(),
+                chunk.getIndexVersionId(),
+                chunk.getId(),
+                chunk.getHeadingPath(),
+                chunk.getSourceStart(),
+                chunk.getSourceEnd(),
+                chunk.getContent());
+    }
+
+    public List<Evidence> evidence() {
+        return List.copyOf(evidence.values());
+    }
+
+    private String add(
+            Long kb,
+            Long document,
+            Long version,
+            Long chunk,
+            String heading,
+            Integer start,
+            Integer end,
+            String content) {
+        if (!knowledgeBaseId.equals(kb)) {
+            throw new ExplorationException("EXPLORATION_EVIDENCE_KNOWLEDGE_BASE_MISMATCH");
+        }
+        if (document == null
+                || document <= 0
+                || version == null
+                || version <= 0
+                || chunk == null
+                || chunk <= 0
+                || content == null
+                || start == null
+                || end == null
+                || start < 0
+                || end <= start) {
+            throw new ExplorationException("EXPLORATION_EVIDENCE_INVALID");
+        }
+        if (publishedVersions != null && !version.equals(publishedVersions.get(document))) {
+            throw new ExplorationException("EXPLORATION_EVIDENCE_SNAPSHOT_MISMATCH");
+        }
+        // 重复命中复用编号，并核对身份、正文及定位信息。
+        Evidence previous = evidence.get(chunk);
+        String id = previous == null ? "E" + (evidence.size() + 1) : previous.id();
+        Evidence candidate = new Evidence(
+                id, Evidence.Source.LOCAL_KNOWLEDGE, kb, document, version, chunk, heading, start, end, content);
+        if (previous != null && !previous.equals(candidate)) {
+            throw new ExplorationException("EXPLORATION_EVIDENCE_CONFLICT");
+        }
+        evidence.putIfAbsent(chunk, candidate);
+        return id;
+    }
+}

@@ -3,6 +3,7 @@ package com.lnjecit.knowledge.assistant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
@@ -13,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.lnjecit.knowledge.assistant.common.error.BusinessException;
 import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
 import com.lnjecit.knowledge.assistant.retrieval.embedding.QueryEmbeddingService;
 import com.lnjecit.knowledge.assistant.retrieval.embedding.QueryVector;
@@ -259,10 +261,9 @@ class RetrievalServiceTests {
 
     @Test
     void invalidRequestsDoNotReadSnapshot() {
-        assertThatThrownBy(() -> service.search(0L, "query", all, parameters))
-                .isInstanceOf(com.lnjecit.knowledge.assistant.common.error.BusinessException.class);
+        assertThatThrownBy(() -> service.search(0L, "query", all, parameters)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> search(List.of(RetrievalStrategy.VECTOR, RetrievalStrategy.VECTOR)))
-                .isInstanceOf(com.lnjecit.knowledge.assistant.common.error.BusinessException.class);
+                .isInstanceOf(BusinessException.class);
         verifyNoInteractions(snapshots);
     }
 
@@ -354,6 +355,38 @@ class RetrievalServiceTests {
         assertThat(vectorContext.getValue().snapshot())
                 .isSameAs(snapshot)
                 .isSameAs(keywordContext.getValue().snapshot());
+    }
+
+    @Test
+    void usesExplicitSnapshotWithoutReadingCurrentPublication() {
+        PublishedVersionSnapshot supplied =
+                PublishedVersionSnapshot.of(1L, List.of(new PublishedDocument(2L, 3L), new PublishedDocument(9L, 10L)));
+        List<RetrievalResult> results = service.searchWithSnapshot(1L, "query", all, parameters, supplied);
+        verify(vector).retrieve(argThat(context -> context.snapshot() == supplied), any());
+        verify(keyword).retrieve(argThat(context -> context.snapshot() == supplied));
+        assertThat(results).allSatisfy(result -> {
+            assertThat(result.diagnostics().status()).isEqualTo(RetrievalStatus.SUCCESS);
+            assertThat(result.diagnostics().snapshotHash()).isEqualTo(supplied.snapshotHash());
+        });
+        verifyNoInteractions(snapshots);
+    }
+
+    @Test
+    void explicitEmptyAndInvalidSnapshotsSkipRecall() {
+        PublishedVersionSnapshot empty = PublishedVersionSnapshot.of(1L, List.of());
+        assertThat(service.searchWithSnapshot(1L, "query", all, parameters, empty))
+                .allSatisfy(result -> {
+                    assertThat(result.diagnostics().status()).isEqualTo(RetrievalStatus.EMPTY_RESULT);
+                    assertThat(result.diagnostics().snapshotHash()).isEqualTo(empty.snapshotHash());
+                });
+        PublishedVersionSnapshot foreign = PublishedVersionSnapshot.of(2L, List.of());
+        assertThat(service.searchWithSnapshot(1L, "query", all, parameters, foreign))
+                .allSatisfy(result -> failed(result, RetrievalDiagnostics.Failure.SNAPSHOT_INVALID));
+        assertThat(service.searchWithSnapshot(1L, "query", all, parameters, null))
+                .allSatisfy(result -> failed(result, RetrievalDiagnostics.Failure.SNAPSHOT_INVALID));
+        assertThatThrownBy(() -> service.searchWithSnapshot(1L, " ", all, parameters, empty))
+                .isInstanceOf(BusinessException.class);
+        verifyNoInteractions(snapshots, embedding, vector, keyword, rerank);
     }
 
     static void failed(RetrievalResult result, RetrievalDiagnostics.Failure failure) {

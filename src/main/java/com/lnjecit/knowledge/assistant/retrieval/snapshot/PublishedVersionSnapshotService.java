@@ -13,4 +13,11 @@ public class PublishedVersionSnapshotService {
     public PublishedVersionSnapshot read(Long knowledgeBaseId) {
         return repository.read(knowledgeBaseId);
     }
+
+    /** 调用方在数据访问边界单独校验用户归属，再核对发布状态。 */
+    public void requireCurrent(PublishedVersionSnapshot expected) {
+        if (!expected.equals(read(expected.knowledgeBaseId()))) {
+            throw new IllegalStateException("SNAPSHOT_CHANGED");
+        }
+    }
 }

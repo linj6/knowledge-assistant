@@ -2,7 +2,11 @@ package com.lnjecit.knowledge.assistant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.lnjecit.knowledge.assistant.common.error.BusinessException;
+import com.lnjecit.knowledge.assistant.common.error.CommonErrorCode;
 import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
@@ -11,6 +15,8 @@ import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedDocument;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshotRepository;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshotService;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionTerms;
 import java.util.List;
 import java.util.stream.LongStream;
@@ -43,6 +49,21 @@ class RetrievalFoundationTests {
         assertThat(fixture.search(fixture.all))
                 .allSatisfy(result ->
                         RetrievalServiceTests.failed(result, RetrievalDiagnostics.Failure.SNAPSHOT_READ_FAILED));
+    }
+
+    @Test
+    void checksCurrentPublicationAndPropagatesDeletedKnowledgeBase() {
+        PublishedVersionSnapshotRepository repository = mock(PublishedVersionSnapshotRepository.class);
+        PublishedVersionSnapshotService service = new PublishedVersionSnapshotService(repository);
+        PublishedVersionSnapshot expected = PublishedVersionSnapshot.of(1L, List.of(new PublishedDocument(2L, 3L)));
+        when(repository.read(1L)).thenReturn(PublishedVersionSnapshot.of(1L, expected.documents()));
+        service.requireCurrent(expected);
+
+        when(repository.read(1L)).thenReturn(PublishedVersionSnapshot.of(1L, List.of(new PublishedDocument(2L, 4L))));
+        assertThatThrownBy(() -> service.requireCurrent(expected)).hasMessage("SNAPSHOT_CHANGED");
+        BusinessException deleted = new BusinessException(CommonErrorCode.KNOWLEDGE_BASE_NOT_FOUND);
+        when(repository.read(1L)).thenThrow(deleted);
+        assertThatThrownBy(() -> service.requireCurrent(expected)).isSameAs(deleted);
     }
 
     @Test
