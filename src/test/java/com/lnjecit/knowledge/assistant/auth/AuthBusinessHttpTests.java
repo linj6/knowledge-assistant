@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.lnjecit.knowledge.assistant.KnowledgeAssistantApplication;
 import com.lnjecit.knowledge.assistant.infrastructure.storage.OriginalFileStore;
+import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import com.lnjecit.knowledge.assistant.rag.RagService;
 import com.lnjecit.knowledge.assistant.rag.model.RagAnswer;
 import com.lnjecit.knowledge.assistant.rag.model.RagStatus;
@@ -26,13 +27,19 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.TransactionExecution;
+import org.springframework.transaction.TransactionExecutionListener;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -586,6 +593,133 @@ class AuthBusinessHttpTests {
     private JsonNode memoryData(HttpResponse<String> response) {
         assertThat(response.statusCode()).isEqualTo(200);
         return json.readTree(response.body()).path("data");
+    }
+
+    @Test
+    void managesStudyTasksAcrossApplications() throws Exception {
+        try (PostgreSQLContainer pg = new PostgreSQLContainer(DockerImageName.parse(
+                                        "pgvector/pgvector:0.8.0-pg17@sha256:40b404964359299eefdd5f8518facf1886c562848cf4de13b6eaf91cb70c2b87")
+                                .asCompatibleSubstituteFor("postgres"))
+                        .withImagePullPolicy(image -> false);
+                GenericContainer<?> redis = new GenericContainer<>("redis:7.4.11")
+                        .withExposedPorts(6379)
+                        .withImagePullPolicy(image -> false)) {
+            pg.start();
+            redis.start();
+            String namespace = "study:" + UUID.randomUUID();
+            try (ConfigurableApplicationContext first = start(pg, redis.getMappedPort(6379), namespace);
+                    ConfigurableApplicationContext second = start(pg, redis.getMappedPort(6379), namespace)) {
+                verifyStudyTasks(first, second);
+            }
+        }
+    }
+
+    private void verifyStudyTasks(ConfigurableApplicationContext first, ConfigurableApplicationContext second)
+            throws Exception {
+        String tasks = "study/tasks";
+        String owner = registerAndLogin(first, "studyowner");
+        String other = registerAndLogin(first, "studyother");
+        String csrf = token(send(first, "GET", "auth/csrf", owner, null, null));
+        String otherCsrf = token(send(first, "GET", "auth/csrf", other, null, null));
+        JdbcTemplate jdbc = first.getBean(JdbcTemplate.class);
+        long ownerId = jdbc.queryForObject("SELECT id FROM app_user WHERE username = 'studyowner'", Long.class);
+        long base = first.getBean(KnowledgeBaseService.class)
+                .create(ownerId, "Java", null)
+                .getId();
+        String body = """
+                {"knowledgeBaseId":"%s","topic":"Java concurrency"}
+                """
+                .formatted(base);
+
+        error(send(first, "GET", tasks, null, null, null), 401);
+        error(send(first, "POST", tasks, owner, null, body), 403);
+        error(send(first, "POST", tasks, owner, csrf, body.replace("Java concurrency", " ")), 400);
+        assertError(send(first, "POST", tasks, other, otherCsrf, body), 404, 40401);
+
+        RedissonClient firstClient = first.getBean(RedissonClient.class);
+        RedissonClient secondClient = second.getBean(RedissonClient.class);
+        assertThat(secondClient).isNotSameAs(firstClient);
+        RLock competingLock = secondClient.getLock("knowledge-assistant:study:submit:" + ownerId);
+        AtomicBoolean checkedCommit = new AtomicBoolean();
+        AbstractPlatformTransactionManager manager = first.getBean(AbstractPlatformTransactionManager.class);
+        manager.addListener(new TransactionExecutionListener() {
+            @Override
+            public void beforeCommit(TransactionExecution transaction) {
+                // 第一个请求停在提交前，第二个应用通过独立客户端竞争同一用户的锁。
+                try {
+                    assertError(send(second, "POST", tasks, owner, csrf, body), 409, 40913);
+                } catch (Exception ex) {
+                    throw new AssertionError(ex);
+                }
+            }
+
+            @Override
+            public void afterCommit(TransactionExecution transaction, Throwable failure) {
+                assertThat(failure).isNull();
+                assertThat(competingLock.tryLock()).isFalse();
+                checkedCommit.set(true);
+            }
+        });
+        HttpResponse<String> created;
+        try {
+            created = send(first, "POST", tasks, owner, csrf, body);
+        } finally {
+            manager.setTransactionExecutionListeners(List.of());
+        }
+        assertThat(created.statusCode()).isEqualTo(201);
+        assertThat(checkedCommit).isTrue();
+        assertThat(competingLock.tryLock()).isTrue();
+        competingLock.unlock();
+
+        JsonNode task = json.readTree(created.body()).path("data");
+        assertThat(task.path("id").isString()).isTrue();
+        assertThat(task.path("knowledgeBaseId").asString()).isEqualTo(Long.toString(base));
+        assertThat(task.path("explorationMode").asString()).isEqualTo("FIXED");
+        assertThat(task.path("status").asString()).isEqualTo("PENDING");
+        assertThat(task.path("progress").isObject()).isTrue();
+        String path = tasks + "/" + task.path("id").asString();
+        long id = Long.parseLong(task.path("id").asString());
+        assertThat(created.headers().firstValue("Location")).contains("/api/v1/" + path);
+        assertError(send(second, "POST", tasks, owner, csrf, body), 409, 40912);
+        assertError(send(first, "GET", path, other, null, null), 404, 40404);
+        assertError(send(first, "GET", path + "/report", other, null, null), 404, 40404);
+        assertError(send(first, "DELETE", path, other, otherCsrf, null), 404, 40404);
+        assertError(send(first, "GET", path + "/report", owner, null, null), 404, 40405);
+        assertError(send(first, "GET", path + "/trace", owner, null, null), 404, 40406);
+        assertError(send(first, "DELETE", path, owner, csrf, null), 409, 40912);
+        assertError(send(first, "DELETE", "knowledge-bases/" + base, owner, csrf, null), 409, 40905);
+
+        String filter = tasks + "?keyword=CONCURRENCY&knowledgeBaseId=" + base + "&status=PENDING&pageSize=1";
+        JsonNode page = memoryData(send(first, "GET", filter, owner, null, null));
+        assertThat(page.path("items").size()).isEqualTo(1);
+        assertThat(page.path("total").asInt()).isEqualTo(1);
+        assertThat(page.path("items").get(0).has("report")).isFalse();
+        assertThat(memoryData(send(first, "GET", filter + "&page=2", owner, null, null))
+                        .path("items")
+                        .isEmpty())
+                .isTrue();
+        assertThat(memoryData(send(first, "GET", tasks, other, null, null))
+                        .path("items")
+                        .isEmpty())
+                .isTrue();
+
+        jdbc.update("UPDATE study_task SET status = 'SUCCESS' WHERE id = ?", id);
+        jdbc.update("INSERT INTO study_task_result(task_id, report, trace) VALUES (?, '{}'::jsonb, '[]'::jsonb)", id);
+        assertThat(send(first, "DELETE", "knowledge-bases/" + base, owner, csrf, null)
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(memoryData(send(first, "GET", path + "/report", owner, null, null))
+                        .isObject())
+                .isTrue();
+        assertThat(memoryData(send(first, "GET", path + "/trace", owner, null, null))
+                        .isArray())
+                .isTrue();
+        JsonNode detail = memoryData(send(first, "GET", path, owner, null, null));
+        assertThat(detail.path("knowledgeBaseName").asString()).isEqualTo("Java");
+        assertThat(detail.has("trace")).isFalse();
+        assertThat(send(first, "DELETE", path, owner, csrf, null).statusCode()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM study_task_result WHERE task_id = ?", Integer.class, id))
+                .isZero();
     }
 
     @Test

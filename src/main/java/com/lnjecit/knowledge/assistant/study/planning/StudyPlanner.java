@@ -31,8 +31,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class StudyPlanner {
     public static final String PROMPT_VERSION = "study-planning-v1";
-    private static final int MAX_TOPIC_LENGTH = 200;
-    private static final int MAX_GOAL_LENGTH = 1000;
     private static final double TEMPERATURE = 0.1;
     private static final Logger log = LoggerFactory.getLogger(StudyPlanner.class);
 
@@ -60,7 +58,7 @@ public class StudyPlanner {
 
     public PlanningResult plan(StudyRequest request, StudyChatBudget budget) {
         // 输入和归属校验均在获取模型之前执行，账号及知识库 ID 不发送给模型。
-        validate(request);
+        StudyRequest.validate(request);
         knowledgeBases.requireOwned(request.knowledgeBaseId(), request.ownerUserId());
 
         long started = System.nanoTime();
@@ -125,21 +123,6 @@ public class StudyPlanner {
                     safeModel,
                     PROMPT_VERSION,
                     error);
-        }
-    }
-
-    private static void validate(StudyRequest request) {
-        if (request == null
-                || request.ownerUserId() <= 0
-                || request.knowledgeBaseId() == null
-                || request.knowledgeBaseId() <= 0) throw new IllegalArgumentException("INVALID_STUDY_SCOPE");
-        String topic = request.topic();
-        if (topic == null || topic.matches("(?U)\\s*") || topic.codePointCount(0, topic.length()) > MAX_TOPIC_LENGTH) {
-            throw new IllegalArgumentException("INVALID_STUDY_TOPIC");
-        }
-        String goal = request.learningGoal();
-        if (goal != null && (goal.matches("(?U)\\s*") || goal.codePointCount(0, goal.length()) > MAX_GOAL_LENGTH)) {
-            throw new IllegalArgumentException("INVALID_STUDY_LEARNING_GOAL");
         }
     }
 

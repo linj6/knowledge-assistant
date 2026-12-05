@@ -30,6 +30,10 @@
             JOIN chat_conversation c ON c.id = m.conversation_id
             WHERE c.knowledge_base_id = #{kbId}
               AND m.role = 'ASSISTANT' AND m.status IN ('PROCESSING', 'CANCEL_REQUESTED')
+        ) OR EXISTS (
+            SELECT 1 FROM study_task t
+            WHERE t.knowledge_base_id = #{kbId}
+              AND t.status IN ('PENDING', 'RUNNING', 'CANCEL_REQUESTED')
         )
     </select>
 </mapper>

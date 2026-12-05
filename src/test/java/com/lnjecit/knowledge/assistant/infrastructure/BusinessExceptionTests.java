@@ -61,7 +61,13 @@ class BusinessExceptionTests {
         for (CommonErrorCode code : codes) {
             int expectedStatus =
                     switch (code) {
-                        case KNOWLEDGE_BASE_NOT_FOUND, CONVERSATION_NOT_FOUND, MEMORY_NOT_FOUND, NOT_FOUND -> 404;
+                        case KNOWLEDGE_BASE_NOT_FOUND,
+                                CONVERSATION_NOT_FOUND,
+                                MEMORY_NOT_FOUND,
+                                STUDY_TASK_NOT_FOUND,
+                                STUDY_REPORT_NOT_FOUND,
+                                STUDY_TRACE_NOT_FOUND,
+                                NOT_FOUND -> 404;
                         case USERNAME_EXISTS,
                                 TURN_ID_CONFLICT,
                                 TURN_IN_PROGRESS,
@@ -70,11 +76,14 @@ class BusinessExceptionTests {
                                 DOCUMENT_BUSY,
                                 IMPORT_TASK_RETRY_CONFLICT,
                                 IMPORT_VERSION_NOT_RECOVERABLE,
+                                STUDY_TASK_ACTIVE,
+                                STUDY_SUBMISSION_BUSY,
                                 MEMORY_LIMIT_REACHED -> 409;
                         case INVALID_ARGUMENT -> 400;
                         case METHOD_NOT_ALLOWED -> 405;
                         case UNSUPPORTED_MEDIA_TYPE -> 415;
                         case INTERNAL_ERROR -> 500;
+                        case STUDY_SUBMISSION_UNAVAILABLE -> 503;
                     };
             mvc.perform(get("/business/" + code.name()))
                     .andExpect(status().is(expectedStatus))

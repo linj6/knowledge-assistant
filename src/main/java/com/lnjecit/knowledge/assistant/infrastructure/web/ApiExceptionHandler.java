@@ -51,9 +51,16 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         // 公共码显式映射；其他领域自定义码默认 400。
         if (!(code instanceof CommonErrorCode commonCode)) return HttpStatus.BAD_REQUEST;
         return switch (commonCode) {
-            case NOT_FOUND, KNOWLEDGE_BASE_NOT_FOUND, CONVERSATION_NOT_FOUND, MEMORY_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case NOT_FOUND,
+                    KNOWLEDGE_BASE_NOT_FOUND,
+                    CONVERSATION_NOT_FOUND,
+                    MEMORY_NOT_FOUND,
+                    STUDY_TASK_NOT_FOUND,
+                    STUDY_REPORT_NOT_FOUND,
+                    STUDY_TRACE_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case METHOD_NOT_ALLOWED -> HttpStatus.METHOD_NOT_ALLOWED;
             case UNSUPPORTED_MEDIA_TYPE -> HttpStatus.UNSUPPORTED_MEDIA_TYPE;
+            case STUDY_SUBMISSION_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
             case USERNAME_EXISTS,
                     TURN_ID_CONFLICT,
@@ -63,6 +70,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                     DOCUMENT_BUSY,
                     IMPORT_TASK_RETRY_CONFLICT,
                     IMPORT_VERSION_NOT_RECOVERABLE,
+                    STUDY_TASK_ACTIVE,
+                    STUDY_SUBMISSION_BUSY,
                     MEMORY_LIMIT_REACHED -> HttpStatus.CONFLICT;
             case INVALID_ARGUMENT -> HttpStatus.BAD_REQUEST;
         };

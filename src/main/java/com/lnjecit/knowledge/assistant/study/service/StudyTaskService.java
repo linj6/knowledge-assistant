@@ -1,0 +1,149 @@
+package com.lnjecit.knowledge.assistant.study.service;
+
+import com.lnjecit.knowledge.assistant.common.error.BusinessException;
+import com.lnjecit.knowledge.assistant.common.error.CommonErrorCode;
+import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
+import com.lnjecit.knowledge.assistant.study.dto.StudyTaskResponse;
+import com.lnjecit.knowledge.assistant.study.entity.StudyTask;
+import com.lnjecit.knowledge.assistant.study.entity.StudyTaskResult;
+import com.lnjecit.knowledge.assistant.study.entity.StudyTaskStatus;
+import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskMapper;
+import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskResultMapper;
+import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
+import org.redisson.client.RedisException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Service
+public class StudyTaskService {
+    private static final Logger LOG = LoggerFactory.getLogger(StudyTaskService.class);
+    private final StudyTaskMapper tasks;
+    private final StudyTaskResultMapper results;
+    private final KnowledgeBaseService bases;
+    private final RedissonClient redis;
+    private final TransactionTemplate submission;
+    private final JsonMapper json;
+
+    public StudyTaskService(
+            StudyTaskMapper tasks,
+            StudyTaskResultMapper results,
+            KnowledgeBaseService bases,
+            RedissonClient redis,
+            PlatformTransactionManager transactions,
+            JsonMapper json) {
+        this.tasks = tasks;
+        this.results = results;
+        this.bases = bases;
+        this.redis = redis;
+        this.json = json;
+        submission = new TransactionTemplate(transactions);
+        submission.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    public StudyTaskResponse create(StudyRequest request) {
+        try {
+            StudyRequest.validate(request);
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
+        }
+        RLock lock = acquire(request.ownerUserId());
+        try {
+            // 独立事务实际提交或回滚后 execute 才返回，随后释放同一线程持有的锁。
+            return StudyTaskResponse.from(submission.execute(status -> insertPending(request)), json);
+        } finally {
+            try {
+                lock.unlock();
+            } catch (RedisException | IllegalMonitorStateException ex) {
+                // 任务可能已经提交，保留原响应，剩余锁由 Redis 到期清理。
+                LOG.warn("专题学习提交锁释放失败");
+            }
+        }
+    }
+
+    private RLock acquire(long ownerUserId) {
+        try {
+            RLock lock = redis.getLock("knowledge-assistant:study:submit:" + ownerUserId);
+            // 仅指定等待时间，由 Redisson 看门狗为持有中的锁续期。
+            if (!lock.tryLock(1, TimeUnit.SECONDS)) {
+                throw new BusinessException(CommonErrorCode.STUDY_SUBMISSION_BUSY);
+            }
+            return lock;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(CommonErrorCode.STUDY_SUBMISSION_UNAVAILABLE);
+        } catch (RedisException ex) {
+            throw new BusinessException(CommonErrorCode.STUDY_SUBMISSION_UNAVAILABLE);
+        }
+    }
+
+    private StudyTask insertPending(StudyRequest request) {
+        long owner = request.ownerUserId();
+        Long baseId = request.knowledgeBaseId();
+        // 与知识库删除共用行锁，确保任务提交期间知识库有效。
+        bases.lockOwnedActive(baseId, owner);
+        String baseName = bases.requireOwned(baseId, owner).getName();
+        if (tasks.existsActiveByOwner(owner)) {
+            throw new BusinessException(CommonErrorCode.STUDY_TASK_ACTIVE);
+        }
+        StudyTask task = new StudyTask();
+        task.setOwnerUserId(owner);
+        task.setKnowledgeBaseId(baseId);
+        task.setKnowledgeBaseName(baseName);
+        task.setTopic(request.topic().strip());
+        task.setLearningGoal(
+                request.learningGoal() == null ? null : request.learningGoal().strip());
+        task.setExplorationMode(request.explorationMode());
+        task.setStatus(StudyTaskStatus.PENDING);
+        tasks.insert(task);
+        return tasks.selectOwned(task.getId(), owner);
+    }
+
+    public StudyTaskResponse.Page list(
+            long owner, String keyword, Long baseId, StudyTaskStatus status, int page, int pageSize) {
+        String filter = keyword == null || keyword.isBlank() ? null : keyword.strip();
+        List<StudyTaskResponse> items =
+                tasks.selectHistory(owner, filter, baseId, status, pageSize, (page - 1L) * pageSize).stream()
+                        .map(task -> StudyTaskResponse.from(task, json))
+                        .toList();
+        return new StudyTaskResponse.Page(items, page, pageSize, tasks.countHistory(owner, filter, baseId, status));
+    }
+
+    public StudyTaskResponse get(long id, long owner) {
+        return StudyTaskResponse.from(requireOwned(id, owner), json);
+    }
+
+    public JsonNode result(long id, long owner, boolean trace) {
+        requireOwned(id, owner);
+        StudyTaskResult result = results.selectById(id);
+        String content = result == null ? null : (trace ? result.getTrace() : result.getReport());
+        if (content == null) {
+            throw new BusinessException(
+                    trace ? CommonErrorCode.STUDY_TRACE_NOT_FOUND : CommonErrorCode.STUDY_REPORT_NOT_FOUND);
+        }
+        return json.readTree(content);
+    }
+
+    public void delete(long id, long owner) {
+        // 删除条件与写入在同一条 SQL 中判断，数据库负责级联删除结果。
+        if (tasks.deleteOwnedTerminal(id, owner) == 0) {
+            requireOwned(id, owner);
+            throw new BusinessException(CommonErrorCode.STUDY_TASK_ACTIVE);
+        }
+    }
+
+    private StudyTask requireOwned(long id, long owner) {
+        StudyTask task = tasks.selectOwned(id, owner);
+        if (task == null) throw new BusinessException(CommonErrorCode.STUDY_TASK_NOT_FOUND);
+        return task;
+    }
+}

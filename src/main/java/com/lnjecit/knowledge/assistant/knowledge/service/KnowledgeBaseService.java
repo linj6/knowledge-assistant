@@ -40,7 +40,7 @@ public class KnowledgeBaseService {
 
     @Transactional
     public void delete(Long id, long ownerUserId) {
-        // 先锁知识库，再检查已提交的导入和问答状态。创建活动记录的入口持有同一行锁。
+        // 先锁知识库，再检查已提交的导入、问答和专题学习状态。创建活动记录的入口持有同一行锁。
         lockOwnedActive(id, ownerUserId);
         if (repository.hasActiveWork(id)) {
             throw new BusinessException(CommonErrorCode.KNOWLEDGE_BASE_BUSY);
