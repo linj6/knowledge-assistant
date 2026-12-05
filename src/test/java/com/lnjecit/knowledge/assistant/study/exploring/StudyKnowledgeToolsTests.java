@@ -49,6 +49,8 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -130,6 +132,69 @@ class StudyKnowledgeToolsTests {
         long initialInput = budget.charges().getFirst().call().estimatedInputTokens();
         assertThat(initialInput).isGreaterThan(StudyExplorationLoop.estimate(first, List.of()));
         assertThat(budget.charges().getLast().call().estimatedInputTokens()).isGreaterThan(initialInput);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void loopBoundsWholeResponsesAndOnlyMarksDeliveredBodiesAsRepeated(boolean live) {
+        StudyChatBudget budget = live ? StudyChatBudget.liveDynamic() : StudyChatBudget.dynamic();
+        int bodySize = live ? 2400 : 1050;
+        DocumentChunk first = largeChunk(41L, 0, bodySize);
+        DocumentChunk second = largeChunk(42L, 1, bodySize);
+        DocumentChunk third = largeChunk(43L, 2, bodySize);
+        when(documents.publishedChunks(snapshot, 21L, 31L, 1, 3))
+                .thenReturn(new PublishedChunkPage("file.md", 12, List.of(first)));
+        when(documents.publishedChunks(snapshot, 21L, 31L, 2, 3))
+                .thenReturn(new PublishedChunkPage("file.md", 12, List.of(second)));
+        when(documents.publishedChunks(snapshot, 21L, 31L, 3, 3))
+                .thenReturn(new PublishedChunkPage("file.md", 12, List.of(third)));
+        when(documents.publishedChunks(snapshot, 21L, 31L, 4, 3))
+                .thenReturn(new PublishedChunkPage("file.md", 12, List.of(first, third)));
+        when(model.call(any(Prompt.class))).thenReturn(answer(read(1), read(2), read(3)), answer(read(4)), answer());
+        Result result = run(budget, Limits.defaults());
+
+        assertThat(result.reason()).isEqualTo(Stop.MODEL_FINISHED);
+        assertThat(context.collector().evidence()).extracting(Evidence::id).containsExactly("E1", "E2", "E3");
+        List<ToolResponseMessage> responses = result.history().stream()
+                .filter(ToolResponseMessage.class::isInstance)
+                .map(ToolResponseMessage.class::cast)
+                .toList();
+        assertThat(responses).hasSize(2);
+        assertThat(responses.getFirst().getResponses())
+                .extracting(ToolResponseMessage.ToolResponse::id)
+                .containsExactly("read-1", "read-2", "read-3");
+        for (ToolResponseMessage batch : responses) {
+            long total = 0;
+            for (ToolResponseMessage.ToolResponse response : batch.getResponses()) {
+                long size = new com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator(16)
+                        .estimate(json.writeValueAsString(response.responseData()) + ",")
+                        .estimatedTokens();
+                assertThat(size).isLessThanOrEqualTo(live ? 4000 : 2000);
+                total += size;
+            }
+            assertThat(total).isLessThanOrEqualTo(live ? 8000 : 4000);
+        }
+        JsonNode excluded =
+                json.readTree(responses.getFirst().getResponses().getLast().responseData());
+        assertThat(excluded.path("budgetExcludedEvidenceIds").get(0).asString()).isEqualTo("E3");
+        assertThat(excluded.path("items").isEmpty()).isTrue();
+        JsonNode later =
+                json.readTree(responses.getLast().getResponses().getFirst().responseData());
+        assertThat(later.path("previouslyProvidedEvidenceIds").get(0).asString())
+                .isEqualTo("E1");
+        assertThat(later.path("items").get(0).path("content").asString()).isEqualTo(third.getContent());
+        assertThat(result.visibleIds()).containsExactly("E1", "E2", "E3");
+    }
+
+    private DocumentChunk largeChunk(long id, int order, int size) {
+        DocumentChunk chunk = chunk(id, order);
+        chunk.setContent("文".repeat(size));
+        chunk.setSourceEnd(size);
+        return chunk;
+    }
+
+    private static ToolCall read(int page) {
+        return tool("read-" + page, "readDocumentChunks", "{\"documentId\":\"21\",\"page\":" + page + "}");
     }
 
     @Test

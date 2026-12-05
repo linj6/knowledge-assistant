@@ -9,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.lnjecit.knowledge.assistant.document.service.DocumentQueryService;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelConfiguration;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.config.ModelProperties;
@@ -20,13 +21,20 @@ import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedDocument;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshotService;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyDynamicExploration;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Stop;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer;
+import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyKnowledgeTools;
 import com.lnjecit.knowledge.assistant.study.generating.StudyReportGenerator;
 import com.lnjecit.knowledge.assistant.study.model.Evidence;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.GenerationResult;
 import com.lnjecit.knowledge.assistant.study.model.OutlineResult;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
+import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
 import com.lnjecit.knowledge.assistant.study.model.StudyOutline;
 import com.lnjecit.knowledge.assistant.study.model.StudyOutline.Coverage;
@@ -51,6 +59,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.metadata.DefaultUsage;
@@ -431,22 +441,23 @@ class StudySynthesisTests {
     void tracesMultipleExploringChargesWhenNodeFails() {
         StudyChatBudget budget = StudyChatBudget.dynamic();
         StudyExplorer failingExplorer = mock(StudyExplorer.class);
-        when(failingExplorer.explore(eq(1L), eq(7L), any(StudyPlan.class))).thenAnswer(invocation -> {
-            StudyModelCall call = new StudyModelCall("stub", "exploring", null, null, 0, 100, 2048);
-            Prompt prompt = new Prompt("offline exploration");
-            budget.invoke(
-                    Stage.EXPLORING,
-                    call,
-                    List.of(),
-                    List.of(),
-                    budget.exploringAvailable(),
-                    prompt,
-                    () -> measured("first", 200));
-            return budget.invoke(
-                    Stage.EXPLORING, call, List.of(), List.of(), budget.exploringAvailable(), prompt, () -> {
-                        throw new IllegalStateException();
-                    });
-        });
+        when(failingExplorer.exploreDynamic(any(StudyRequest.class), any(StudyPlan.class), eq(budget)))
+                .thenAnswer(invocation -> {
+                    StudyModelCall call = new StudyModelCall("stub", "exploring", null, null, 0, 100, 2048);
+                    Prompt prompt = new Prompt("offline exploration");
+                    budget.invoke(
+                            Stage.EXPLORING,
+                            call,
+                            List.of(),
+                            List.of(),
+                            budget.exploringAvailable(),
+                            prompt,
+                            () -> measured("first", 200));
+                    return budget.invoke(
+                            Stage.EXPLORING, call, List.of(), List.of(), budget.exploringAvailable(), prompt, () -> {
+                                throw new IllegalStateException();
+                            });
+                });
         when(chat.call(any(Prompt.class))).thenReturn(measured(WORKFLOW_PLAN, 100));
         StudyWorkflowService service = new StudyWorkflowService(
                 new StudyPlanner(
@@ -457,7 +468,7 @@ class StudySynthesisTests {
                 generator,
                 validator);
 
-        StudyWorkflowResult result = service.execute(new StudyRequest(1, 7L, "Indexes", "Understand lookup"), budget);
+        StudyWorkflowResult result = service.execute(dynamicRequest(), budget);
 
         assertThat(result.status()).isEqualTo(Status.FAILED);
         assertThat(result.trace().nodes().get(1).status()).isEqualTo("FAILED");
@@ -591,6 +602,214 @@ class StudySynthesisTests {
         assertThat(result.report()).isNull();
         assertThat(result.trace().validationStatus()).isEqualTo(ValidationResult.Status.INVALID);
         verify(chat, times(3)).call(any(Prompt.class));
+    }
+
+    private final PublishedVersionSnapshotService snapshots = mock(PublishedVersionSnapshotService.class);
+    private final PublishedVersionSnapshot snapshot =
+            PublishedVersionSnapshot.of(7L, List.of(new PublishedDocument(11L, 12L)));
+
+    @Test
+    void dynamicWorkflowUsesOneSnapshotAndCitesToolEvidenceAfterModelFailure() {
+        StudyWorkflowService service = dynamicWorkflow();
+        sharedSearch("index", RetrievalStatus.EMPTY_RESULT, List.of());
+        sharedSearch("update", RetrievalStatus.EMPTY_RESULT, List.of());
+        sharedSearch(
+                "lookup",
+                RetrievalStatus.SUCCESS,
+                List.of(new RankedChunk(
+                        1L,
+                        11L,
+                        12L,
+                        7L,
+                        "Dynamic workflow chunk",
+                        0,
+                        22,
+                        "heading",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        1)));
+        when(chat.call(any(Prompt.class)))
+                .thenReturn(measured(WORKFLOW_PLAN, 100), toolSearch())
+                .thenThrow(new IllegalStateException("offline model failure"))
+                .thenReturn(measured(OUTLINE.replace("E2", "E1"), 200), measured(REPORT.replace("E2", "E1"), 300));
+        StudyChatBudget budget = StudyChatBudget.dynamic();
+        StudyWorkflowResult result = service.execute(dynamicRequest(), budget);
+
+        assertThat(result.status()).isEqualTo(Status.SUCCESS);
+        assertThat(result.trace().exploration().snapshotHash()).isEqualTo(snapshot.snapshotHash());
+        assertThat(result.trace().exploration().queries())
+                .extracting(QueryRetrievalResult::query)
+                .containsExactly("index", "update", "lookup");
+        assertThat(result.trace().exploration().dynamic().stop()).isEqualTo(Stop.MODEL_FAILURE);
+        assertThat(result.trace().nodes().get(3).chatCalls().getFirst().evidenceIds())
+                .containsExactly("E1");
+        assertThat(result.trace().remainingChatTokens())
+                .isEqualTo(budget.initialTokens()
+                        - budget.charges().stream()
+                                .mapToLong(StudyChatBudget.Charge::tokens)
+                                .sum());
+        assertThat(result.trace().nodes().get(1).chatCalls()).hasSize(2);
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(chat, times(5)).call(prompts.capture());
+        assertThat(prompts.getAllValues().get(2).getInstructions().getLast())
+                .isInstanceOfSatisfying(ToolResponseMessage.class, message -> {
+                    assertThat(message.getResponses()).singleElement().satisfies(response -> {
+                        assertThat(response.id()).isEqualTo("lookup-1");
+                        assertThat(response.responseData()).contains("Dynamic workflow chunk");
+                    });
+                });
+        verify(snapshots, times(4)).requireCurrent(snapshot);
+    }
+
+    @Test
+    void selectsCompleteInitialEvidenceUnderNormalAndLiveLimits() {
+        StudyWorkflowService service = dynamicWorkflow();
+        String body = "文".repeat(3800);
+        sharedSearch("index", RetrievalStatus.SUCCESS, List.of(initialChunk(1L, body, 1), initialChunk(2L, body, 2)));
+        sharedSearch("update", RetrievalStatus.EMPTY_RESULT, List.of());
+        when(chat.call(any(Prompt.class))).thenAnswer(invocation -> {
+            Prompt prompt = invocation.getArgument(0);
+            if (prompt.getUserMessage().getText().contains("initialRetrievals")) return measured("done", 10);
+            return measured(WORKFLOW_PLAN, 100);
+        });
+
+        ExplorationResult normal = service.execute(dynamicRequest(), StudyChatBudget.dynamic())
+                .trace()
+                .exploration();
+        ExplorationResult live = service.execute(dynamicRequest(), StudyChatBudget.liveDynamic())
+                .trace()
+                .exploration();
+        assertThat(normal.dynamic().initialInjectedIds()).containsExactly("E1");
+        assertThat(normal.dynamic().initialExcludedIds()).containsExactly("E2");
+        assertThat(normal.evidence()).extracting(Evidence::id).containsExactly("E1", "E2");
+        assertThat(live.dynamic().initialInjectedIds()).containsExactly("E1", "E2");
+        assertThat(live.dynamic().initialExcludedIds()).isEmpty();
+        assertThat(live.dynamic().visibleIds()).containsExactly("E1", "E2");
+    }
+
+    private static RankedChunk initialChunk(long id, String content, int rank) {
+        return new RankedChunk(
+                id, 11L, 12L, 7L, content, 0, content.length(), "heading", null, null, null, null, null, null, rank);
+    }
+
+    @Test
+    void dynamicWorkflowSkipsModelAfterFailedInitialRetrieval() {
+        StudyWorkflowService service = dynamicWorkflow();
+        sharedSearch("index", RetrievalStatus.FAILED, List.of());
+        sharedSearch("update", RetrievalStatus.FAILED, List.of());
+        when(chat.call(any(Prompt.class))).thenReturn(measured(WORKFLOW_PLAN, 100));
+        StudyWorkflowResult result = service.execute(dynamicRequest());
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.trace().exploration().dynamic().stop()).isEqualTo(Stop.INITIAL_RETRIEVAL_FAILED);
+        verify(chat).call(any(Prompt.class));
+    }
+
+    @Test
+    void dynamicWorkflowDistinguishesEmptyEvidenceFromModelFailure() {
+        StudyWorkflowService service = dynamicWorkflow();
+        sharedSearch("index", RetrievalStatus.EMPTY_RESULT, List.of());
+        sharedSearch("update", RetrievalStatus.EMPTY_RESULT, List.of());
+        when(chat.call(any(Prompt.class)))
+                .thenReturn(measured(WORKFLOW_PLAN, 100), measured("empty", 10), measured(WORKFLOW_PLAN, 100))
+                .thenThrow(new IllegalStateException("offline model failure"));
+        assertThat(service.execute(dynamicRequest()).status()).isEqualTo(Status.INSUFFICIENT_EVIDENCE);
+        assertThat(service.execute(dynamicRequest()).status()).isEqualTo(Status.FAILED);
+        verify(chat, times(4)).call(any(Prompt.class));
+    }
+
+    @Test
+    void dynamicWorkflowChecksSnapshotAfterModelFinishes() {
+        StudyWorkflowService service = dynamicWorkflow();
+        sharedSearch("index", RetrievalStatus.EMPTY_RESULT, List.of());
+        sharedSearch("update", RetrievalStatus.EMPTY_RESULT, List.of());
+        org.mockito.Mockito.doNothing()
+                .doThrow(new PublishedVersionSnapshotService.SnapshotChangedException())
+                .when(snapshots)
+                .requireCurrent(snapshot);
+        when(chat.call(any(Prompt.class))).thenReturn(measured(WORKFLOW_PLAN, 100), measured("empty", 10));
+        StudyWorkflowResult result = service.execute(dynamicRequest());
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.trace().nodes().get(2).status()).isEqualTo("SKIPPED");
+        assertThat(result.trace().nodes().get(1).chatCalls()).hasSize(1);
+    }
+
+    @Test
+    void dynamicWorkflowDoesNotOutlineAfterInterruption() {
+        StudyWorkflowService service = dynamicWorkflow();
+        sharedSearch("index", RetrievalStatus.SUCCESS, List.of(initialChunk(1L, "Evidence", 1)));
+        sharedSearch("update", RetrievalStatus.EMPTY_RESULT, List.of());
+        when(chat.call(any(Prompt.class)))
+                .thenReturn(measured(WORKFLOW_PLAN, 100))
+                .thenAnswer(invocation -> {
+                    Thread.currentThread().interrupt();
+                    return measured("done", 10);
+                });
+        try {
+            StudyWorkflowResult result = service.execute(dynamicRequest());
+            assertThat(result.status()).isEqualTo(Status.FAILED);
+            assertThat(result.trace().nodes().get(2).status()).isEqualTo("SKIPPED");
+            assertThat(result.trace().nodes().get(1).chatCalls()).hasSize(1);
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void defaultsToFixedAndRejectsMismatchedBudgets() {
+        StudyRequest fixed = new StudyRequest(1, 7L, "Indexes", "Understand lookup");
+        assertThat(fixed.explorationMode()).isEqualTo(StudyExplorationMode.FIXED);
+        assertThatThrownBy(() -> workflow.execute(fixed, StudyChatBudget.dynamic()))
+                .hasMessage("EXPLORATION_BUDGET_MODE_MISMATCH");
+        assertThatThrownBy(() -> workflow.execute(dynamicRequest(), new StudyChatBudget()))
+                .hasMessage("EXPLORATION_BUDGET_MODE_MISMATCH");
+    }
+
+    private StudyWorkflowService dynamicWorkflow() {
+        when(snapshots.read(7L)).thenReturn(snapshot);
+        RetrievalStrategy strategy = RetrievalStrategy.BM25;
+        StudyKnowledgeTools tools = new StudyKnowledgeTools(
+                knowledgeBases, snapshots, retrieval, mock(DocumentQueryService.class), strategy);
+        org.springframework.beans.factory.ObjectProvider<ChatModel> models =
+                new StaticListableBeanFactory(Map.of("chat", chat)).getBeanProvider(ChatModel.class);
+        return new StudyWorkflowService(
+                new StudyPlanner(knowledgeBases, models),
+                new StudyExplorer(
+                        knowledgeBases, retrieval, strategy, snapshots, new StudyDynamicExploration(models, tools)),
+                outliner,
+                generator,
+                validator);
+    }
+
+    private static StudyRequest dynamicRequest() {
+        return new StudyRequest(1, 7L, "Indexes", "Understand lookup", StudyExplorationMode.DYNAMIC);
+    }
+
+    private static ChatResponse toolSearch() {
+        return new ChatResponse(List.of(new Generation(AssistantMessage.builder()
+                .toolCalls(List.of(new ToolCall("lookup-1", "function", "searchKnowledge", "{\"query\":\"lookup\"}")))
+                .build())));
+    }
+
+    private void sharedSearch(String query, RetrievalStatus status, List<RankedChunk> chunks) {
+        RetrievalStrategy strategy = RetrievalStrategy.BM25;
+        RetrievalParameters parameters = RetrievalParameters.defaults();
+        when(retrieval.searchWithSnapshot(7L, query, List.of(strategy), parameters, snapshot))
+                .thenReturn(List.of(new RetrievalResult(
+                        chunks,
+                        new RetrievalDiagnostics(
+                                strategy,
+                                status == RetrievalStatus.FAILED ? null : strategy,
+                                false,
+                                status,
+                                snapshot.snapshotHash(),
+                                parameters,
+                                List.of(),
+                                status == RetrievalStatus.FAILED ? RetrievalDiagnostics.Failure.BM25_FAILED : null))));
     }
 
     private StudyWorkflowResult runWorkflow() {

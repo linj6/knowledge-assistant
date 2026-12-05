@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.study;
 
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Charge;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer.ExplorationException;
@@ -8,6 +9,7 @@ import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.GenerationResult;
 import com.lnjecit.knowledge.assistant.study.model.OutlineResult;
 import com.lnjecit.knowledge.assistant.study.model.PlanningResult;
+import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyReport;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult;
@@ -47,25 +49,44 @@ public class StudyWorkflowService {
     }
 
     public StudyWorkflowResult execute(StudyRequest request) {
-        return execute(request, new StudyChatBudget());
+        return execute(
+                request,
+                request.explorationMode() == StudyExplorationMode.DYNAMIC
+                        ? StudyChatBudget.dynamic()
+                        : new StudyChatBudget());
     }
 
     public StudyWorkflowResult execute(StudyRequest request, StudyChatBudget budget) {
+        boolean dynamic = request.explorationMode() == StudyExplorationMode.DYNAMIC;
+        if (dynamic != (budget.exploringTotalLimit() > 0)) {
+            throw new IllegalArgumentException("EXPLORATION_BUDGET_MODE_MISMATCH");
+        }
         Context context = new Context(budget);
         try {
             context.planning = planner.plan(request, context.budget);
             context.finish("SUCCESS", null);
 
-            context.exploration =
-                    explorer.explore(request.ownerUserId(), request.knowledgeBaseId(), context.planning.plan());
+            context.exploration = dynamic
+                    ? explorer.exploreDynamic(request, context.planning.plan(), budget)
+                    : explorer.explore(request.ownerUserId(), request.knowledgeBaseId(), context.planning.plan());
             ExplorationResult.Status retrieval = context.exploration.status();
-            context.finish(retrieval.name(), retrieval == ExplorationResult.Status.FAILED ? "RETRIEVAL_FAILED" : null);
+            String explorationError = null;
+            if (retrieval == ExplorationResult.Status.FAILED) {
+                explorationError = context.exploration.dynamic() == null
+                        ? "RETRIEVAL_FAILED"
+                        : context.exploration.dynamic().stop().name();
+            }
+            context.finish(retrieval.name(), explorationError);
             // 部分检索成功时保留原始证据和诊断，空结果则在下一次 Chat 前结束。
             if (retrieval == ExplorationResult.Status.EMPTY_RESULT) {
                 return context.result(Status.INSUFFICIENT_EVIDENCE, null);
             }
             if (retrieval == ExplorationResult.Status.FAILED) return context.result(Status.FAILED, null);
 
+            if (dynamic) {
+                ModelCallCancellation.checkpoint();
+                if (Thread.currentThread().isInterrupted()) throw new ExplorationException("EXPLORATION_INTERRUPTED");
+            }
             context.outlining = outliner.outline(context.planning.plan(), context.exploration, context.budget);
             context.finish("SUCCESS", null);
 

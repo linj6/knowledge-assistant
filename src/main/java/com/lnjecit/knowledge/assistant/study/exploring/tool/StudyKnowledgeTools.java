@@ -11,9 +11,11 @@ import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
 import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics.Failure;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult;
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedDocument;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshotService;
@@ -115,7 +117,23 @@ public class StudyKnowledgeTools {
                                 context.snapshot())
                         .getFirst(),
                 result -> searchResponse(context, text, result, started),
-                status -> new SearchResponse(status, List.of()));
+                status -> {
+                    context.recordRetrieval(new QueryRetrievalResult(
+                            text,
+                            List.of(),
+                            List.of(),
+                            new RetrievalDiagnostics(
+                                    strategy,
+                                    null,
+                                    false,
+                                    RetrievalStatus.FAILED,
+                                    context.snapshot().snapshotHash(),
+                                    RetrievalParameters.defaults(),
+                                    List.of(),
+                                    status == Status.TIMEOUT ? Failure.TIMEOUT : Failure.INTERNAL_ERROR),
+                            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)));
+                    return new SearchResponse(status, List.of());
+                });
     }
 
     private SearchResponse searchResponse(

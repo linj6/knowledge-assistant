@@ -71,6 +71,18 @@ public final class StudyChatBudget {
         return live ? new Limits(100000, 12288) : new Limits(24000, 6144);
     }
 
+    public int initialEvidenceLimit() {
+        return live ? 12000 : 6000;
+    }
+
+    public int toolResponseLimit() {
+        return live ? 4000 : 2000;
+    }
+
+    public int toolBatchResponseLimit() {
+        return 2 * toolResponseLimit();
+    }
+
     public int exploringTotalLimit() {
         return exploringTotal;
     }

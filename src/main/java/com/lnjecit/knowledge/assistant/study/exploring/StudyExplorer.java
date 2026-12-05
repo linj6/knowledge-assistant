@@ -1,6 +1,8 @@
 package com.lnjecit.knowledge.assistant.study.exploring;
 
 import com.lnjecit.knowledge.assistant.common.error.BusinessException;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
 import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
@@ -9,13 +11,20 @@ import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshotService;
+import com.lnjecit.knowledge.assistant.retrieval.snapshot.SnapshotInvalidException;
+import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
 import com.lnjecit.knowledge.assistant.study.StudyQuery;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Stop;
 import com.lnjecit.knowledge.assistant.study.model.Evidence;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
+import com.lnjecit.knowledge.assistant.study.model.ExplorationResult.DynamicSummary;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult.Status;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult.Hit;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
+import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -23,11 +32,13 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -40,10 +51,22 @@ public class StudyExplorer {
     private final RetrievalService retrieval;
     private final RetrievalStrategy strategy;
 
+    private final PublishedVersionSnapshotService snapshots;
+    private final StudyDynamicExploration dynamicExploration;
+
+    public StudyExplorer(KnowledgeBaseService knowledgeBases, RetrievalService retrieval, RetrievalStrategy strategy) {
+        this(knowledgeBases, retrieval, strategy, null, null);
+    }
+
+    @Autowired
     public StudyExplorer(
             KnowledgeBaseService knowledgeBases,
             RetrievalService retrieval,
-            @Value("${assistant.retrieval.default-strategy:HYBRID_RRF}") RetrievalStrategy strategy) {
+            @Value("${assistant.retrieval.default-strategy:HYBRID_RRF}") RetrievalStrategy strategy,
+            PublishedVersionSnapshotService snapshots,
+            StudyDynamicExploration dynamicExploration) {
+        this.snapshots = snapshots;
+        this.dynamicExploration = dynamicExploration;
         this.knowledgeBases = knowledgeBases;
         this.retrieval = retrieval;
         this.strategy = strategy;
@@ -63,12 +86,64 @@ public class StudyExplorer {
         knowledgeBases.requireOwned(knowledgeBaseId, ownerUserId);
         checkInterrupted();
 
+        return retrieve(knowledgeBaseId, queries, started, null);
+    }
+
+    public ExplorationResult exploreDynamic(StudyRequest request, StudyPlan plan, StudyChatBudget budget) {
+        if (budget.exploringTotalLimit() == 0) throw new IllegalArgumentException("EXPLORATION_BUDGET_MODE_MISMATCH");
+        long started = System.nanoTime();
+        ModelCallCancellation.checkpoint();
+        checkInterrupted();
+        Long knowledgeBaseId = request.knowledgeBaseId();
+        if (request.ownerUserId() <= 0 || knowledgeBaseId == null || knowledgeBaseId <= 0 || plan == null) {
+            throw new IllegalArgumentException("INVALID_EXPLORATION_INPUT");
+        }
+        knowledgeBases.requireOwned(knowledgeBaseId, request.ownerUserId());
+        PublishedVersionSnapshot snapshot = snapshots.read(knowledgeBaseId);
+        ExplorationContext context = new ExplorationContext(request.ownerUserId(), knowledgeBaseId, snapshot);
+        ExplorationResult initial = snapshot.documents().isEmpty()
+                ? new ExplorationResult(
+                        List.of(), List.of(), snapshot.snapshotHash(), elapsed(started), Status.EMPTY_RESULT)
+                : retrieve(knowledgeBaseId, queries(plan), started, context);
+        // 正文交给探索模型前，以及探索结束交给大纲节点前，复核同一任务快照。
+        requireCurrent(context);
+        if (snapshot.documents().isEmpty() || initial.status() == Status.FAILED) {
+            Stop stop = snapshot.documents().isEmpty() ? Stop.EMPTY_SNAPSHOT : Stop.INITIAL_RETRIEVAL_FAILED;
+            return new ExplorationResult(
+                    initial.evidence(),
+                    initial.queries(),
+                    snapshot.snapshotHash(),
+                    elapsed(started),
+                    initial.status(),
+                    new DynamicSummary(stop, 0, 0, 0, 0, null, List.of(), List.of(), List.of()));
+        }
+        ExplorationResult result = dynamicExploration.run(request, plan, initial, context, budget, started);
+        requireCurrent(context);
+        return result;
+    }
+
+    private void requireCurrent(ExplorationContext context) {
+        ModelCallCancellation.checkpoint();
+        checkInterrupted();
+        knowledgeBases.requireOwned(context.knowledgeBaseId(), context.ownerUserId());
+        try {
+            snapshots.requireCurrent(context.snapshot());
+        } catch (SnapshotInvalidException | PublishedVersionSnapshotService.SnapshotChangedException failure) {
+            throw new ExplorationException("EXPLORATION_SNAPSHOT_MISMATCH");
+        }
+        ModelCallCancellation.checkpoint();
+        checkInterrupted();
+    }
+
+    private ExplorationResult retrieve(
+            Long knowledgeBaseId, List<Query> queries, long started, ExplorationContext context) {
+        PublishedVersionSnapshot snapshot = context == null ? null : context.snapshot();
         List<SearchResult> results = new ArrayList<>();
         // 每个任务独立检索，调用线程按提交顺序读取结果。
         try (ExecutorService executor = Executors.newFixedThreadPool(Math.min(MAX_PARALLEL, queries.size()))) {
             List<Future<SearchResult>> futures = new ArrayList<>();
             for (Query query : queries) {
-                futures.add(executor.submit(() -> search(knowledgeBaseId, query.text())));
+                futures.add(executor.submit(() -> search(knowledgeBaseId, query.text(), snapshot)));
             }
             try {
                 for (Future<SearchResult> future : futures) {
@@ -79,13 +154,19 @@ public class StudyExplorer {
                 Thread.currentThread().interrupt();
                 throw new ExplorationException("EXPLORATION_INTERRUPTED");
             } catch (ExecutionException failure) {
+                if (failure.getCause() instanceof ExplorationException fatal) throw fatal;
                 if (failure.getCause() instanceof BusinessException business) throw business;
                 if (failure.getCause() instanceof Error error) throw error;
                 throw new ExplorationException("EXPLORATION_EXECUTION_FAILED");
             }
         }
         checkInterrupted();
-        return aggregate(knowledgeBaseId, queries, results, started);
+        return aggregate(
+                queries,
+                results,
+                started,
+                context == null ? new StudyEvidenceCollector(knowledgeBaseId) : context.collector(),
+                snapshot == null ? null : snapshot.snapshotHash());
     }
 
     private static void checkInterrupted() {
@@ -113,34 +194,56 @@ public class StudyExplorer {
         return List.copyOf(unique.values());
     }
 
-    private SearchResult search(Long knowledgeBaseId, String query) {
+    private SearchResult search(Long knowledgeBaseId, String query, PublishedVersionSnapshot snapshot) {
         long started = System.nanoTime();
         RetrievalResult result;
         try {
-            result = retrieval
-                    .search(knowledgeBaseId, query, List.of(strategy), PARAMETERS)
+            result = (snapshot == null
+                            ? retrieval.search(knowledgeBaseId, query, List.of(strategy), PARAMETERS)
+                            : retrieval.searchWithSnapshot(
+                                    knowledgeBaseId, query, List.of(strategy), PARAMETERS, snapshot))
                     .getFirst();
+        } catch (SnapshotInvalidException | PublishedVersionSnapshotService.SnapshotChangedException failure) {
+            if (snapshot == null) return failedSearch(started);
+            throw new ExplorationException("EXPLORATION_SNAPSHOT_MISMATCH");
+        } catch (CancellationException failure) {
+            if (snapshot == null) return failedSearch(started);
+            throw failure;
         } catch (BusinessException failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            result = new RetrievalResult(
-                    List.of(),
-                    new RetrievalDiagnostics(
-                            strategy,
-                            null,
-                            false,
-                            RetrievalStatus.FAILED,
-                            null,
-                            PARAMETERS,
-                            List.of(),
-                            RetrievalDiagnostics.Failure.INTERNAL_ERROR));
+            if (snapshot != null) {
+                if (failure instanceof ExplorationException fatal) throw fatal;
+                ModelFailures.restoreInterrupt(failure);
+                checkInterrupted();
+            }
+            return failedSearch(started);
         }
         return new SearchResult(result, elapsed(started));
     }
 
+    private SearchResult failedSearch(long started) {
+        RetrievalResult result = new RetrievalResult(
+                List.of(),
+                new RetrievalDiagnostics(
+                        strategy,
+                        null,
+                        false,
+                        RetrievalStatus.FAILED,
+                        null,
+                        PARAMETERS,
+                        List.of(),
+                        RetrievalDiagnostics.Failure.INTERNAL_ERROR));
+        return new SearchResult(result, elapsed(started));
+    }
+
     private static ExplorationResult aggregate(
-            Long knowledgeBaseId, List<Query> queries, List<SearchResult> results, long started) {
-        String snapshotHash = null;
+            List<Query> queries,
+            List<SearchResult> results,
+            long started,
+            StudyEvidenceCollector collector,
+            String snapshotHash) {
+        boolean sharedSnapshot = snapshotHash != null;
         boolean failed = false;
         List<List<RankedChunk>> ranked = new ArrayList<>();
         List<List<Hit>> hits = new ArrayList<>();
@@ -148,6 +251,9 @@ public class StudyExplorer {
         // 有快照的失败查询也参与比较，避免忽略检索期间的发布变更。
         for (SearchResult search : results) {
             RetrievalResult result = search.result();
+            if (sharedSnapshot && result.diagnostics().error() == RetrievalDiagnostics.Failure.SNAPSHOT_INVALID) {
+                throw new ExplorationException("EXPLORATION_SNAPSHOT_MISMATCH");
+            }
             String hash = result.diagnostics().snapshotHash();
             if (hash != null && !hash.isBlank()) {
                 if (snapshotHash != null && !snapshotHash.equals(hash)) {
@@ -167,7 +273,6 @@ public class StudyExplorer {
             depth = Math.max(depth, chunks.size());
         }
 
-        StudyEvidenceCollector collector = new StudyEvidenceCollector(knowledgeBaseId);
         // 每轮从各查询取一条候选，首次出现时分配编号。重复命中仍保留本查询的排名。
         for (int rankIndex = 0; rankIndex < depth; rankIndex++) {
             for (int queryIndex = 0; queryIndex < queries.size(); queryIndex++) {

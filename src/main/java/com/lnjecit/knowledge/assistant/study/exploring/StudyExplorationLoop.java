@@ -8,7 +8,6 @@ import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
 import com.lnjecit.knowledge.assistant.study.StudyQuery;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer.ExplorationException;
 import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyKnowledgeTools;
-import com.lnjecit.knowledge.assistant.study.model.Evidence;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
@@ -19,6 +18,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -47,6 +47,8 @@ import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 单任务同步探索，使用 Spring AI 组装完整工具消息历史。 */
 public final class StudyExplorationLoop {
@@ -55,6 +57,9 @@ public final class StudyExplorationLoop {
     private static final String LIST = "listDocuments";
     private static final String READ = "readDocumentChunks";
     private static final Set<String> TOOLS = Set.of(SEARCH, LIST, READ);
+    static final String PROMPT_VERSION = "study-exploring-v1";
+    // 为后续调用保留状态、分页字段和少量证据编号的序列化空间。
+    private static final int MINIMUM_RESPONSE_TOKENS = 256;
     private static final int MAX_OUTPUT = 2048;
     private static final TokenEstimator ESTIMATOR = new TokenEstimator(16);
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -110,6 +115,8 @@ public final class StudyExplorationLoop {
     }
 
     public enum Stop {
+        EMPTY_SNAPSHOT,
+        INITIAL_RETRIEVAL_FAILED,
         MODEL_FINISHED,
         MAX_CHAT_CALLS,
         MAX_TOOL_CALLS,
@@ -131,7 +138,9 @@ public final class StudyExplorationLoop {
             int executedToolCount,
             long elapsedMillis,
             List<Message> history,
-            String failureType) {}
+            String failureType,
+            List<String> visibleIds,
+            boolean toolFailure) {}
 
     public Result run(
             Prompt initial,
@@ -139,7 +148,20 @@ public final class StudyExplorationLoop {
             StudyChatBudget budget,
             Limits limits,
             List<QueryRetrievalResult> initialRetrievals) {
-        Run run = new Run(context, limits, initial.getInstructions(), nanoTime);
+        return run(initial, context, budget, limits, initialRetrievals, List.of(), List.of());
+    }
+
+    Result run(
+            Prompt initial,
+            ExplorationContext context,
+            StudyChatBudget budget,
+            Limits limits,
+            List<QueryRetrievalResult> initialRetrievals,
+            List<String> injected,
+            List<String> excluded) {
+        Run run = new Run(context, limits, initial.getInstructions(), nanoTime, budget);
+        run.visible.addAll(injected);
+        run.initialExcluded = excluded;
         for (QueryRetrievalResult retrieval : initialRetrievals) {
             RetrievalStatus status = retrieval.diagnostics().status();
             if (status == RetrievalStatus.SUCCESS || status == RetrievalStatus.EMPTY_RESULT) {
@@ -200,13 +222,13 @@ public final class StudyExplorationLoop {
             }
             if (input + MAX_OUTPUT > available) return run.result(Stop.BUDGET_EXHAUSTED, null);
             StudyModelCall pending =
-                    new StudyModelCall(requestOptions.getModel(), "exploring", null, null, 0, input, MAX_OUTPUT);
+                    new StudyModelCall(requestOptions.getModel(), PROMPT_VERSION, null, null, 0, input, MAX_OUTPUT);
             ChatResponse response;
             run.checkpoint();
             Duration remainingTime = Duration.ofNanos(Math.max(1, run.remainingNanos()));
             Duration configuredTimeout = requestOptions.getTimeout();
             // 缩短已配置的模型请求超时，本地工具仍通过边界检查执行软期限。
-            Prompt request = configuredTimeout != null && configuredTimeout.compareTo(remainingTime) > 0
+            Prompt request = configuredTimeout == null || configuredTimeout.compareTo(remainingTime) > 0
                     ? new Prompt(
                             run.history,
                             requestOptions.mutate().timeout(remainingTime).build())
@@ -215,14 +237,13 @@ public final class StudyExplorationLoop {
                 response = ModelCallCancellation.duringModelCall(() -> budget.invoke(
                                 Stage.EXPLORING,
                                 pending,
-                                run.context.collector().evidence().stream()
-                                        .map(Evidence::id)
-                                        .toList(),
-                                List.of(),
+                                List.copyOf(run.visible),
+                                run.chats == 0 ? run.initialExcluded : List.of(),
                                 available,
                                 request,
                                 () -> {
                                     run.chats++;
+                                    run.submitted = List.copyOf(run.visible);
                                     return model.call(request);
                                 }))
                         .response();
@@ -246,9 +267,16 @@ public final class StudyExplorationLoop {
             if (rejected != null) return run.result(rejected, null);
             run.checkpoint();
             run.rounds++;
+            run.callsRemaining = output.getToolCalls().size();
+            run.responseRemaining = budget.toolBatchResponseLimit();
+            run.batchVisible.clear();
             try {
+                if ((long) run.callsRemaining * MINIMUM_RESPONSE_TOKENS > run.responseRemaining) {
+                    return run.result(Stop.FRAMEWORK_FAILURE, null);
+                }
                 run.history = MANAGER.executeToolCalls(new Prompt(run.history, executionOptions), response)
                         .conversationHistory();
+                run.visible.addAll(run.batchVisible);
             } catch (TimeLimit stop) {
                 throw stop;
             } catch (RuntimeException failure) {
@@ -323,8 +351,22 @@ public final class StudyExplorationLoop {
         private int chats;
         private int rounds;
         private int attempts;
+        private final int responseLimit;
+        private int responseRemaining;
+        private int callsRemaining;
+        private final Set<String> visible = new LinkedHashSet<>();
+        private final Set<String> batchVisible = new LinkedHashSet<>();
+        private List<String> initialExcluded = List.of();
+        private List<String> submitted = List.of();
+        private boolean toolFailure;
 
-        private Run(ExplorationContext context, Limits limits, List<Message> history, LongSupplier nanoTime) {
+        private Run(
+                ExplorationContext context,
+                Limits limits,
+                List<Message> history,
+                LongSupplier nanoTime,
+                StudyChatBudget budget) {
+            this.responseLimit = budget.toolResponseLimit();
             this.context = context;
             this.limits = limits;
             this.nanoTime = nanoTime;
@@ -346,7 +388,9 @@ public final class StudyExplorationLoop {
                     executed(),
                     (nanoTime.getAsLong() - started) / 1_000_000,
                     List.copyOf(history),
-                    failure == null ? null : failure.getClass().getName());
+                    failure == null ? null : failure.getClass().getName(),
+                    submitted,
+                    toolFailure);
         }
 
         private void checkpoint() {
@@ -418,9 +462,77 @@ public final class StudyExplorationLoop {
                         if ("SUCCESS".equals(status) || "EMPTY_RESULT".equals(status)) completed.add(key);
                     }
                     checkpoint();
-                    return result;
+                    return boundResponse(result);
                 }
             };
+        }
+
+        private String boundResponse(String raw) {
+            callsRemaining--;
+            long limit = Math.min(responseLimit, responseRemaining - callsRemaining * MINIMUM_RESPONSE_TOKENS);
+            ObjectNode response = (ObjectNode) JSON.readTree(raw);
+            String status = response.path("status").asString();
+            toolFailure |= "FAILED".equals(status) || "TIMEOUT".equals(status);
+            if (response.get("items") instanceof ArrayNode original) {
+                ArrayNode items = response.putArray("items");
+                if (!original.isEmpty() && original.get(0).has("evidenceId")) {
+                    boundEvidence(response, original, items, limit);
+                } else {
+                    // 文档列表按原顺序保留完整条目，记录本页是否因预算缩短。
+                    for (JsonNode item : original) {
+                        items.add(item);
+                        response.put("omittedItems", original.size() - items.size());
+                        if (size(response) > limit) {
+                            items.remove(items.size() - 1);
+                            break;
+                        }
+                    }
+                    response.put("omittedItems", original.size() - items.size());
+                }
+            }
+            String result = JSON.writeValueAsString(response);
+            if (tokens(result) > limit) {
+                // 无法完整表达结果时放弃本批，避免提交不完整的工具历史。
+                throw new IllegalStateException("TOOL_RESPONSE_BUDGET_EXCEEDED");
+            }
+            responseRemaining -= (int) tokens(result);
+            return result;
+        }
+
+        private void boundEvidence(ObjectNode response, ArrayNode original, ArrayNode items, long limit) {
+            response.put("obtainedEvidenceCount", original.size());
+            ArrayNode repeated = response.putArray("previouslyProvidedEvidenceIds");
+            ArrayNode excluded = response.putArray("budgetExcludedEvidenceIds");
+            List<JsonNode> candidates = new ArrayList<>();
+            for (JsonNode item : original) {
+                String id = item.path("evidenceId").asString();
+                if (visible.contains(id) || batchVisible.contains(id)) {
+                    repeated.add(id);
+                } else {
+                    excluded.add(id);
+                    candidates.add(item);
+                }
+            }
+            // 优先确保所有证据 ID 和状态可交付，再把预算分给完整正文。
+            if (size(response) > limit) {
+                response.remove("filename");
+            }
+            int excludedIndex = 0;
+            for (JsonNode item : candidates) {
+                String id = item.path("evidenceId").asString();
+                excluded.remove(excludedIndex);
+                items.add(item);
+                if (size(response) <= limit) {
+                    batchVisible.add(id);
+                } else {
+                    items.remove(items.size() - 1);
+                    excluded.insert(excludedIndex++, id);
+                }
+            }
+        }
+
+        private static long size(ObjectNode node) {
+            return tokens(JSON.writeValueAsString(node));
         }
     }
 
