@@ -12,11 +12,17 @@ public record StudyWorkflowResult(Status status, StudyReport report, Trace trace
         FAILED
     }
 
+    /** 专题学习工作流的五个执行节点。 */
     public enum Stage {
+        /** 规划学习子主题及检索问题。 */
         PLANNING,
+        /** 检索并收集学习证据。 */
         EXPLORING,
+        /** 组织报告大纲。 */
         OUTLINING,
+        /** 生成学习报告。 */
         GENERATING,
+        /** 校验报告内容和引用。 */
         VALIDATING
     }
 

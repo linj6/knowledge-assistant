@@ -1,0 +1,24 @@
+COMMENT ON TABLE study_task IS '专题学习任务，保存创建快照及执行进度。';
+COMMENT ON COLUMN study_task.id IS '任务主键，由应用统一生成。';
+COMMENT ON COLUMN study_task.owner_user_id IS '任务所属用户 ID。';
+COMMENT ON COLUMN study_task.knowledge_base_id IS '任务关联的知识库 ID。';
+COMMENT ON COLUMN study_task.knowledge_base_name IS '创建任务时的知识库名称快照。';
+COMMENT ON COLUMN study_task.topic IS '专题学习主题。';
+COMMENT ON COLUMN study_task.learning_goal IS '可选的学习目标。';
+COMMENT ON COLUMN study_task.exploration_mode IS '探索模式，FIXED 为固定探索，DYNAMIC 为动态探索，默认 FIXED。';
+COMMENT ON COLUMN study_task.status IS '任务状态，PENDING、RUNNING、CANCEL_REQUESTED 为活动状态，其余为终态。';
+COMMENT ON COLUMN study_task.current_stage IS '当前或最后实际执行的节点，尚未执行时为空。';
+COMMENT ON COLUMN study_task.progress IS '按节点保存状态、开始时间和耗时的 JSON 对象。';
+COMMENT ON COLUMN study_task.error_code IS '任务错误码，超时记录为 TASK_TIMEOUT。';
+COMMENT ON COLUMN study_task.error_message IS '可向用户展示的安全失败原因。';
+COMMENT ON COLUMN study_task.created_at IS '任务创建时间。';
+COMMENT ON COLUMN study_task.started_at IS '任务实际开始时间，尚未开始时为空。';
+COMMENT ON COLUMN study_task.completed_at IS '任务结束时间，尚未结束时为空。';
+COMMENT ON COLUMN study_task.cancel_requested_at IS '收到取消请求的时间，尚未请求时为空。';
+COMMENT ON COLUMN study_task.updated_at IS '任务最近一次更新时间。';
+
+COMMENT ON TABLE study_task_result IS '专题学习任务的结果，随任务物理删除。';
+COMMENT ON COLUMN study_task_result.task_id IS '关联任务 ID，同时作为结果主键。';
+COMMENT ON COLUMN study_task_result.schema_version IS '结果存储协议版本，默认 1。';
+COMMENT ON COLUMN study_task_result.report IS '学习报告的 JSONB 内容，可空。';
+COMMENT ON COLUMN study_task_result.trace IS '执行轨迹的 JSONB 内容，可空。';

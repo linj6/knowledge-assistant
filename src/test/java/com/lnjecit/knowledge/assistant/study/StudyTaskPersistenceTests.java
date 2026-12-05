@@ -44,9 +44,28 @@ class StudyTaskPersistenceTests {
                 "--assistant.rerank.enabled=false")) {
             assertThat(context.getBean(Flyway.class).info().applied())
                     .anySatisfy(migration ->
-                            assertThat(migration.getVersion().getVersion()).isEqualTo("17"));
+                            assertThat(migration.getVersion().getVersion()).isEqualTo("18"));
 
             JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+            assertThat(jdbc.queryForList(
+                            """
+                    SELECT col_description(attrelid, attnum)
+                    FROM pg_attribute
+                    WHERE attrelid IN ('study_task'::regclass, 'study_task_result'::regclass)
+                      AND attnum > 0 AND NOT attisdropped
+                    """,
+                            String.class))
+                    .hasSize(21)
+                    .allSatisfy(comment -> assertThat(comment).isNotBlank());
+            assertThat(jdbc.queryForList(
+                            """
+                    SELECT obj_description(oid, 'pg_class')
+                    FROM pg_class
+                    WHERE oid IN ('study_task'::regclass, 'study_task_result'::regclass)
+                    """,
+                            String.class))
+                    .hasSize(2)
+                    .allSatisfy(comment -> assertThat(comment).isNotBlank());
             jdbc.execute(
                     """
                     INSERT INTO app_user(id,username,password_hash,status)
