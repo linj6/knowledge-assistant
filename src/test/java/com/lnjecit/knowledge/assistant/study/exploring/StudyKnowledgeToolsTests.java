@@ -39,7 +39,11 @@ import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Stop
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer.ExplorationException;
 import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyKnowledgeTools;
 import com.lnjecit.knowledge.assistant.study.model.Evidence;
+import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
+import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
+import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
+import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import java.time.Duration;
 import java.util.Arrays;
@@ -70,6 +74,7 @@ import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.ToolExecutionException;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.QueryTimeoutException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -318,6 +323,27 @@ class StudyKnowledgeToolsTests {
         assertThat(run(new StudyChatBudget(), Limits.defaults()).reason()).isEqualTo(Stop.BUDGET_EXHAUSTED);
         Result oversized = loop.run(new Prompt("文".repeat(16000)), context, budget, Limits.defaults(), List.of());
         assertThat(oversized.reason()).isEqualTo(Stop.REQUEST_TOKEN_LIMIT);
+        assertThat(oversized.rejectedRequest().estimatedInputTokens()
+                        + oversized.rejectedRequest().reservedOutputTokens())
+                .isGreaterThan(oversized.rejectedRequest().requestLimit());
+        assertThat(oversized.rejectedRequest().reservedOutputTokens()).isEqualTo(2048);
+        assertThat(oversized.rejectedRequest().requestLimit()).isEqualTo(16000);
+        StudyChatBudget shared = StudyChatBudget.dynamic();
+        shared.invoke(
+                Stage.PLANNING,
+                new StudyModelCall("stub", "test", null, null, 0, 100, 2048),
+                List.of(),
+                List.of(),
+                8000,
+                new Prompt("plan"),
+                () -> new ChatResponse(
+                        answer().getResults(),
+                        ChatResponseMetadata.builder()
+                                .usage(new DefaultUsage(98999, 1))
+                                .build()));
+        assertThat(shared.exploringAvailable()).isEqualTo(1000);
+        assertThat(run(shared, Limits.defaults()).reason()).isEqualTo(Stop.BUDGET_EXHAUSTED);
+        assertThat(shared.charges()).extracting(Charge::stage).containsExactly(Stage.PLANNING);
         try {
             Thread.currentThread().interrupt();
             assertThatThrownBy(() -> run(budget, Limits.defaults())).isInstanceOf(CancellationException.class);
@@ -406,6 +432,42 @@ class StudyKnowledgeToolsTests {
         }
         verify(model).call(any(Prompt.class));
         verifyNoInteractions(retrieval);
+    }
+
+    @Test
+    void dynamicSelectionFitsCompleteFirstRequest() {
+        StudyKnowledgeTools tools = new StudyKnowledgeTools(knowledgeBases, snapshots, retrieval, documents, STRATEGY);
+        StudyDynamicExploration exploration = new StudyDynamicExploration(
+                new StaticListableBeanFactory(Map.of("model", model)).getBeanProvider(ChatModel.class), tools);
+        DocumentChunk first = chunk(41L, 0);
+        first.setContent("文".repeat(5500));
+        DocumentChunk second = chunk(42L, 1);
+        second.setContent("短正文");
+        context.collector().add(first);
+        context.collector().add(second);
+        QueryRetrievalResult query =
+                new QueryRetrievalResult("查".repeat(9000), List.of(0), List.of(), stubSearch(11L), 0);
+        ExplorationResult initial = new ExplorationResult(
+                context.collector().evidence(),
+                List.of(query),
+                snapshot.snapshotHash(),
+                0,
+                ExplorationResult.Status.SUCCESS);
+        when(model.call(any(Prompt.class))).thenReturn(answer());
+
+        ExplorationResult result = exploration.run(
+                new StudyRequest(7L, 11L, "topic", null),
+                new StudyPlan("objective", List.of()),
+                initial,
+                context,
+                StudyChatBudget.dynamic(),
+                System.nanoTime());
+
+        assertThat(result.dynamic().stop()).isEqualTo(Stop.MODEL_FINISHED);
+        assertThat(result.dynamic().initialInjectedIds()).containsExactly("E2");
+        assertThat(result.dynamic().visibleIds()).containsExactly("E2");
+        assertThat(result.evidence()).isEqualTo(initial.evidence());
+        verify(model).call(any(Prompt.class));
     }
 
     @Test

@@ -128,7 +128,8 @@ public class StudyExplorer {
                             0,
                             initial.evidence().stream().map(Evidence::id).toList(),
                             List.of(),
-                            List.of()));
+                            List.of(),
+                            null));
         }
         ExplorationResult result = dynamicExploration.run(request, plan, initial, context, budget, started);
         try {

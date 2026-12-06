@@ -44,18 +44,8 @@ public class StudyDynamicExploration {
             ExplorationContext context,
             StudyChatBudget budget,
             long started) {
-        List<EvidenceInput> selected = new ArrayList<>();
-        List<String> excluded = new ArrayList<>();
-        // 按原有编号顺序尝试加入完整正文，未注入的证据仍可供后续节点选择。
-        for (Evidence item : initial.evidence()) {
-            selected.add(new EvidenceInput(item.id(), item.content()));
-            if (estimator.estimate(json.writeValueAsString(selected)).estimatedTokens()
-                    > budget.initialEvidenceLimit()) {
-                selected.removeLast();
-                excluded.add(item.id());
-            }
-        }
-        List<String> injected = selected.stream().map(EvidenceInput::evidenceId).toList();
+        ChatModel model = models.getIfAvailable();
+        StudyExplorationLoop exploration = model == null ? null : new StudyExplorationLoop(model, tools);
         List<QueryInput> queries = initial.queries().stream()
                 .map(query -> new QueryInput(
                         query.query(),
@@ -65,19 +55,24 @@ public class StudyDynamicExploration {
                                 .map(QueryRetrievalResult.Hit::evidenceId)
                                 .toList()))
                 .toList();
-        String user = json.writeValueAsString(new Input(
-                request.topic(),
-                request.learningGoal(),
-                plan,
-                queries,
-                initial.evidence().size(),
-                selected.size(),
-                injected,
-                excluded,
-                selected));
-        Prompt prompt = new Prompt(List.of(new SystemMessage(contract), new UserMessage(user)));
-        ChatModel model = models.getIfAvailable();
-        Result loop = model == null
+        List<EvidenceInput> selected = new ArrayList<>();
+        List<String> excluded =
+                new ArrayList<>(initial.evidence().stream().map(Evidence::id).toList());
+        int excludedIndex = 0;
+        // 依检索顺序尝试完整正文，同时核对正文配额和包含工具定义的完整请求预算。
+        for (Evidence item : initial.evidence()) {
+            selected.add(new EvidenceInput(item.id(), item.content()));
+            excluded.remove(excludedIndex);
+            if (estimator.estimate(json.writeValueAsString(selected)).estimatedTokens() > budget.initialEvidenceLimit()
+                    || (exploration != null
+                            && !exploration.fitsInitial(prompt(request, plan, queries, selected, excluded), budget))) {
+                selected.removeLast();
+                excluded.add(excludedIndex++, item.id());
+            }
+        }
+        List<String> injected = selected.stream().map(EvidenceInput::evidenceId).toList();
+        Prompt prompt = prompt(request, plan, queries, selected, excluded);
+        Result loop = exploration == null
                 ? new Result(
                         Stop.MODEL_FAILURE,
                         0,
@@ -89,9 +84,9 @@ public class StudyDynamicExploration {
                         "MODEL_NOT_CONFIGURED",
                         List.of(),
                         false,
-                        List.of())
-                : new StudyExplorationLoop(model, tools)
-                        .run(prompt, context, budget, Limits.defaults(), initial.queries(), injected, excluded);
+                        List.of(),
+                        null)
+                : exploration.run(prompt, context, budget, Limits.defaults(), initial.queries(), injected, excluded);
         List<QueryRetrievalResult> allQueries = new ArrayList<>(initial.queries());
         allQueries.addAll(context.dynamicRetrievals());
         List<Evidence> evidence = context.collector().evidence();
@@ -115,6 +110,25 @@ public class StudyDynamicExploration {
                         evidence.stream().map(Evidence::id).toList(),
                         injected,
                         excluded));
+    }
+
+    private Prompt prompt(
+            StudyRequest request,
+            StudyPlan plan,
+            List<QueryInput> queries,
+            List<EvidenceInput> selected,
+            List<String> excluded) {
+        String user = json.writeValueAsString(new Input(
+                request.topic(),
+                request.learningGoal(),
+                plan,
+                queries,
+                selected.size() + excluded.size(),
+                selected.size(),
+                selected.stream().map(EvidenceInput::evidenceId).toList(),
+                excluded,
+                selected));
+        return new Prompt(List.of(new SystemMessage(contract), new UserMessage(user)));
     }
 
     private record Input(

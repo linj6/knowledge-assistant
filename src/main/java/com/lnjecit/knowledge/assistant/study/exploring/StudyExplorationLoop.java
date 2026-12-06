@@ -153,6 +153,16 @@ public final class StudyExplorationLoop {
 
     private record ToolArtifact(ToolCall call, ToolExecution execution, String response) {}
 
+    public record RejectedRequest(long estimatedInputTokens, int reservedOutputTokens, int requestLimit) {}
+
+    long estimateInput(Prompt prompt) {
+        return estimate(prompt, callbacks);
+    }
+
+    boolean fitsInitial(Prompt prompt, StudyChatBudget budget) {
+        return estimateInput(prompt) + MAX_OUTPUT <= budget.exploringAvailable();
+    }
+
     public record Result(
             Stop reason,
             int chatCallCount,
@@ -164,7 +174,8 @@ public final class StudyExplorationLoop {
             String failureType,
             List<String> visibleIds,
             boolean toolFailure,
-            List<Round> rounds) {}
+            List<Round> rounds,
+            RejectedRequest rejectedRequest) {}
 
     public Result run(
             Prompt initial,
@@ -249,9 +260,16 @@ public final class StudyExplorationLoop {
             if (run.chats >= run.limits.chats()) return run.result(Stop.MAX_CHAT_CALLS, null);
             int available = budget.exploringAvailable();
             Prompt estimatedRequest = new Prompt(run.history, requestOptions);
-            long input = estimate(estimatedRequest, callbacks);
+            long input = estimateInput(estimatedRequest);
             int requestLimit = budget.exploringLimits().requestTokens();
             if (requestLimit > 0 && input + MAX_OUTPUT > requestLimit) {
+                run.rejectedRequest = new RejectedRequest(input, MAX_OUTPUT, requestLimit);
+                LOG.info(
+                        "Exploration stopped: reason={}, estimatedInputTokens={}, reservedOutputTokens={}, requestLimit={}",
+                        Stop.REQUEST_TOKEN_LIMIT,
+                        input,
+                        MAX_OUTPUT,
+                        requestLimit);
                 return run.result(Stop.REQUEST_TOKEN_LIMIT, null);
             }
             if (input + MAX_OUTPUT > available) return run.result(Stop.BUDGET_EXHAUSTED, null);
@@ -436,6 +454,7 @@ public final class StudyExplorationLoop {
         private final Set<String> excluded = new LinkedHashSet<>();
         private List<String> submitted = List.of();
         private boolean toolFailure;
+        private RejectedRequest rejectedRequest;
         private final List<Round> modelRounds = new ArrayList<>();
         private final List<ToolArtifact> toolArtifacts = new ArrayList<>();
         private List<ToolCall> batch = List.of();
@@ -477,7 +496,8 @@ public final class StudyExplorationLoop {
                     failure == null ? null : failure.getClass().getName(),
                     submitted,
                     toolFailure,
-                    List.copyOf(modelRounds));
+                    List.copyOf(modelRounds),
+                    rejectedRequest);
         }
 
         private void finishBatch(StudyChatBudget budget, Stop stopped) {
@@ -725,7 +745,8 @@ public final class StudyExplorationLoop {
                 result.elapsedMillis(),
                 initialIds,
                 allIds.stream().filter(id -> !initialIds.contains(id)).toList(),
-                result.rounds());
+                result.rounds(),
+                result.rejectedRequest());
     }
 
     private static List<String> evidenceIds(ExplorationContext context) {
