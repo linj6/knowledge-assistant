@@ -12,6 +12,18 @@ import com.lnjecit.knowledge.assistant.evaluation.model.RunStatus;
 import com.lnjecit.knowledge.assistant.evaluation.store.AnswerReviewStore;
 import com.lnjecit.knowledge.assistant.evaluation.store.EvaluationFiles;
 import com.lnjecit.knowledge.assistant.evaluation.store.EvaluationRunStore;
+import com.lnjecit.knowledge.assistant.rag.RagService.RagExecutionResult;
+import com.lnjecit.knowledge.assistant.rag.context.AssembledContext;
+import com.lnjecit.knowledge.assistant.rag.context.SelectedEvidence;
+import com.lnjecit.knowledge.assistant.rag.model.RagAnswer;
+import com.lnjecit.knowledge.assistant.rag.model.RagCitation;
+import com.lnjecit.knowledge.assistant.rag.model.RagStatus;
+import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics;
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult;
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +84,72 @@ class AnswerReviewServiceTests {
         when(isolatedRuns.read("c02"))
                 .thenReturn(new EvaluationRunStore.LiveResponse("c02", null, null, List.of(), null));
         assertThrows(ResponseStatusException.class, () -> isolated.read("c02"));
+    }
+
+    @Test
+    void reviewsDeliveredEvidenceAndRejectsFirstRoundOrUninjectedCitations() throws Exception {
+        java.nio.file.Files.createDirectory(root.resolve("stub"));
+        EvaluationRunStore runs = mock(EvaluationRunStore.class);
+        AnswerReviewService service = new AnswerReviewService(runs, new AnswerReviewStore(root));
+        AnswerEvaluationDataset dataset = new EvaluationDatasetLoader().full();
+        RetrievalStrategy strategy = RetrievalStrategy.HYBRID_RRF;
+        RetrievalResult retrieval = new RetrievalResult(
+                List.of(chunk(1)),
+                new RetrievalDiagnostics(
+                        strategy,
+                        strategy,
+                        false,
+                        RetrievalStatus.SUCCESS,
+                        "snapshot",
+                        RetrievalParameters.defaults(),
+                        List.of(),
+                        null));
+        AnswerEvaluationRun.Manifest manifest = new AnswerEvaluationRun.Manifest(
+                "test",
+                1,
+                "stub",
+                "now",
+                "answer-evaluation-v1",
+                dataset.freezeFingerprint(),
+                null,
+                null,
+                "ANSWER_RESULT",
+                null,
+                new EvaluationService.Request(
+                        "answer-evaluation-v1", "Q01", 1L, strategy, RetrievalParameters.defaults(), false),
+                RunStatus.COMPLETED,
+                null,
+                Map.of());
+
+        AssembledContext first = context(1);
+        AssembledContext second = context(2);
+        for (RagCitation citation : List.of(
+                new RagCitation("E1", 2L, 1L, 1L, 0, 4),
+                new RagCitation("E1", 1L, 1L, 1L, 0, 4),
+                new RagCitation("E2", 3L, 1L, 1L, 0, 4))) {
+            RagAnswer answer =
+                    new RagAnswer(RagStatus.ANSWERED, "answer", List.of(citation), null, null, false, null, null);
+            RagExecutionResult execution = new RagExecutionResult(
+                    retrieval, second, answer, null, null, first, second, List.of(chunk(2), chunk(3), chunk(1)));
+            when(runs.read("stub"))
+                    .thenReturn(new AnswerEvaluationRun.Response(
+                            "stub",
+                            manifest,
+                            new AnswerEvaluationRun.Results(
+                                    new EvaluationService.GoldCase("Q01", "question", List.of()), execution)));
+            assertEquals(
+                    citation.chunkId() == 2L ? "PASS" : "FAIL",
+                    service.read("stub").citationValidity());
+        }
+    }
+
+    private static RankedChunk chunk(long id) {
+        return new RankedChunk(id, 1L, 1L, 1L, "text", 0, 4, null, null, null, null, null, null, null, null);
+    }
+
+    private static AssembledContext context(long id) {
+        SelectedEvidence evidence = new SelectedEvidence("E1", id, 1L, 1L, 1L, "text", 0, 4, null, null);
+        return new AssembledContext("", List.of(evidence), Map.of("E1", evidence), null, 0, 0, 0);
     }
 
     @Test

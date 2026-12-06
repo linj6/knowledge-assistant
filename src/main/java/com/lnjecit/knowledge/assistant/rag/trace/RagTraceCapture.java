@@ -5,6 +5,7 @@ import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
 import com.lnjecit.knowledge.assistant.rag.context.AssembledContext;
 import com.lnjecit.knowledge.assistant.rag.generation.RawGenerationResult;
 import com.lnjecit.knowledge.assistant.rag.model.RagAnswer;
+import com.lnjecit.knowledge.assistant.rag.model.RagStatus;
 import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult;
@@ -38,19 +39,45 @@ public final class RagTraceCapture {
     private RagTrace.Context context;
     private final Map<RagTrace.Phase, RagTrace.Stage> fallbackStages = new EnumMap<>(RagTrace.Phase.class);
     private RagTrace.Context fallbackContext;
-    private List<Long> proposedChunkIds;
+    private List<Long> proposedChunkIds = List.of();
     private int fallbackCallStart;
     private RagTrace.Outcome firstOutcome;
     private RagTrace.Outcome secondOutcome;
 
-    public void startFallback(RagAnswer first, List<Long> ids) {
+    private String fallbackReason;
+    private long fallbackStarted;
+    private Long fallbackElapsed;
+    private List<RagTrace.FallbackCandidate> fallbackCandidates = List.of();
+
+    public void fallbackReason(String reason) {
+        fallbackReason = reason;
+        if (!"FIRST_ROUND_INSUFFICIENT_EVIDENCE".equals(reason)) {
+            fallbackElapsed = (System.nanoTime() - fallbackStarted) / 1_000_000;
+        }
+    }
+
+    public void fallbackCandidates(List<RankedChunk> chunks) {
+        proposedChunkIds = chunks.stream().map(chunk -> chunk.chunkId()).toList();
+        fallbackCandidates = chunks.stream()
+                .map(chunk -> new RagTrace.FallbackCandidate(chunk.chunkId(), chunk.vectorRank(), chunk.bm25Rank()))
+                .toList();
+    }
+
+    public void startFallback(RagAnswer first) {
         firstOutcome = outcome(first);
-        proposedChunkIds = List.copyOf(ids);
+        fallbackStarted = System.nanoTime();
         fallbackCallStart = calls.size();
+    }
+
+    public void fallbackNotReached(RagAnswer answer) {
+        if (firstOutcome != null) return;
+        startFallback(answer);
+        fallbackReason("FIRST_GENERATION_NOT_EXECUTED");
     }
 
     public void fallbackOutcome(RagAnswer answer) {
         secondOutcome = outcome(answer);
+        fallbackElapsed = (System.nanoTime() - fallbackStarted) / 1_000_000;
     }
 
     private static RagTrace.Outcome outcome(RagAnswer answer) {
@@ -264,7 +291,14 @@ public final class RagTraceCapture {
                         Map.copyOf(fallbackStages),
                         fallbackCallStart,
                         firstOutcome,
-                        secondOutcome);
+                        secondOutcome,
+                        error == null ? fallbackReason : state(error).name(),
+                        answer == null
+                                ? null
+                                : secondOutcome != null && secondOutcome.status() == RagStatus.ANSWERED ? 2 : 1,
+                        fallbackElapsed == null ? (System.nanoTime() - fallbackStarted) / 1_000_000 : fallbackElapsed,
+                        fallbackCandidates,
+                        RagTrace.extraUsage(calls.subList(fallbackCallStart, calls.size())));
         return new RagTrace(
                 fallback == null ? 1 : 2,
                 mode,

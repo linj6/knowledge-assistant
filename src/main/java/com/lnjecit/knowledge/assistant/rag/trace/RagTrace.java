@@ -32,7 +32,28 @@ public record RagTrace(
             Map<Phase, Stage> stages,
             int modelCallStartIndex,
             Outcome first,
-            Outcome second) {}
+            Outcome second,
+            String reason,
+            Integer deliveredRound,
+            Long elapsedMillis,
+            List<FallbackCandidate> candidates,
+            Usage extraUsage) {}
+
+    static Usage extraUsage(List<ModelCall> calls) {
+        if (calls.isEmpty() || calls.stream().anyMatch(call -> call.usage() == null)) return null;
+        List<Usage> usages = calls.stream().map(ModelCall::usage).toList();
+        return new Usage(
+                sum(usages, Usage::inputTokens), sum(usages, Usage::outputTokens), sum(usages, Usage::totalTokens));
+    }
+
+    private static Integer sum(List<Usage> usages, java.util.function.Function<Usage, Integer> field) {
+        List<Integer> values = usages.stream().map(field).toList();
+        return values.stream().anyMatch(java.util.Objects::isNull)
+                ? null
+                : values.stream().mapToInt(Integer::intValue).sum();
+    }
+
+    public record FallbackCandidate(long chunkId, Integer vectorRank, Integer bm25Rank) {}
 
     public record Outcome(RagStatus status, RagError error, Usage usage) {}
 

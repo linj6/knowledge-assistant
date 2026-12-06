@@ -9,6 +9,7 @@ import com.lnjecit.knowledge.assistant.evaluation.model.EvaluationRunResponse;
 import com.lnjecit.knowledge.assistant.evaluation.model.RunStatus;
 import com.lnjecit.knowledge.assistant.evaluation.store.AnswerReviewStore;
 import com.lnjecit.knowledge.assistant.evaluation.store.EvaluationRunStore;
+import com.lnjecit.knowledge.assistant.rag.RagService.RagExecutionResult;
 import com.lnjecit.knowledge.assistant.rag.model.RagAnswer;
 import com.lnjecit.knowledge.assistant.rag.model.RagCitation;
 import com.lnjecit.knowledge.assistant.rag.validation.CitationValidator;
@@ -157,12 +158,15 @@ public class AnswerReviewService {
         if (answer.error() != null) return answer.error().name().equals("CITATION_INVALID") ? "FAIL" : "PENDING";
         if (!answer.status().name().equals("ANSWERED")) return "PENDING";
         try {
+            RagExecutionResult execution = run.results().execution();
+            // 补偿交付时复用生成校验所用的同次发布快照候选，保留原始 RRF Final。
             List<RagCitation> checked = new CitationValidator()
                     .validate(
                             new StructuredOutputParser.ParsedOutput(true, answer.answer(), citations(run)),
                             run.manifest().request().knowledgeBaseId(),
-                            run.results().execution().context(),
-                            run.results().execution().retrieval());
+                            execution.context(),
+                            execution.retrieval().diagnostics().status(),
+                            execution.citationScope());
             return checked.equals(answer.citations()) ? "PASS" : "FAIL";
         } catch (RuntimeException invalid) {
             return "FAIL";

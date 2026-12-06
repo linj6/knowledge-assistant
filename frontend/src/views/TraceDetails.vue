@@ -12,8 +12,33 @@ const tab = ref('overview');
 const evidenceCount = computed(() => {
     const current = trace.value;
     if (!current?.context || current.captureFailures.includes('GENERATION')) return '未记录';
-    return current.modelCalls.some(call => call.phase === 'GENERATION') ? current.context.evidence.length : 0;
+    return current.modelCalls.slice(0, current.fallback?.modelCallStartIndex ?? current.modelCalls.length).some(call => call.phase === 'GENERATION') ? current.context.evidence.length : 0;
 });
+const fallbackDetails = computed(() => {
+    const current = trace.value;
+    const fallback = current?.fallback;
+    if (!current || !fallback) return null;
+    const calls = current.modelCalls.slice(fallback.modelCallStartIndex);
+    const injected = calls.some(call => call.phase === 'GENERATION') ? fallback.context?.evidence ?? [] : [];
+    const originalIds = new Set(current.context?.evidence.map(item => String(item.chunkId)));
+    return {
+        calls,
+        injected,
+        added: injected.filter(item => !originalIds.has(String(item.chunkId))),
+        deliveredRound: fallback.deliveredRound !== undefined ? fallback.deliveredRound : (current.stages.OVERALL.state === 'CANCELLED'
+            ? null : fallback.second?.status === 'ANSWERED' ? 2 : 1),
+    };
+});
+const fallbackReasons: Record<string, string> = {
+    STRATEGY_INELIGIBLE: '实际检索策略不支持补偿',
+    FIRST_GENERATION_NOT_EXECUTED: '首轮未进入生成阶段',
+    FIRST_ROUND_INELIGIBLE: '首轮结果未满足补偿条件',
+    FIRST_ROUND_INSUFFICIENT_EVIDENCE: '首轮证据不足',
+    NO_NEW_CANDIDATES: '无新增候选',
+    NO_NEW_EVIDENCE_IN_CONTEXT: '预算内无新增证据',
+    CANCELLED: '补偿期间取消',
+    FAILED: '补偿执行异常',
+};
 watch(() => props.path, () => (tab.value = 'overview'));
 
 const sources: Record<string, string> = { SYSTEM_DEFAULT: '系统默认', USER_OVERRIDE: '用户显式选择' };
@@ -71,6 +96,34 @@ const states: Record<string, string> = {
                     Final {{ trace.retrieval?.diagnostics ? trace.retrieval.finalChunkIds.length : '未记录' }}
                     · 实际 Evidence {{ evidenceCount }}
                 </p>
+                <section v-if="trace.fallback && fallbackDetails" class="surface evidence">
+                    <strong>检索补偿 · {{ trace.fallback.reason === 'CANCELLED' ? '已取消'
+                        : trace.fallback.second?.status === 'ANSWERED' ? '成功'
+                        : trace.fallback.second || trace.fallback.reason === 'FAILED' ? '失败' : '跳过' }}</strong>
+                    <p>{{ fallbackReasons[trace.fallback.reason ?? ''] ?? '原因未记录' }}</p>
+                    <p>实际注入证据 · 首轮 {{ evidenceCount }} 条 · 补偿轮 {{ fallbackDetails.injected.length }} 条</p>
+                    <p>生成结果 · 首轮 {{ trace.fallback.first.status }} · 补偿轮
+                        {{ trace.fallback.second?.error ?? trace.fallback.second?.status ?? '无结果' }}
+                        · 交付 {{ fallbackDetails.deliveredRound === 2 ? '补偿轮' : fallbackDetails.deliveredRound === 1 ? '首轮' : '无' }}</p>
+                    <p>耗时 {{ trace.fallback.elapsedMillis ?? '未记录' }} ms · 额外调用 {{ fallbackDetails.calls.length }} 次
+                        <template v-if="fallbackDetails.calls.length">
+                            · 输入 {{ trace.fallback.extraUsage?.inputTokens ?? '未知' }}
+                            · 输出 {{ trace.fallback.extraUsage?.outputTokens ?? '未知' }}
+                            · 合计 {{ trace.fallback.extraUsage?.totalTokens ?? '未知' }} Token
+                        </template>
+                    </p>
+                    <ul v-if="fallbackDetails.added.length">
+                        <li v-for="item in fallbackDetails.added" :key="item.evidenceId">
+                            {{ item.evidenceId }} · Chunk {{ item.chunkId }}
+                            <template v-for="candidate in trace.fallback.candidates ?? []" :key="candidate.chunkId">
+                                <template v-if="String(candidate.chunkId) === String(item.chunkId)">
+                                    <span v-if="candidate.vectorRank != null"> · 向量排名 {{ candidate.vectorRank }}</span>
+                                    <span v-if="candidate.bm25Rank != null"> · BM25 排名 {{ candidate.bm25Rank }}</span>
+                                </template>
+                            </template>
+                        </li>
+                    </ul>
+                </section>
                 <ul>
                     <li v-for="(label, phase) in phases" :key="phase">
                         {{ label }} · {{ states[trace.stages[phase]?.state] ?? '未记录' }}
@@ -109,14 +162,24 @@ const states: Record<string, string> = {
                 <p v-else class="muted">未记录检索结果。</p>
             </el-tab-pane>
             <el-tab-pane label="上下文" name="context" lazy>
+                <h4 v-if="trace.fallback">首轮上下文</h4>
                 <TraceContext :trace="trace" @model="tab = 'model'" />
+                <section v-if="fallbackDetails?.injected.length" class="surface evidence">
+                    <h4>补偿轮 Evidence</h4>
+                    <ul>
+                        <li v-for="item in fallbackDetails.injected" :key="item.evidenceId">
+                            {{ item.evidenceId }} · Chunk {{ item.chunkId }} · 文档 {{ item.documentId }}
+                            · 索引版本 {{ item.indexVersionId }}
+                        </li>
+                    </ul>
+                </section>
             </el-tab-pane>
             <el-tab-pane label="模型" name="model" lazy>
                 <p>校验阶段 · {{ states[trace.stages.VALIDATION.state] }} · 引用 {{ trace.overall.citationCount }} 条</p>
                 <p v-if="trace.overall.error">轮次错误 {{ trace.overall.error }}</p>
                 <p v-if="!trace.modelCalls.length" class="muted">未记录模型调用。</p>
                 <article v-for="(call, index) in trace.modelCalls" :key="index" class="surface evidence">
-                    <strong>{{ phases[call.phase] }} · {{ call.model || '模型未记录' }}</strong>
+                    <strong>{{ trace.fallback && call.phase === 'GENERATION' ? (index < trace.fallback.modelCallStartIndex ? '首轮 · ' : '补偿轮 · ') : '' }}{{ phases[call.phase] }} · {{ call.model || '模型未记录' }}</strong>
                     <p v-if="call.phase === 'QUERY' || call.phase === 'GENERATION'">{{ call.phase === 'QUERY' ? 'Rewrite History · 用于改写检索查询' : 'Generation History · 用于生成回答' }}
                         · 注入 {{ call.injectedHistory ?? '未记录' }} / 可用 {{ call.availableHistory ?? '未记录' }} 轮</p>
                     <p>Prompt {{ call.promptVersion || '未记录' }} · {{ states[call.state] }} · {{ call.elapsedMillis }} ms</p>

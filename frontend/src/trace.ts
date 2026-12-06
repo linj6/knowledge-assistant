@@ -6,6 +6,8 @@ type Stage = { state: string; elapsedMillis: string | number };
 type Id = string | number;
 export type TraceText = { value: string; truncated: boolean };
 type Candidate = { chunkId: Id; rank: number; score: number | null };
+type Usage = { inputTokens: number | null; outputTokens: number | null; totalTokens: number | null };
+type Outcome = { status: string; error: string | null };
 type ModelCall = Stage & {
     phase: Phase;
     model: string;
@@ -17,7 +19,7 @@ type ModelCall = Stage & {
     injectedHistory: number;
     availableMemory: number;
     injectedMemoryIds: string[];
-    usage: { inputTokens: number; outputTokens: number; totalTokens: number } | null;
+    usage: Usage | null;
     finishReason: string | null;
     messages: { role: string; content: TraceText }[];
     responses: TraceText[];
@@ -53,6 +55,17 @@ export type RagTrace = {
         tokenBudget: number;
         characterBudget: number;
         excludedByBudget: number;
+    } | null;
+    fallback?: {
+        context: RagTrace['context'];
+        modelCallStartIndex: number;
+        first: Outcome;
+        second: Outcome | null;
+        reason?: string;
+        deliveredRound?: number | null;
+        elapsedMillis?: Id;
+        candidates?: { chunkId: Id; vectorRank: number | null; bm25Rank: number | null }[];
+        extraUsage?: Usage | null;
     } | null;
     modelCalls: ModelCall[];
     overall: { status: string | null; error: string | null; failureType: string | null; citationCount: number };
@@ -126,7 +139,7 @@ export function useTrace(path: Readonly<Ref<string>>) {
         try {
             const result = await request<RagTrace>(url, { signal });
             if (signal.aborted) return;
-            if (result?.schemaVersion !== 1) throw new Error('无法读取此版本的 Trace。');
+            if (result?.schemaVersion !== 1 && result?.schemaVersion !== 2) throw new Error('无法读取此版本的 Trace。');
             trace.value = result;
             state.value = 'ready';
         } catch (cause) {

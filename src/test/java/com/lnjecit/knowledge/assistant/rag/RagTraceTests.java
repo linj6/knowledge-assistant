@@ -11,9 +11,16 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.lnjecit.knowledge.assistant.conversation.dto.HistoryTurn;
+import com.lnjecit.knowledge.assistant.conversation.dto.TurnResponse;
+import com.lnjecit.knowledge.assistant.conversation.entity.Message;
+import com.lnjecit.knowledge.assistant.conversation.entity.MessageStatus;
+import com.lnjecit.knowledge.assistant.conversation.repository.ConversationRepository;
+import com.lnjecit.knowledge.assistant.conversation.service.TurnExecutor;
+import com.lnjecit.knowledge.assistant.conversation.service.TurnHistoryService;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.memory.dto.RecalledMemory;
 import com.lnjecit.knowledge.assistant.memory.entity.MemoryType;
+import com.lnjecit.knowledge.assistant.memory.service.MemoryRecallService;
 import com.lnjecit.knowledge.assistant.rag.context.ContextBuilder;
 import com.lnjecit.knowledge.assistant.rag.context.ContextProperties;
 import com.lnjecit.knowledge.assistant.rag.generation.AnswerGenerator;
@@ -34,7 +41,10 @@ import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.Test;
@@ -156,6 +166,48 @@ class RagTraceTests {
         assertThat(trace.fallback().modelCallStartIndex()).isEqualTo(2);
         assertThat(trace.fallback().first().status()).isEqualTo(RagStatus.INSUFFICIENT_EVIDENCE);
         assertThat(trace.fallback().second().status()).isEqualTo(RagStatus.ANSWERED);
+        assertThat(trace.fallback().deliveredRound()).isEqualTo(2);
+        assertThat(trace.fallback().elapsedMillis()).isNotNegative();
+        assertThat(trace.fallback().extraUsage())
+                .isEqualTo(trace.modelCalls().getLast().usage());
+    }
+
+    @Test
+    void turnDeliversOneAssistantMessageWithFallbackCitations() throws InterruptedException {
+        observeFallbackCandidates(result, chunks(3), List.of());
+        when(model.call(any(Prompt.class)))
+                .thenReturn(
+                        response(CitationValidationTests.json(false, "[]")),
+                        response(CitationValidationTests.json(true, "[\"E1\"]")));
+        ConversationRepository repository = mock(ConversationRepository.class);
+        when(repository.turnStatus(5L)).thenReturn(MessageStatus.PROCESSING);
+        CountDownLatch written = new CountDownLatch(1);
+        when(repository.completeTurn(eq(5L), any(Message.class))).thenAnswer(call -> {
+            written.countDown();
+            return true;
+        });
+        JsonMapper json = JsonMapper.builder().build();
+        TurnExecutor executor = new TurnExecutor(
+                service(false, true, new ContextProperties()),
+                repository,
+                mock(TurnHistoryService.class),
+                json,
+                mock(MemoryRecallService.class));
+        try {
+            TurnResponse turn = new TurnResponse(
+                    UUID.randomUUID(), MessageStatus.PROCESSING, "q", null, null, null, null, null, 5L, null, null);
+            executor.dispatch(1L, 1L, 1L, turn);
+            assertThat(written.await(10, TimeUnit.SECONDS)).isTrue();
+            ArgumentCaptor<Message> message = ArgumentCaptor.forClass(Message.class);
+            verify(repository).completeTurn(eq(5L), message.capture());
+            assertThat(message.getValue().getStatus()).isEqualTo(MessageStatus.ANSWERED);
+            JsonNode citation = json.readTree(message.getValue().getCitations()).get(0);
+            assertThat(citation.path("evidenceId").asText()).isEqualTo("E1");
+            assertThat(citation.path("chunkId").asLong()).isEqualTo(3L);
+            verify(model, times(2)).call(any(Prompt.class));
+        } finally {
+            executor.shutdown();
+        }
     }
 
     @Test
@@ -179,7 +231,8 @@ class RagTraceTests {
     void fallbackRetainsFirstRefusalWhenSecondCannotAnswer(String scenario) {
         observeFallbackCandidates(result, chunks(3), List.of());
         when(model.call(any(Prompt.class)))
-                .thenReturn(response("{\"answerable\":false,\"answer\":\"first refusal\",\"citations\":[]}"))
+                .thenReturn(
+                        responseWithUsage("{\"answerable\":false,\"answer\":\"first refusal\",\"citations\":[]}", 7))
                 .thenAnswer(call -> switch (scenario) {
                     case "refusal" -> response(CitationValidationTests.json(false, "[]"));
                     case "parse" -> response("invalid");
@@ -189,6 +242,13 @@ class RagTraceTests {
         RagService.RagExecutionResult execution =
                 service(false, true, new ContextProperties()).executeWithTrace(1L, "q", null, null);
         assertThat(execution.answer().answer()).isEqualTo("first refusal");
+        assertThat(execution.context()).isEqualTo(execution.firstContext());
+        assertThat(execution.retryCandidates()).isNull();
+        assertThat(execution.trace().fallback().deliveredRound()).isEqualTo(1);
+        assertThat(execution.trace().modelCalls().getFirst().usage().inputTokens())
+                .isEqualTo(7);
+        assertThat(execution.trace().fallback().extraUsage()).isNull();
+        assertThat(execution.answer().diagnostics().usage()).isNull();
         assertThat(execution.trace().fallback().second().error())
                 .isEqualTo(
                         switch (scenario) {
@@ -216,7 +276,11 @@ class RagTraceTests {
                         }));
         RagService.RagExecutionResult execution = service(false, !scenario.equals("disabled"), new ContextProperties())
                 .executeWithTrace(1L, "q", scenario.equals("vector") ? RetrievalStrategy.VECTOR : null, null);
-        assertThat(execution.trace().fallback()).isNull();
+        if (scenario.equals("disabled"))
+            assertThat(execution.trace().fallback()).isNull();
+        else
+            assertThat(execution.trace().fallback().reason())
+                    .isEqualTo(scenario.equals("vector") ? "STRATEGY_INELIGIBLE" : "FIRST_ROUND_INELIGIBLE");
         verify(model).call(any(Prompt.class));
     }
 
@@ -237,6 +301,8 @@ class RagTraceTests {
                 .isInstanceOf(CancellationException.class);
         assertThat(captured.get().stages().get(Phase.OVERALL).state()).isEqualTo(State.CANCELLED);
         assertThat(captured.get().modelCalls()).hasSize(2);
+        assertThat(captured.get().fallback().reason()).isEqualTo("CANCELLED");
+        assertThat(captured.get().fallback().deliveredRound()).isNull();
     }
 
     @ParameterizedTest

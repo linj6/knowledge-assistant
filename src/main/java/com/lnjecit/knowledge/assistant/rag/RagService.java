@@ -229,6 +229,7 @@ public class RagService {
                     memory,
                     observation);
             ModelCallCancellation.checkpoint();
+            if (fallbackEnabled) observation.capture.fallbackNotReached(answer);
             outcome = answer;
             return outcome;
         } catch (RuntimeException failure) {
@@ -296,7 +297,15 @@ public class RagService {
                     List.of(),
                     observation,
                     trace -> {});
-            return new RagExecutionResult(observation.retrieval, observation.context, answer, null, observation.trace);
+            return new RagExecutionResult(
+                    observation.retrieval,
+                    observation.context,
+                    answer,
+                    null,
+                    observation.trace,
+                    observation.firstContext,
+                    observation.retryContext,
+                    observation.retryCandidates);
         } catch (RuntimeException failure) {
             // 只记录异常类型，不把供应商异常中的凭据或敏感原文带入评估产物。
             return new RagExecutionResult(
@@ -304,12 +313,35 @@ public class RagService {
                     observation.context,
                     null,
                     failure.getClass().getSimpleName(),
-                    observation.trace);
+                    observation.trace,
+                    observation.firstContext,
+                    observation.retryContext,
+                    observation.retryCandidates);
         }
     }
 
     public record RagExecutionResult(
-            RetrievalResult retrieval, AssembledContext context, RagAnswer answer, String failureType, RagTrace trace) {
+            RetrievalResult retrieval,
+            AssembledContext context,
+            RagAnswer answer,
+            String failureType,
+            RagTrace trace,
+            AssembledContext firstContext,
+            AssembledContext retryContext,
+            List<RankedChunk> retryCandidates) {
+        public RagExecutionResult(
+                RetrievalResult retrieval,
+                AssembledContext context,
+                RagAnswer answer,
+                String failureType,
+                RagTrace trace) {
+            this(retrieval, context, answer, failureType, trace, null, null, null);
+        }
+
+        public List<RankedChunk> citationScope() {
+            return retryCandidates == null ? retrieval.chunks() : retryCandidates;
+        }
+
         public RagExecutionResult(
                 RetrievalResult retrieval, AssembledContext context, RagAnswer answer, String failureType) {
             this(retrieval, context, answer, failureType, null);
@@ -329,6 +361,9 @@ public class RagService {
         private int selectedCount;
         private RetrievalResult retrieval;
         private AssembledContext context;
+        private AssembledContext firstContext;
+        private AssembledContext retryContext;
+        private List<RankedChunk> retryCandidates;
     }
 
     public static void validateQuestion(String question) {
@@ -406,9 +441,17 @@ public class RagService {
         }
         RagAnswer first = generate(
                 knowledgeBaseId, question, generationHistory, memory, result, context, result.chunks(), capture, false);
-        if (!collectFallback
-                || diagnostics.actualStrategy() != RetrievalStrategy.HYBRID_RRF
-                || first.status() != RagStatus.INSUFFICIENT_EVIDENCE) return first;
+        if (!fallbackEnabled) return first;
+        capture.startFallback(first);
+        if (!collectFallback || diagnostics.actualStrategy() != RetrievalStrategy.HYBRID_RRF) {
+            capture.fallbackReason("STRATEGY_INELIGIBLE");
+            return first;
+        }
+        if (first.status() != RagStatus.INSUFFICIENT_EVIDENCE) {
+            capture.fallbackReason("FIRST_ROUND_INELIGIBLE");
+            return first;
+        }
+        capture.fallbackReason("FIRST_ROUND_INSUFFICIENT_EVIDENCE");
 
         ModelCallCancellation.checkpoint();
         Set<Long> firstIds = new HashSet<>();
@@ -425,8 +468,11 @@ public class RagService {
                 seen,
                 candidates.getOrDefault(RetrievalDiagnostics.Phase.BM25, List.of()),
                 BM25_FALLBACK_LIMIT);
-        capture.startFallback(first, expanded.stream().map(RankedChunk::chunkId).toList());
-        if (expanded.isEmpty()) return first;
+        capture.fallbackCandidates(expanded);
+        if (expanded.isEmpty()) {
+            capture.fallbackReason("NO_NEW_CANDIDATES");
+            return first;
+        }
 
         // 原始候选与 RRF Final 来自同次发布快照。仅保留首轮实际注入的旧证据。
         result.chunks().stream()
@@ -434,8 +480,13 @@ public class RagService {
                 .forEach(expanded::add);
         AssembledContext second = timed("CONTEXT_BUILD", capture, Phase.CONTEXT, () -> contexts.buildInOrder(expanded));
         capture.context(second);
-        if (second.selectedEvidence().stream().allMatch(evidence -> firstIds.contains(evidence.chunkId())))
+        if (second.selectedEvidence().stream().allMatch(evidence -> firstIds.contains(evidence.chunkId()))) {
+            capture.fallbackReason("NO_NEW_EVIDENCE_IN_CONTEXT");
             return first;
+        }
+
+        observation.firstContext = context;
+        observation.retryContext = second;
 
         RagAnswer retry =
                 generate(knowledgeBaseId, question, generationHistory, memory, result, second, expanded, capture, true);
@@ -443,10 +494,11 @@ public class RagService {
         RagAnswer delivered = first;
         if (retry.status() == RagStatus.ANSWERED) {
             observation.context = second;
+            observation.retryCandidates = List.copyOf(expanded);
             observation.selectedCount = second.selectedCount();
             delivered = retry;
         }
-        // API 记录两轮已知的答案生成用量，Trace 保留每次调用的原始用量。
+        // 两次生成的总用量只有在两轮均报告对应字段时才可确定。
         return response(
                 result,
                 delivered.status(),
@@ -491,8 +543,7 @@ public class RagService {
 
     private static RawGenerationResult.Usage combinedUsage(
             RawGenerationResult.Usage first, RawGenerationResult.Usage second) {
-        if (first == null) return second;
-        if (second == null) return first;
+        if (first == null || second == null) return null;
         return new RawGenerationResult.Usage(
                 sumKnown(first.inputTokens(), second.inputTokens()),
                 sumKnown(first.outputTokens(), second.outputTokens()),
@@ -500,8 +551,7 @@ public class RagService {
     }
 
     private static Integer sumKnown(Integer first, Integer second) {
-        if (first == null) return second;
-        if (second == null) return first;
+        if (first == null || second == null) return null;
         return first + second;
     }
 
