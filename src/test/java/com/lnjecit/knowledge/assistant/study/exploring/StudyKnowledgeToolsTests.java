@@ -33,6 +33,7 @@ import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapsh
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshotService.SnapshotChangedException;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Charge;
+import com.lnjecit.knowledge.assistant.study.StudyExecutionObserver;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Limits;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Result;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Stop;
@@ -107,8 +108,11 @@ class StudyKnowledgeToolsTests {
                                 tool("s", "searchKnowledge", "{\"query\":\"Topic\"}"),
                                 tool("r", "readDocumentChunks", "{\"documentId\":\"21\",\"page\":1}")),
                         answer());
-        StudyChatBudget budget = StudyChatBudget.dynamic();
-        Result result = run(budget, Limits.defaults());
+        StudyChatBudget budget = StudyChatBudget.business(true, Duration.ofSeconds(7), new StudyExecutionObserver() {});
+        Prompt initial = new Prompt(
+                List.of(initial().getSystemMessage(), new UserMessage("文".repeat(13500))),
+                initial().getOptions());
+        Result result = loop.run(initial, context, budget, Limits.defaults(), List.of());
         assertThat(result.reason()).isEqualTo(Stop.MODEL_FINISHED);
         assertThat(result.chatCallCount()).isEqualTo(2);
         assertThat(result.toolRoundCount()).isEqualTo(1);
@@ -136,7 +140,12 @@ class StudyKnowledgeToolsTests {
         assertThat(budget.charges()).extracting(Charge::stage).containsOnly(Stage.EXPLORING);
         long initialInput = budget.charges().getFirst().call().estimatedInputTokens();
         assertThat(initialInput).isGreaterThan(StudyExplorationLoop.estimate(first, List.of()));
-        assertThat(budget.charges().getLast().call().estimatedInputTokens()).isGreaterThan(initialInput);
+        AssistantMessage call = (AssistantMessage) second.getInstructions().get(2);
+        assertThat(call.getToolCalls()).hasSize(2);
+        long nextInput = budget.charges().getLast().call().estimatedInputTokens();
+        assertThat(nextInput).isEqualTo(StudyExplorationLoop.estimate(second, options.getToolCallbacks()));
+        assertThat(nextInput).isGreaterThan(initialInput);
+        assertThat(nextInput + options.getMaxTokens()).isBetween(16001L, 24000L);
     }
 
     @ParameterizedTest
@@ -316,19 +325,39 @@ class StudyKnowledgeToolsTests {
     }
 
     @Test
+    void loopRejectsNextRequestWhenToolResponseExceedsRemainingRequestSpace() {
+        when(documents.publishedChunks(snapshot, 21L, 31L, 1, 3))
+                .thenReturn(new PublishedChunkPage("file.md", 1, List.of(largeChunk(41L, 0, 1200))));
+        when(model.call(any(Prompt.class))).thenReturn(answer(read(1)));
+        StudyChatBudget budget = StudyChatBudget.business(true, Duration.ofSeconds(7), new StudyExecutionObserver() {});
+        Prompt initial = new Prompt(
+                List.of(initial().getSystemMessage(), new UserMessage("文".repeat(16500))),
+                initial().getOptions());
+        Result result = loop.run(initial, context, budget, Limits.defaults(), List.of());
+        assertThat(result.reason()).isEqualTo(Stop.REQUEST_TOKEN_LIMIT);
+        assertThat(result.executedToolCount()).isEqualTo(1);
+        ToolResponseMessage response = (ToolResponseMessage) result.history().getLast();
+        assertThat(response.getResponses().getFirst().responseData()).contains("文".repeat(1200));
+        long input = loop.estimateInput(new Prompt(result.history()));
+        assertThat(result.rejectedRequest().estimatedInputTokens()).isEqualTo(input);
+        assertThat(input + result.rejectedRequest().reservedOutputTokens()).isGreaterThan(24000);
+        verify(model).call(any(Prompt.class));
+    }
+
+    @Test
     void loopSeparatesTimeBudgetAndSingleRequestLimits() {
-        StudyChatBudget budget = StudyChatBudget.dynamic();
+        StudyChatBudget budget = StudyChatBudget.business(true, Duration.ofSeconds(7), new StudyExecutionObserver() {});
         assertThat(run(budget, new Limits(5, 3, 10, 6, 2, 4, Duration.ZERO)).reason())
                 .isEqualTo(Stop.TIME_LIMIT);
         assertThat(run(new StudyChatBudget(), Limits.defaults()).reason()).isEqualTo(Stop.BUDGET_EXHAUSTED);
-        Result oversized = loop.run(new Prompt("文".repeat(16000)), context, budget, Limits.defaults(), List.of());
+        Result oversized = loop.run(new Prompt("文".repeat(22000)), context, budget, Limits.defaults(), List.of());
         assertThat(oversized.reason()).isEqualTo(Stop.REQUEST_TOKEN_LIMIT);
         assertThat(oversized.rejectedRequest().estimatedInputTokens()
                         + oversized.rejectedRequest().reservedOutputTokens())
                 .isGreaterThan(oversized.rejectedRequest().requestLimit());
         assertThat(oversized.rejectedRequest().reservedOutputTokens()).isEqualTo(2048);
-        assertThat(oversized.rejectedRequest().requestLimit()).isEqualTo(16000);
-        StudyChatBudget shared = StudyChatBudget.dynamic();
+        assertThat(oversized.rejectedRequest().requestLimit()).isEqualTo(24000);
+        StudyChatBudget shared = StudyChatBudget.business(true, Duration.ofSeconds(7), new StudyExecutionObserver() {});
         shared.invoke(
                 Stage.PLANNING,
                 new StudyModelCall("stub", "test", null, null, 0, 100, 2048),
@@ -339,7 +368,7 @@ class StudyKnowledgeToolsTests {
                 () -> new ChatResponse(
                         answer().getResults(),
                         ChatResponseMetadata.builder()
-                                .usage(new DefaultUsage(98999, 1))
+                                .usage(new DefaultUsage(198999, 1))
                                 .build()));
         assertThat(shared.exploringAvailable()).isEqualTo(1000);
         assertThat(run(shared, Limits.defaults()).reason()).isEqualTo(Stop.BUDGET_EXHAUSTED);
@@ -400,7 +429,7 @@ class StudyKnowledgeToolsTests {
                         ChatResponseMetadata.builder()
                                 .usage(new DefaultUsage(39000, 1000))
                                 .build()));
-        StudyChatBudget budget = StudyChatBudget.dynamic();
+        StudyChatBudget budget = StudyChatBudget.business(true, Duration.ofSeconds(7), new StudyExecutionObserver() {});
         Result result = run(budget, Limits.defaults());
         assertThat(result.reason()).isEqualTo(Stop.BUDGET_EXHAUSTED);
         assertThat(result.chatCallCount()).isEqualTo(1);

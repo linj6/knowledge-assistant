@@ -149,7 +149,9 @@ public final class StudyChatBudget {
     }
 
     public Limits exploringLimits() {
-        return exploringTotal == 0 ? new Limits(0, 0) : new Limits(live ? 32000 : 16000, 2048);
+        if (exploringTotal == 0) return new Limits(0, 0);
+        if (live) return new Limits(32000, 2048);
+        return new Limits(chatTimeout != null ? 24000 : 16000, 2048);
     }
 
     public int exploringAvailable() {

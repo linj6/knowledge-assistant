@@ -29,7 +29,7 @@ class StudyChatBudgetTests {
         assertLimits(StudyChatBudget.liveDynamic(), 300000, 100000, 32000, 80000, 8192, 100000, 12288);
         Duration timeout = Duration.ofSeconds(180);
         assertLimits(StudyChatBudget.business(false, timeout, null), 120000, 0, 0, 50000, 6144, 80000, 10240);
-        assertLimits(StudyChatBudget.business(true, timeout, null), 200000, 40000, 16000, 50000, 6144, 80000, 10240);
+        assertLimits(StudyChatBudget.business(true, timeout, null), 200000, 40000, 24000, 50000, 6144, 80000, 10240);
     }
 
     @Test
