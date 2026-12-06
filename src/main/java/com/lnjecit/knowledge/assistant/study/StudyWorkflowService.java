@@ -160,6 +160,8 @@ public class StudyWorkflowService {
 
         private void begin(Stage stage) {
             observer.checkpoint();
+            // 清除前一次执行遗留的诊断，当前节点只保留首条违规。
+            budget.takeNodeDiagnostic();
             active = stage;
             nodeStarted = System.nanoTime();
             observer.started(stage);
@@ -182,7 +184,8 @@ public class StudyWorkflowService {
                     .filter(charge -> charge.stage() == stage)
                     .toList();
             long now = System.nanoTime();
-            nodes.add(new Node(stage, status, (now - nodeStarted) / 1_000_000, error, calls));
+            nodes.add(new Node(
+                    stage, status, (now - nodeStarted) / 1_000_000, error, calls, budget.takeNodeDiagnostic()));
             if (LOG.isDebugEnabled()
                     && stage == Stage.EXPLORING
                     && exploration != null
@@ -251,7 +254,7 @@ public class StudyWorkflowService {
                 }
             }
             while (nodes.size() < Stage.values().length) {
-                nodes.add(new Node(Stage.values()[nodes.size()], "SKIPPED", 0, null, List.of()));
+                nodes.add(new Node(Stage.values()[nodes.size()], "SKIPPED", 0, null, List.of(), null));
             }
             return new StudyWorkflowResult(
                     status,

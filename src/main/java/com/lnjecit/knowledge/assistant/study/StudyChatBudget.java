@@ -37,6 +37,7 @@ public final class StudyChatBudget {
     private final int exploringTotal;
     private final Consumer<Artifact> artifacts;
     private final List<Charge> charges = new ArrayList<>();
+    private Violation nodeDiagnostic;
     private long remaining;
     private ExplorationResult failedExploration;
 
@@ -239,7 +240,14 @@ public final class StudyChatBudget {
     public record Violation(String rule, String path) {}
 
     public void diagnostic(String stage, Violation violation) {
+        if (nodeDiagnostic == null) nodeDiagnostic = violation;
         emit(stage, "diagnostic", violation);
+    }
+
+    Violation takeNodeDiagnostic() {
+        Violation violation = nodeDiagnostic;
+        nodeDiagnostic = null;
+        return violation;
     }
 
     private void emit(String stage, String kind, Object content) {

@@ -846,6 +846,14 @@ class StudySynthesisTests {
         return service;
     }
 
+    StudyWorkflowService invalidOutlineFixture(long baseId) {
+        StudyWorkflowService service =
+                executionFixture(baseId, StudyExplorationMode.FIXED, () -> {}, RetrievalStatus.SUCCESS);
+        when(chat.call(any(Prompt.class)))
+                .thenReturn(measured(WORKFLOW_PLAN, 100), measured(OUTLINE.replace("E2", "E999"), 200));
+        return service;
+    }
+
     private StudyWorkflowService dynamicWorkflow() {
         when(snapshots.read(7L)).thenReturn(snapshot);
         RetrievalStrategy strategy = RetrievalStrategy.BM25;

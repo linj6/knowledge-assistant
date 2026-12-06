@@ -34,6 +34,7 @@ import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.cfg.CoercionAction;
 import tools.jackson.databind.cfg.CoercionInputShape;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.type.LogicalType;
 
@@ -194,13 +195,17 @@ public class StudySynthesisModel {
         try {
             output = mapper.readValue(text, outputType);
         } catch (JacksonException failure) {
+            // 未知属性名来自模型输出，诊断只记录到已知的父级路径。
+            int pathSize = failure.getPath().size();
+            int knownPathSize = failure instanceof UnrecognizedPropertyException ? Math.max(0, pathSize - 1) : pathSize;
             budget.diagnostic(
                     version,
                     new StudyChatBudget.Violation(
                             failure.getClass().getSimpleName(),
-                            failure.getPath().isEmpty()
+                            knownPathSize == 0
                                     ? "/"
                                     : failure.getPath().stream()
+                                            .limit(knownPathSize)
                                             .map(ref -> ref.getPropertyName() == null
                                                     ? Integer.toString(ref.getIndex())
                                                     : ref.getPropertyName()

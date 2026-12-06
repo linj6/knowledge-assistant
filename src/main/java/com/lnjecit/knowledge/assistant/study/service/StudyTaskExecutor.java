@@ -152,6 +152,15 @@ public class StudyTaskExecutor {
             result.setTrace(json.writeValueAsString(StudyTaskTrace.from(outcome.trace())));
             for (Node node : outcome.trace().nodes()) {
                 progress.record(node);
+                if (node.error() != null && node.diagnostic() != null) {
+                    LOG.warn(
+                            "event=STUDY_NODE_DIAGNOSTIC taskId={} stage={} errorCode={} rule={} path={}",
+                            taskId,
+                            node.stage(),
+                            node.error(),
+                            node.diagnostic().rule(),
+                            node.diagnostic().path());
+                }
             }
             StudyTaskStatus status = StudyTaskStatus.valueOf(outcome.status().name());
             String error = status == StudyTaskStatus.FAILED ? progress.failureCode() : null;

@@ -1,6 +1,7 @@
 package com.lnjecit.knowledge.assistant.study.model;
 
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Charge;
+import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Violation;
 import java.util.List;
 import java.util.UUID;
 
@@ -26,7 +27,13 @@ public record StudyWorkflowResult(Status status, StudyReport report, Trace trace
         VALIDATING
     }
 
-    public record Node(Stage stage, String status, long elapsedMillis, String error, List<Charge> chatCalls) {
+    public record Node(
+            Stage stage,
+            String status,
+            long elapsedMillis,
+            String error,
+            List<Charge> chatCalls,
+            Violation diagnostic) {
         public Node {
             chatCalls = List.copyOf(chatCalls);
         }

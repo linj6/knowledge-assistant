@@ -3,10 +3,13 @@ import { computed } from 'vue';
 import { stages, type NodeProgress } from '../study';
 
 const props = defineProps<{ trace: Record<string, unknown> }>();
+type TraceNode = NodeProgress & {
+    stage: keyof typeof stages;
+    chatCalls?: unknown[];
+    diagnostic?: { rule: string; path: string } | null;
+};
 const nodes = computed(() =>
-    Array.isArray(props.trace.nodes)
-        ? (props.trace.nodes as (NodeProgress & { stage: keyof typeof stages; chatCalls?: unknown[] })[])
-        : [],
+    Array.isArray(props.trace.nodes) ? (props.trace.nodes as TraceNode[]) : [],
 );
 const execution = computed(() => props.trace.exploration as Record<string, unknown> | undefined);
 const dynamic = computed(() => execution.value?.dynamic as Record<string, unknown> | undefined);
@@ -53,6 +56,12 @@ const sections = computed(() => [
                     >
                 </summary>
                 <p v-if="node.error" class="error">{{ node.error }}</p>
+                <dl v-if="node.diagnostic">
+                    <dt>违规规则</dt>
+                    <dd><code>{{ node.diagnostic.rule }}</code></dd>
+                    <dt>字段路径</dt>
+                    <dd><code>{{ node.diagnostic.path }}</code></dd>
+                </dl>
                 <pre v-if="node.chatCalls?.length">{{ JSON.stringify(node.chatCalls, null, 2) }}</pre>
                 <p v-else class="muted">此节点无已记录的模型调用。</p>
             </details>

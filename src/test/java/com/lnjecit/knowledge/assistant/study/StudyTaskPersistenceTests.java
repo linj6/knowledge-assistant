@@ -36,12 +36,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.redisson.Redisson;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.http.MediaType;
@@ -55,6 +58,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Testcontainers
@@ -69,7 +73,8 @@ class StudyTaskPersistenceTests {
     final GenericContainer<?> redisServer = new GenericContainer<>("redis:7.4").withExposedPorts(6379);
 
     @Test
-    void persistsTaskLifecycleAndRetainsHistoryAfterKnowledgeBaseDeletion() throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void persistsTaskLifecycleAndRetainsHistoryAfterKnowledgeBaseDeletion(CapturedOutput output) throws Exception {
         SpringApplication application = new SpringApplication(KnowledgeAssistantApplication.class);
         application.setWebApplicationType(WebApplicationType.NONE);
         AtomicReference<StudyWorkflowService> fixture = new AtomicReference<>();
@@ -186,7 +191,8 @@ class StudyTaskPersistenceTests {
             StudyTaskResult result = new StudyTaskResult();
             result.setTaskId(id);
             result.setReport("{\"sections\":[\"摘要\"]}");
-            result.setTrace("{\"nodes\":[]}");
+            result.setTrace(
+                    "{\"nodes\":[{\"stage\":\"OUTLINING\",\"status\":\"FAILED\",\"error\":\"INVALID_STUDY_OUTLINE\"}]}");
             assertThat(results.insert(result)).isEqualTo(1);
 
             bases.delete(baseId, 1L);
@@ -197,7 +203,8 @@ class StudyTaskPersistenceTests {
             StudyTaskResult saved = results.selectById(id);
             assertThat(saved.getSchemaVersion()).isEqualTo(1);
             assertThat(json.readTree(saved.getReport())).isEqualTo(json.readTree(result.getReport()));
-            assertThat(json.readTree(saved.getTrace())).isEqualTo(json.readTree(result.getTrace()));
+            assertThat(context.getBean(StudyTaskService.class).result(id, 1, true))
+                    .isEqualTo(json.readTree(result.getTrace()));
 
             assertThat(tasks.deleteOwnedTerminal(id, 2)).isZero();
             assertThat(tasks.deleteOwnedTerminal(id, 1)).isEqualTo(1);
@@ -215,12 +222,15 @@ class StudyTaskPersistenceTests {
                     .isEqualTo(StudyTaskStatus.CANCELLED);
             assertThat(tasks.existsActiveByOwner(1)).isFalse();
 
-            verifyExecution(context, fixture, otherBaseId);
+            verifyExecution(context, fixture, otherBaseId, output);
         }
     }
 
     private void verifyExecution(
-            ConfigurableApplicationContext context, AtomicReference<StudyWorkflowService> fixture, long baseId)
+            ConfigurableApplicationContext context,
+            AtomicReference<StudyWorkflowService> fixture,
+            long baseId,
+            CapturedOutput output)
             throws Exception {
         StudyTaskMapper tasks = context.getBean(StudyTaskMapper.class);
         StudyTaskResultMapper results = context.getBean(StudyTaskResultMapper.class);
@@ -331,6 +341,26 @@ class StudyTaskPersistenceTests {
         awaitStatus(tasks, failed, StudyTaskStatus.FAILED);
         assertThat(results.selectById(failed).getReport()).isNull();
         assertThat(results.selectById(failed).getTrace()).contains("unknownChatCalls");
+
+        fixture.set(new StudySynthesisTests().invalidOutlineFixture(baseId));
+        long invalid = service.create(new StudyRequest(1, baseId, "Invalid outline", null))
+                .id();
+        awaitStatus(tasks, invalid, StudyTaskStatus.FAILED);
+        assertThat(tasks.selectById(invalid).getErrorCode()).isEqualTo("WORKFLOW_FAILED");
+        assertThat(results.selectById(invalid).getReport()).isNull();
+        JsonNode invalidNodes = service.result(invalid, 1, true).path("nodes");
+        JsonNode outline = invalidNodes.path(2);
+        assertThat(outline.path("stage").asText()).isEqualTo("OUTLINING");
+        assertThat(outline.path("status").asText()).isEqualTo("FAILED");
+        assertThat(outline.path("error").asText()).isEqualTo("INVALID_STUDY_OUTLINE");
+        assertThat(outline.at("/diagnostic/rule").asText()).isEqualTo("CITATION_NOT_INJECTED");
+        assertThat(outline.at("/diagnostic/path").asText()).isEqualTo("/overview/0/evidenceIds/0");
+        assertThat(invalidNodes.path(3).path("status").asText()).isEqualTo("SKIPPED");
+        assertThat(invalidNodes.path(4).path("status").asText()).isEqualTo("SKIPPED");
+        assertThat(output)
+                .contains(
+                        "event=STUDY_NODE_DIAGNOSTIC taskId=" + invalid
+                                + " stage=OUTLINING errorCode=INVALID_STUDY_OUTLINE rule=CITATION_NOT_INJECTED path=/overview/0/evidenceIds/0");
 
         verifyFinalWriteGuards(tasks, results, executor, fixture, baseId);
         JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
