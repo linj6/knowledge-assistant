@@ -116,7 +116,7 @@ public final class StudyChatBudget {
     }
 
     public Limits generatingLimits() {
-        if (chatTimeout != null) return new Limits(60000, 10240);
+        if (chatTimeout != null) return new Limits(80000, 10240);
         return live ? new Limits(100000, 12288) : new Limits(24000, 6144);
     }
 

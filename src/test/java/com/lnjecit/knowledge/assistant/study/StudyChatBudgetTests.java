@@ -9,6 +9,7 @@ import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Limits;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Source;
 import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
+import java.time.Duration;
 import java.util.List;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,16 @@ class StudyChatBudgetTests {
         assertLimits(StudyChatBudget.liveExperiment(artifact -> {}), 200000, 0, 0, 80000, 8192, 100000, 12288);
         assertLimits(StudyChatBudget.dynamic(), 100000, 40000, 16000, 24000, 4096, 24000, 6144);
         assertLimits(StudyChatBudget.liveDynamic(), 300000, 100000, 32000, 80000, 8192, 100000, 12288);
+        Duration timeout = Duration.ofSeconds(180);
+        assertLimits(StudyChatBudget.business(false, timeout, null), 120000, 0, 0, 50000, 6144, 80000, 10240);
+        assertLimits(StudyChatBudget.business(true, timeout, null), 200000, 40000, 16000, 50000, 6144, 80000, 10240);
+    }
+
+    @Test
+    void limitsBusinessGeneratingRequestToSharedRemainingBudget() {
+        StudyChatBudget budget = StudyChatBudget.business(false, Duration.ofSeconds(180), null);
+        invoke(budget, Stage.OUTLINING, 100, () -> measured(45000));
+        assertThat(budget.limit(budget.generatingLimits().requestTokens())).isEqualTo(75000);
     }
 
     @Test

@@ -199,6 +199,34 @@ class StudySynthesisTests {
         org.mockito.Mockito.verifyNoInteractions(chat);
     }
 
+    @ParameterizedTest
+    @EnumSource(StudyExplorationMode.class)
+    void businessGeneratingBudgetFitsAll34OutlineReferences(StudyExplorationMode mode) {
+        StudyChatBudget budget =
+                StudyChatBudget.business(mode == StudyExplorationMode.DYNAMIC, Duration.ofSeconds(180), null);
+        List<Evidence> evidence = IntStream.rangeClosed(1, 34)
+                .mapToObj(index -> evidence("E" + index, "a".repeat(990)))
+                .toList();
+        String[] ids = evidence.stream().map(Evidence::id).toArray(String[]::new);
+        ExplorationResult exploration = exploration(evidence, List.of(query(false, ids)), false);
+        String references = JsonMapper.builder().build().writeValueAsString(ids);
+        String fullOutline = OUTLINE.replace("[\"E2\"]", references).replace("Indexes speed lookups", "b".repeat(3500));
+        when(chat.call(any(Prompt.class))).thenReturn(measured(fullOutline, 43000), measured(REPORT, 100));
+
+        OutlineResult outline = outliner.outline(PLAN, exploration, budget);
+        assertThat(outline.injectedEvidence()).containsExactlyElementsOf(evidence);
+        long requestLimit = budget.limit(budget.generatingLimits().requestTokens());
+        GenerationResult generation = generator.generate(PLAN, exploration, outline.outline(), budget);
+
+        assertThat(generation.injectedEvidence()).containsExactlyElementsOf(evidence);
+        assertThat(generation.modelCall().maxOutputTokens()).isEqualTo(10240);
+        assertThat(generation.modelCall().estimatedInputTokens()
+                        + generation.modelCall().maxOutputTokens())
+                .isGreaterThan(60000L)
+                .isLessThanOrEqualTo(requestLimit);
+        assertThat(validator.validate(PLAN, generation, budget).status()).isEqualTo(ValidationResult.Status.COMPLETE);
+    }
+
     @Test
     void preservesPartialCoverageAfterRetrievalFailure() {
         ExplorationResult exploration =
