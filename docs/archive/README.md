@@ -9,3 +9,5 @@ M4 的九份评估数据位于 [docs/evaluation](../evaluation/)，公开说明�
 [P4.3 受控动态探索实施与验收](p4.3/p4.3-implementation.md)记录三个本地工具、动态证据流转、真实实验及工程回归。
 
 [P4.2 固定专题学习 Workflow 实施与验收](p4.2/p4.2-implementation.md)记录五节点实现、四轮真实实验和阶段回归。
+
+[P4.4 实施与 P4 最终验收](p4.4/p4-final-acceptance.md)记录专题学习任务交付、真实产品实验、工程回归和后续质量候选事项。

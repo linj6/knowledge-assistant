@@ -20,6 +20,7 @@ import com.lnjecit.knowledge.assistant.rag.trace.RagTraceCapture;
 import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
+import com.lnjecit.knowledge.assistant.study.service.StudyTaskExecutor;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -65,6 +66,17 @@ class AuthBusinessHttpTests {
                         definition -> definition.setPrimary(true)));
         application.addInitializers(context -> {
             GenericApplicationContext beans = (GenericApplicationContext) context;
+            // HTTP 契约测试控制任务状态，真实执行和取消由 StudyTaskPersistenceTests 覆盖。
+            beans.registerBean(
+                    "testStudyTaskExecutor",
+                    StudyTaskExecutor.class,
+                    () -> {
+                        StudyTaskExecutor executor = mock(StudyTaskExecutor.class);
+                        when(executor.submit(org.mockito.ArgumentMatchers.anyLong()))
+                                .thenReturn(true);
+                        return executor;
+                    },
+                    definition -> definition.setPrimary(true));
             beans.registerBean(
                     "testRetrievalService",
                     RetrievalService.class,

@@ -56,7 +56,7 @@ public final class EmbeddingSnapshotGenerator {
     static Dataset corpus() throws Exception {
         Map<EmbeddingSnapshot.Input, String> inputs = new LinkedHashMap<>();
         for (RetrievalExperimentCorpus.Document document : RetrievalExperimentCorpus.load()) {
-            String source = Files.readString(Path.of(document.path()));
+            String source = document.parsedSource();
             for (String strategy : List.of("FIXED_CODE_POINT", "MARKDOWN_STRUCTURE_AWARE")) {
                 List<MarkdownStructureExperiment.Piece> pieces =
                         strategy.equals("FIXED_CODE_POINT") ? document.fixed() : document.structure();

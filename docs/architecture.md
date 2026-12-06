@@ -61,9 +61,15 @@ RAG 层采集 Query、Retrieval、Context、Generation、Validation 和 Overall 
 
 ## 专题学习 Workflow
 
-`StudyWorkflowService` 以任务为单位串联 Planning → Exploring → Outlining → Generating → Validating。Planning 校验知识库归属后生成学习计划。Exploring 再校验归属，复用发布快照检索并给原始 Chunk 分配稳定的任务内 Evidence ID。Outlining 和 Generating 分别读取本次实际注入的原始证据。Validating 验证生成内容的结构和引用，引用可跨子主题共享，来源元数据由 Java 从实际证据解析。
+`StudyWorkflowService` 以任务为单位串联 Planning → Exploring → Outlining → Generating → Validating。Planning 校验知识库归属后生成学习计划。Exploring 再校验归属，复用发布快照检索并给原始 Chunk 分配稳定的任务内 Evidence ID。Outlining 从探索结果中按预算选取证据。Generating 优先保留大纲已引用的全部证据，其余证据按剩余预算选取。Validating 验证生成内容的结构和引用，引用可跨子主题共享，来源元数据由 Java 从实际证据解析。
 
-任务 Context 保存已完成结果、Chat 预算及 Trace。默认 FIXED 路径通常调用 Chat 三次。DYNAMIC 在初始检索后于 Exploring 节点追加受控 Chat 和三个本地知识工具，沿用任务发布快照和证据编号。Validating 在本地运行。空证据、模型失败或非法输出会结束流程，未执行节点标记为 `SKIPPED`。部分有效报告可交付。Task Trace 记录节点状态、模型用量和证据流转，随服务结果返回。测试侧 LIVE Runner 在显式授权后使用独立实验预算，将脱敏请求、原始输出、诊断及报告保存到本地目录。当前入口为 Java 服务及命令行 Runner。[P4.2 实施与验收](archive/p4.2/p4.2-implementation.md) · [P4.3 实施与验收](archive/p4.3/p4.3-implementation.md)
+任务 Context 保存已完成结果、Chat 预算及 Trace。默认 FIXED 路径通常调用 Chat 三次。DYNAMIC 在初始检索后于 Exploring 节点追加受控 Chat 和三个本地知识工具，沿用任务发布快照和证据编号。Validating 在本地运行。空证据、模型失败或非法输出会结束流程，未执行节点标记为 `SKIPPED`。部分有效报告可交付。Task Trace 记录节点状态、模型用量和证据流转，随服务结果返回。测试侧 LIVE Runner 在显式授权后使用独立实验预算，将脱敏请求、原始输出、诊断及报告保存到本地目录。业务入口为 Web「专题学习」及任务 API。
+
+DYNAMIC 在 Exploring 内用 Spring AI ToolCallingManager 执行本地只读工具，支持检索已发布知识、列出已发布文档和分页读取已发布片段。工具响应回注下一轮 Chat。每轮检查调用次数、时间与完整请求预算，动态探索默认最多 5 次 Chat、每批 3 次工具调用、共 10 次工具调用，时限 180 秒。达到限制时可使用已汇聚证据继续 Workflow。
+
+V17 创建任务及结果表，V18 补充表注释。Redisson 用户锁与数据库活动任务检查约束并发提交。实例内有界队列执行任务，默认 1 个工作线程、8 个排队位置。取消先写数据库，再通过 Redis Pub/Sub 通知执行实例。数据库状态检查和定时扫描负责收敛。最终事务持有任务行锁，原子保存终态和报告、Trace；迟到结果无法交付报告。进程退出遗留任务由超时扫描收敛。
+
+业务 Chat 总预算为 FIXED 120,000、DYNAMIC 200,000 Token；Generating 单请求 80,000，DYNAMIC 探索累计预算 40,000、单请求 24,000，发出请求前计入输出预留。默认排队和执行超时均为 600 秒，单次 Chat 最多 180 秒，取消收敛阈值 180 秒，扫描间隔 60 秒。任务与报告按账号隔离，查看证据时还需通过当前知识库归属和发布版本检查。[P4 最终工程验收](archive/p4.4/p4-final-acceptance.md)
 
 ## 长期记忆
 

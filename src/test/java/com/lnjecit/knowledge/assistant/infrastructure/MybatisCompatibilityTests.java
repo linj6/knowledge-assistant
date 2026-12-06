@@ -103,8 +103,9 @@ class MybatisCompatibilityTests {
                             "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank",
                             String.class))
                     .containsExactly(
-                            "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
-            // 外键覆盖会话、消息、用户记忆和问答 Trace。
+                            "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
+                            "18");
+            // 外键覆盖会话、消息、用户记忆、问答 Trace 和专题学习。
             assertThat(jdbc.queryForList(
                             "SELECT conname FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace",
                             String.class))
@@ -113,7 +114,10 @@ class MybatisCompatibilityTests {
                             "chat_conversation_knowledge_base_id_fkey",
                             "chat_message_conversation_id_fkey",
                             "user_memory_user_id_fkey",
-                            "rag_trace_assistant_message_id_fkey");
+                            "rag_trace_assistant_message_id_fkey",
+                            "study_task_owner_user_id_fkey",
+                            "study_task_knowledge_base_id_fkey",
+                            "study_task_result_task_id_fkey");
             jdbc.execute(
                     "INSERT INTO app_user(id,username,password_hash,status) VALUES (1,'compat-owner','test-only','ACTIVE')");
             jdbc.execute("INSERT INTO knowledge_base(id,name,owner_user_id) VALUES (1,'测试',1),(2,'跨库',1)");

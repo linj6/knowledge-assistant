@@ -21,6 +21,7 @@ final class RetrievalExperimentCorpus {
     record Document(
             String path,
             String sha,
+            String parsedSource,
             List<MarkdownStructureExperiment.Piece> fixed,
             List<MarkdownStructureExperiment.Piece> structure) {}
 
@@ -54,7 +55,7 @@ final class RetrievalExperimentCorpus {
                         .codePointCount(0, piece.sourceContent().length());
                 if (length > 800) oversize.add(path + "\t" + i + "\t" + length);
             }
-            result.add(new Document(path, sha, fixed, structure));
+            result.add(new Document(path, sha, parsed.source(), fixed, structure));
         }
         assertThat(result).hasSize(8);
         assertThat(result.stream().mapToInt(d -> d.fixed().size()).sum()).isEqualTo(58);
