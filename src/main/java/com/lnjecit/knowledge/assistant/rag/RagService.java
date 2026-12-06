@@ -36,6 +36,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -365,25 +366,15 @@ public class RagService {
         String retrievalQuery =
                 capture.measure(Phase.QUERY, () -> retrievalQuery(question, rewriteHistory, rewriteEnabled, capture));
         capture.retrieval(new RagTrace.Retrieval(requested, resolved, null, List.of()));
-        // timed 在进入检索前检查取消，包括改写刚完成时收到的取消。
         Map<RetrievalDiagnostics.Phase, List<RankedChunk>> candidates = new EnumMap<>(RetrievalDiagnostics.Phase.class);
         boolean collectFallback = fallbackEnabled && requested == RetrievalStrategy.HYBRID_RRF;
-        RetrievalResult result = timed("RETRIEVAL", capture, Phase.RETRIEVAL, () -> (capture.detailed()
-                                || collectFallback
-                        ? retrieval.search(
-                                knowledgeBaseId, retrievalQuery, List.of(requested), resolved, (phase, chunks) -> {
-                                    if (collectFallback
-                                            && (phase == RetrievalDiagnostics.Phase.VECTOR
-                                                    || phase == RetrievalDiagnostics.Phase.BM25)) {
-                                        candidates.put(
-                                                phase,
-                                                List.copyOf(
-                                                        chunks.subList(0, Math.min(FALLBACK_WINDOW, chunks.size()))));
-                                    }
-                                    if (capture.detailed()) capture.candidates(phase, chunks);
-                                })
-                        : retrieval.search(knowledgeBaseId, retrievalQuery, List.of(requested), resolved))
-                .getFirst());
+        BiConsumer<RetrievalDiagnostics.Phase, List<RankedChunk>> observer =
+                candidateObserver(capture, collectFallback, candidates);
+        RetrievalResult result = timed(
+                "RETRIEVAL",
+                capture,
+                Phase.RETRIEVAL,
+                () -> search(knowledgeBaseId, retrievalQuery, requested, resolved, observer));
         observation.retrieval = result;
         capture.retrieval(result);
         observation.retrievalCheck.accept(result);
@@ -464,6 +455,38 @@ public class RagService {
                 delivered.error(),
                 combinedUsage(first.diagnostics().usage(), retry.diagnostics().usage()),
                 delivered.memoryTrace());
+    }
+
+    private RetrievalResult search(
+            Long knowledgeBaseId,
+            String query,
+            RetrievalStrategy strategy,
+            RetrievalParameters parameters,
+            BiConsumer<RetrievalDiagnostics.Phase, List<RankedChunk>> observer) {
+        List<RetrievalStrategy> strategies = List.of(strategy);
+        if (observer == null)
+            return retrieval
+                    .search(knowledgeBaseId, query, strategies, parameters)
+                    .getFirst();
+        return retrieval
+                .search(knowledgeBaseId, query, strategies, parameters, observer)
+                .getFirst();
+    }
+
+    private static BiConsumer<RetrievalDiagnostics.Phase, List<RankedChunk>> candidateObserver(
+            RagTraceCapture capture,
+            boolean collectFallback,
+            Map<RetrievalDiagnostics.Phase, List<RankedChunk>> candidates) {
+        if (!collectFallback) return capture.detailed() ? capture::candidates : null;
+
+        // 补偿只使用两路原始候选的前五块，详细 Trace 仍采集各阶段候选。
+        BiConsumer<RetrievalDiagnostics.Phase, List<RankedChunk>> collect = (phase, chunks) -> {
+            if (phase == RetrievalDiagnostics.Phase.VECTOR || phase == RetrievalDiagnostics.Phase.BM25) {
+                int end = Math.min(FALLBACK_WINDOW, chunks.size());
+                candidates.put(phase, List.copyOf(chunks.subList(0, end)));
+            }
+        };
+        return capture.detailed() ? collect.andThen(capture::candidates) : collect;
     }
 
     private static RawGenerationResult.Usage combinedUsage(
