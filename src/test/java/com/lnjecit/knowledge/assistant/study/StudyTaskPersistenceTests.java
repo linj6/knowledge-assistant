@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.lnjecit.knowledge.assistant.KnowledgeAssistantApplication;
 import com.lnjecit.knowledge.assistant.auth.service.AuthPrincipal;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
 import com.lnjecit.knowledge.assistant.study.controller.StudyTaskController;
@@ -24,16 +25,21 @@ import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import com.lnjecit.knowledge.assistant.study.service.StudyTaskExecutor;
+import com.lnjecit.knowledge.assistant.study.service.StudyTaskMaintenance;
 import com.lnjecit.knowledge.assistant.study.service.StudyTaskService;
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.redisson.Redisson;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
+import org.redisson.config.Config;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -44,6 +50,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -57,6 +64,9 @@ class StudyTaskPersistenceTests {
                             "pgvector/pgvector:0.8.0-pg17@sha256:40b404964359299eefdd5f8518facf1886c562848cf4de13b6eaf91cb70c2b87")
                     .asCompatibleSubstituteFor("postgres"))
             .withImagePullPolicy(image -> false);
+
+    @Container
+    final GenericContainer<?> redisServer = new GenericContainer<>("redis:7.4").withExposedPorts(6379);
 
     @Test
     void persistsTaskLifecycleAndRetainsHistoryAfterKnowledgeBaseDeletion() throws Exception {
@@ -80,7 +90,9 @@ class StudyTaskPersistenceTests {
                 "--spring.datasource.password=" + postgres.getPassword(),
                 "--assistant.model.enabled=false",
                 "--assistant.rerank.enabled=false",
-                "--assistant.study.queue-capacity=1")) {
+                "--assistant.study.queue-capacity=1",
+                "--spring.data.redis.host=" + redisServer.getHost(),
+                "--spring.data.redis.port=" + redisServer.getMappedPort(6379))) {
             assertThat(context.getBean(Flyway.class).info().applied())
                     .anySatisfy(migration ->
                             assertThat(migration.getVersion().getVersion()).isEqualTo("18"));
@@ -139,12 +151,10 @@ class StudyTaskPersistenceTests {
                     {"PLANNING":{"status":"SUCCESS","startedAt":"2026-01-01T00:00:00Z","elapsedMillis":10}}
                     """;
             assertThat(tasks.updateActiveProgress(id, Stage.PLANNING, progress)).isEqualTo(1);
-            assertThat(tasks.finishActive(id, StudyTaskStatus.PENDING, null, null))
-                    .isZero();
-            assertThat(tasks.finishActive(id, StudyTaskStatus.FAILED, "TASK_TIMEOUT", "学习任务超时"))
-                    .isEqualTo(1);
-            assertThat(tasks.finishActive(id, StudyTaskStatus.SUCCESS, null, null))
-                    .isZero();
+            assertThat(tasks.finishExecution(id, StudyTaskStatus.SUCCESS, null, null, Instant.EPOCH))
+                    .isEqualTo(StudyTaskStatus.FAILED);
+            assertThat(tasks.finishExecution(id, StudyTaskStatus.SUCCESS, null, null, Instant.now()))
+                    .isNull();
             assertThat(tasks.updateActiveProgress(id, Stage.EXPLORING, "{}")).isZero();
             assertThat(tasks.startPending(id)).isZero();
             assertThat(tasks.existsActiveByKnowledgeBase(baseId)).isFalse();
@@ -153,9 +163,10 @@ class StudyTaskPersistenceTests {
             assertThat(failed.getStatus()).isEqualTo(StudyTaskStatus.FAILED);
             assertThat(failed.getCurrentStage()).isEqualTo(Stage.PLANNING);
             assertThat(failed.getErrorCode()).isEqualTo("TASK_TIMEOUT");
-            assertThat(failed.getErrorMessage()).isEqualTo("学习任务超时");
+            assertThat(failed.getErrorMessage()).isEqualTo("专题学习执行超时");
             assertThat(failed.getCompletedAt()).isNotNull();
-            assertThat(json.readTree(failed.getProgress())).isEqualTo(json.readTree(progress));
+            assertThat(json.readTree(failed.getProgress()).path("PLANNING"))
+                    .isEqualTo(json.readTree(progress).path("PLANNING"));
 
             assertThat(tasks.countHistory(1, "java", null, null)).isEqualTo(2);
             assertThat(tasks.countHistory(2, null, null, null)).isZero();
@@ -200,8 +211,8 @@ class StudyTaskPersistenceTests {
             assertThat(results.insert(empty)).isEqualTo(1);
             assertThat(results.selectById(secondId).getReport()).isNull();
             assertThat(results.selectById(secondId).getTrace()).isNull();
-            assertThat(tasks.finishActive(secondId, StudyTaskStatus.CANCELLED, null, null))
-                    .isEqualTo(1);
+            assertThat(tasks.finishExecution(secondId, StudyTaskStatus.FAILED, null, null, Instant.now()))
+                    .isEqualTo(StudyTaskStatus.CANCELLED);
             assertThat(tasks.existsActiveByOwner(1)).isFalse();
 
             verifyExecution(context, fixture, otherBaseId);
@@ -266,10 +277,15 @@ class StudyTaskPersistenceTests {
             assertThat(running.status()).isEqualTo(StudyTaskStatus.RUNNING);
             assertThat(running.progress().path("PLANNING").path("status").asText())
                     .isEqualTo("RUNNING");
-            assertThat(executor.submit(id)).isTrue();
+            long queued = insert(tasks, baseId, "Queued");
+            assertThat(executor.submit(queued)).isTrue();
             long rejected = insert(tasks, baseId, "Rejected");
             assertThat(executor.submit(rejected)).isFalse();
             assertThat(tasks.selectById(rejected).getErrorCode()).isEqualTo("TASK_QUEUE_REJECTED");
+            assertThat(tasks.cancelOwned(queued, 2)).isZero();
+            assertThat(tasks.cancelOwned(queued, 1)).isEqualTo(1);
+            assertThat(tasks.cancelOwned(queued, 1)).isZero();
+            assertThat(tasks.startPending(queued)).isZero();
         } finally {
             release.countDown();
         }
@@ -317,6 +333,13 @@ class StudyTaskPersistenceTests {
         assertThat(results.selectById(failed).getTrace()).contains("unknownChatCalls");
 
         verifyFinalWriteGuards(tasks, results, executor, fixture, baseId);
+        JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+        verifyLateOutcome(tasks, results, executor, fixture, baseId, StudyTaskStatus.FAILED, late -> {
+            jdbc.update("UPDATE study_task SET started_at = now() - interval '11 minutes' WHERE id = ?", late);
+            assertThat(tasks.expireTasks(600_000, 600_000, 180_000)).isEqualTo(1);
+        });
+        verifyTimeoutScan(context, tasks, baseId, id);
+        verifyRemoteCancellation(context, fixture, baseId);
 
         doThrow(new IllegalMonitorStateException()).when(lock).unlock();
         StudyTaskResponse unlocked = service.create(new StudyRequest(1, baseId, "Unlock failed", null));
@@ -345,6 +368,21 @@ class StudyTaskPersistenceTests {
         assertThat(tasks.selectById(rollback).getProgress()).contains("RUNNING").doesNotContain("COMPLETE");
         assertThat(results.selectById(rollback).getTrace()).contains("marker");
 
+        verifyLateOutcome(tasks, results, executor, fixture, baseId, StudyTaskStatus.CANCELLED, id -> {
+            assertThat(tasks.cancelOwned(id, 1)).isEqualTo(1);
+            assertThat(tasks.selectById(id).getStatus()).isEqualTo(StudyTaskStatus.CANCEL_REQUESTED);
+        });
+    }
+
+    private void verifyLateOutcome(
+            StudyTaskMapper tasks,
+            StudyTaskResultMapper results,
+            StudyTaskExecutor executor,
+            AtomicReference<StudyWorkflowService> fixture,
+            long baseId,
+            StudyTaskStatus expected,
+            java.util.function.LongConsumer stopTask)
+            throws InterruptedException {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         fixture.set(new StudySynthesisTests()
@@ -360,17 +398,98 @@ class StudyTaskPersistenceTests {
         assertThat(executor.submit(late)).isTrue();
         try {
             await(entered);
-            assertThat(tasks.finishActive(late, StudyTaskStatus.CANCELLED, null, null))
-                    .isEqualTo(1);
-            long barrier = insert(tasks, baseId, "Barrier");
-            assertThat(executor.submit(barrier)).isTrue();
-            release.countDown();
-            awaitStatus(tasks, barrier, StudyTaskStatus.FAILED);
+            stopTask.accept(late);
         } finally {
             release.countDown();
         }
-        assertThat(tasks.selectById(late).getStatus()).isEqualTo(StudyTaskStatus.CANCELLED);
-        assertThat(results.selectById(late)).isNull();
+        awaitStatus(tasks, late, expected);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (results.selectById(late) == null && System.nanoTime() < deadline) Thread.sleep(20);
+        assertThat(results.selectById(late)).isNotNull();
+        assertThat(results.selectById(late).getReport()).isNull();
+        assertThat(results.selectById(late).getTrace()).contains("TASK_INACTIVE");
+    }
+
+    private void verifyRemoteCancellation(
+            ConfigurableApplicationContext context, AtomicReference<StudyWorkflowService> fixture, long baseId)
+            throws Exception {
+        StudyTaskMapper tasks = context.getBean(StudyTaskMapper.class);
+        StudyTaskResultMapper results = context.getBean(StudyTaskResultMapper.class);
+        StudyTaskExecutor executor = context.getBean(StudyTaskExecutor.class);
+        context.getBean(StudyTaskMaintenance.class).scan();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch stop = new CountDownLatch(1);
+        fixture.set(new StudySynthesisTests()
+                .executionFixture(
+                        baseId,
+                        StudyExplorationMode.FIXED,
+                        () -> {
+                            entered.countDown();
+                            while (stop.getCount() != 0) {
+                                // 模拟尚在进行的模型请求，不查数据库，以确认远端通知确实触达执行线程。
+                                ModelCallCancellation.checkpoint();
+                                java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+                            }
+                        },
+                        RetrievalStatus.SUCCESS));
+        Config config = new Config();
+        config.useSingleServer().setAddress("redis://" + redisServer.getHost() + ":" + redisServer.getMappedPort(6379));
+        RedissonClient remote = Redisson.create(config);
+        try {
+            StudyTaskService sender = new StudyTaskService(
+                    tasks,
+                    results,
+                    context.getBean(KnowledgeBaseService.class),
+                    remote,
+                    context.getBean(PlatformTransactionManager.class),
+                    context.getBean(JsonMapper.class),
+                    mock(StudyTaskExecutor.class));
+            long id = insert(tasks, baseId, "Remote cancellation");
+            assertThat(executor.submit(id)).isTrue();
+            await(entered);
+            MockMvcBuilders.standaloneSetup(new StudyTaskController(sender))
+                    .build()
+                    .perform(post("/v1/study/tasks/{id}/cancel", id)
+                            .principal(new UsernamePasswordAuthenticationToken(
+                                    new AuthPrincipal(1L, "owner"), null, List.of())))
+                    .andExpect(status().isOk());
+            awaitStatus(tasks, id, StudyTaskStatus.CANCELLED);
+            assertThat(results.selectById(id).getReport()).isNull();
+            assertThat(results.selectById(id).getTrace()).isNotBlank();
+        } finally {
+            stop.countDown();
+            remote.shutdown();
+        }
+    }
+
+    private void verifyTimeoutScan(
+            ConfigurableApplicationContext context, StudyTaskMapper tasks, long baseId, long completed) {
+        StudyTaskService service = context.getBean(StudyTaskService.class);
+        assertThat(service.cancel(completed, 1).status()).isEqualTo(StudyTaskStatus.SUCCESS);
+        JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+        long pending = insert(tasks, baseId, "Pending timeout");
+        long running = insert(tasks, baseId, "Running timeout");
+        long cancelling = insert(tasks, baseId, "Cancel cleanup");
+        assertThat(tasks.startPending(running)).isEqualTo(1);
+        assertThat(tasks.startPending(cancelling)).isEqualTo(1);
+        assertThat(service.cancel(cancelling, 1).status()).isEqualTo(StudyTaskStatus.CANCEL_REQUESTED);
+        assertThat(service.cancel(cancelling, 1).status()).isEqualTo(StudyTaskStatus.CANCEL_REQUESTED);
+        jdbc.update("UPDATE study_task SET created_at = now() - interval '11 minutes' WHERE id = ?", pending);
+        jdbc.update("UPDATE study_task SET started_at = now() - interval '11 minutes' WHERE id = ?", running);
+        jdbc.update(
+                "UPDATE study_task SET cancel_requested_at = now() - interval '4 minutes' WHERE id = ?", cancelling);
+        CompletableFuture<Integer> firstScan =
+                CompletableFuture.supplyAsync(() -> tasks.expireTasks(600_000, 600_000, 180_000));
+        int secondScan = tasks.expireTasks(600_000, 600_000, 180_000);
+        assertThat(firstScan.join() + secondScan).isEqualTo(3);
+        assertThat(tasks.expireTasks(600_000, 600_000, 180_000)).isZero();
+        assertThat(tasks.selectById(pending).getErrorCode()).isEqualTo("TASK_TIMEOUT");
+        assertThat(tasks.selectById(running).getErrorCode()).isEqualTo("TASK_TIMEOUT");
+        assertThat(tasks.selectById(cancelling).getStatus()).isEqualTo(StudyTaskStatus.CANCELLED);
+        assertThat(tasks.selectById(cancelling).getProgress())
+                .contains("SKIPPED")
+                .doesNotContain("elapsedMillis");
+        assertThat(tasks.selectById(completed).getStatus()).isEqualTo(StudyTaskStatus.SUCCESS);
     }
 
     private static void await(CountDownLatch latch) {
@@ -386,7 +505,9 @@ class StudyTaskPersistenceTests {
             throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         StudyTask task = tasks.selectById(id);
-        while ((task.getStatus() == StudyTaskStatus.PENDING || task.getStatus() == StudyTaskStatus.RUNNING)
+        while ((task.getStatus() == StudyTaskStatus.PENDING
+                        || task.getStatus() == StudyTaskStatus.RUNNING
+                        || task.getStatus() == StudyTaskStatus.CANCEL_REQUESTED)
                 && System.nanoTime() < deadline) {
             Thread.sleep(20);
             task = tasks.selectById(id);

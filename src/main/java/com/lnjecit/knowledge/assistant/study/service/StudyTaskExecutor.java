@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.study.service;
 
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
 import com.lnjecit.knowledge.assistant.study.StudyExecutionObserver;
 import com.lnjecit.knowledge.assistant.study.StudyWorkflowService;
@@ -20,6 +21,8 @@ import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -43,6 +46,7 @@ public class StudyTaskExecutor {
     private final Duration timeLimit;
     private final Duration chatTimeout;
     private final ThreadPoolExecutor workers;
+    private final Map<Long, Work> local = new ConcurrentHashMap<>();
 
     public StudyTaskExecutor(
             StudyTaskMapper tasks,
@@ -76,12 +80,43 @@ public class StudyTaskExecutor {
     }
 
     public boolean submit(long taskId) {
+        Work work = new Work(taskId);
+        if (local.putIfAbsent(taskId, work) != null) return true;
         try {
-            workers.execute(() -> execute(taskId));
+            workers.execute(work);
+            if (work.cancelled && workers.remove(work)) local.remove(taskId, work);
             return true;
         } catch (RejectedExecutionException rejected) {
+            local.remove(taskId, work);
             writes.executeWithoutResult(tx -> tasks.failPending(taskId, "TASK_QUEUE_REJECTED", "专题学习执行队列已满或已关闭"));
             return false;
+        }
+    }
+
+    void cancelLocal(long taskId) {
+        Work work = local.get(taskId);
+        if (work == null) return;
+        work.cancelled = true;
+        work.cancellation.cancel();
+        if (workers.remove(work)) local.remove(taskId, work);
+    }
+
+    private final class Work implements Runnable {
+        private final long id;
+        private final ModelCallCancellation cancellation = new ModelCallCancellation();
+        private volatile boolean cancelled;
+
+        private Work(long id) {
+            this.id = id;
+        }
+
+        @Override
+        public void run() {
+            try {
+                execute(id, cancellation);
+            } finally {
+                local.remove(id, this);
+            }
         }
     }
 
@@ -90,14 +125,14 @@ public class StudyTaskExecutor {
         workers.shutdown();
     }
 
-    private void execute(long taskId) {
-        boolean claimed = false;
+    private void execute(long taskId, ModelCallCancellation cancellation) {
+        Progress progress = null;
         try {
             // 只有数据库抢占成功的工作线程才读取参数并调用模型。
-            claimed = tasks.startPending(taskId) == 1;
-            if (!claimed) return;
+            if (tasks.startPending(taskId) == 0) return;
             StudyTask task = tasks.selectById(taskId);
-            Progress progress = new Progress(taskId, task.getStartedAt().plus(timeLimit));
+            Progress execution = new Progress(taskId, task.getStartedAt().plus(timeLimit));
+            progress = execution;
             StudyRequest request = new StudyRequest(
                     task.getOwnerUserId(),
                     task.getKnowledgeBaseId(),
@@ -105,8 +140,8 @@ public class StudyTaskExecutor {
                     task.getLearningGoal(),
                     task.getExplorationMode());
             StudyChatBudget budget = StudyChatBudget.business(
-                    task.getExplorationMode() == StudyExplorationMode.DYNAMIC, chatTimeout, progress);
-            StudyWorkflowResult outcome = workflow.execute(request, budget, progress);
+                    task.getExplorationMode() == StudyExplorationMode.DYNAMIC, chatTimeout, execution);
+            StudyWorkflowResult outcome = cancellation.run(() -> workflow.execute(request, budget, execution));
             StudyTaskResult result = new StudyTaskResult();
             result.setTaskId(taskId);
             result.setSchemaVersion(1);
@@ -121,17 +156,18 @@ public class StudyTaskExecutor {
             StudyTaskStatus status = StudyTaskStatus.valueOf(outcome.status().name());
             String error = status == StudyTaskStatus.FAILED ? progress.failureCode() : null;
             String message = error == null ? null : "TASK_TIMEOUT".equals(error) ? "专题学习执行超时" : "专题学习执行失败";
-            // 进度更新先锁定活动任务行，终态和结果随后在同一事务中写入。
-            writes.executeWithoutResult(tx -> {
-                if (progress.save() == 0 || tasks.finishActive(taskId, status, error, message) == 0) return;
-                results.insert(result);
-            });
+            finish(execution, status, error, message, result);
         } catch (RuntimeException failure) {
-            LOG.warn("专题学习任务处理失败 taskId={} type={}", taskId, failure.getClass().getSimpleName());
-            if (claimed) {
+            boolean cancelled = failure instanceof CancellationException;
+            if (!cancelled) {
+                LOG.warn(
+                        "专题学习任务处理失败 taskId={} type={}",
+                        taskId,
+                        failure.getClass().getSimpleName());
+            }
+            if (progress != null) {
                 try {
-                    writes.executeWithoutResult(tx -> tasks.finishActive(
-                            taskId, StudyTaskStatus.FAILED, "TASK_PERSISTENCE_FAILED", "专题学习执行结果写入失败"));
+                    finish(progress, StudyTaskStatus.FAILED, "TASK_PERSISTENCE_FAILED", "专题学习执行结果写入失败", null);
                 } catch (RuntimeException recoveryFailure) {
                     LOG.warn(
                             "专题学习任务失败状态写入失败 taskId={} type={}",
@@ -140,6 +176,28 @@ public class StudyTaskExecutor {
                 }
             }
         }
+    }
+
+    private void finish(
+            Progress progress, StudyTaskStatus status, String error, String message, StudyTaskResult result) {
+        writes.executeWithoutResult(tx -> {
+            // 同一行锁串行化取消、扫描和结果提交，结果写入失败时一并回滚终态。
+            StudyTask task = tasks.lockTask(progress.taskId);
+            if (task == null) return;
+            StudyTaskStatus finalStatus = task.getStatus();
+            if (finalStatus == StudyTaskStatus.RUNNING || finalStatus == StudyTaskStatus.CANCEL_REQUESTED) {
+                if (result != null) progress.save();
+                finalStatus = tasks.finishExecution(progress.taskId, status, error, message, progress.deadline);
+            } else if (!"TASK_TIMEOUT".equals(task.getErrorCode())
+                    && !(finalStatus == StudyTaskStatus.CANCELLED && task.getCancelRequestedAt() != null)) {
+                return;
+            }
+            if (result == null) return;
+            if (finalStatus != StudyTaskStatus.SUCCESS && finalStatus != StudyTaskStatus.PARTIAL) {
+                result.setReport(null);
+            }
+            results.insert(result);
+        });
     }
 
     private record NodeProgress(String status, Instant startedAt, Long elapsedMillis, String error) {}
@@ -162,6 +220,9 @@ public class StudyTaskExecutor {
 
         @Override
         public Duration limitChatTimeout(Duration configured) {
+            StudyTask task = tasks.selectById(taskId);
+            if (task == null || task.getStatus() != StudyTaskStatus.RUNNING) throw new Stopped("TASK_INACTIVE");
+            ModelCallCancellation.checkpoint();
             Duration remaining = Duration.between(Instant.now(), deadline);
             if (remaining.toMillis() <= 0) throw new Stopped("TASK_TIMEOUT");
             return remaining.compareTo(configured) < 0 ? remaining : configured;
@@ -191,7 +252,7 @@ public class StudyTaskExecutor {
                     new NodeProgress(
                             node.status(),
                             previous == null ? null : previous.startedAt(),
-                            node.elapsedMillis(),
+                            "SKIPPED".equals(node.status()) ? null : node.elapsedMillis(),
                             node.error()));
             if (!"SKIPPED".equals(node.status())) stage = node.stage();
         }

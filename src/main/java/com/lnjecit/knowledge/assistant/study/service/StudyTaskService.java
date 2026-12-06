@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.redisson.client.RedisException;
+import org.redisson.client.codec.LongCodec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -135,6 +136,24 @@ public class StudyTaskService {
 
     public StudyTaskResponse get(long id, long owner) {
         return StudyTaskResponse.from(requireOwned(id, owner), json);
+    }
+
+    public StudyTaskResponse cancel(long id, long owner) {
+        // 独立事务提交后再通知工作实例，Redis 故障不会撤销数据库状态。
+        StudyTask task = submission.execute(tx -> {
+            tasks.cancelOwned(id, owner);
+            return requireOwned(id, owner);
+        });
+        if (task.getStatus() == StudyTaskStatus.CANCEL_REQUESTED || task.getStatus() == StudyTaskStatus.CANCELLED) {
+            executor.cancelLocal(id);
+            try {
+                redis.getTopic(StudyTaskMaintenance.CANCEL_CHANNEL, LongCodec.INSTANCE)
+                        .publish(id);
+            } catch (RedisException failure) {
+                LOG.warn("专题学习取消广播失败 taskId={}", id);
+            }
+        }
+        return StudyTaskResponse.from(task, json);
     }
 
     public JsonNode result(long id, long owner, boolean trace) {

@@ -75,6 +75,11 @@ public class StudyTaskController {
         return Result.success(service.get(id, AuthPrincipal.requireUserId(authentication)));
     }
 
+    @PostMapping("/{id}/cancel")
+    public Result<StudyTaskResponse> cancel(@PathVariable @Positive long id, Authentication authentication) {
+        return Result.success(service.cancel(id, AuthPrincipal.requireUserId(authentication)));
+    }
+
     @GetMapping("/{id}/report")
     public Result<JsonNode> report(@PathVariable @Positive long id, Authentication authentication) {
         return Result.success(service.result(id, AuthPrincipal.requireUserId(authentication), false));

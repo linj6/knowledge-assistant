@@ -42,7 +42,10 @@ assistant:
   study:
     worker-threads: 1
     queue-capacity: 8
+    pending-timeout: 600s
     execution-timeout: 600s
+    cancel-cleanup-timeout: 180s
+    scan-interval: 60s
     chat-timeout: 180s
   retrieval:
     default-strategy: HYBRID_RRF

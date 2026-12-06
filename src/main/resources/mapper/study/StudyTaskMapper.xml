@@ -49,6 +49,57 @@
         <include refid="historyFilters"/>
     </select>
 
+    <sql id="skippedProgress">
+        '{"PLANNING":{"status":"SKIPPED"},"EXPLORING":{"status":"SKIPPED"},
+          "OUTLINING":{"status":"SKIPPED"},"GENERATING":{"status":"SKIPPED"},
+          "VALIDATING":{"status":"SKIPPED"}}'::jsonb
+    </sql>
+
+    <update id="cancelOwned">
+        UPDATE study_task
+        SET status = CASE WHEN status = 'PENDING' THEN 'CANCELLED' ELSE 'CANCEL_REQUESTED' END,
+            cancel_requested_at = statement_timestamp(),
+            completed_at = CASE WHEN status = 'PENDING' THEN statement_timestamp() END,
+            progress = CASE WHEN status = 'PENDING' THEN <include refid="skippedProgress"/> || progress ELSE progress END,
+            updated_at = statement_timestamp()
+        WHERE id = #{id} AND owner_user_id = #{ownerUserId} AND status IN ('PENDING', 'RUNNING')
+    </update>
+
+    <update id="expireTasks">
+        UPDATE study_task
+        SET status = CASE WHEN status = 'CANCEL_REQUESTED' THEN 'CANCELLED' ELSE 'FAILED' END,
+            error_code = CASE WHEN status IN ('PENDING', 'RUNNING') THEN 'TASK_TIMEOUT' END,
+            error_message = CASE status WHEN 'PENDING' THEN '专题学习等待超时'
+                                        WHEN 'RUNNING' THEN '专题学习执行超时' END,
+            progress = <include refid="skippedProgress"/> || progress,
+            completed_at = statement_timestamp(),
+            updated_at = statement_timestamp()
+        WHERE (status = 'PENDING' AND created_at &lt;= statement_timestamp() - #{pendingMillis} * interval '1 millisecond')
+           OR (status = 'RUNNING' AND started_at &lt;= statement_timestamp() - #{runningMillis} * interval '1 millisecond')
+           OR (status = 'CANCEL_REQUESTED' AND cancel_requested_at &lt;= statement_timestamp() - #{cancelMillis} * interval '1 millisecond')
+    </update>
+
+    <select id="lockTask" resultMap="studyTask">
+        SELECT * FROM study_task WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <!-- 调用方先锁定任务行，截止时间在取得行锁之后由数据库判断。 -->
+    <select id="finishExecution" resultType="com.lnjecit.knowledge.assistant.study.entity.StudyTaskStatus"
+            affectData="true" flushCache="true">
+        UPDATE study_task
+        SET status = CASE WHEN status = 'CANCEL_REQUESTED' THEN 'CANCELLED'
+                          WHEN statement_timestamp() >= #{deadline} THEN 'FAILED' ELSE #{status,jdbcType=VARCHAR} END,
+            error_code = CASE WHEN status = 'CANCEL_REQUESTED' THEN NULL
+                              WHEN statement_timestamp() >= #{deadline} THEN 'TASK_TIMEOUT' ELSE #{errorCode} END,
+            error_message = CASE WHEN status = 'CANCEL_REQUESTED' THEN NULL
+                                 WHEN statement_timestamp() >= #{deadline} THEN '专题学习执行超时' ELSE #{errorMessage} END,
+            progress = <include refid="skippedProgress"/> || progress,
+            completed_at = statement_timestamp(),
+            updated_at = statement_timestamp()
+        WHERE id = #{id} AND status IN ('RUNNING', 'CANCEL_REQUESTED')
+        RETURNING status
+    </select>
+
     <update id="startPending">
         UPDATE study_task
         SET status = 'RUNNING', started_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
@@ -62,14 +113,6 @@
             progress = #{progress,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
             updated_at = CURRENT_TIMESTAMP
         WHERE id = #{id} AND status IN <include refid="activeStatuses"/>
-    </update>
-
-    <update id="finishActive">
-        UPDATE study_task
-        SET status = #{status,jdbcType=VARCHAR}, error_code = #{errorCode}, error_message = #{errorMessage},
-            completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-        WHERE id = #{id} AND status IN <include refid="activeStatuses"/>
-          AND #{status,jdbcType=VARCHAR} IN <include refid="terminalStatuses"/>
     </update>
 
     <update id="failPending">

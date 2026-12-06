@@ -159,9 +159,9 @@ public class StudyWorkflowService {
         }
 
         private void begin(Stage stage) {
+            observer.checkpoint();
             active = stage;
             nodeStarted = System.nanoTime();
-            observer.checkpoint();
             observer.started(stage);
         }
 
