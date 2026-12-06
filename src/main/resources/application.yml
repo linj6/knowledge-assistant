@@ -68,6 +68,8 @@ assistant:
       max-memories: 10
       estimated-token-budget: 1000
   rag:
+    retrieval-fallback:
+      enabled: false
     query-rewrite:
       enabled: false
   worker:

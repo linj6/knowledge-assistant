@@ -15,6 +15,7 @@ import com.lnjecit.knowledge.assistant.rag.trace.RagTraceCapture;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -235,6 +236,8 @@ public class AnswerGenerator {
                     text, modelId, promptVersion, usage, finish, elapsed(started), prepared.trace());
         } catch (GenerationException failure) {
             error = failure.error();
+            throw failure;
+        } catch (CancellationException failure) {
             throw failure;
         } catch (RuntimeException failure) {
             ModelCallCancellation.checkpoint();

@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.lnjecit.knowledge.assistant.conversation.dto.HistoryTurn;
@@ -16,6 +17,7 @@ import com.lnjecit.knowledge.assistant.memory.entity.MemoryType;
 import com.lnjecit.knowledge.assistant.rag.context.ContextBuilder;
 import com.lnjecit.knowledge.assistant.rag.context.ContextProperties;
 import com.lnjecit.knowledge.assistant.rag.generation.AnswerGenerator;
+import com.lnjecit.knowledge.assistant.rag.model.RagAnswer;
 import com.lnjecit.knowledge.assistant.rag.model.RagError;
 import com.lnjecit.knowledge.assistant.rag.model.RagStatus;
 import com.lnjecit.knowledge.assistant.rag.rewrite.QueryRewriter;
@@ -30,6 +32,7 @@ import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import java.net.SocketTimeoutException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
@@ -40,6 +43,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -73,14 +78,165 @@ class RagTraceTests {
     }
 
     private RagService service(boolean rewriteEnabled) {
+        return service(rewriteEnabled, false, new ContextProperties());
+    }
+
+    private RagService service(boolean rewriteEnabled, boolean fallbackEnabled, ContextProperties properties) {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         beans.addBean("chat", model);
         return new RagService(
                 retrieval,
-                new ContextBuilder(new ContextProperties()),
+                new ContextBuilder(properties),
                 new AnswerGenerator(beans.getBeanProvider(ChatModel.class)),
                 new QueryRewriter(beans.getBeanProvider(ChatModel.class)),
-                rewriteEnabled);
+                rewriteEnabled,
+                RetrievalStrategy.HYBRID_RRF,
+                fallbackEnabled);
+    }
+
+    private void observeFallbackCandidates(RetrievalResult returned, List<RankedChunk> vector, List<RankedChunk> bm25) {
+        when(retrieval.search(eq(1L), any(), eq(List.of(RetrievalStrategy.HYBRID_RRF)), any(), any()))
+                .thenAnswer(invocation -> {
+                    BiConsumer<RetrievalDiagnostics.Phase, List<RankedChunk>> observer = invocation.getArgument(4);
+                    observer.accept(RetrievalDiagnostics.Phase.VECTOR, vector);
+                    observer.accept(RetrievalDiagnostics.Phase.BM25, bm25);
+                    return List.of(returned);
+                });
+    }
+
+    private List<RankedChunk> chunks(long... ids) {
+        List<RankedChunk> chunks = new ArrayList<>();
+        for (long id : ids) chunks.add(new CitationValidationTests().chunk(id));
+        return chunks;
+    }
+
+    @Test
+    void fallbackUsesRawTopFiveInOrderAndRetainsFirstRoundTrace() {
+        observeFallbackCandidates(result, chunks(2, 3, 4, 5, 6, 7), chunks(3, 2, 8, 9, 10, 11));
+        when(model.call(any(Prompt.class)))
+                .thenReturn(
+                        response("{\"standaloneQuery\":\"rewritten\"}"),
+                        responseWithUsage(CitationValidationTests.json(false, "[]"), 7),
+                        responseWithUsage(CitationValidationTests.json(true, "[\"E4\"]"), 13));
+        ContextProperties properties = new ContextProperties();
+        properties.setMaxCharacters(350);
+        RagService enabled = service(true, true, properties);
+        AtomicReference<RagTrace> captured = new AtomicReference<>();
+        RagAnswer answer = enabled.answerTurn(
+                1L,
+                "q",
+                enabled.resolveTurnConfiguration(null, null),
+                List.of(new HistoryTurn("past", "answer")),
+                List.of(new HistoryTurn("past", "answer")),
+                List.of(),
+                RagTrace.Mode.BASIC,
+                captured::set);
+        assertThat(answer.status()).isEqualTo(RagStatus.ANSWERED);
+        assertThat(answer.diagnostics().usage().inputTokens()).isEqualTo(20);
+        assertThat(answer.citations()).singleElement().satisfies(citation -> {
+            assertThat(citation.chunkId()).isEqualTo(8L);
+            assertThat(citation.indexVersionId()).isEqualTo(chunks(8).getFirst().indexVersionId());
+        });
+        verify(retrieval).search(eq(1L), eq("rewritten"), eq(List.of(RetrievalStrategy.HYBRID_RRF)), any(), any());
+        verifyNoMoreInteractions(retrieval);
+        verify(model, times(3)).call(any(Prompt.class));
+        RagTrace trace = captured.get();
+        assertThat(trace.candidateTexts()).isEmpty();
+        assertThat(trace.context().evidence())
+                .extracting(RagTrace.Evidence::chunkId)
+                .containsExactly(result.chunks().getFirst().chunkId(), 2L);
+        assertThat(trace.retrieval().finalChunkIds())
+                .containsExactly(result.chunks().getFirst().chunkId(), 2L);
+        assertThat(trace.fallback().proposedChunkIds()).containsExactly(3L, 4L, 5L, 8L, 9L);
+        assertThat(trace.fallback().context().evidence())
+                .extracting(RagTrace.Evidence::chunkId)
+                .containsExactly(3L, 4L, 5L, 8L);
+        assertThat(trace.modelCalls().get(1).usage().inputTokens()).isEqualTo(7);
+        assertThat(trace.modelCalls().get(2).usage().inputTokens()).isEqualTo(13);
+        assertThat(trace.fallback().modelCallStartIndex()).isEqualTo(2);
+        assertThat(trace.fallback().first().status()).isEqualTo(RagStatus.INSUFFICIENT_EVIDENCE);
+        assertThat(trace.fallback().second().status()).isEqualTo(RagStatus.ANSWERED);
+    }
+
+    @Test
+    void fallbackSkipsChatWhenNewEvidenceCannotFit() {
+        RankedChunk large = new RankedChunk(
+                3L, 1L, 1L, 1L, "x".repeat(1000), 0, 1000, null, null, null, null, null, null, null, null);
+        observeFallbackCandidates(result, List.of(large), chunks(2));
+        when(model.call(any(Prompt.class))).thenReturn(response(CitationValidationTests.json(false, "[]")));
+        ContextProperties properties = new ContextProperties();
+        properties.setMaxCharacters(200);
+        RagService.RagExecutionResult execution =
+                service(false, true, properties).executeWithTrace(1L, "q", null, null);
+        assertThat(execution.answer().status()).isEqualTo(RagStatus.INSUFFICIENT_EVIDENCE);
+        assertThat(execution.trace().fallback().context().excludedByBudget()).isEqualTo(1);
+        assertThat(execution.trace().fallback().second()).isNull();
+        verify(model).call(any(Prompt.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"refusal", "parse", "citation", "timeout"})
+    void fallbackRetainsFirstRefusalWhenSecondCannotAnswer(String scenario) {
+        observeFallbackCandidates(result, chunks(3), List.of());
+        when(model.call(any(Prompt.class)))
+                .thenReturn(response("{\"answerable\":false,\"answer\":\"first refusal\",\"citations\":[]}"))
+                .thenAnswer(call -> switch (scenario) {
+                    case "refusal" -> response(CitationValidationTests.json(false, "[]"));
+                    case "parse" -> response("invalid");
+                    case "citation" -> response(CitationValidationTests.json(true, "[\"E99\"]"));
+                    default -> throw new IllegalStateException(new SocketTimeoutException());
+                });
+        RagService.RagExecutionResult execution =
+                service(false, true, new ContextProperties()).executeWithTrace(1L, "q", null, null);
+        assertThat(execution.answer().answer()).isEqualTo("first refusal");
+        assertThat(execution.trace().fallback().second().error())
+                .isEqualTo(
+                        switch (scenario) {
+                            case "parse" -> RagError.OUTPUT_INVALID;
+                            case "citation" -> RagError.CITATION_INVALID;
+                            case "timeout" -> RagError.MODEL_TIMEOUT;
+                            default -> null;
+                        });
+        assertThat(execution.trace().modelCalls()).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"disabled", "answered", "parse", "citation", "vector"})
+    void fallbackOnlyRunsAfterAnEnabledHybridRefusal(String scenario) {
+        observeFallbackCandidates(result, chunks(3), List.of());
+        when(retrieval.search(1L, "q", List.of(RetrievalStrategy.VECTOR), RetrievalParameters.defaults()))
+                .thenReturn(List.of(result));
+        when(model.call(any(Prompt.class)))
+                .thenReturn(response(
+                        switch (scenario) {
+                            case "answered" -> CitationValidationTests.json(true, "[\"E1\"]");
+                            case "parse" -> "invalid";
+                            case "citation" -> CitationValidationTests.json(true, "[\"E99\"]");
+                            default -> CitationValidationTests.json(false, "[]");
+                        }));
+        RagService.RagExecutionResult execution = service(false, !scenario.equals("disabled"), new ContextProperties())
+                .executeWithTrace(1L, "q", scenario.equals("vector") ? RetrievalStrategy.VECTOR : null, null);
+        assertThat(execution.trace().fallback()).isNull();
+        verify(model).call(any(Prompt.class));
+    }
+
+    @Test
+    void cancellationDuringFallbackPreservesBothModelCalls() {
+        observeFallbackCandidates(result, chunks(3), List.of());
+        ModelCallCancellation cancellation = new ModelCallCancellation();
+        when(model.call(any(Prompt.class)))
+                .thenReturn(response(CitationValidationTests.json(false, "[]")))
+                .thenAnswer(call -> {
+                    cancellation.cancel();
+                    return response(CitationValidationTests.json(false, "[]"));
+                });
+        AtomicReference<RagTrace> captured = new AtomicReference<>();
+        RagService enabled = service(false, true, new ContextProperties());
+        assertThatThrownBy(() -> cancellation.run(() ->
+                        enabled.answer(1L, "q", null, null, List.of(), List.of(), RagTrace.Mode.BASIC, captured::set)))
+                .isInstanceOf(CancellationException.class);
+        assertThat(captured.get().stages().get(Phase.OVERALL).state()).isEqualTo(State.CANCELLED);
+        assertThat(captured.get().modelCalls()).hasSize(2);
     }
 
     @ParameterizedTest
@@ -404,6 +560,12 @@ class RagTraceTests {
         assertThat(output.value()).startsWith("api-key=[REDACTED]").doesNotContain("placeholder-secret");
         assertThat(output.value().length()).isLessThan(300_000);
         assertThat(output.truncated()).isTrue();
+    }
+
+    private static ChatResponse responseWithUsage(String text, int input) {
+        return new ChatResponse(
+                List.of(new Generation(new AssistantMessage(text))),
+                ChatResponseMetadata.builder().usage(new DefaultUsage(input, 3)).build());
     }
 
     private static ChatResponse response(String text) {

@@ -36,6 +36,27 @@ public final class RagTraceCapture {
     private RagTrace.Query query;
     private RagTrace.Retrieval retrieval;
     private RagTrace.Context context;
+    private final Map<RagTrace.Phase, RagTrace.Stage> fallbackStages = new EnumMap<>(RagTrace.Phase.class);
+    private RagTrace.Context fallbackContext;
+    private List<Long> proposedChunkIds;
+    private int fallbackCallStart;
+    private RagTrace.Outcome firstOutcome;
+    private RagTrace.Outcome secondOutcome;
+
+    public void startFallback(RagAnswer first, List<Long> ids) {
+        firstOutcome = outcome(first);
+        proposedChunkIds = List.copyOf(ids);
+        fallbackCallStart = calls.size();
+    }
+
+    public void fallbackOutcome(RagAnswer answer) {
+        secondOutcome = outcome(answer);
+    }
+
+    private static RagTrace.Outcome outcome(RagAnswer answer) {
+        return new RagTrace.Outcome(
+                answer.status(), answer.error(), answer.diagnostics().usage());
+    }
 
     public RagTraceCapture(RagTrace.Mode mode) {
         this.mode = mode;
@@ -69,9 +90,11 @@ public final class RagTraceCapture {
 
     public void finish(RagTrace.Phase phase, long started, RagTrace.State state) {
         record(phase, () -> {
-            RagTrace.Stage previous = stages.get(phase);
+            Map<RagTrace.Phase, RagTrace.Stage> target =
+                    firstOutcome != null && phase != RagTrace.Phase.OVERALL ? fallbackStages : stages;
+            RagTrace.Stage previous = target.get(phase);
             long elapsed = elapsed(started) + (previous == null ? 0 : previous.elapsedMillis());
-            stages.put(phase, new RagTrace.Stage(state, elapsed));
+            target.put(phase, new RagTrace.Stage(state, elapsed));
         });
     }
 
@@ -118,17 +141,19 @@ public final class RagTraceCapture {
     }
 
     public void context(AssembledContext assembled) {
-        record(
-                RagTrace.Phase.CONTEXT,
-                () -> context = new RagTrace.Context(
-                        assembled.selectedEvidence().stream()
-                                .map(item -> new RagTrace.Evidence(
-                                        item.evidenceId(), item.chunkId(), item.documentId(), item.indexVersionId()))
-                                .toList(),
-                        assembled.usage().estimatedTokens(),
-                        assembled.estimatedTokenBudget(),
-                        assembled.maxCharacters(),
-                        assembled.excludedByBudget()));
+        record(RagTrace.Phase.CONTEXT, () -> {
+            RagTrace.Context value = new RagTrace.Context(
+                    assembled.selectedEvidence().stream()
+                            .map(item -> new RagTrace.Evidence(
+                                    item.evidenceId(), item.chunkId(), item.documentId(), item.indexVersionId()))
+                            .toList(),
+                    assembled.usage().estimatedTokens(),
+                    assembled.estimatedTokenBudget(),
+                    assembled.maxCharacters(),
+                    assembled.excludedByBudget());
+            if (firstOutcome == null) context = value;
+            else fallbackContext = value;
+        });
     }
 
     public ChatResponse modelCall(
@@ -231,8 +256,17 @@ public final class RagTraceCapture {
                 answer == null ? null : answer.error(),
                 error == null ? null : error.getClass().getSimpleName(),
                 answer == null ? 0 : answer.citations().size());
+        RagTrace.Fallback fallback = firstOutcome == null
+                ? null
+                : new RagTrace.Fallback(
+                        proposedChunkIds,
+                        fallbackContext,
+                        Map.copyOf(fallbackStages),
+                        fallbackCallStart,
+                        firstOutcome,
+                        secondOutcome);
         return new RagTrace(
-                1,
+                fallback == null ? 1 : 2,
                 mode,
                 Map.copyOf(stages),
                 Set.copyOf(failures),
@@ -242,7 +276,8 @@ public final class RagTraceCapture {
                 List.copyOf(calls),
                 overall,
                 Map.copyOf(candidates),
-                configuration);
+                configuration,
+                fallback);
     }
 
     private RagTrace.Configuration configuration;

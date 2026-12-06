@@ -3,6 +3,7 @@ package com.lnjecit.knowledge.assistant.rag.validation;
 import com.lnjecit.knowledge.assistant.rag.context.AssembledContext;
 import com.lnjecit.knowledge.assistant.rag.context.SelectedEvidence;
 import com.lnjecit.knowledge.assistant.rag.model.RagCitation;
+import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
 import java.util.ArrayList;
@@ -15,9 +16,19 @@ import java.util.Set;
 public final class CitationValidator {
     public List<RagCitation> validate(
             StructuredOutputParser.ParsedOutput output, Long kb, AssembledContext context, RetrievalResult retrieval) {
+        return validate(output, kb, context, retrieval.diagnostics().status(), retrieval.chunks());
+    }
+
+    /** 候选必须由同次检索在同一发布快照下校验。 */
+    public List<RagCitation> validate(
+            StructuredOutputParser.ParsedOutput output,
+            Long kb,
+            AssembledContext context,
+            RetrievalStatus status,
+            List<RankedChunk> candidates) {
         List<RagCitation> citations = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        if (retrieval.diagnostics().status() != RetrievalStatus.SUCCESS) throw new InvalidCitationException();
+        if (status != RetrievalStatus.SUCCESS) throw new InvalidCitationException();
         // RetrievalResult 本身不是发布证明：调用者必须传入正式 M2 服务在同次查询中验证的结果。
         // 同时比对完整候选身份及来源，拒绝 Context 中混入其他请求或未入选的证据。
         for (String id : output.citations()) {
@@ -33,7 +44,7 @@ public final class CitationValidator {
                     || !positive(e.indexVersionId())
                     || e.sourceStart() < 0
                     || e.sourceEnd() <= e.sourceStart()
-                    || retrieval.chunks().stream()
+                    || candidates.stream()
                             .noneMatch(c -> Objects.equals(c.chunkId(), e.chunkId())
                                     && Objects.equals(c.knowledgeBaseId(), e.knowledgeBaseId())
                                     && Objects.equals(c.documentId(), e.documentId())

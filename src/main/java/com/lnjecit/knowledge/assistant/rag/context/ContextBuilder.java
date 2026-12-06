@@ -56,6 +56,11 @@ public class ContextBuilder {
     public AssembledContext build(List<RankedChunk> candidates) {
         List<RankedChunk> ordered = new ArrayList<>(candidates);
         ordered.sort(Comparator.comparing(RankedChunk::finalRank, Comparator.nullsLast(Comparator.naturalOrder())));
+        return buildInOrder(ordered);
+    }
+
+    /** 补偿证据沿用调用方的通道优先顺序，复用身份校验及预算规则。 */
+    public AssembledContext buildInOrder(List<RankedChunk> ordered) {
         Map<Long, RankedChunk> unique = new LinkedHashMap<>();
         // 先核验所有重复身份，避免预算排除掩盖数据冲突；排名不属于身份。
         for (RankedChunk c : ordered) {

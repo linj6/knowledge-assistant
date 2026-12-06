@@ -10,6 +10,7 @@ import com.lnjecit.knowledge.assistant.memory.dto.MemoryTrace;
 import com.lnjecit.knowledge.assistant.memory.dto.RecalledMemory;
 import com.lnjecit.knowledge.assistant.rag.context.AssembledContext;
 import com.lnjecit.knowledge.assistant.rag.context.ContextBuilder;
+import com.lnjecit.knowledge.assistant.rag.context.SelectedEvidence;
 import com.lnjecit.knowledge.assistant.rag.generation.AnswerGenerator;
 import com.lnjecit.knowledge.assistant.rag.generation.RawGenerationResult;
 import com.lnjecit.knowledge.assistant.rag.model.RagAnswer;
@@ -23,12 +24,18 @@ import com.lnjecit.knowledge.assistant.rag.trace.RagTraceCapture;
 import com.lnjecit.knowledge.assistant.rag.validation.CitationValidator;
 import com.lnjecit.knowledge.assistant.rag.validation.StructuredOutputParser;
 import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
+import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalParameters;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -42,11 +49,15 @@ import tools.jackson.core.JacksonException;
 public class RagService {
     private static final Logger log = LoggerFactory.getLogger(RagService.class);
     public static final int MAX_QUESTION_LENGTH = 4000;
+    private static final int FALLBACK_WINDOW = 5;
+    private static final int VECTOR_FALLBACK_LIMIT = 3;
+    private static final int BM25_FALLBACK_LIMIT = 2;
     private final RetrievalService retrieval;
     private final ContextBuilder contexts;
     private final AnswerGenerator generator;
     private final QueryRewriter rewriter;
     private final boolean queryRewriteEnabled;
+    private final boolean fallbackEnabled;
     private final RetrievalStrategy defaultStrategy;
     private final StructuredOutputParser parser = new StructuredOutputParser();
     private final CitationValidator validator = new CitationValidator();
@@ -64,6 +75,16 @@ public class RagService {
         this(retrieval, contexts, generator, rewriter, queryRewriteEnabled, RetrievalStrategy.HYBRID_RRF);
     }
 
+    public RagService(
+            RetrievalService retrieval,
+            ContextBuilder contexts,
+            AnswerGenerator generator,
+            QueryRewriter rewriter,
+            boolean queryRewriteEnabled,
+            RetrievalStrategy defaultStrategy) {
+        this(retrieval, contexts, generator, rewriter, queryRewriteEnabled, defaultStrategy, false);
+    }
+
     @Autowired
     public RagService(
             RetrievalService retrieval,
@@ -71,7 +92,9 @@ public class RagService {
             AnswerGenerator generator,
             QueryRewriter rewriter,
             @Value("${assistant.rag.query-rewrite.enabled:false}") boolean queryRewriteEnabled,
-            @Value("${assistant.retrieval.default-strategy:HYBRID_RRF}") RetrievalStrategy defaultStrategy) {
+            @Value("${assistant.retrieval.default-strategy:HYBRID_RRF}") RetrievalStrategy defaultStrategy,
+            @Value("${assistant.rag.retrieval-fallback.enabled:false}") boolean fallbackEnabled) {
+        this.fallbackEnabled = fallbackEnabled;
         this.retrieval = retrieval;
         this.contexts = contexts;
         this.generator = generator;
@@ -195,7 +218,7 @@ public class RagService {
         RagAnswer outcome = null;
         RuntimeException error = null;
         try {
-            outcome = execute(
+            RagAnswer answer = execute(
                     knowledgeBaseId,
                     question,
                     strategy,
@@ -204,6 +227,8 @@ public class RagService {
                     generationHistory,
                     memory,
                     observation);
+            ModelCallCancellation.checkpoint();
+            outcome = answer;
             return outcome;
         } catch (RuntimeException failure) {
             error = failure;
@@ -341,9 +366,22 @@ public class RagService {
                 capture.measure(Phase.QUERY, () -> retrievalQuery(question, rewriteHistory, rewriteEnabled, capture));
         capture.retrieval(new RagTrace.Retrieval(requested, resolved, null, List.of()));
         // timed 在进入检索前检查取消，包括改写刚完成时收到的取消。
+        Map<RetrievalDiagnostics.Phase, List<RankedChunk>> candidates = new EnumMap<>(RetrievalDiagnostics.Phase.class);
+        boolean collectFallback = fallbackEnabled && requested == RetrievalStrategy.HYBRID_RRF;
         RetrievalResult result = timed("RETRIEVAL", capture, Phase.RETRIEVAL, () -> (capture.detailed()
+                                || collectFallback
                         ? retrieval.search(
-                                knowledgeBaseId, retrievalQuery, List.of(requested), resolved, capture::candidates)
+                                knowledgeBaseId, retrievalQuery, List.of(requested), resolved, (phase, chunks) -> {
+                                    if (collectFallback
+                                            && (phase == RetrievalDiagnostics.Phase.VECTOR
+                                                    || phase == RetrievalDiagnostics.Phase.BM25)) {
+                                        candidates.put(
+                                                phase,
+                                                List.copyOf(
+                                                        chunks.subList(0, Math.min(FALLBACK_WINDOW, chunks.size()))));
+                                    }
+                                    if (capture.detailed()) capture.candidates(phase, chunks);
+                                })
                         : retrieval.search(knowledgeBaseId, retrievalQuery, List.of(requested), resolved))
                 .getFirst());
         observation.retrieval = result;
@@ -357,7 +395,7 @@ public class RagService {
             return response(result, RagStatus.FAILED, null, List.of(), RagError.RETRIEVAL_FAILED, null);
         }
 
-        // 同次请求只构建一次上下文，后续校验沿用这一份证据映射。
+        // 首轮使用 RRF Final 装配上下文，并沿用该轮的证据映射校验引用。
         AssembledContext context;
         try {
             context = timed("CONTEXT_BUILD", capture, Phase.CONTEXT, () -> contexts.build(result.chunks()));
@@ -375,6 +413,94 @@ public class RagService {
             capture.failed(Phase.CONTEXT);
             return response(result, RagStatus.FAILED, null, List.of(), RagError.CONTEXT_BUDGET_EXCEEDED, null);
         }
+        RagAnswer first = generate(
+                knowledgeBaseId, question, generationHistory, memory, result, context, result.chunks(), capture, false);
+        if (!collectFallback
+                || diagnostics.actualStrategy() != RetrievalStrategy.HYBRID_RRF
+                || first.status() != RagStatus.INSUFFICIENT_EVIDENCE) return first;
+
+        ModelCallCancellation.checkpoint();
+        Set<Long> firstIds = new HashSet<>();
+        for (SelectedEvidence evidence : context.selectedEvidence()) firstIds.add(evidence.chunkId());
+        Set<Long> seen = new HashSet<>(firstIds);
+        List<RankedChunk> expanded = new ArrayList<>();
+        appendFallback(
+                expanded,
+                seen,
+                candidates.getOrDefault(RetrievalDiagnostics.Phase.VECTOR, List.of()),
+                VECTOR_FALLBACK_LIMIT);
+        appendFallback(
+                expanded,
+                seen,
+                candidates.getOrDefault(RetrievalDiagnostics.Phase.BM25, List.of()),
+                BM25_FALLBACK_LIMIT);
+        capture.startFallback(first, expanded.stream().map(RankedChunk::chunkId).toList());
+        if (expanded.isEmpty()) return first;
+
+        // 原始候选与 RRF Final 来自同次发布快照。仅保留首轮实际注入的旧证据。
+        result.chunks().stream()
+                .filter(chunk -> firstIds.contains(chunk.chunkId()))
+                .forEach(expanded::add);
+        AssembledContext second = timed("CONTEXT_BUILD", capture, Phase.CONTEXT, () -> contexts.buildInOrder(expanded));
+        capture.context(second);
+        if (second.selectedEvidence().stream().allMatch(evidence -> firstIds.contains(evidence.chunkId())))
+            return first;
+
+        RagAnswer retry =
+                generate(knowledgeBaseId, question, generationHistory, memory, result, second, expanded, capture, true);
+        capture.fallbackOutcome(retry);
+        RagAnswer delivered = first;
+        if (retry.status() == RagStatus.ANSWERED) {
+            observation.context = second;
+            observation.selectedCount = second.selectedCount();
+            delivered = retry;
+        }
+        // API 记录两轮已知的答案生成用量，Trace 保留每次调用的原始用量。
+        return response(
+                result,
+                delivered.status(),
+                delivered.answer(),
+                delivered.citations(),
+                delivered.error(),
+                combinedUsage(first.diagnostics().usage(), retry.diagnostics().usage()),
+                delivered.memoryTrace());
+    }
+
+    private static RawGenerationResult.Usage combinedUsage(
+            RawGenerationResult.Usage first, RawGenerationResult.Usage second) {
+        if (first == null) return second;
+        if (second == null) return first;
+        return new RawGenerationResult.Usage(
+                sumKnown(first.inputTokens(), second.inputTokens()),
+                sumKnown(first.outputTokens(), second.outputTokens()),
+                sumKnown(first.totalTokens(), second.totalTokens()));
+    }
+
+    private static Integer sumKnown(Integer first, Integer second) {
+        if (first == null) return second;
+        if (second == null) return first;
+        return first + second;
+    }
+
+    private static void appendFallback(
+            List<RankedChunk> target, Set<Long> seen, List<RankedChunk> candidates, int limit) {
+        int end = target.size() + limit;
+        for (RankedChunk candidate : candidates) {
+            if (seen.add(candidate.chunkId())) target.add(candidate);
+            if (target.size() == end) break;
+        }
+    }
+
+    private RagAnswer generate(
+            Long knowledgeBaseId,
+            String question,
+            List<HistoryTurn> generationHistory,
+            List<RecalledMemory> memory,
+            RetrievalResult result,
+            AssembledContext context,
+            List<RankedChunk> citationScope,
+            RagTraceCapture capture,
+            boolean fallback) {
         RawGenerationResult raw;
         try {
             raw = timed(
@@ -383,6 +509,10 @@ public class RagService {
                     Phase.GENERATION,
                     () -> generator.generate(question, context, generationHistory, memory, capture));
         } catch (AnswerGenerator.GenerationException failure) {
+            // 未分类的异常可能是程序错误，补偿阶段继续传播原始异常。
+            if (fallback
+                    && failure.error() == RagError.GENERATION_FAILED
+                    && failure.getCause() instanceof RuntimeException cause) throw cause;
             return response(result, RagStatus.FAILED, null, List.of(), failure.error(), failure.usage());
         }
         try {
@@ -392,7 +522,12 @@ public class RagService {
                     "CITATION_VALIDATE",
                     capture,
                     Phase.VALIDATION,
-                    () -> validator.validate(parsed, knowledgeBaseId, context, result));
+                    () -> validator.validate(
+                            parsed,
+                            knowledgeBaseId,
+                            context,
+                            result.diagnostics().status(),
+                            citationScope));
             return response(
                     result,
                     parsed.answerable() ? RagStatus.ANSWERED : RagStatus.INSUFFICIENT_EVIDENCE,

@@ -264,7 +264,8 @@ public class TurnExecutor {
                     trace.modelCalls(),
                     new RagTrace.Overall(null, null, CancellationException.class.getSimpleName(), 0),
                     trace.candidateTexts(),
-                    trace.configuration());
+                    trace.configuration(),
+                    trace.fallback());
             persistTrace(turn.assistantMessageId(), MessageStatus.CANCELLED, cancelled);
         }
 

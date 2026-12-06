@@ -23,7 +23,19 @@ public record RagTrace(
         List<ModelCall> modelCalls,
         Overall overall,
         Map<RetrievalDiagnostics.Phase, List<CandidateText>> candidateTexts,
-        Configuration configuration) {
+        Configuration configuration,
+        Fallback fallback) {
+    /** 补偿调用从 modelCalls 中的零基索引开始，首轮阶段和上下文保留在根节点。 */
+    public record Fallback(
+            List<Long> proposedChunkIds,
+            Context context,
+            Map<Phase, Stage> stages,
+            int modelCallStartIndex,
+            Outcome first,
+            Outcome second) {}
+
+    public record Outcome(RagStatus status, RagError error, Usage usage) {}
+
     public enum ConfigurationSource {
         SYSTEM_DEFAULT,
         USER_OVERRIDE

@@ -15,6 +15,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.lnjecit.knowledge.assistant.common.error.BusinessException;
+import com.lnjecit.knowledge.assistant.rag.RagService;
+import com.lnjecit.knowledge.assistant.rag.context.ContextBuilder;
+import com.lnjecit.knowledge.assistant.rag.context.ContextProperties;
+import com.lnjecit.knowledge.assistant.rag.generation.AnswerGenerator;
+import com.lnjecit.knowledge.assistant.rag.model.RagStatus;
 import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
 import com.lnjecit.knowledge.assistant.retrieval.embedding.QueryEmbeddingService;
 import com.lnjecit.knowledge.assistant.retrieval.embedding.QueryVector;
@@ -36,6 +41,11 @@ import com.lnjecit.knowledge.assistant.retrieval.vector.VectorRetriever;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 class RetrievalServiceTests {
@@ -331,6 +341,50 @@ class RetrievalServiceTests {
         assertThat(results).allSatisfy(r -> assertThat(r.chunks()).hasSize(1));
         assertThat(results.get(2).diagnostics().stages().getLast().candidateCount())
                 .isEqualTo(2);
+    }
+
+    @Test
+    void fallbackCanCiteCandidateOutsideFinalFromSamePublishedSnapshot() {
+        RankedChunk second =
+                new RankedChunk(5L, 2L, 3L, 1L, "new evidence", 10, 22, "section", 2, .2, null, null, null, null, null);
+        when(vector.retrieve(any(), any()))
+                .thenReturn(new VectorRetriever.Recall(List.of(chunk(true), second), List.of(), null));
+        ChatModel model = mock(ChatModel.class);
+        when(model.call(any(Prompt.class)))
+                .thenReturn(
+                        new ChatResponse(List.of(new Generation(new AssistantMessage(
+                                "{\"answerable\":false,\"answer\":\"insufficient\",\"citations\":[]}")))),
+                        new ChatResponse(List.of(new Generation(new AssistantMessage(
+                                "{\"answerable\":true,\"answer\":\"found\",\"citations\":[\"E1\"]}")))));
+        StaticListableBeanFactory beans = new StaticListableBeanFactory();
+        beans.addBean("chat", model);
+        RagService rag = new RagService(
+                service,
+                new ContextBuilder(new ContextProperties()),
+                new AnswerGenerator(beans.getBeanProvider(ChatModel.class)),
+                null,
+                false,
+                RetrievalStrategy.HYBRID_RRF,
+                true);
+
+        RagService.RagExecutionResult execution = rag.executeWithTrace(1L, "query", null, parameters);
+
+        assertThat(execution.answer().status()).isEqualTo(RagStatus.ANSWERED);
+        assertThat(execution.answer().diagnostics().snapshotHash()).isEqualTo(snapshot.snapshotHash());
+        assertThat(execution.retrieval().chunks())
+                .extracting(RankedChunk::chunkId)
+                .containsExactly(4L);
+        assertThat(execution.answer().citations()).singleElement().satisfies(citation -> {
+            assertThat(citation.chunkId()).isEqualTo(5L);
+            assertThat(citation.documentId()).isEqualTo(2L);
+            assertThat(citation.indexVersionId()).isEqualTo(3L);
+            assertThat(citation.sourceStart()).isEqualTo(10);
+            assertThat(citation.sourceEnd()).isEqualTo(22);
+        });
+        verify(snapshots).read(1L);
+        verify(embedding).embed("query");
+        verify(vector).retrieve(argThat(context -> context.snapshot() == snapshot), any());
+        verify(keyword).retrieve(argThat(context -> context.snapshot() == snapshot));
     }
 
     @Test
