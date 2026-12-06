@@ -18,6 +18,7 @@ import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedDocument;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshotService;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -136,5 +137,36 @@ class DocumentQueryTests {
         c.setIndexVersionId(20L);
         c.setSourceEnd(0);
         assertThatThrownBy(() -> service.evidence(1L, 10L, 20L, 30L)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void publishedEvidenceReadsExactHistoricalChunk() {
+        Document document = new Document();
+        document.setId(10L);
+        document.setKnowledgeBaseId(1L);
+        document.setActiveVersionId(21L);
+        IndexVersion historical = new IndexVersion();
+        historical.setId(20L);
+        historical.setDocumentId(10L);
+        historical.setPublishedAt(Instant.EPOCH);
+        DocumentChunk chunk = new DocumentChunk();
+        chunk.setId(30L);
+        chunk.setKnowledgeBaseId(1L);
+        chunk.setDocumentId(10L);
+        chunk.setIndexVersionId(20L);
+        chunk.setContent("历史正文");
+        chunk.setSourceStart(0);
+        chunk.setSourceEnd(4);
+        when(repository.document(10L)).thenReturn(document);
+        when(repository.versions(List.of(20L))).thenReturn(List.of(historical));
+        when(repository.chunk(30L)).thenReturn(chunk);
+
+        assertThat(service.publishedEvidence(1L, 10L, 20L, 30L).content()).isEqualTo("历史正文");
+        chunk.setIndexVersionId(21L);
+        assertThatThrownBy(() -> service.publishedEvidence(1L, 10L, 20L, 30L)).isInstanceOf(BusinessException.class);
+        when(repository.versions(List.of(20L))).thenReturn(List.of());
+        assertThatThrownBy(() -> service.publishedEvidence(1L, 10L, 20L, 30L)).isInstanceOf(BusinessException.class);
+        when(repository.document(10L)).thenReturn(null);
+        assertThatThrownBy(() -> service.publishedEvidence(1L, 10L, 20L, 30L)).isInstanceOf(BusinessException.class);
     }
 }

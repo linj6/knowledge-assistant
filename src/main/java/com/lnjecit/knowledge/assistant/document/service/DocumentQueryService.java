@@ -234,6 +234,26 @@ public class DocumentQueryService {
                     d.getActiveVersionId());
         // 只允许当前活动版本，发布元数据不额外限制 M2 可见性。
         if (!Objects.equals(versionId, active.getId())) throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        return readEvidence(d, versionId, chunkId);
+    }
+
+    public CitationEvidenceResponse publishedEvidence(Long kbId, Long documentId, Long versionId, Long chunkId) {
+        knowledgeBases.get(kbId);
+        Document document = repository.document(documentId);
+        if (document == null || !Objects.equals(kbId, document.getKnowledgeBaseId()))
+            throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        // 只读取引用所指向的已发布版本，保留历史版本的身份。
+        boolean published = repository.versions(List.of(versionId)).stream()
+                .anyMatch(version -> Objects.equals(versionId, version.getId())
+                        && Objects.equals(documentId, version.getDocumentId())
+                        && version.getPublishedAt() != null);
+        if (!published) throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        return readEvidence(document, versionId, chunkId);
+    }
+
+    private CitationEvidenceResponse readEvidence(Document d, Long versionId, Long chunkId) {
+        Long kbId = d.getKnowledgeBaseId();
+        Long documentId = d.getId();
         DocumentChunk c = repository.chunk(chunkId);
         // 必须校验 Chunk 的知识库、文档、版本全部归属，防止仅凭 ID 读取正文。
         if (c == null

@@ -60,7 +60,11 @@ export const statusClass = (doc: DocumentRecord) => {
 export const failureLabel = (task: Task | null) =>
     task?.failureCode === 'IMPORT_FAILED' ? '导入失败（IMPORT_FAILED）' : task?.failureCode;
 
-export function useRead<T>(path: Readonly<Ref<string>>, delay = 0) {
+export function useRead<T>(
+    path: Readonly<Ref<string>>,
+    delay = 0,
+    describeError = errorMessage,
+) {
     const data = shallowRef<T>();
     const loading = ref(false);
     const error = ref('');
@@ -79,7 +83,7 @@ export function useRead<T>(path: Readonly<Ref<string>>, delay = 0) {
                     const result = await request<T>(url, { signal });
                     if (!signal.aborted) data.value = result;
                 } catch (failure) {
-                    if (!signal.aborted) error.value = errorMessage(failure);
+                    if (!signal.aborted) error.value = describeError(failure);
                 } finally {
                     if (!signal.aborted) loading.value = false;
                 }

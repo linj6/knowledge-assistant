@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router';
 import {
     BookOpen,
     Brain,
+    GraduationCap,
     Layers3,
     LogOut,
     MessageSquare,
@@ -21,6 +22,7 @@ const nav = [
     { path: '/chat', title: 'AI 问答', icon: MessageSquare },
     { path: '/libraries', title: '知识库', icon: BookOpen },
     { path: '/retrieval', title: '检索工作台', icon: Search },
+    { path: '/study', title: '专题学习', icon: GraduationCap },
     { path: '/memory', title: '长期记忆', icon: Brain },
 ];
 async function signOut() {

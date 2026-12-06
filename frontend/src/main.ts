@@ -26,6 +26,7 @@ const router = createRouter({
         { path: '/libraries/:id', component: () => import('./views/Documents.vue') },
         { path: '/libraries/:id/documents/:doc', component: () => import('./views/Document.vue') },
         { path: '/retrieval', component: () => import('./views/Retrieval.vue') },
+        { path: '/study/:id?', component: () => import('./views/Study.vue') },
         { path: '/memory', component: () => import('./views/Memory.vue') },
         { path: '/login', component: () => import('./views/Auth.vue'), meta: { guest: true } },
         { path: '/register', component: () => import('./views/Auth.vue'), meta: { guest: true } },
