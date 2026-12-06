@@ -6,6 +6,7 @@ import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics.Failure;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Invocation;
+import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Violation;
 import com.lnjecit.knowledge.assistant.study.model.Evidence;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
@@ -137,6 +138,12 @@ public class StudySynthesisModel {
         ChatOptions options;
         List<String> evidenceIds = selected.stream().map(Evidence::id).toList();
         Set<String> selectedIds = StudyCoverage.evidenceIds(selected);
+        // 预算筛选可能排除大纲引用的证据，缺少原始证据时不能沿用这些断言生成报告。
+        if (outline != null && !selectedIds.containsAll(StudyCoverage.references(outline))) {
+            Violation citation = StudyCoverage.violation(outline, plan, selectedIds, "/topics");
+            budget.diagnostic(version, new Violation("OUTLINE_EVIDENCE_NOT_INJECTED", "/outline" + citation.path()));
+            throw new SynthesisException("OUTLINE_EVIDENCE_NOT_INJECTED");
+        }
         List<String> excludedIds = ordered.stream()
                 .map(Evidence::id)
                 .filter(id -> !selectedIds.contains(id))

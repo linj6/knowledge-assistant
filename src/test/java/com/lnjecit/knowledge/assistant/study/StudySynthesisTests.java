@@ -57,7 +57,10 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
@@ -152,6 +155,48 @@ class StudySynthesisTests {
                 .isEqualTo(ValidationResult.Status.COMPLETE);
         GenerationResult withGap = generator.generate(PLAN, exploration, outline.outline());
         assertThat(validator.validate(PLAN, exploration, withGap).status()).isEqualTo(ValidationResult.Status.PARTIAL);
+    }
+
+    @ParameterizedTest
+    @EnumSource(StudyExplorationMode.class)
+    void stopsBeforeGeneratingWhenBudgetCannotFitAllOutlineEvidence(StudyExplorationMode mode) {
+        StudyChatBudget budget =
+                mode == StudyExplorationMode.DYNAMIC ? StudyChatBudget.dynamic() : new StudyChatBudget();
+        List<Evidence> evidence = IntStream.rangeClosed(1, 34)
+                .mapToObj(index -> evidence("E" + index, "a".repeat(index == 34 ? 3750 : 300)))
+                .toList();
+        String[] ids = evidence.stream().map(Evidence::id).toArray(String[]::new);
+        ExplorationResult exploration = exploration(evidence, List.of(query(false, ids)), false);
+        String references = JsonMapper.builder().build().writeValueAsString(ids);
+        String fullOutline = OUTLINE.replace("[\"E2\"]", references);
+        when(chat.call(any(Prompt.class))).thenReturn(measured(fullOutline, 100), measured(REPORT, 100));
+
+        OutlineResult outline = outliner.outline(PLAN, exploration, budget);
+        assertThat(outline.injectedEvidence()).containsExactlyElementsOf(evidence);
+        assertThat(StudyCoverage.references(outline.outline())).containsExactly(ids);
+        assertThatThrownBy(() -> generator.generate(PLAN, exploration, outline.outline(), budget))
+                .hasMessage("OUTLINE_EVIDENCE_NOT_INJECTED");
+        assertThat(budget.takeNodeDiagnostic())
+                .isEqualTo(new StudyChatBudget.Violation(
+                        "OUTLINE_EVIDENCE_NOT_INJECTED", "/outline/overview/0/evidenceIds/33"));
+        verify(chat).call(any(Prompt.class));
+
+        StudyOutline shorterOutline =
+                JsonMapper.builder().build().readValue(fullOutline.replace(",\"E34\"", ""), StudyOutline.class);
+        GenerationResult generation = generator.generate(PLAN, exploration, shorterOutline, budget);
+        assertThat(generation.injectedEvidence()).containsExactlyElementsOf(evidence.subList(0, 33));
+        assertThat(validator.validate(PLAN, generation, budget).status()).isEqualTo(ValidationResult.Status.COMPLETE);
+    }
+
+    @Test
+    void stopsBeforeGeneratingWhenOutlineEvidenceIsAbsentFromExploration() {
+        StudyChatBudget budget = new StudyChatBudget();
+        StudyOutline outline = JsonMapper.builder().build().readValue(OUTLINE, StudyOutline.class);
+        ExplorationResult exploration = exploration(List.of(), List.of(), false);
+
+        assertThatThrownBy(() -> generator.generate(PLAN, exploration, outline, budget))
+                .hasMessage("OUTLINE_EVIDENCE_NOT_INJECTED");
+        org.mockito.Mockito.verifyNoInteractions(chat);
     }
 
     @Test
