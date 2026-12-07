@@ -11,3 +11,5 @@ M4 的九份评估数据位于 [docs/evaluation](../evaluation/)，公开说明�
 [P4.2 固定专题学习 Workflow 实施与验收](p4.2/p4.2-implementation.md)记录五节点实现、四轮真实实验和阶段回归。
 
 [P4.4 实施与 P4 最终验收](p4.4/p4-final-acceptance.md)记录专题学习任务交付、真实产品实验、工程回归和后续质量候选事项。
+
+[P2.6 本地 Git 导入实施与验收](p2.6/p2.6-implementation.md)记录本地 Git 导入实施与 GIT-04 验收。
