@@ -35,6 +35,10 @@
 
 Query Rewrite 仅改变检索查询。改写历史包含近期已回答轮次及证据不足轮次的问题；生成历史独立筛选近期已回答轮次。首轮无可用历史时跳过改写，改写失败时使用原问题检索。
 
+Retrieval Fallback 默认关闭。只有请求与实际执行均为 `HYBRID_RRF`，且首轮返回证据不足时，才会从同一次发布快照的两路原始候选前五块中去重补充证据（向量最多三块，BM25 最多两块）。预算内有新增证据才追加一次生成，全程最多补偿一次，复用首轮检索和改写结果。补偿回答通过结构和引用校验后交付第二轮。补偿仍拒答或出现已分类的生成、解析、引用失败时保留首轮拒答。取消时以会话取消终态为准。[实验报告](../evaluation/fb-04/README.md)
+
+手动启用时，在 Git 忽略的 `config/application-local.yml` 中设置 `assistant.rag.retrieval-fallback.enabled: true`，以 local Profile 重启。在问答高级设置中显式选择 `HYBRID_RRF`，或将 `assistant.retrieval.default-strategy` 配为 `HYBRID_RRF`，因为仓库 local 配置默认使用 `VECTOR`。十道冻结题的配对实验验证了补偿机制，未观察到正确回答质量提升。
+
 终态助手消息可打开「执行详情」。BASIC 展示阶段、配置和计数；DETAILED 在此基础上显示经脱敏和限长处理的候选与模型快照，可核对实际注入的 Evidence、History 和 Memory。历史 Trace 缺失字段显示「未记录」。回查需要有权访问对应会话和知识库。无快照的消息无法回查 Trace。
 
 ## 取消与恢复

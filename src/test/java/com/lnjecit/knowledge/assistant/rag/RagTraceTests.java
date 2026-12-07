@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -172,8 +173,9 @@ class RagTraceTests {
                 .isEqualTo(trace.modelCalls().getLast().usage());
     }
 
-    @Test
-    void turnDeliversOneAssistantMessageWithFallbackCitations() throws InterruptedException {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void turnPersistsFallbackTraceWithTheWinningMessageStatus(boolean cancelled) throws InterruptedException {
         observeFallbackCandidates(result, chunks(3), List.of());
         when(model.call(any(Prompt.class)))
                 .thenReturn(
@@ -181,11 +183,21 @@ class RagTraceTests {
                         response(CitationValidationTests.json(true, "[\"E1\"]")));
         ConversationRepository repository = mock(ConversationRepository.class);
         when(repository.turnStatus(5L)).thenReturn(MessageStatus.PROCESSING);
-        CountDownLatch written = new CountDownLatch(1);
+        MessageStatus terminal = cancelled ? MessageStatus.CANCELLED : MessageStatus.ANSWERED;
+        if (cancelled) when(repository.completeCancellation(5L)).thenReturn(true);
         when(repository.completeTurn(eq(5L), any(Message.class))).thenAnswer(call -> {
-            written.countDown();
-            return true;
+            if (cancelled) when(repository.turnStatus(5L)).thenReturn(MessageStatus.CANCEL_REQUESTED);
+            return !cancelled;
         });
+        CountDownLatch written = new CountDownLatch(1);
+        AtomicReference<String> storedTrace = new AtomicReference<>();
+        doAnswer(call -> {
+                    storedTrace.set(call.getArgument(2));
+                    written.countDown();
+                    return null;
+                })
+                .when(repository)
+                .insertTrace(eq(5L), eq(terminal), any());
         JsonMapper json = JsonMapper.builder().build();
         TurnExecutor executor = new TurnExecutor(
                 service(false, true, new ContextProperties()),
@@ -205,6 +217,14 @@ class RagTraceTests {
             assertThat(citation.path("evidenceId").asText()).isEqualTo("E1");
             assertThat(citation.path("chunkId").asLong()).isEqualTo(3L);
             verify(model, times(2)).call(any(Prompt.class));
+            JsonNode fallback = json.readTree(storedTrace.get()).path("fallback");
+            assertThat(fallback.path("second").path("status").asText()).isEqualTo("ANSWERED");
+            if (cancelled) {
+                assertThat(fallback.path("reason").asText()).isEqualTo("CANCELLED");
+                assertThat(fallback.path("deliveredRound").isNull()).isTrue();
+            } else {
+                assertThat(fallback.path("deliveredRound").asInt()).isEqualTo(2);
+            }
         } finally {
             executor.shutdown();
         }

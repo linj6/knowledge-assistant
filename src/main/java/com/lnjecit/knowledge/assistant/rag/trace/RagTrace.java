@@ -37,7 +37,22 @@ public record RagTrace(
             Integer deliveredRound,
             Long elapsedMillis,
             List<FallbackCandidate> candidates,
-            Usage extraUsage) {}
+            Usage extraUsage) {
+        public Fallback cancelled() {
+            return new Fallback(
+                    proposedChunkIds,
+                    context,
+                    stages,
+                    modelCallStartIndex,
+                    first,
+                    second,
+                    "CANCELLED",
+                    null,
+                    elapsedMillis,
+                    candidates,
+                    extraUsage);
+        }
+    }
 
     static Usage extraUsage(List<ModelCall> calls) {
         if (calls.isEmpty() || calls.stream().anyMatch(call -> call.usage() == null)) return null;
