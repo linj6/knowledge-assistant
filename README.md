@@ -1,27 +1,23 @@
 # Knowledge Assistant
 
-Knowledge Assistant 是一个基于 Java / Spring AI 的个人知识库与 RAG 问答项目。你可以导入自己的 Markdown 和纯文本资料，对比检索策略，并在同一知识库内连续追问、查看回答引用的原文片段。
+Knowledge Assistant 是一个基于 Java / Spring AI 构建的个人知识库与 AI 学习助手，提供知识管理、RAG 智能问答、长期记忆和专题学习能力。用户可以导入个人资料，通过可追溯的知识问答与学习报告深入理解专题知识。
 
-## 当前功能
+## 核心功能
 
-- Vue 3 Web UI V2 支持注册、登录和登出，按账号隔离知识库、文档、导入任务和会话。
-- 创建、编辑和删除知识库。导入 UTF-8 Markdown / TXT 时可选择固定长度或 Markdown 结构感知切分，支持原文及 Chunk 预览和失败任务手动重试。
-- 对比向量检索、BM25、RRF 融合和融合后重排。
-- 单轮 API 与多轮问答页面，提供可回查的 Citation 引用证据、取消生成、轮次状态查询和跨知识库的统一历史会话管理。
-
-登录后可在「记忆」页手动管理长期记忆并开启账号总开关。总开关默认关闭。启用后，多轮问答选中的记忆可能发送给线上模型。当轮与历史回答可查看实际注入的 Memory Trace 快照。详见[长期记忆](docs/core-features.md#长期记忆)。
-
-多轮问答支持按轮覆盖检索策略及 Query Rewrite 设置。终态回答的「执行详情」可回查基础或详细 RAG Trace。 [问答配置与执行详情](docs/core-features.md#问答设置与-rag-trace)
+- **知识管理**：支持账号隔离、知识库管理、Markdown / TXT 导入，以及固定长度和 Markdown 结构感知切分；支持原文与 Chunk 预览、失败任务重试。在启用本地 Git 接入后，可从配置允许的仓库导入 Markdown 文档。
+- **RAG 问答**：支持单轮 API、多轮对话、Query Rewrite、向量检索、BM25、RRF 融合及融合后重排，提供原文引用回查、历史会话管理与取消生成。
+- **长期记忆**：支持手动管理跨会话记忆、账号级开关和实际注入记录。默认关闭，启用后选中的记忆可能发送给线上模型。
+- **专题学习**：围绕指定知识库与学习主题生成带引用的学习报告，支持固定计划检索（FIXED）和受控动态探索（DYNAMIC），以及异步任务、进度查看、取消、历史报告与执行 Trace。
 
 ## 工程实现
 
-项目是单 Maven 模块，使用 Java 21、Spring Boot 4.1.2、Spring AI 2.0.2、Spring Security、MyBatis 和 Flyway。Vue 前端由 Maven 构建并打包到同一 Spring Boot JAR，页面与 REST API 同源提供。PostgreSQL / pgvector 保存业务数据和向量，Elasticsearch / IK 提供关键词检索，MinIO 保存原文件，Redis 保存登录会话。版本以 [pom.xml](pom.xml) 和 [Compose 配置](compose.yaml) 为准。
+项目是单 Maven 模块，使用 Java 21、Spring Boot 4.1.2、Spring AI 2.0.2、Spring Security、MyBatis 和 Flyway。Vue 3 前端由 Maven 构建并打包到同一 Spring Boot JAR，页面与 REST API 同源提供。PostgreSQL / pgvector 保存业务数据和向量，Elasticsearch / IK 提供关键词检索，MinIO 保存原文件，Redis 支持登录会话及专题学习任务协调。版本以 [pom.xml](pom.xml) 和 [Compose 配置](compose.yaml) 为准。
 
-- **索引按版本发布**。Worker 构建并校验 PostgreSQL 与 Elasticsearch 的数据，检索以 PostgreSQL 当前发布版本为边界。
-- **引用可回查**。后端校验引用与本次上下文的对应关系，界面可按文档、索引版本和 Chunk 查看证据。
-- **轮次可追踪**。同一会话内用轮次 ID 幂等提交，轮询读取持久化结果，服务启动时收敛遗留的处理中状态。
-- **专题学习**。登录后从「专题学习」提交学习任务，查看进度、历史报告、引用和执行 Trace。FIXED 按计划检索，DYNAMIC 可在探索阶段额外调用只读知识库工具。
-- **评估可复算**。M4 冻结检索候选、Gold 与人工标注，记录离线指标和独立的 LIVE 联调结果。
+- **索引一致性**：Worker 构建并校验 PostgreSQL 与 Elasticsearch 的索引数据，检索以 PostgreSQL 当前发布版本为边界。
+- **上下文与引用校验**：支持多轮检索配置、上下文预算控制与引用合法性校验，按文档、索引版本和 Chunk 回查证据。
+- **Workflow 与 Tool Calling**：专题学习采用规划、探索、大纲、生成、校验五阶段编排，动态模式可在探索阶段调用受控的只读知识库工具。
+- **可靠性与可观测性**：问答轮次幂等、持久化状态与异常恢复，专题学习任务支持取消与超时控制，并提供 RAG、Memory 和 Workflow Trace。
+- **质量评估**：通过冻结检索候选、Gold 数据和人工标注记录离线指标及独立的真实模型实验，支持结果复算与质量分析。
 
 ## 快速启动
 
@@ -35,24 +31,25 @@ Knowledge Assistant 是一个基于 Java / Spring AI 的个人知识库与 RAG �
 
 完整参数、资源实测和排查方法见 [Windows 一键部署](docs/getting-started.md#windows-一键部署)。需要使用 IDEA + Vite 调试或通过 Maven 打包时，参见[开发模式的环境准备](docs/getting-started.md#环境与基础设施)和 [local Profile 启动说明](docs/getting-started.md#应用配置与启动)。
 
+## 文档导航
+
 | 文档 | 内容 |
 | --- | --- |
 | [开始使用](docs/getting-started.md) | 环境、配置、启动与排查 |
-| [当前架构](docs/architecture.md) | 模块、数据存储和关键流程 |
-| [核心功能](docs/core-features.md) | 权限、导入、检索、引用与会话 |
-| [M4 评估](docs/evaluation.md) | 冻结实验、历史联调与复现 |
+| [系统架构](docs/architecture.md) | 模块、数据存储和关键流程 |
+| [核心功能](docs/core-features.md) | 权限、导入、检索、引用、会话与长期记忆 |
+| [专题学习架构](docs/architecture.md#专题学习-workflow) | Workflow 编排、动态探索与工具调用 |
+| [质量评估](docs/evaluation.md) | 评估方法、实验结果与复现 |
+| [项目路线图](docs/roadmap.md) | 产品演进方向与后续规划 |
 | [代码风格与验证](docs/code-style.md) | 格式化、变更验证和提交规则 |
 | [Java 包结构](docs/package-structure.md) | 模块职责、类的归属和依赖 |
-| [历史资料](docs/archive/README.md) | 开发过程与阶段验证记录 |
-| [P4.3 实施与验收](docs/archive/p4.3/p4.3-implementation.md) | 受控动态探索、工具验证和工程回归 |
-| [P4 最终工程验收](docs/archive/p4.4/p4-final-acceptance.md) | 专题学习交付、产品实验与回归 |
-| [P4.2 实施与验收](docs/archive/p4.2/p4.2-implementation.md) | 固定专题学习 Workflow、LIVE 验收和工程回归 |
-| [P2.6 实施与验收](docs/archive/p2.6/p2.6-implementation.md) | 本地 Git 导入实施与 GIT-04 验收记录 |
+| [历史归档](docs/archive/README.md) | 阶段设计、实施记录与工程验收 |
 
 ## 当前限制
 
-Windows Docker Desktop 下的独立空引擎已通过冷部署验收，初始镜像、构建缓存和数据卷均为空。真实在线业务 E2E 已通过，百炼请求经计数网关转发。标准 Compose 网络下已验证百炼 Endpoint 配置及 DNS、TCP、TLS 直连，带密钥直连的 Chat 和 Embedding 尚未实测。
+- 完整导入、问答与专题学习需要模型配置。在线模型默认关闭，须显式授权，真实请求可能计费。首次构建需为镜像、缓存及持久化卷预留资源，详见 [Windows 一键部署](docs/getting-started.md#windows-一键部署)及[镜像交付说明](infra/minio/README.md)。
+- 对话历史限于单个会话；手动维护的长期记忆可在同一账号的多轮会话间复用。
+- 专题学习报告会检查结构和引用合法性，但知识断言仍需结合原文核对。
+- 评估工作台的 HTTP 路由在当前安全配置中禁用。
 
-完整导入与问答需要模型配置。在线模型默认关闭，须显式授权，真实请求可能计费。首次构建需为镜像、缓存及持久化卷预留资源，实测耗时和资源用量见 [Windows 一键部署](docs/getting-started.md#windows-一键部署)。MinIO 固定镜像的获取、校验和导入流程见[镜像交付说明](infra/minio/README.md)。
-
-对话历史限于单个会话。手动维护的长期记忆可在同一账号的多轮会话间复用。专题学习报告会检查结构和引用合法性，知识断言仍需结合原文核对。评估工作台的 HTTP 路由在当前安全配置中禁用。
+部署验证范围与已知边界见[开始使用](docs/getting-started.md)和[质量评估](docs/evaluation.md)。
