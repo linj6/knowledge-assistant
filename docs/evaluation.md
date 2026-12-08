@@ -45,6 +45,17 @@ mvn test-compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java "-Dexec.mainClas
 
 ## 本机实验原始归档与离线复算
 
+百炼 MCP LIVE Runner 位于 `src/test/java`，使用正式工程的 Spring AI MCP Starter。取得当次费用授权后，在独立进程环境中设置 `DASHSCOPE_API_KEY`、`SPIKE_MCP_SEARCH_ENDPOINT` 和 `SPIKE_MCP_FETCH_ENDPOINT`，从仓库根目录执行。每次使用新的 `mcp-live-*` 输出目录，保护已有实验产物。
+
+```powershell
+mvn test-compile org.codehaus.mojo:exec-maven-plugin:3.6.2:java `
+  '-Dexec.classpathScope=test' `
+  '-Dexec.mainClass=com.lnjecit.knowledge.assistant.evaluation.runner.McpSpikeLiveRunner' `
+  '-Dexec.args=--authorize-online-cost --output=.local/evaluation/mcp-live-acceptance-01'
+```
+
+入口使用独立的 Spring 上下文，两个百炼连接各进行一次 `2024-11-05` 兼容握手，搜索和读取各最多调用一次。上述命令只验证 MCP 直连。取得包含模型调用的当次授权后，可在 `-Dexec.args` 中追加 `--qwen`，使用新的输出目录，最多执行三轮北京 qwen-plus 非思考 Chat。单次实验的累计输入预算为 18,000 token，输出上限为 1,536 token。超时和结果未知均占用预算，失败后停止。MCP 离线测试使用本地 Stub 和 Mock。[SPIKE-01 预研归档](archive/p5-mcp-spike-report.md)
+
 Runner 的长期原始请求、响应、候选及评分归档放在 Git 忽略的 `.local/evaluation/<实验目录>/`，目录独立于 Maven 构建输出。应用的评估 Run 由 `EvaluationRunStore` 管理，继续保存在 `data/evaluation/`。可重建的 M4 离线构建产物仍使用 `target`。历史报告与冻结 JSON 中的 `target/evaluation` 路径记录原执行位置，恢复备份时保留子目录和文件名，放入新的归档根目录，并依据冻结清单核对哈希。
 
 默认 Maven 回归不启用这些历史复算。恢复所需归档后，在仓库根目录显式执行以下离线命令。
