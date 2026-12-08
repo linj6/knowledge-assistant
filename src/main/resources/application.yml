@@ -8,7 +8,18 @@ spring:
   ai:
     mcp:
       client:
-        enabled: false
+        enabled: ${KA_MCP_ENABLED:false}
+        type: SYNC
+        initialized: false
+        request-timeout: ${KA_MCP_REQUEST_TIMEOUT:15s}
+        streamable-http:
+          connections:
+            web-search:
+              url: ${KA_MCP_WEB_SEARCH_URL:}
+              endpoint: ${KA_MCP_WEB_SEARCH_ENDPOINT:/mcp}
+            web-fetch:
+              url: ${KA_MCP_WEB_FETCH_URL:}
+              endpoint: ${KA_MCP_WEB_FETCH_ENDPOINT:/mcp}
         toolcallback:
           enabled: false
         annotation-scanner:
@@ -119,3 +130,10 @@ assistant:
     online-authorized: false
     api-key: ""
     timeout-seconds: 30
+  mcp:
+    connect-timeout: ${KA_MCP_CONNECT_TIMEOUT:15s}
+    initialization-timeout: ${KA_MCP_INITIALIZATION_TIMEOUT:15s}
+    web-search:
+      token: ${KA_MCP_WEB_SEARCH_TOKEN:}
+    web-fetch:
+      token: ${KA_MCP_WEB_FETCH_TOKEN:}

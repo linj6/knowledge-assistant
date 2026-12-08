@@ -8,8 +8,23 @@ import static org.mockito.Mockito.when;
 
 import com.lnjecit.knowledge.assistant.evaluation.runner.McpSpikeLiveRunner.Binding;
 import com.lnjecit.knowledge.assistant.evaluation.runner.McpSpikeLiveRunner.Client;
+import com.lnjecit.knowledge.assistant.infrastructure.config.ResearchMcpClients;
+import com.lnjecit.knowledge.assistant.infrastructure.config.ResearchMcpConfiguration;
+import com.lnjecit.knowledge.assistant.infrastructure.mcp.ResearchWebConfiguration;
+import com.lnjecit.knowledge.assistant.study.StudyWorkflowService;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer;
+import com.lnjecit.knowledge.assistant.study.generating.StudyReportGenerator;
+import com.lnjecit.knowledge.assistant.study.outlining.StudyOutliner;
+import com.lnjecit.knowledge.assistant.study.planning.StudyPlanner;
+import com.lnjecit.knowledge.assistant.study.validating.StudyReportValidator;
+import com.lnjecit.knowledge.assistant.study.web.WebFetchService;
+import com.lnjecit.knowledge.assistant.study.web.WebSearchService;
+import com.lnjecit.knowledge.assistant.study.web.WebServiceException;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.modelcontextprotocol.client.McpSyncClient;
+import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
+import io.modelcontextprotocol.spec.McpTransportSessionNotFoundException;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -22,8 +37,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -207,18 +226,13 @@ class McpSpikeOfflineTests {
 
     @Test
     void applicationDefaultsDisableStarterEvenWithConfiguredEndpoint() throws IOException {
-        List<PropertySource<?>> defaults =
-                new YamlPropertySourceLoader().load("application-defaults", new ClassPathResource("application.yml"));
-        new ApplicationContextRunner()
-                .withInitializer(
-                        context -> defaults.forEach(context.getEnvironment().getPropertySources()::addLast))
-                .withConfiguration(AutoConfigurations.of(
-                        McpClientAutoConfiguration.class,
-                        McpToolCallbackAutoConfiguration.class,
-                        StdioTransportAutoConfiguration.class,
-                        McpClientAnnotationScannerAutoConfiguration.class,
-                        SseHttpClientTransportAutoConfiguration.class,
-                        StreamableHttpHttpClientTransportAutoConfiguration.class))
+        researchContext()
+                .withUserConfiguration(StudyWorkflowService.class)
+                .withBean(StudyPlanner.class, () -> mock(StudyPlanner.class))
+                .withBean(StudyExplorer.class, () -> mock(StudyExplorer.class))
+                .withBean(StudyOutliner.class, () -> mock(StudyOutliner.class))
+                .withBean(StudyReportGenerator.class, () -> mock(StudyReportGenerator.class))
+                .withBean(StudyReportValidator.class, () -> mock(StudyReportValidator.class))
                 .withPropertyValues("spring.ai.mcp.client.streamable-http.connections.unused.url=http://127.0.0.1:1")
                 .run(context -> assertThat(context)
                         .hasNotFailed()
@@ -228,7 +242,335 @@ class McpSpikeOfflineTests {
                         .doesNotHaveBean(McpClientAnnotationScannerAutoConfiguration.class)
                         .doesNotHaveBean(SseHttpClientTransportAutoConfiguration.class)
                         .doesNotHaveBean(StreamableHttpHttpClientTransportAutoConfiguration.class)
-                        .doesNotHaveBean("mcpSyncClients"));
+                        .doesNotHaveBean("mcpSyncClients")
+                        .doesNotHaveBean(ResearchMcpClients.class)
+                        .doesNotHaveBean(WebSearchService.class)
+                        .doesNotHaveBean(WebFetchService.class)
+                        .hasSingleBean(StudyWorkflowService.class));
+    }
+
+    @Test
+    void researchWebServicesUseStarterWithoutDiscoveringTools() throws Exception {
+        try (Stub search = new Stub("legacy-web-search");
+                Stub fetch = new Stub("legacy-web-fetch")) {
+            researchContext(search, fetch).run(context -> {
+                WebSearchService searchService = context.getBean(WebSearchService.class);
+                WebFetchService fetchService = context.getBean(WebFetchService.class);
+                assertThat(search.methods).isEmpty();
+                assertThat(fetch.methods).isEmpty();
+                WebSearchService.SearchResult result = searchService.search("fixture", 3);
+                assertThat(result.requestId()).isEqualTo("fixture-request");
+                assertThat(result.candidates()).singleElement().satisfies(candidate -> assertThat(candidate.url())
+                        .isEqualTo(MYSQL_PAGE));
+                assertThat(fetchService.fetch(MYSQL_PAGE).content()).isEqualTo(BODY);
+                assertThat(searchService.search("again").candidates()).hasSize(1);
+                assertThat(search.webCalls)
+                        .containsExactly(
+                                JSON.valueToTree(Map.of(
+                                        "name",
+                                        "bailian_web_search",
+                                        "arguments",
+                                        Map.of("query", "fixture", "count", 3))),
+                                JSON.valueToTree(Map.of(
+                                        "name",
+                                        "bailian_web_search",
+                                        "arguments",
+                                        Map.of("query", "again", "count", 5))));
+                assertThat(fetch.webCalls)
+                        .containsExactly(
+                                JSON.valueToTree(Map.of("name", "web_fetch", "arguments", Map.of("url", MYSQL_PAGE))));
+                assertThat(search.methods)
+                        .filteredOn(method -> !"GET".equals(method))
+                        .containsExactly("initialize", "notifications/initialized", "tools/call", "tools/call");
+                assertThat(fetch.methods)
+                        .filteredOn(method -> !"GET".equals(method))
+                        .containsExactly("initialize", "notifications/initialized", "tools/call");
+            });
+        }
+    }
+
+    @Test
+    void researchWebServicesClassifyRpcTimeoutAndInterruptWithoutReplay() throws Exception {
+        try (Stub search = new Stub("legacy-web-rpc");
+                Stub fetch = new Stub("legacy-slow")) {
+            researchContext(search, fetch).run(context -> {
+                WebSearchService searchService = context.getBean(WebSearchService.class);
+                WebFetchService fetchService = context.getBean(WebFetchService.class);
+                assertThatThrownBy(() -> searchService.search("fixture"))
+                        .isInstanceOfSatisfying(WebServiceException.class, failure -> {
+                            assertThat(failure.kind()).isEqualTo(WebServiceException.Kind.JSON_RPC);
+                            assertThat(failure.remoteCode()).isEqualTo(-32603);
+                            assertThat(failure.getCause().getMessage()).doesNotContain(KEY);
+                        });
+                assertThatThrownBy(() -> fetchService.fetch(MYSQL_PAGE))
+                        .isInstanceOfSatisfying(WebServiceException.class, failure -> assertThat(failure.kind())
+                                .isEqualTo(WebServiceException.Kind.TIMEOUT));
+                AtomicReference<WebServiceException> failure = new AtomicReference<>();
+                AtomicBoolean interrupted = new AtomicBoolean();
+                Thread worker = Thread.startVirtualThread(() -> {
+                    try {
+                        fetchService.fetch(MYSQL_PAGE);
+                    } catch (WebServiceException error) {
+                        failure.set(error);
+                        interrupted.set(Thread.currentThread().isInterrupted());
+                    }
+                });
+                try {
+                    long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(800);
+                    while (fetch.arguments.size() < 2 && System.nanoTime() < deadline) {
+                        Thread.sleep(5);
+                    }
+                    assertThat(fetch.arguments).hasSize(2);
+                } finally {
+                    worker.interrupt();
+                    fetch.release.countDown();
+                }
+                assertThat(worker.join(Duration.ofSeconds(2))).isTrue();
+                assertThat(failure.get()).isNotNull();
+                assertThat(failure.get().kind()).isEqualTo(WebServiceException.Kind.INTERRUPTED);
+                assertThat(interrupted).isTrue();
+                assertThat(search.methods).filteredOn("tools/call"::equals).hasSize(1);
+                assertThat(fetch.methods).filteredOn("tools/call"::equals).hasSize(2);
+            });
+        }
+    }
+
+    @Test
+    void researchWebServicesRejectOversizedMcpResponse() throws Exception {
+        try (Stub search = new Stub("legacy-web-oversized");
+                Stub fetch = new Stub("legacy")) {
+            researchContext(search, fetch).run(context -> {
+                WebSearchService service = context.getBean(WebSearchService.class);
+                assertThatThrownBy(() -> service.search("fixture"))
+                        .isInstanceOfSatisfying(WebServiceException.class, failure -> assertThat(failure.kind())
+                                .isEqualTo(WebServiceException.Kind.RESPONSE_TOO_LARGE));
+                assertThat(search.methods).filteredOn("tools/call"::equals).hasSize(1);
+            });
+        }
+    }
+
+    private static ApplicationContextRunner researchContext() throws IOException {
+        List<PropertySource<?>> defaults =
+                new YamlPropertySourceLoader().load("application-defaults", new ClassPathResource("application.yml"));
+        return new ApplicationContextRunner()
+                .withInitializer(
+                        context -> defaults.forEach(context.getEnvironment().getPropertySources()::addLast))
+                .withUserConfiguration(ResearchMcpConfiguration.class, ResearchWebConfiguration.class)
+                .withConfiguration(AutoConfigurations.of(
+                        McpClientAutoConfiguration.class,
+                        McpToolCallbackAutoConfiguration.class,
+                        StdioTransportAutoConfiguration.class,
+                        McpClientAnnotationScannerAutoConfiguration.class,
+                        SseHttpClientTransportAutoConfiguration.class,
+                        StreamableHttpHttpClientTransportAutoConfiguration.class));
+    }
+
+    private static ApplicationContextRunner researchContext(Stub search, Stub fetch) throws IOException {
+        return researchContext()
+                .withPropertyValues(
+                        "spring.ai.mcp.client.enabled=true",
+                        "spring.ai.mcp.client.streamable-http.connections.web-search.url=" + search.baseUrl(),
+                        "spring.ai.mcp.client.streamable-http.connections.web-fetch.url=" + fetch.baseUrl(),
+                        "KA_MCP_WEB_SEARCH_TOKEN=" + search.key,
+                        "KA_MCP_WEB_FETCH_TOKEN=" + fetch.key,
+                        "spring.ai.mcp.client.request-timeout=1s",
+                        "assistant.mcp.initialization-timeout=2s");
+    }
+
+    @Test
+    void researchMcpRejectsMissingAddressAndToken() throws Exception {
+        researchContext()
+                .withPropertyValues("spring.ai.mcp.client.enabled=true")
+                .run(context -> assertThat(context.getStartupFailure())
+                        .hasRootCauseMessage("MCP 连接需要有效的 HTTP(S) 地址及端点 [web-search]"));
+        try (Stub search = new Stub("legacy");
+                Stub fetch = new Stub("legacy")) {
+            researchContext(search, fetch)
+                    .withPropertyValues("KA_MCP_WEB_FETCH_TOKEN=")
+                    .run(context -> assertThat(context.getStartupFailure())
+                            .hasRootCauseMessage("MCP 连接需要有效的 Bearer 凭据 [web-fetch]"));
+            assertThat(search.methods).isEmpty();
+            assertThat(fetch.methods).isEmpty();
+        }
+    }
+
+    @Test
+    void researchMcpRejectsInvalidPortBeforeConnecting() throws Exception {
+        try (Stub search = new Stub("legacy");
+                Stub fetch = new Stub("legacy")) {
+            researchContext(search, fetch)
+                    .withPropertyValues(
+                            "spring.ai.mcp.client.streamable-http.connections.web-search.url=http://127.0.0.1:65536")
+                    .run(context -> assertThat(context.getStartupFailure())
+                            .hasRootCauseMessage("MCP 连接需要有效的 HTTP(S) 地址及端点 [web-search]"));
+            assertThat(search.methods).isEmpty();
+            assertThat(fetch.methods).isEmpty();
+        }
+    }
+
+    @Test
+    void researchMcpUsesNamedStarterClientsAndClosesBothSessions() throws Exception {
+        try (Stub search = new Stub("legacy", "search-fixture");
+                Stub fetch = new Stub("legacy", "fetch-fixture")) {
+            researchContext(search, fetch).run(context -> {
+                assertThat(context)
+                        .hasNotFailed()
+                        .doesNotHaveBean(ToolCallbackProvider.class)
+                        .doesNotHaveBean(McpClientAnnotationScannerAutoConfiguration.class);
+                ResearchMcpClients clients = context.getBean(ResearchMcpClients.class);
+                assertThat(clients.webSearch().getClientInfo().title()).isEqualTo("web-search");
+                assertThat(clients.webFetch().getClientInfo().title()).isEqualTo("web-fetch");
+                assertThat(clients.webSearch()).isNotSameAs(clients.webFetch());
+                assertThat(context.getBean("mcpSyncClients", List.class))
+                        .containsExactlyInAnyOrder(clients.webSearch(), clients.webFetch());
+                assertThat(search.methods).isEmpty();
+                assertThat(fetch.methods).isEmpty();
+                clients.webSearch().listTools();
+                clients.webSearch().listTools();
+                assertThat(search.methods)
+                        .filteredOn(method -> !"GET".equals(method) && !"DELETE".equals(method))
+                        .containsExactly("initialize", "notifications/initialized", "tools/list", "tools/list");
+                assertThat(fetch.methods).isEmpty();
+                clients.webFetch().listTools();
+            });
+            for (Stub stub : List.of(search, fetch)) {
+                assertThat(stub.closed.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThat(stub.validHeaders).isTrue();
+                assertThat(stub.protocolRequests).containsExactly("2024-11-05");
+                assertThat(stub.protocolHeaders).containsExactly("2024-11-05");
+            }
+        }
+    }
+
+    @Test
+    void researchMcpCoordinatesConcurrentFirstUseAndAllowsNewCallAfterFailedHandshake() throws Exception {
+        try (Stub search = new Stub("legacy-init-gated");
+                Stub fetch = new Stub("legacy-init-fails-once");
+                ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            researchContext(search, fetch).run(context -> {
+                ResearchMcpClients clients = context.getBean(ResearchMcpClients.class);
+                Future<?> first = workers.submit(() -> clients.webSearch().listTools());
+                try {
+                    assertThat(search.initArrived.await(2, TimeUnit.SECONDS)).isTrue();
+                    CountDownLatch secondEntered = new CountDownLatch(1);
+                    Future<?> second = workers.submit(() -> {
+                        secondEntered.countDown();
+                        clients.webSearch().listTools();
+                    });
+                    assertThat(secondEntered.await(2, TimeUnit.SECONDS)).isTrue();
+                    search.release.countDown();
+                    first.get(3, TimeUnit.SECONDS);
+                    second.get(3, TimeUnit.SECONDS);
+                } finally {
+                    search.release.countDown();
+                }
+                assertThat(search.methods)
+                        .filteredOn(method -> !"GET".equals(method) && !"DELETE".equals(method))
+                        .containsExactly("initialize", "notifications/initialized", "tools/list", "tools/list");
+                assertThatThrownBy(() -> clients.webFetch().listTools()).hasMessageContaining("failed to initialize");
+                clients.webFetch().listTools();
+                assertThat(fetch.methods)
+                        .filteredOn(method -> !"GET".equals(method) && !"DELETE".equals(method))
+                        .containsExactly("initialize", "initialize", "notifications/initialized", "tools/list");
+            });
+        }
+    }
+
+    @Test
+    void researchMcpDoesNotReplayTimedOutInterruptedOrExpiredToolCalls() throws Exception {
+        try (Stub search = new Stub("legacy-slow");
+                Stub fetch = new Stub("legacy-expire-once")) {
+            researchContext(search, fetch).run(context -> {
+                ResearchMcpClients clients = context.getBean(ResearchMcpClients.class);
+                McpSyncClient client = clients.webSearch();
+                CallToolRequest call = CallToolRequest.builder()
+                        .name("remote_search")
+                        .arguments(Map.of("q", "fixture"))
+                        .build();
+                client.listTools();
+                assertThatThrownBy(() -> client.callTool(call)).hasStackTraceContaining("TimeoutException");
+                AtomicBoolean interrupted = new AtomicBoolean();
+                AtomicReference<Throwable> failure = new AtomicReference<>();
+                Thread worker = Thread.startVirtualThread(() -> {
+                    try {
+                        client.callTool(call);
+                    } catch (RuntimeException error) {
+                        failure.set(error);
+                        interrupted.set(Thread.currentThread().isInterrupted());
+                    }
+                });
+                try {
+                    long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(800);
+                    while (search.arguments.size() < 2 && System.nanoTime() < deadline) {
+                        Thread.sleep(5);
+                    }
+                    assertThat(search.arguments).hasSize(2);
+                } finally {
+                    worker.interrupt();
+                }
+                assertThat(worker.join(Duration.ofSeconds(2))).isTrue();
+                assertThat(failure.get()).hasCauseInstanceOf(InterruptedException.class);
+                assertThat(interrupted).isTrue();
+                client.listTools();
+                assertThat(search.methods)
+                        .filteredOn(method -> !"GET".equals(method) && !"DELETE".equals(method))
+                        .containsExactly(
+                                "initialize",
+                                "notifications/initialized",
+                                "tools/list",
+                                "tools/call",
+                                "tools/call",
+                                "tools/list");
+                search.release.countDown();
+
+                McpSyncClient expiring = clients.webFetch();
+                assertThatThrownBy(() -> expiring.callTool(call)).satisfies(error -> {
+                    // SDK 可能先终止旧会话的待处理请求，再传播传输异常。
+                    if (!(error instanceof McpTransportSessionNotFoundException)) {
+                        assertThat(error).hasMessage("MCP session with server terminated");
+                    }
+                });
+                expiring.listTools();
+                assertThat(fetch.methods).filteredOn("initialize"::equals).hasSize(2);
+                assertThat(fetch.arguments).containsExactly("fixture");
+            });
+        }
+    }
+
+    @Test
+    void researchMcpInterruptingFirstInitializerLeavesSdkInitializationPending() throws Exception {
+        try (Stub search = new Stub("legacy-init-gated");
+                Stub fetch = new Stub("legacy")) {
+            researchContext(search, fetch)
+                    .withPropertyValues("assistant.mcp.initialization-timeout=750ms")
+                    .run(context -> {
+                        McpSyncClient client =
+                                context.getBean(ResearchMcpClients.class).webSearch();
+                        AtomicReference<Throwable> failure = new AtomicReference<>();
+                        Thread worker = Thread.startVirtualThread(() -> {
+                            try {
+                                client.listTools();
+                            } catch (RuntimeException error) {
+                                failure.set(error);
+                            }
+                        });
+                        try {
+                            assertThat(search.initArrived.await(2, TimeUnit.SECONDS))
+                                    .isTrue();
+                        } finally {
+                            worker.interrupt();
+                        }
+                        assertThat(worker.join(Duration.ofSeconds(2))).isTrue();
+                        assertThat(failure.get()).hasCauseInstanceOf(InterruptedException.class);
+                        search.release.countDown();
+
+                        assertThatThrownBy(client::listTools)
+                                .hasCauseInstanceOf(java.util.concurrent.TimeoutException.class);
+                        assertThat(search.methods)
+                                .filteredOn(method -> !"GET".equals(method) && !"DELETE".equals(method))
+                                .containsExactly("initialize");
+                    });
+        }
     }
 
     @Test
@@ -505,8 +847,10 @@ class McpSpikeOfflineTests {
         private final List<String> methods = new CopyOnWriteArrayList<>();
         private final List<String> protocolRequests = new CopyOnWriteArrayList<>();
         private final List<String> protocolHeaders = new CopyOnWriteArrayList<>();
+        private final List<JsonNode> webCalls = new CopyOnWriteArrayList<>();
         private final List<String> arguments = new CopyOnWriteArrayList<>();
         private final AtomicBoolean validHeaders = new AtomicBoolean(true);
+        private final CountDownLatch initArrived = new CountDownLatch(1);
         private final CountDownLatch callArrived = new CountDownLatch(1);
         private final CountDownLatch release = new CountDownLatch(1);
 
@@ -521,6 +865,10 @@ class McpSpikeOfflineTests {
             server.createContext("/mcp", this::handle);
             server.setExecutor(executor);
             server.start();
+        }
+
+        String baseUrl() {
+            return "http://127.0.0.1:" + server.getAddress().getPort();
         }
 
         McpSpikeConfiguration.Connection connection() {
@@ -554,6 +902,14 @@ class McpSpikeOfflineTests {
                         protocolHeaders.add(exchange.getRequestHeaders().getFirst("MCP-Protocol-Version"));
                         protocolRequests.add(
                                 request.path("params").path("protocolVersion").asString());
+                        initArrived.countDown();
+                        if ("legacy-init-gated".equals(mode)) {
+                            awaitRelease();
+                        }
+                        if ("legacy-init-fails-once".equals(mode) && protocolRequests.size() == 1) {
+                            exchange.sendResponseHeaders(503, -1);
+                            return;
+                        }
                         exchange.getResponseHeaders().set("Mcp-Session-Id", "fixture-session");
                         reply(
                                 exchange,
@@ -562,7 +918,10 @@ class McpSpikeOfflineTests {
                                 """
                                 {"protocolVersion":"%s","capabilities":{"tools":{}},"serverInfo":{"name":"fixture","version":"1"}}
                                 """
-                                        .formatted("unsupported-version".equals(mode) ? "2024-11-05" : "2025-03-26"));
+                                        .formatted(
+                                                ("unsupported-version".equals(mode) || mode.startsWith("legacy"))
+                                                        ? "2024-11-05"
+                                                        : "2025-03-26"));
                     }
                     case "notifications/initialized" -> exchange.sendResponseHeaders(202, -1);
                     case "DELETE" -> {
@@ -591,6 +950,32 @@ class McpSpikeOfflineTests {
             arguments.add(params.path("arguments").path(expectedArg).asString());
             callArrived.countDown();
             switch (mode) {
+                case "legacy-web-oversized" -> reply(
+                        exchange,
+                        request,
+                        "result",
+                        "{\"isError\":false,\"content\":[{\"type\":\"text\",\"text\":\"" + "x".repeat(256 * 1024)
+                                + "\"}]}");
+                case "legacy-web-search", "legacy-web-fetch" -> {
+                    webCalls.add(params);
+                    String payload = "legacy-web-search".equals(mode)
+                            ? JSON.writeValueAsString(Map.of(
+                                    "status",
+                                    0,
+                                    "request_id",
+                                    "fixture-request",
+                                    "pages",
+                                    List.of(Map.of("url", MYSQL_PAGE, "title", "InnoDB", "snippet", "fixture"))))
+                            : JSON.writeValueAsString(Map.of("target_status_code", 200, "content", BODY));
+                    reply(
+                            exchange,
+                            request,
+                            "result",
+                            JSON.writeValueAsString(Map.of(
+                                    "isError", false, "content", List.of(Map.of("type", "text", "text", payload)))));
+                }
+                case "legacy-expire-once" -> exchange.sendResponseHeaders(arguments.size() == 1 ? 404 : 500, -1);
+                case "legacy-slow" -> awaitRelease();
                 case "slow" -> {
                     try {
                         release.await(8, TimeUnit.SECONDS);
@@ -598,7 +983,7 @@ class McpSpikeOfflineTests {
                         Thread.currentThread().interrupt();
                     }
                 }
-                case "rpc-error" -> reply(
+                case "rpc-error", "legacy-web-rpc" -> reply(
                         exchange,
                         request,
                         "error",
@@ -636,6 +1021,14 @@ class McpSpikeOfflineTests {
                             "result",
                             "{\"content\":[{\"type\":\"text\",\"text\":" + JSON.writeValueAsString(result) + "}]}");
                 }
+            }
+        }
+
+        private void awaitRelease() {
+            try {
+                release.await(8, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
             }
         }
 

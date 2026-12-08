@@ -8,5 +8,7 @@
             <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{60} - %credentials%n%credentialEx{full}</pattern>
         </encoder>
     </appender>
+    <!-- SDK 传输日志可能包含请求参数、响应原文和会话标识。 -->
+    <logger name="io.modelcontextprotocol" level="OFF"/>
     <root level="INFO"><appender-ref ref="CONSOLE"/></root>
 </configuration>
