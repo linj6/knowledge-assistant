@@ -67,6 +67,7 @@ public class StudyWorkflowService {
     }
 
     public StudyWorkflowResult execute(StudyRequest request, StudyChatBudget budget, StudyExecutionObserver observer) {
+        request.sourceMode().requireExecutable();
         boolean dynamic = request.explorationMode() == StudyExplorationMode.DYNAMIC;
         if (dynamic != (budget.exploringTotalLimit() > 0)) {
             throw new IllegalArgumentException("EXPLORATION_BUDGET_MODE_MISMATCH");

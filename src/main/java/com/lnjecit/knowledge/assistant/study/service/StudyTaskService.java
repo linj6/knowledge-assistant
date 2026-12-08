@@ -34,6 +34,7 @@ public class StudyTaskService {
     private final RedissonClient redis;
     private final TransactionTemplate submission;
     private final JsonMapper json;
+    private final StudyResultProtocol resultProtocol;
     private final StudyTaskExecutor executor;
 
     public StudyTaskService(
@@ -49,6 +50,7 @@ public class StudyTaskService {
         this.bases = bases;
         this.redis = redis;
         this.json = json;
+        this.resultProtocol = new StudyResultProtocol(json);
         this.executor = executor;
         submission = new TransactionTemplate(transactions);
         submission.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -57,6 +59,7 @@ public class StudyTaskService {
     public StudyTaskResponse create(StudyRequest request) {
         try {
             StudyRequest.validate(request);
+            request.sourceMode().requireExecutable();
         } catch (IllegalArgumentException ex) {
             throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
         }
@@ -119,6 +122,7 @@ public class StudyTaskService {
         task.setLearningGoal(
                 request.learningGoal() == null ? null : request.learningGoal().strip());
         task.setExplorationMode(request.explorationMode());
+        task.setSourceMode(request.sourceMode());
         task.setStatus(StudyTaskStatus.PENDING);
         tasks.insert(task);
         return tasks.selectOwned(task.getId(), owner);
@@ -157,14 +161,15 @@ public class StudyTaskService {
     }
 
     public JsonNode result(long id, long owner, boolean trace) {
-        requireOwned(id, owner);
+        StudyTask task = requireOwned(id, owner);
         StudyTaskResult result = results.selectById(id);
-        String content = result == null ? null : (trace ? result.getTrace() : result.getReport());
+        StudyResultProtocol.Parsed parsed = result == null ? null : resultProtocol.parse(task, result);
+        JsonNode content = parsed == null ? null : (trace ? parsed.trace() : parsed.report());
         if (content == null) {
             throw new BusinessException(
                     trace ? CommonErrorCode.STUDY_TRACE_NOT_FOUND : CommonErrorCode.STUDY_REPORT_NOT_FOUND);
         }
-        return json.readTree(content);
+        return content;
     }
 
     public void delete(long id, long owner) {

@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler;
 import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import java.time.Instant;
 import lombok.Getter;
@@ -33,6 +34,8 @@ public class StudyTask {
     private String learningGoal;
     /** 探索模式，FIXED 为固定探索，DYNAMIC 为动态探索，默认 FIXED。 */
     private StudyExplorationMode explorationMode;
+    /** 任务来源模式，默认 LOCAL。 */
+    private StudySourceMode sourceMode;
     /** 任务状态，PENDING、RUNNING、CANCEL_REQUESTED 为活动状态，其余为终态。 */
     private StudyTaskStatus status;
     /** 当前或最后实际执行的节点，尚未执行时为空。 */

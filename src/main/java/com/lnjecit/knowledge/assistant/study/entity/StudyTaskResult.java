@@ -28,4 +28,8 @@ public class StudyTaskResult {
     /** 执行轨迹的 JSONB 内容，可空。 */
     @TableField(jdbcType = JdbcType.OTHER, typeHandler = JsonbTypeHandler.class)
     private String trace;
+
+    /** V2 证据快照数组，V1 保持 SQL NULL。 */
+    @TableField(jdbcType = JdbcType.OTHER, typeHandler = JsonbTypeHandler.class)
+    private String evidence;
 }

@@ -12,6 +12,7 @@ import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskMapper;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskResultMapper;
 import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Node;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
@@ -138,13 +139,19 @@ public class StudyTaskExecutor {
                     task.getKnowledgeBaseId(),
                     task.getTopic(),
                     task.getLearningGoal(),
-                    task.getExplorationMode());
+                    task.getExplorationMode(),
+                    task.getSourceMode());
+            // 预置的非本地任务走正常终态写入，避免进入规划或调用模型。
+            if (request.sourceMode() != StudySourceMode.LOCAL) {
+                finish(execution, StudyTaskStatus.FAILED, "STUDY_SOURCE_MODE_UNSUPPORTED", "专题学习来源模式尚未开放", null);
+                return;
+            }
             StudyChatBudget budget = StudyChatBudget.business(
                     task.getExplorationMode() == StudyExplorationMode.DYNAMIC, chatTimeout, execution);
             StudyWorkflowResult outcome = cancellation.run(() -> workflow.execute(request, budget, execution));
             StudyTaskResult result = new StudyTaskResult();
             result.setTaskId(taskId);
-            result.setSchemaVersion(1);
+            result.setSchemaVersion(StudyResultProtocol.V1);
             if (outcome.status() == StudyWorkflowResult.Status.SUCCESS
                     || outcome.status() == StudyWorkflowResult.Status.PARTIAL) {
                 result.setReport(json.writeValueAsString(outcome.report()));

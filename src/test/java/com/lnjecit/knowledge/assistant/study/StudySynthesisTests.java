@@ -1029,8 +1029,7 @@ class StudySynthesisTests {
     }
 
     private static Evidence evidence(String id, String content) {
-        return new Evidence(
-                id, Evidence.Source.LOCAL_KNOWLEDGE, 1L, 7L, 2L, 3L, "heading", 0, content.length(), content);
+        return Evidence.local(id, content, new Evidence.LocalMetadata(1L, 7L, 2L, 3L, "heading", 0, content.length()));
     }
 
     private static QueryRetrievalResult query(boolean failed, String... evidenceIds) {

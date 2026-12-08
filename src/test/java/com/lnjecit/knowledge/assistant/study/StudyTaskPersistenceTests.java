@@ -1,6 +1,7 @@
 package com.lnjecit.knowledge.assistant.study;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -11,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.lnjecit.knowledge.assistant.KnowledgeAssistantApplication;
 import com.lnjecit.knowledge.assistant.auth.service.AuthPrincipal;
+import com.lnjecit.knowledge.assistant.common.error.BusinessException;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
@@ -23,6 +25,7 @@ import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskMapper;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskResultMapper;
 import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import com.lnjecit.knowledge.assistant.study.service.StudyTaskExecutor;
 import com.lnjecit.knowledge.assistant.study.service.StudyTaskMaintenance;
@@ -47,8 +50,10 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -73,8 +78,33 @@ class StudyTaskPersistenceTests {
     final GenericContainer<?> redisServer = new GenericContainer<>("redis:7.4").withExposedPorts(6379);
 
     @Test
+    void migratesEmptyDatabaseThroughV19InOneRun() {
+        Flyway flyway = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .load();
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(19);
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("19");
+        flyway.validate();
+    }
+
+    @Test
     @ExtendWith(OutputCaptureExtension.class)
     void persistsTaskLifecycleAndRetainsHistoryAfterKnowledgeBaseDeletion(CapturedOutput output) throws Exception {
+        DriverManagerDataSource migrationDataSource =
+                new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        Flyway.configure().dataSource(migrationDataSource).target("18").load().migrate();
+        JdbcTemplate legacy = new JdbcTemplate(migrationDataSource);
+        legacy.update(
+                "INSERT INTO app_user(id,username,password_hash,status) VALUES (99,'legacy','test-only','ACTIVE')");
+        legacy.update("INSERT INTO knowledge_base(id,name,owner_user_id) VALUES (99,'legacy',99)");
+        legacy.update(
+                """
+                INSERT INTO study_task(id,owner_user_id,knowledge_base_id,knowledge_base_name,topic,status)
+                VALUES (99,99,99,'legacy','legacy','SUCCESS')
+                """);
+        legacy.update(
+                "INSERT INTO study_task_result(task_id,report,trace) VALUES (99,'{\"sections\":[]}','{\"nodes\":[]}')");
+
         SpringApplication application = new SpringApplication(KnowledgeAssistantApplication.class);
         application.setWebApplicationType(WebApplicationType.NONE);
         AtomicReference<StudyWorkflowService> fixture = new AtomicReference<>();
@@ -100,7 +130,7 @@ class StudyTaskPersistenceTests {
                 "--spring.data.redis.port=" + redisServer.getMappedPort(6379))) {
             assertThat(context.getBean(Flyway.class).info().applied())
                     .anySatisfy(migration ->
-                            assertThat(migration.getVersion().getVersion()).isEqualTo("18"));
+                            assertThat(migration.getVersion().getVersion()).isEqualTo("19"));
 
             JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
             assertThat(jdbc.queryForList(
@@ -111,7 +141,7 @@ class StudyTaskPersistenceTests {
                       AND attnum > 0 AND NOT attisdropped
                     """,
                             String.class))
-                    .hasSize(21)
+                    .hasSize(23)
                     .allSatisfy(comment -> assertThat(comment).isNotBlank());
             assertThat(jdbc.queryForList(
                             """
@@ -133,6 +163,14 @@ class StudyTaskPersistenceTests {
             StudyTaskMapper tasks = context.getBean(StudyTaskMapper.class);
             StudyTaskResultMapper results = context.getBean(StudyTaskResultMapper.class);
             JsonMapper json = context.getBean(JsonMapper.class);
+
+            StudyTaskService service = context.getBean(StudyTaskService.class);
+            assertThat(tasks.selectOwned(99, 99).getSourceMode()).isEqualTo(StudySourceMode.LOCAL);
+            assertThat(results.selectById(99L).getSchemaVersion()).isEqualTo(1);
+            assertThat(results.selectById(99L).getEvidence()).isNull();
+            assertThat(service.result(99, 99, false).path("sections").isArray()).isTrue();
+            assertThat(service.result(99, 99, true).path("nodes").isArray()).isTrue();
+            assertThatThrownBy(() -> service.result(99, 1, false)).isInstanceOf(BusinessException.class);
 
             long id = insert(tasks, baseId, "Java 100%_");
             long secondId = insert(tasks, otherBaseId, "Java 并发");
@@ -223,7 +261,75 @@ class StudyTaskPersistenceTests {
             assertThat(tasks.existsActiveByOwner(1)).isFalse();
 
             verifyExecution(context, fixture, otherBaseId, output);
+            verifySourceAndEvidenceStorage(context, jdbc, otherBaseId);
         }
+    }
+
+    private void verifySourceAndEvidenceStorage(ConfigurableApplicationContext context, JdbcTemplate jdbc, long baseId)
+            throws Exception {
+        StudyTaskMapper tasks = context.getBean(StudyTaskMapper.class);
+        StudyTaskResultMapper results = context.getBean(StudyTaskResultMapper.class);
+        StudyTaskExecutor executor = context.getBean(StudyTaskExecutor.class);
+        String insert =
+                """
+                INSERT INTO study_task(id, owner_user_id, topic, source_mode, exploration_mode,
+                    knowledge_base_id, knowledge_base_name)
+                VALUES (?, 2, 'source test', ?, ?, ?, ?)
+                """;
+        assertThatThrownBy(() -> jdbc.update(insert, 101, "WEB", "FIXED", null, null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(insert, 101, "LOCAL", "FIXED", null, "snapshot"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(insert, 101, "HYBRID", "DYNAMIC", baseId, null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(insert, 101, "WEB", "DYNAMIC", baseId, null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        for (String mode : List.of("WEB", "HYBRID")) {
+            long id = "WEB".equals(mode) ? 101 : 102;
+            jdbc.update(
+                    insert,
+                    id,
+                    mode,
+                    "DYNAMIC",
+                    "WEB".equals(mode) ? null : baseId,
+                    "WEB".equals(mode) ? null : "snapshot");
+            assertThat(executor.submit(id)).isTrue();
+            awaitStatus(tasks, id, StudyTaskStatus.FAILED);
+            assertThat(tasks.selectOwned(id, 2).getErrorCode()).isEqualTo("STUDY_SOURCE_MODE_UNSUPPORTED");
+            assertThat(results.selectById(id)).isNull();
+        }
+
+        String insertResult =
+                "INSERT INTO study_task_result(task_id, schema_version, evidence) VALUES (101, ?, CAST(? AS jsonb))";
+        assertThatThrownBy(() -> jdbc.update(insertResult, 1, "[]"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        for (String invalid : new String[] {null, "null", "{}", "1"}) {
+            assertThatThrownBy(() -> jdbc.update(insertResult, 2, invalid))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+        StudyTaskResult result = new StudyTaskResult();
+        result.setTaskId(101L);
+        result.setSchemaVersion(2);
+        result.setEvidence("[]");
+        result.setTrace("{\"nodes\":[]}");
+        assertThat(results.insert(result)).isEqualTo(1);
+        assertThat(results.selectById(101L).getEvidence()).isEqualTo("[]");
+        String snapshot =
+                """
+                [{"id":"E1","source":"WEB","content":"abc","web":{
+                    "requestedUrl":"https://example.org/p","title":null,"fetchedAt":"1970-01-01T00:00:00Z",
+                    "contentSha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                    "completeness":"UNKNOWN"}}]
+                """;
+        result.setEvidence(snapshot);
+        assertThat(results.updateById(result)).isEqualTo(1);
+        JsonMapper json = context.getBean(JsonMapper.class);
+        assertThat(json.readTree(results.selectById(101L).getEvidence())).isEqualTo(json.readTree(snapshot));
+        assertThat(context.getBean(StudyTaskService.class)
+                        .result(101L, 2L, true)
+                        .path("nodes")
+                        .isArray())
+                .isTrue();
     }
 
     private void verifyExecution(
@@ -301,6 +407,8 @@ class StudyTaskPersistenceTests {
         }
         awaitStatus(tasks, id, StudyTaskStatus.SUCCESS);
         assertThat(results.selectById(id).getReport()).isNotBlank();
+        assertThat(results.selectById(id).getSchemaVersion()).isEqualTo(1);
+        assertThat(results.selectById(id).getEvidence()).isNull();
         assertThat(results.selectById(id).getTrace())
                 .contains("injectedEvidenceIds")
                 .doesNotContain("Raw workflow chunk");
@@ -317,6 +425,8 @@ class StudyTaskPersistenceTests {
                 .id();
         awaitStatus(tasks, dynamic, StudyTaskStatus.SUCCESS);
         assertThat(results.selectById(dynamic).getReport()).isNotBlank();
+        assertThat(results.selectById(dynamic).getSchemaVersion()).isEqualTo(1);
+        assertThat(results.selectById(dynamic).getEvidence()).isNull();
         assertThat(results.selectById(dynamic).getTrace())
                 .contains("initialInjectedIds")
                 .doesNotContain("Raw workflow chunk");

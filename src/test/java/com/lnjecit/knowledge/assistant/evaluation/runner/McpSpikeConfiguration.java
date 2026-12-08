@@ -15,11 +15,9 @@ import org.springframework.ai.mcp.customizer.McpClientCustomizer;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.MapPropertySource;
 
-/** 只装配实验所需的 MCP 自动配置，连接及凭据由调用方显式提供。 */
-@Configuration(proxyBeanMethods = false)
+/** 由实验入口显式注册，连接及凭据由调用方提供。 */
 @ImportAutoConfiguration({
     StreamableHttpHttpClientTransportAutoConfiguration.class,
     McpClientAutoConfiguration.class,

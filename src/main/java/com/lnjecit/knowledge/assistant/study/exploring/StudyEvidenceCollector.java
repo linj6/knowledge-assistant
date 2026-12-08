@@ -6,6 +6,7 @@ import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedDocument;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer.ExplorationException;
 import com.lnjecit.knowledge.assistant.study.model.Evidence;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,7 +16,7 @@ import java.util.Map;
 public final class StudyEvidenceCollector {
     private final Long knowledgeBaseId;
     private final Map<Long, Long> publishedVersions;
-    private final Map<Long, Evidence> evidence = new LinkedHashMap<>();
+    private final Map<Object, Evidence> evidence = new LinkedHashMap<>();
 
     public StudyEvidenceCollector(Long knowledgeBaseId) {
         this(knowledgeBaseId, null);
@@ -64,6 +65,20 @@ public final class StudyEvidenceCollector {
                 chunk.getContent());
     }
 
+    public String addWeb(
+            String requestedUrl, String title, Instant fetchedAt, String content, Evidence.Completeness completeness) {
+        Evidence candidate = Evidence.web(nextId(), content, requestedUrl, title, fetchedAt, completeness);
+        WebKey key = new WebKey(requestedUrl, candidate.web().contentSha256());
+        Evidence previous = evidence.putIfAbsent(key, candidate);
+        return previous == null ? candidate.id() : previous.id();
+    }
+
+    private record WebKey(String requestedUrl, String contentSha256) {}
+
+    private String nextId() {
+        return "E" + (evidence.size() + 1);
+    }
+
     public List<Evidence> evidence() {
         return List.copyOf(evidence.values());
     }
@@ -80,27 +95,20 @@ public final class StudyEvidenceCollector {
         if (!knowledgeBaseId.equals(kb)) {
             throw new ExplorationException("EXPLORATION_EVIDENCE_KNOWLEDGE_BASE_MISMATCH");
         }
-        if (document == null
-                || document <= 0
-                || version == null
-                || version <= 0
-                || chunk == null
-                || chunk <= 0
-                || content == null
-                || start == null
-                || end == null
-                || start < 0
-                || end <= start) {
+        Evidence previous = evidence.get(chunk);
+        String id = previous == null ? nextId() : previous.id();
+        Evidence candidate;
+        try {
+            if (start == null || end == null) throw new IllegalArgumentException();
+            candidate = Evidence.local(
+                    id, content, new Evidence.LocalMetadata(kb, document, version, chunk, heading, start, end));
+        } catch (IllegalArgumentException ex) {
             throw new ExplorationException("EXPLORATION_EVIDENCE_INVALID");
         }
         if (publishedVersions != null && !version.equals(publishedVersions.get(document))) {
             throw new ExplorationException("EXPLORATION_EVIDENCE_SNAPSHOT_MISMATCH");
         }
         // 重复命中复用编号，并核对身份、正文及定位信息。
-        Evidence previous = evidence.get(chunk);
-        String id = previous == null ? "E" + (evidence.size() + 1) : previous.id();
-        Evidence candidate = new Evidence(
-                id, Evidence.Source.LOCAL_KNOWLEDGE, kb, document, version, chunk, heading, start, end, content);
         if (previous != null && !previous.equals(candidate)) {
             throw new ExplorationException("EXPLORATION_EVIDENCE_CONFLICT");
         }

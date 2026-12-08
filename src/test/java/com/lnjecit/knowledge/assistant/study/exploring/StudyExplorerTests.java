@@ -114,8 +114,7 @@ class StudyExplorerTests {
         assertThat(result.elapsedMillis()).isNotNegative();
         assertThat(result.evidence()).extracting(Evidence::chunkId).containsExactly(1L, 2L, 3L);
         assertThat(result.evidence().getFirst())
-                .isEqualTo(
-                        new Evidence("E1", Evidence.Source.LOCAL_KNOWLEDGE, 7L, 11L, 12L, 1L, "heading", 3, 9, "one"));
+                .isEqualTo(Evidence.local("E1", "one", new Evidence.LocalMetadata(7L, 11L, 12L, 1L, "heading", 3, 9)));
         assertThat(result.queries().get(0).subtopicIndexes()).containsExactly(0, 1);
         assertThat(result.queries().get(1).subtopicIndexes()).containsExactly(0, 1);
         assertThat(result.queries().get(0).hits()).containsExactly(new Hit("E1", 1), new Hit("E3", 2));
