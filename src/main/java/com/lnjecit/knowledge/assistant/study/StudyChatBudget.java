@@ -128,6 +128,10 @@ public final class StudyChatBudget {
                         .build();
     }
 
+    public Duration limitWait(Duration configured) {
+        return observer == null ? configured : observer.limitChatTimeout(configured);
+    }
+
     public void checkpoint() {
         if (observer != null) observer.checkpoint();
     }
@@ -270,6 +274,18 @@ public final class StudyChatBudget {
             int requestLimit,
             Prompt prompt,
             Supplier<ChatResponse> request) {
+        return invoke(stage, call, evidenceIds, excludedIds, requestLimit, prompt, request, true);
+    }
+
+    public Invocation invoke(
+            Stage stage,
+            StudyModelCall call,
+            List<String> evidenceIds,
+            List<String> excludedIds,
+            int requestLimit,
+            Prompt prompt,
+            Supplier<ChatResponse> request,
+            boolean includeReplayPayload) {
         checkpoint();
         int stageLimit =
                 switch (stage) {
@@ -297,7 +313,7 @@ public final class StudyChatBudget {
         Long timeoutMillis = options instanceof OpenAiChatOptions openAi && openAi.getTimeout() != null
                 ? openAi.getTimeout().toMillis()
                 : null;
-        if (artifacts != null) {
+        if (includeReplayPayload && artifacts != null) {
             // 只保存重建 Chat 输入需要的字段，禁止序列化含凭据的 options。
             Integer retries = options instanceof OpenAiChatOptions openAi ? openAi.getMaxRetries() : null;
             Request input = new Request(
@@ -400,7 +416,7 @@ public final class StudyChatBudget {
         remaining += reserved - tokens;
         Charge charge = new Charge(stage, sequence, completed, tokens, source, evidence, null);
         charges.add(charge);
-        if (artifacts != null) {
+        if (includeReplayPayload && artifacts != null) {
             Object content = exploration
                     ? new ExplorationResponse(
                             charge,

@@ -18,6 +18,22 @@ public final class StudyEvidenceCollector {
     private final Map<Long, Long> publishedVersions;
     private final Map<Object, Evidence> evidence = new LinkedHashMap<>();
 
+    private StudyEvidenceCollector() {
+        knowledgeBaseId = null;
+        publishedVersions = null;
+    }
+
+    public static StudyEvidenceCollector webOnly() {
+        return new StudyEvidenceCollector();
+    }
+
+    public Evidence find(String id) {
+        return evidence.values().stream()
+                .filter(item -> item.id().equals(id))
+                .findFirst()
+                .orElse(null);
+    }
+
     public StudyEvidenceCollector(Long knowledgeBaseId) {
         this(knowledgeBaseId, null);
     }
@@ -92,7 +108,7 @@ public final class StudyEvidenceCollector {
             Integer start,
             Integer end,
             String content) {
-        if (!knowledgeBaseId.equals(kb)) {
+        if (knowledgeBaseId == null || !knowledgeBaseId.equals(kb)) {
             throw new ExplorationException("EXPLORATION_EVIDENCE_KNOWLEDGE_BASE_MISMATCH");
         }
         Evidence previous = evidence.get(chunk);

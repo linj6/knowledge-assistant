@@ -7,12 +7,15 @@ import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Limi
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Result;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Stop;
 import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyKnowledgeTools;
+import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyWebTools;
 import com.lnjecit.knowledge.assistant.study.model.Evidence;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult.Status;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -21,6 +24,8 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -28,13 +33,36 @@ import tools.jackson.databind.json.JsonMapper;
 public class StudyDynamicExploration {
     private final ObjectProvider<ChatModel> models;
     private final StudyKnowledgeTools tools;
+    private final ObjectProvider<StudyWebTools> webTools;
+    private final boolean mcpEnabled;
+    private final Duration webWait;
+    private final String multiContract = StudySynthesisModel.loadPrompt(StudyExplorationLoop.MULTI_PROMPT_VERSION);
     private final JsonMapper json = JsonMapper.builder().build();
     private final TokenEstimator estimator = new TokenEstimator(0);
     private final String contract = StudySynthesisModel.loadPrompt(StudyExplorationLoop.PROMPT_VERSION);
 
     public StudyDynamicExploration(ObjectProvider<ChatModel> models, StudyKnowledgeTools tools) {
+        this(models, tools, null, false, Duration.ZERO);
+    }
+
+    @Autowired
+    public StudyDynamicExploration(
+            ObjectProvider<ChatModel> models,
+            StudyKnowledgeTools tools,
+            ObjectProvider<StudyWebTools> webTools,
+            @Value("${spring.ai.mcp.client.enabled:false}") boolean mcpEnabled,
+            @Value("${spring.ai.mcp.client.request-timeout:15s}") Duration webWait) {
         this.models = models;
         this.tools = tools;
+        this.webTools = webTools;
+        this.mcpEnabled = mcpEnabled;
+        this.webWait = webWait;
+    }
+
+    StudyWebTools requireWebTools() {
+        StudyWebTools available = mcpEnabled ? webTools.getIfAvailable() : null;
+        if (available == null) throw new IllegalStateException("STUDY_WEB_UNAVAILABLE");
+        return available;
     }
 
     ExplorationResult run(
@@ -44,8 +72,11 @@ public class StudyDynamicExploration {
             ExplorationContext context,
             StudyChatBudget budget,
             long started) {
+        StudySourceMode source = request.sourceMode();
+        StudyWebTools web = source == StudySourceMode.LOCAL ? null : requireWebTools();
         ChatModel model = models.getIfAvailable();
-        StudyExplorationLoop exploration = model == null ? null : new StudyExplorationLoop(model, tools);
+        StudyExplorationLoop exploration =
+                model == null ? null : new StudyExplorationLoop(model, tools, web, source, webWait, System::nanoTime);
         List<QueryInput> queries = initial.queries().stream()
                 .map(query -> new QueryInput(
                         query.query(),
@@ -128,7 +159,18 @@ public class StudyDynamicExploration {
                 selected.stream().map(EvidenceInput::evidenceId).toList(),
                 excluded,
                 selected));
-        return new Prompt(List.of(new SystemMessage(contract), new UserMessage(user)));
+        String system =
+                switch (request.sourceMode()) {
+                    case LOCAL -> contract;
+                    case WEB -> multiContract;
+                    case HYBRID -> multiContract
+                            + """
+
+                    也可以用 searchKnowledge 检索当前知识库，用 listDocuments 定位文档，
+                    用 readDocumentChunks 阅读已定位文档的正文。不要把本地正文发送给 searchWeb。
+                    """;
+                };
+        return new Prompt(List.of(new SystemMessage(system), new UserMessage(user)));
     }
 
     private record Input(

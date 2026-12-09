@@ -25,6 +25,7 @@ import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult.Hit;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -90,10 +91,29 @@ public class StudyExplorer {
     }
 
     public ExplorationResult exploreDynamic(StudyRequest request, StudyPlan plan, StudyChatBudget budget) {
+        request.sourceMode().requireExecutable();
+        return exploreDynamicSources(request, plan, budget);
+    }
+
+    /** 供探索层离线验证使用，沿用真实快照准备及 Agent Loop。 */
+    ExplorationResult exploreDynamicForValidation(StudyRequest request, StudyPlan plan, StudyChatBudget budget) {
+        StudyRequest.validate(request);
+        return exploreDynamicSources(request, plan, budget);
+    }
+
+    private ExplorationResult exploreDynamicSources(StudyRequest request, StudyPlan plan, StudyChatBudget budget) {
         if (budget.exploringTotalLimit() == 0) throw new IllegalArgumentException("EXPLORATION_BUDGET_MODE_MISMATCH");
         long started = System.nanoTime();
         ModelCallCancellation.checkpoint();
         checkInterrupted();
+        StudySourceMode source = request.sourceMode();
+        if (source != StudySourceMode.LOCAL) dynamicExploration.requireWebTools();
+        if (source == StudySourceMode.WEB) {
+            if (plan == null) throw new IllegalArgumentException("INVALID_EXPLORATION_INPUT");
+            ExplorationContext context = ExplorationContext.webOnly(request.ownerUserId(), new StudyWebState());
+            ExplorationResult initial = new ExplorationResult(List.of(), List.of(), null, 0, Status.EMPTY_RESULT);
+            return dynamicExploration.run(request, plan, initial, context, budget, started);
+        }
         Long knowledgeBaseId = request.knowledgeBaseId();
         if (request.ownerUserId() <= 0 || knowledgeBaseId == null || knowledgeBaseId <= 0 || plan == null) {
             throw new IllegalArgumentException("INVALID_EXPLORATION_INPUT");
@@ -107,7 +127,7 @@ public class StudyExplorer {
                 : retrieve(knowledgeBaseId, queries(plan), started, context);
         // 正文交给探索模型前，以及探索结束交给大纲节点前，复核同一任务快照。
         requireCurrent(context);
-        if (snapshot.documents().isEmpty() || initial.status() == Status.FAILED) {
+        if (source == StudySourceMode.LOCAL && (snapshot.documents().isEmpty() || initial.status() == Status.FAILED)) {
             Stop stop = snapshot.documents().isEmpty() ? Stop.EMPTY_SNAPSHOT : Stop.INITIAL_RETRIEVAL_FAILED;
             return new ExplorationResult(
                     initial.evidence(),

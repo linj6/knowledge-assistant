@@ -15,14 +15,43 @@ public final class ExplorationContext {
     private final PublishedVersionSnapshot snapshot;
     private final StudyEvidenceCollector collector;
     private final List<QueryRetrievalResult> dynamicRetrievals = new ArrayList<>();
+    private final StudyWebState web;
     private int executedToolCount;
 
     public ExplorationContext(long ownerUserId, Long knowledgeBaseId, PublishedVersionSnapshot snapshot) {
+        this(ownerUserId, knowledgeBaseId, snapshot, new StudyWebState());
+    }
+
+    public ExplorationContext(
+            long ownerUserId, Long knowledgeBaseId, PublishedVersionSnapshot snapshot, StudyWebState web) {
+        this(
+                ownerUserId,
+                knowledgeBaseId,
+                Objects.requireNonNull(snapshot),
+                new StudyEvidenceCollector(knowledgeBaseId, snapshot),
+                web);
+    }
+
+    public static ExplorationContext webOnly(long ownerUserId, StudyWebState web) {
+        return new ExplorationContext(ownerUserId, null, null, StudyEvidenceCollector.webOnly(), web);
+    }
+
+    private ExplorationContext(
+            long ownerUserId,
+            Long knowledgeBaseId,
+            PublishedVersionSnapshot snapshot,
+            StudyEvidenceCollector collector,
+            StudyWebState web) {
         if (ownerUserId <= 0) throw new IllegalArgumentException("INVALID_EXPLORATION_OWNER");
         this.ownerUserId = ownerUserId;
         this.knowledgeBaseId = knowledgeBaseId;
-        this.snapshot = Objects.requireNonNull(snapshot);
-        this.collector = new StudyEvidenceCollector(knowledgeBaseId, snapshot);
+        this.snapshot = snapshot;
+        this.collector = collector;
+        this.web = Objects.requireNonNull(web);
+    }
+
+    public StudyWebState web() {
+        return web;
     }
 
     public long ownerUserId() {

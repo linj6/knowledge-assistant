@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.infrastructure.mcp;
 
+import com.lnjecit.knowledge.assistant.study.web.PublicWebUrl;
 import com.lnjecit.knowledge.assistant.study.web.WebFetchService;
 import com.lnjecit.knowledge.assistant.study.web.WebServiceException;
 import com.lnjecit.knowledge.assistant.study.web.WebServiceException.Kind;

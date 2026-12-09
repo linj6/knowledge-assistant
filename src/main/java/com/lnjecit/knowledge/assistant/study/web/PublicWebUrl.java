@@ -1,4 +1,4 @@
-package com.lnjecit.knowledge.assistant.infrastructure.mcp;
+package com.lnjecit.knowledge.assistant.study.web;
 
 import java.net.InetAddress;
 import java.net.URI;
@@ -6,7 +6,7 @@ import java.net.UnknownHostException;
 import java.util.Locale;
 import java.util.Set;
 
-final class PublicWebUrl {
+public final class PublicWebUrl {
     private static final Set<String> INTERNAL_SUFFIXES = Set.of(
             "localhost",
             "local",
@@ -24,7 +24,7 @@ final class PublicWebUrl {
 
     private PublicWebUrl() {}
 
-    static boolean accepts(String value) {
+    public static boolean accepts(String value) {
         if (value == null || value.length() > 2000) {
             return false;
         }

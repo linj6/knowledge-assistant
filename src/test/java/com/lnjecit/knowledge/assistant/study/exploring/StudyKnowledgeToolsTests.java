@@ -39,14 +39,25 @@ import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Resu
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Stop;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer.ExplorationException;
 import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyKnowledgeTools;
+import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyWebTools;
 import com.lnjecit.knowledge.assistant.study.model.Evidence;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
+import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
+import com.lnjecit.knowledge.assistant.study.web.WebFetchService;
+import com.lnjecit.knowledge.assistant.study.web.WebFetchService.FetchResult;
+import com.lnjecit.knowledge.assistant.study.web.WebSearchService;
+import com.lnjecit.knowledge.assistant.study.web.WebSearchService.Candidate;
+import com.lnjecit.knowledge.assistant.study.web.WebSearchService.SearchResult;
+import com.lnjecit.knowledge.assistant.study.web.WebServiceException;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -96,6 +107,417 @@ class StudyKnowledgeToolsTests {
     private final ChatModel model = mock(ChatModel.class);
     private final StudyExplorationLoop loop = new StudyExplorationLoop(
             model, new StudyKnowledgeTools(knowledgeBases, snapshots, retrieval, documents, STRATEGY));
+
+    private static final String URL = "https://example.org/one";
+    private static final String OTHER = "https://example.org/two";
+    private static final String THIRD = "https://example.org/three";
+    private final WebSearchService webSearch = mock(WebSearchService.class);
+    private final WebFetchService webFetch = mock(WebFetchService.class);
+    private final StudyWebTools webTools = new StudyWebTools(webSearch, webFetch);
+
+    @Test
+    void webEntryUsesOnlyWebToolsAndFeedsFetchedEvidenceBackToChat() {
+        when(webSearch.search("topic", 3)).thenReturn(candidates(URL));
+        when(webFetch.fetch(URL)).thenReturn(page(URL, "网页正文"));
+        when(model.call(any(Prompt.class)))
+                .thenReturn(
+                        answer(webSearch("search"), webFetch("early", URL)),
+                        answer(webFetch("fetch", URL), webFetch("cache", URL)),
+                        answer());
+        List<StudyChatBudget.Artifact> trace = new ArrayList<>();
+        ExplorationResult result = validationExplorer(true, true)
+                .exploreDynamicForValidation(
+                        sourceRequest(StudySourceMode.WEB),
+                        new StudyPlan("objective", List.of()),
+                        StudyChatBudget.liveDynamic(trace::add));
+
+        assertThat(result.snapshotHash()).isNull();
+        assertThat(json.writeValueAsString(trace)).doesNotContain(URL, "网页正文");
+        assertThat(result.evidence()).extracting(Evidence::content).containsExactly("网页正文");
+        assertThat(result.dynamic().visibleIds()).containsExactly("E1");
+        assertThat(result.dynamic().rounds().getFirst().tools())
+                .extracting(StudyExplorationLoop.ToolExecution::status)
+                .containsExactly("SUCCESS", "UNAUTHORIZED_URL");
+        assertThat(result.dynamic().rounds().get(1).tools().getLast().web().cacheHit())
+                .isTrue();
+        assertThat(result.dynamic().rounds().get(1).web().fetchDispatches()).isEqualTo(1);
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(model, times(3)).call(prompts.capture());
+        assertThat(((OpenAiChatOptions) prompts.getValue().getOptions()).getToolCallbacks())
+                .extracting(callback -> callback.getToolDefinition().name())
+                .containsExactlyInAnyOrder("searchWeb", "fetchWebPage");
+        assertThat(prompts.getValue().getSystemMessage().getText()).doesNotContain("searchKnowledge");
+        ToolResponseMessage responses =
+                (ToolResponseMessage) prompts.getValue().getInstructions().getLast();
+        assertThat(responses.getResponses())
+                .extracting(ToolResponseMessage.ToolResponse::id)
+                .containsExactly("fetch", "cache");
+        String response = responses.getResponses().getFirst().responseData();
+        assertThat(json.readTree(response).path("items").get(0).path("content").asString())
+                .isEqualTo("网页正文");
+        assertThat(result.dynamic().rounds().get(1).tools().getFirst().web().partialIds())
+                .isEmpty();
+        assertThat(result.dynamic().rounds().getLast().submittedPartialIds()).isEmpty();
+        reportWebView("网页正文", response);
+        verify(webFetch).fetch(URL);
+        verifyNoInteractions(knowledgeBases, snapshots, documents, retrieval);
+    }
+
+    @Test
+    void hybridSharesEvidenceNumberingAndAllowsPreviouslyAuthorizedUrlInSearchBatch() {
+        AtomicLong nanos = new AtomicLong();
+        when(webSearch.search("topic", 3)).thenReturn(candidates(URL), candidates(OTHER));
+        when(webFetch.fetch(URL)).thenReturn(page(URL, "web body"));
+        when(documents.publishedChunks(snapshot, 21L, 31L, 1, 3))
+                .thenReturn(new PublishedChunkPage("file.md", 1, List.of(chunk(41L, 0))));
+        when(model.call(any(Prompt.class)))
+                .thenReturn(
+                        answer(webSearch("1")),
+                        answer(
+                                webSearch("2"),
+                                tool("3", "readDocumentChunks", "{\"documentId\":\"21\",\"page\":1}"),
+                                webFetch("4", URL)),
+                        answer(webSearch("5")),
+                        answer());
+        Result result = multiLoop(StudySourceMode.HYBRID, nanos, Duration.ZERO)
+                .run(initial(), context, StudyChatBudget.dynamic(), Limits.defaults(), List.of());
+        assertThat(result.reason()).isEqualTo(Stop.MODEL_FINISHED);
+        assertThat(result.toolCallCount()).isEqualTo(5);
+        assertThat(result.visibleIds()).containsExactly("E1", "E2");
+        assertThat(context.collector().evidence())
+                .extracting(Evidence::source)
+                .containsExactly(Evidence.Source.LOCAL_KNOWLEDGE, Evidence.Source.WEB);
+        assertThat(result.rounds().get(2).tools().getFirst().status()).isEqualTo("BUDGET_EXHAUSTED");
+        InOrder order = inOrder(webSearch, documents, webFetch);
+        order.verify(webSearch, times(2)).search("topic", 3);
+        order.verify(documents).publishedChunks(snapshot, 21L, 31L, 1, 3);
+        order.verify(webFetch).fetch(URL);
+        ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
+        verify(model, times(4)).call(prompt.capture());
+        assertThat(((OpenAiChatOptions) prompt.getValue().getOptions()).getToolCallbacks())
+                .extracting(callback -> callback.getToolDefinition().name())
+                .containsExactlyInAnyOrder(
+                        "searchWeb", "fetchWebPage", "readDocumentChunks", "searchKnowledge", "listDocuments");
+    }
+
+    @Test
+    void disabledOrIncompleteMcpRejectsWebAndHybrid() {
+        for (StudySourceMode source : List.of(StudySourceMode.WEB, StudySourceMode.HYBRID)) {
+            for (StudyExplorer explorer : List.of(validationExplorer(false, true), validationExplorer(true, false))) {
+                assertThatThrownBy(() -> explorer.exploreDynamicForValidation(
+                                sourceRequest(source),
+                                new StudyPlan("objective", List.of()),
+                                StudyChatBudget.dynamic()))
+                        .hasMessage("STUDY_WEB_UNAVAILABLE");
+            }
+        }
+        verifyNoInteractions(model, webSearch, webFetch, knowledgeBases, snapshots);
+    }
+
+    @Test
+    void onlyBudgetReturnedCandidatesAreAuthorized() {
+        when(webSearch.search("topic", 3))
+                .thenReturn(new SearchResult(
+                        List.of(new Candidate("title", URL, "short"), new Candidate("title", OTHER, "长".repeat(2200))),
+                        null));
+        when(model.call(any(Prompt.class))).thenReturn(answer(webSearch("1")), answer(webFetch("2", OTHER)), answer());
+        ExplorationContext web = ExplorationContext.webOnly(7L, new StudyWebState());
+        Result result = multiLoop(StudySourceMode.WEB, new AtomicLong(), Duration.ZERO)
+                .run(initial(), web, StudyChatBudget.dynamic(), Limits.defaults(), List.of());
+        assertThat(result.rounds().getFirst().tools().getFirst().web().candidatesObtained())
+                .isEqualTo(2);
+        assertThat(result.rounds().getFirst().tools().getFirst().web().candidatesReturned())
+                .isEqualTo(1);
+        assertThat(result.rounds().getFirst().web().newlyAuthorized()).isEqualTo(1);
+        assertThat(web.web().authorized(URL)).isNotNull();
+        assertThat(web.web().authorized(OTHER)).isNull();
+        verifyNoInteractions(webFetch);
+    }
+
+    @Test
+    void protocolFailureDiscardsPendingCandidatesAndStopsLaterDispatchAndChat() {
+        when(webSearch.search("topic", 3)).thenReturn(candidates(URL), candidates(OTHER));
+        when(webFetch.fetch(URL)).thenReturn(page(URL, "retained"));
+        when(webFetch.fetch(OTHER)).thenReturn(null);
+        when(model.call(any(Prompt.class)))
+                .thenReturn(
+                        answer(webSearch("1")),
+                        answer(webFetch("2", URL), webSearch("3")),
+                        answer(webFetch("4", OTHER), webSearch("5")));
+        ExplorationContext web = ExplorationContext.webOnly(7L, new StudyWebState());
+        Result result = multiLoop(StudySourceMode.WEB, new AtomicLong(), Duration.ZERO)
+                .run(initial(), web, StudyChatBudget.dynamic(), Limits.defaults(), List.of());
+        assertThat(result.reason()).isEqualTo(Stop.WEB_SERVICE_FAILURE);
+        assertThat(result.visibleIds()).containsExactly("E1");
+        assertThat(result.rounds().getLast().tools().getFirst().web().failureKind())
+                .isEqualTo("INVALID_RESPONSE");
+        assertThat(result.rounds().getLast().tools().getLast().status()).isEqualTo("NOT_EXECUTED");
+        assertThat(result.rounds().getLast().web().newlyAuthorized()).isNull();
+        assertThat(web.collector().evidence()).hasSize(1);
+        verify(model, times(3)).call(any(Prompt.class));
+    }
+
+    @Test
+    void emptySearchAllowsAnotherAttemptButProviderTimeoutStopsTheBatch() {
+        when(webSearch.search("topic", 3))
+                .thenReturn(candidates())
+                .thenThrow(new WebServiceException(WebServiceException.Kind.TIMEOUT));
+        when(model.call(any(Prompt.class))).thenReturn(answer(webSearch("1")), answer(webSearch("2"), webSearch("3")));
+        ExplorationContext web = ExplorationContext.webOnly(7L, new StudyWebState());
+        Result result = multiLoop(StudySourceMode.WEB, new AtomicLong(), Duration.ZERO)
+                .run(initial(), web, StudyChatBudget.dynamic(), Limits.defaults(), List.of());
+        assertThat(result.reason()).isEqualTo(Stop.WEB_SERVICE_FAILURE);
+        assertThat(result.rounds().getFirst().tools().getFirst().status()).isEqualTo("EMPTY_RESULT");
+        assertThat(result.rounds().getLast().tools().getFirst().status()).isEqualTo("TIMEOUT");
+        assertThat(result.rounds().getLast().tools().getLast().status()).isEqualTo("NOT_EXECUTED");
+        assertThat(result.toolCallCount()).isEqualTo(2);
+        verify(webSearch, times(2)).search("topic", 3);
+        verify(model, times(2)).call(any(Prompt.class));
+    }
+
+    @Test
+    void failedBatchDoesNotCommitEarlierSearchAndKeepsNewEvidence() {
+        when(webSearch.search("topic", 3)).thenReturn(candidates(URL, OTHER), candidates(THIRD));
+        when(webFetch.fetch(URL)).thenReturn(page(URL, "kept without Chat"));
+        when(webFetch.fetch(OTHER)).thenReturn(null);
+        when(model.call(any(Prompt.class)))
+                .thenReturn(answer(webSearch("1")), answer(webSearch("2"), webFetch("3", URL), webFetch("4", OTHER)));
+        ExplorationContext web = ExplorationContext.webOnly(7L, new StudyWebState());
+        Result result = multiLoop(StudySourceMode.WEB, new AtomicLong(), Duration.ZERO)
+                .run(initial(), web, StudyChatBudget.dynamic(), Limits.defaults(), List.of());
+        assertThat(result.reason()).isEqualTo(Stop.WEB_SERVICE_FAILURE);
+        assertThat(web.web().authorized(THIRD)).isNull();
+        assertThat(web.web().authorizedCount()).isEqualTo(2);
+        assertThat(result.visibleIds()).isEmpty();
+        assertThat(web.collector().evidence()).extracting(Evidence::content).containsExactly("kept without Chat");
+        assertThat(result.rounds().getLast().web().fetchDispatches()).isEqualTo(2);
+    }
+
+    @Test
+    void maximumSnapshotIsPartiallySubmittedAndCachePreservesIt() {
+        String sample = "中文段落 \uD83D\uDE80 English\n\n```java\nString s = \"body\";\n```\n\n";
+        String longBody = ("中文正文".repeat(30) + "\n\n" + sample).repeat(30);
+        String snapshot = longBody.substring(0, longBody.offsetByCodePoints(0, 3000));
+        when(webSearch.search("topic", 3)).thenReturn(candidates(URL));
+        when(webFetch.fetch(URL)).thenReturn(page(URL, longBody));
+        when(model.call(any(Prompt.class)))
+                .thenReturn(answer(webSearch("1")), answer(webFetch("2", URL)), answer(webFetch("3", URL)), answer());
+        ExplorationContext web = ExplorationContext.webOnly(7L, new StudyWebState());
+        Result result = multiLoop(StudySourceMode.WEB, new AtomicLong(), Duration.ZERO)
+                .run(initial(), web, StudyChatBudget.dynamic(), Limits.defaults(), List.of());
+        Evidence saved = web.collector().evidence().getFirst();
+        assertThat(saved)
+                .isEqualTo(Evidence.web(
+                        "E1", snapshot, URL, "title", Instant.EPOCH, saved.web().completeness()));
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(model, times(4)).call(prompts.capture());
+        ToolResponseMessage batch = (ToolResponseMessage)
+                prompts.getAllValues().get(2).getInstructions().getLast();
+        String response = batch.getResponses().getFirst().responseData();
+        JsonNode item = json.readTree(response).path("items").get(0);
+        String excerpt = item.path("content").asString();
+        assertThat(item.path("contentTruncated").asBoolean()).isTrue();
+        assertThat(snapshot).startsWith(excerpt);
+        assertThat(java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(excerpt))
+                .isTrue();
+        assertThat(excerpt.codePoints().count()).isBetween(64L, 2999L);
+        reportWebView(snapshot, response);
+        assertThat(result.visibleIds()).containsExactly("E1");
+        assertThat(result.rounds().get(1).tools().getFirst().web().partialIds()).containsExactly("E1");
+        assertThat(result.rounds().get(1).submittedPartialIds()).isEmpty();
+        assertThat(result.rounds().get(2).submittedPartialIds()).containsExactly("E1");
+        assertThat(result.rounds().get(2).tools().getFirst().repeatedIds()).containsExactly("E1");
+        assertThat(result.rounds().get(2).tools().getFirst().web().cacheHit()).isTrue();
+        verify(webFetch).fetch(URL);
+    }
+
+    @Test
+    void budgetExcludedBodyCanBePartiallyLoadedFromCacheWithoutBeingSubmitted() {
+        when(webSearch.search("topic", 3))
+                .thenReturn(new SearchResult(
+                        List.of(
+                                new Candidate("title", URL, null),
+                                new Candidate("title", OTHER, null),
+                                new Candidate("T".repeat(350), THIRD, null)),
+                        null));
+        for (String url : List.of(URL, OTHER, THIRD)) {
+            when(webFetch.fetch(url)).thenReturn(page(url, "文".repeat(3000)));
+        }
+        when(model.call(any(Prompt.class)))
+                .thenReturn(
+                        answer(webSearch("1")),
+                        answer(webFetch("2", URL), webFetch("3", OTHER), webFetch("4", THIRD)),
+                        answer(webFetch("5", THIRD)));
+        ExplorationContext web = ExplorationContext.webOnly(7L, new StudyWebState());
+        Result result = multiLoop(StudySourceMode.WEB, new AtomicLong(), Duration.ZERO)
+                .run(
+                        initial(),
+                        web,
+                        StudyChatBudget.dynamic(),
+                        new Limits(3, 3, 10, 6, 2, 4, Duration.ofSeconds(180)),
+                        List.of());
+        assertThat(result.reason()).isEqualTo(Stop.MAX_CHAT_CALLS);
+        assertThat(result.rounds().get(1).tools().getLast().excludedIds())
+                .as("round trace: %s", result.rounds())
+                .containsExactly("E3");
+        assertThat(result.rounds().getLast().tools().getFirst().returnedIds())
+                .as("round trace: %s", result.rounds())
+                .containsExactly("E3");
+        assertThat(result.visibleIds()).containsExactly("E1", "E2");
+        assertThat(result.rounds().getLast().submittedPartialIds()).containsExactly("E1", "E2");
+        assertThat(result.rounds().getLast().tools().getFirst().web().partialIds())
+                .containsExactly("E3");
+        assertThat(result.rounds().getLast().tools().getFirst().web().cacheHit())
+                .isTrue();
+        List<ToolResponseMessage> batches = result.history().stream()
+                .filter(ToolResponseMessage.class::isInstance)
+                .map(ToolResponseMessage.class::cast)
+                .toList();
+        long total = 0;
+        for (ToolResponseMessage.ToolResponse response : batches.get(1).getResponses()) {
+            total += reportWebView("文".repeat(3000), response.responseData());
+        }
+        assertThat(total).isLessThanOrEqualTo(4000);
+        reportWebView(
+                "文".repeat(3000), batches.getLast().getResponses().getFirst().responseData());
+        verify(webFetch).fetch(THIRD);
+    }
+
+    @Test
+    void unregisteredToolRejectsWholeBatchAndInvalidWebArgumentsAllowRecovery() {
+        when(model.call(any(Prompt.class)))
+                .thenReturn(answer(webSearch("1"), tool("2", "searchKnowledge", "{\"query\":\"topic\"}")));
+        ExplorationContext web = ExplorationContext.webOnly(7L, new StudyWebState());
+        StudyExplorationLoop webLoop = multiLoop(StudySourceMode.WEB, new AtomicLong(), Duration.ZERO);
+        assertThat(webLoop.run(initial(), web, StudyChatBudget.dynamic(), Limits.defaults(), List.of())
+                        .reason())
+                .isEqualTo(Stop.INVALID_TOOL_CALL);
+        verifyNoInteractions(webSearch, webFetch);
+        when(webSearch.search("topic", 3)).thenReturn(candidates(URL));
+        when(model.call(any(Prompt.class)))
+                .thenReturn(
+                        answer(tool("bad", "searchWeb", "{\"query\":[],\"count\":3}"), webSearch("good")), answer());
+        Result result = webLoop.run(initial(), web, StudyChatBudget.dynamic(), Limits.defaults(), List.of());
+        assertThat(result.toolCallCount()).isEqualTo(2);
+        assertThat(result.rounds().getFirst().tools())
+                .extracting(StudyExplorationLoop.ToolExecution::status)
+                .containsExactly("INVALID_ARGUMENT", "SUCCESS");
+        verify(webSearch).search("topic", 3);
+    }
+
+    @Test
+    void deadlineRejectsExpensiveDispatchAndLateFetchCannotWriteEvidence() {
+        AtomicLong nanos = new AtomicLong();
+        when(model.call(any(Prompt.class))).thenReturn(answer(webSearch("1")));
+        ExplorationContext web = ExplorationContext.webOnly(7L, new StudyWebState());
+        Limits shortLimits = new Limits(5, 3, 10, 6, 2, 4, Duration.ofSeconds(2));
+        Result early = multiLoop(StudySourceMode.WEB, nanos, Duration.ofSeconds(3))
+                .run(initial(), web, StudyChatBudget.dynamic(), shortLimits, List.of());
+        assertThat(early.reason()).isEqualTo(Stop.TIME_LIMIT);
+        verifyNoInteractions(webSearch, webFetch);
+
+        when(webSearch.search("topic", 3)).thenReturn(candidates(URL));
+        when(webFetch.fetch(URL)).thenAnswer(ignored -> {
+            nanos.set(Duration.ofSeconds(2).toNanos());
+            return page(URL, "late");
+        });
+        when(model.call(any(Prompt.class))).thenReturn(answer(webSearch("1")), answer(webFetch("2", URL)));
+        Result late = multiLoop(StudySourceMode.WEB, nanos, Duration.ZERO)
+                .run(initial(), web, StudyChatBudget.dynamic(), shortLimits, List.of());
+        assertThat(late.reason()).isEqualTo(Stop.TIME_LIMIT);
+        assertThat(late.rounds().getLast().web().fetchDispatches()).isEqualTo(1);
+        assertThat(web.collector().evidence()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void webCancellationAndInterruptionPropagate(boolean interrupt) {
+        when(model.call(any(Prompt.class))).thenReturn(answer(webSearch("1"), webSearch("2")));
+        when(webSearch.search("topic", 3)).thenAnswer(ignored -> {
+            if (interrupt) {
+                Thread.currentThread().interrupt();
+                return candidates(URL);
+            }
+            throw new CancellationException("cancel");
+        });
+        ExplorationContext web = ExplorationContext.webOnly(7L, new StudyWebState());
+        try {
+            assertThatThrownBy(() -> multiLoop(StudySourceMode.WEB, new AtomicLong(), Duration.ZERO)
+                            .run(initial(), web, StudyChatBudget.dynamic(), Limits.defaults(), List.of()))
+                    .isInstanceOfAny(CancellationException.class, ExplorationException.class);
+            assertThat(Thread.currentThread().isInterrupted()).isEqualTo(interrupt);
+        } finally {
+            Thread.interrupted();
+        }
+        assertThat(web.web().authorizedCount()).isZero();
+        verify(webSearch).search("topic", 3);
+        verify(model).call(any(Prompt.class));
+    }
+
+    private long reportWebView(String snapshot, String response) {
+        com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator estimator =
+                new com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator(16);
+        long responseTokens =
+                estimator.estimate(json.writeValueAsString(response) + ",").estimatedTokens();
+        assertThat(responseTokens).isLessThanOrEqualTo(2000);
+        JsonNode item = json.readTree(response).path("items").path(0);
+        System.out.printf(
+                "RS-03D snapshot=%d bodyTokens=%d responseTokens=%d excerpt=%d truncated=%s%n",
+                snapshot.codePoints().count(),
+                estimator.estimate(snapshot).estimatedTokens(),
+                responseTokens,
+                item.path("content").asString("").codePoints().count(),
+                item.path("contentTruncated").asBoolean(false));
+        return responseTokens;
+    }
+
+    private StudyExplorer validationExplorer(boolean enabled, boolean configured) {
+        StaticListableBeanFactory beans = new StaticListableBeanFactory();
+        beans.addBean("model", model);
+        if (configured) beans.addBean("web", webTools);
+        StudyDynamicExploration exploration = new StudyDynamicExploration(
+                beans.getBeanProvider(ChatModel.class),
+                new StudyKnowledgeTools(knowledgeBases, snapshots, retrieval, documents, STRATEGY),
+                beans.getBeanProvider(StudyWebTools.class),
+                enabled,
+                Duration.ZERO);
+        return new StudyExplorer(knowledgeBases, retrieval, STRATEGY, snapshots, exploration);
+    }
+
+    private StudyExplorationLoop multiLoop(StudySourceMode source, AtomicLong nanos, Duration wait) {
+        return new StudyExplorationLoop(
+                model,
+                new StudyKnowledgeTools(knowledgeBases, snapshots, retrieval, documents, STRATEGY),
+                webTools,
+                source,
+                wait,
+                nanos::get);
+    }
+
+    private static StudyRequest sourceRequest(StudySourceMode source) {
+        return new StudyRequest(
+                7L, source == StudySourceMode.WEB ? null : 11L, "topic", null, StudyExplorationMode.DYNAMIC, source);
+    }
+
+    private static SearchResult candidates(String... urls) {
+        return new SearchResult(
+                Arrays.stream(urls)
+                        .map(url -> new Candidate("title", url, "snippet"))
+                        .toList(),
+                null);
+    }
+
+    private static FetchResult page(String url, String content) {
+        return new FetchResult(url, content, Instant.EPOCH, 200);
+    }
+
+    private static ToolCall webSearch(String id) {
+        return tool(id, "searchWeb", "{\"query\":\"topic\",\"count\":3}");
+    }
+
+    private static ToolCall webFetch(String id, String url) {
+        return tool(id, "fetchWebPage", "{\"url\":\"" + url + "\"}");
+    }
 
     @Test
     void loopPreservesOrderEvidenceAndCompleteHistory() {
