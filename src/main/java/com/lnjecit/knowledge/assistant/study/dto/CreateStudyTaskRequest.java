@@ -1,11 +1,18 @@
 package com.lnjecit.knowledge.assistant.study.dto;
 
 import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
-import jakarta.validation.constraints.NotNull;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import jakarta.validation.constraints.Positive;
+import tools.jackson.databind.JsonNode;
 
 public record CreateStudyTaskRequest(
-        @NotNull @Positive Long knowledgeBaseId,
+        @Positive Long knowledgeBaseId,
         String topic,
         String learningGoal,
-        StudyExplorationMode explorationMode) {}
+        StudyExplorationMode explorationMode,
+        StudySourceMode sourceMode,
+        JsonNode webEgressConfirmed) {
+    public boolean confirmsWebEgress() {
+        return webEgressConfirmed != null && webEgressConfirmed.isBoolean() && webEgressConfirmed.booleanValue();
+    }
+}

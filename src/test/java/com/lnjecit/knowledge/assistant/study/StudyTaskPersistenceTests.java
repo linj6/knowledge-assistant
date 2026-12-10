@@ -6,21 +6,29 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.lnjecit.knowledge.assistant.KnowledgeAssistantApplication;
 import com.lnjecit.knowledge.assistant.auth.service.AuthPrincipal;
 import com.lnjecit.knowledge.assistant.common.error.BusinessException;
+import com.lnjecit.knowledge.assistant.document.service.DocumentQueryService;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
+import com.lnjecit.knowledge.assistant.infrastructure.web.ApiExceptionHandler;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
+import com.lnjecit.knowledge.assistant.study.controller.StudyEvidenceController;
 import com.lnjecit.knowledge.assistant.study.controller.StudyTaskController;
 import com.lnjecit.knowledge.assistant.study.dto.StudyTaskResponse;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTask;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTaskResult;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTaskStatus;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyDynamicExploration;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyKnowledgeToolsTests;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskMapper;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskResultMapper;
@@ -53,9 +61,13 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -169,9 +181,12 @@ class StudyTaskPersistenceTests {
             assertThat(tasks.selectOwned(99, 99).getSourceMode()).isEqualTo(StudySourceMode.LOCAL);
             assertThat(results.selectById(99L).getSchemaVersion()).isEqualTo(1);
             assertThat(results.selectById(99L).getEvidence()).isNull();
-            assertThat(service.result(99, 99, false).path("sections").isArray()).isTrue();
+            assertThat(service.result(99, 99, false))
+                    .isEqualTo(json.readTree(results.selectById(99L).getReport()));
             assertThat(service.result(99, 99, true).path("nodes").isArray()).isTrue();
             assertThatThrownBy(() -> service.result(99, 1, false)).isInstanceOf(BusinessException.class);
+
+            verifyMultiSourceCreation(context, jdbc, baseId);
 
             long id = insert(tasks, baseId, "Java 100%_");
             long secondId = insert(tasks, otherBaseId, "Java 并发");
@@ -212,17 +227,17 @@ class StudyTaskPersistenceTests {
             assertThat(json.readTree(failed.getProgress()).path("PLANNING"))
                     .isEqualTo(json.readTree(progress).path("PLANNING"));
 
-            assertThat(tasks.countHistory(1, "java", null, null)).isEqualTo(2);
-            assertThat(tasks.countHistory(2, null, null, null)).isZero();
-            assertThat(tasks.countHistory(1, "java", otherBaseId, StudyTaskStatus.FAILED))
+            assertThat(tasks.countHistory(1, "java", null, null, null)).isEqualTo(2);
+            assertThat(tasks.countHistory(2, null, null, null, null)).isZero();
+            assertThat(tasks.countHistory(1, "java", otherBaseId, StudyTaskStatus.FAILED, null))
                     .isZero();
-            assertThat(tasks.selectHistory(1, "java", null, null, 1, 0))
+            assertThat(tasks.selectHistory(1, "java", null, null, null, 1, 0))
                     .extracting(StudyTask::getId)
                     .containsExactly(secondId);
-            assertThat(tasks.selectHistory(1, "java", null, null, 1, 1))
+            assertThat(tasks.selectHistory(1, "java", null, null, null, 1, 1))
                     .extracting(StudyTask::getId)
                     .containsExactly(id);
-            assertThat(tasks.selectHistory(1, "%_", baseId, StudyTaskStatus.FAILED, 10, 0))
+            assertThat(tasks.selectHistory(1, "%_", baseId, StudyTaskStatus.FAILED, null, 10, 0))
                     .extracting(StudyTask::getId)
                     .containsExactly(id);
 
@@ -244,6 +259,8 @@ class StudyTaskPersistenceTests {
             assertThat(json.readTree(saved.getReport())).isEqualTo(json.readTree(result.getReport()));
             assertThat(context.getBean(StudyTaskService.class).result(id, 1, true))
                     .isEqualTo(json.readTree(result.getTrace()));
+            assertThatThrownBy(() -> service.result(id, 1, false)).isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> service.evidence(id, 1, "E1")).isInstanceOf(BusinessException.class);
 
             assertThat(tasks.deleteOwnedTerminal(id, 2)).isZero();
             assertThat(tasks.deleteOwnedTerminal(id, 1)).isEqualTo(1);
@@ -262,9 +279,153 @@ class StudyTaskPersistenceTests {
             assertThat(tasks.existsActiveByOwner(1)).isFalse();
 
             verifyExecution(context, fixture, otherBaseId, output);
-            verifySourceAndEvidenceStorage(
-                    context, jdbc, fixture, bases.create(2L, "多来源验证", null).getId());
+            long mixedBaseId = bases.create(2L, "多来源验证", null).getId();
+            verifySourceAndEvidenceStorage(context, jdbc, fixture, mixedBaseId);
+            long hybridId = 103L;
+            JsonNode hybridReport = service.result(hybridId, 2L, false);
+            JsonNode hybridTrace = service.result(hybridId, 2L, true);
+            String webId = hybridReport.at("/sources/1/evidenceId").asString();
+            String localId = hybridReport.at("/sources/0/evidenceId").asString();
+            var webSnapshot = service.evidence(hybridId, 2L, webId).webSnapshot();
+            assertThat(webSnapshot.content()).endsWith("TAIL");
+            MockMvc api = verifyWebApi(context, fixture, mixedBaseId);
+            bases.delete(mixedBaseId, 2L);
+            String retry =
+                    """
+                    {"topic":"source test","sourceMode":"HYBRID","knowledgeBaseId":"%d"}
+                    """
+                            .formatted(mixedBaseId);
+            api.perform(post("/api/v1/study/tasks")
+                            .servletPath("/api")
+                            .principal(owner(2))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(retry))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value(40000));
+            api.perform(post("/api/v1/study/tasks")
+                            .servletPath("/api")
+                            .principal(owner(2))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(retry.replace("{", "{\"webEgressConfirmed\":true,")))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value(40401));
+            assertThat(service.result(hybridId, 2L, false)).isEqualTo(hybridReport);
+            assertThat(service.result(hybridId, 2L, true)).isEqualTo(hybridTrace);
+            assertThat(service.evidence(hybridId, 2L, webId).webSnapshot()).isEqualTo(webSnapshot);
+            String path = "/api/v1/study/tasks/" + hybridId;
+            api.perform(get(path + "/report").servletPath("/api").principal(owner(2)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.sources[0].source").value("LOCAL_KNOWLEDGE"))
+                    .andExpect(jsonPath("$.data.sources[0].knowledgeBaseId").value(Long.toString(mixedBaseId)));
+            api.perform(get(path + "/trace").servletPath("/api").principal(owner(2)))
+                    .andExpect(status().isOk());
+            api.perform(get(path + "/evidence/" + webId).servletPath("/api").principal(owner(2)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.content").value(webSnapshot.content()));
+            api.perform(get(path + "/evidence/" + localId).servletPath("/api").principal(owner(2)))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value(40401));
         }
+    }
+
+    private MockMvc verifyWebApi(
+            ConfigurableApplicationContext context, AtomicReference<StudyWorkflowService> fixture, long baseId)
+            throws Exception {
+        StudyTaskMapper tasks = context.getBean(StudyTaskMapper.class);
+        StudyTaskResultMapper results = context.getBean(StudyTaskResultMapper.class);
+        StudyDynamicExploration availability = mock(StudyDynamicExploration.class);
+        when(availability.webToolsAvailable()).thenReturn(true);
+        StudyTaskService service = new StudyTaskService(
+                tasks,
+                results,
+                context.getBean(KnowledgeBaseService.class),
+                context.getBean(RedissonClient.class),
+                context.getBean(PlatformTransactionManager.class),
+                context.getBean(JsonMapper.class),
+                context.getBean(StudyTaskExecutor.class),
+                availability);
+        MockMvc api = studyApi(context, service);
+        StudyKnowledgeToolsTests offline = new StudyKnowledgeToolsTests();
+        fixture.set(offline.executionFixture("WEB", baseId));
+
+        String path = api.perform(
+                        post("/api/v1/study/tasks")
+                                .servletPath("/api")
+                                .principal(owner(2))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                {"topic":"Offline WEB closure","sourceMode":"WEB","webEgressConfirmed":true}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.id").isString())
+                .andExpect(jsonPath("$.data.knowledgeBaseId").doesNotExist())
+                .andExpect(jsonPath("$.data.knowledgeBaseName").doesNotExist())
+                .andExpect(jsonPath("$.data.explorationMode").value("DYNAMIC"))
+                .andReturn()
+                .getResponse()
+                .getHeader("Location");
+        assertThat(path).startsWith("/api/v1/study/tasks/");
+        long id = Long.parseLong(path.substring(path.lastIndexOf('/') + 1));
+        awaitStatus(tasks, id, StudyTaskStatus.SUCCESS);
+        api.perform(get(path).servletPath("/api").principal(owner(2)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("SUCCESS"));
+        api.perform(get("/api/v1/study/tasks")
+                        .servletPath("/api")
+                        .principal(owner(2))
+                        .param("keyword", "closure")
+                        .param("sourceMode", "WEB")
+                        .param("status", "SUCCESS")
+                        .param("page", "1")
+                        .param("pageSize", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value("1"))
+                .andExpect(jsonPath("$.data.items[0].id").value(Long.toString(id)));
+        api.perform(get(path + "/report").servletPath("/api").principal(owner(2)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.topics").isArray())
+                .andExpect(jsonPath("$.data.sources[0].source").value("WEB"))
+                .andExpect(jsonPath("$.data.sources[0].evidenceId").value("E1"));
+        api.perform(get(path + "/trace").servletPath("/api").principal(owner(2)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nodes.length()").value(5));
+        JsonNode snapshot = context.getBean(JsonMapper.class)
+                .readTree(results.selectById(id).getEvidence())
+                .get(0);
+        for (int read = 0; read < 2; read++) {
+            api.perform(get(path + "/evidence/E1").servletPath("/api").principal(owner(2)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.source").value("WEB"))
+                    .andExpect(jsonPath("$.data.evidenceId").value("E1"))
+                    .andExpect(jsonPath("$.data.content")
+                            .value(snapshot.path("content").asString()))
+                    .andExpect(jsonPath("$.data.web.contentSha256")
+                            .value(snapshot.at("/web/contentSha256").asString()));
+        }
+        offline.verifySingleExecutionFetch();
+        api.perform(delete(path).servletPath("/api").principal(owner(2))).andExpect(status().isOk());
+        api.perform(get(path).servletPath("/api").principal(owner(2)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(40404));
+        assertThat(results.selectById(id)).isNull();
+        return api;
+    }
+
+    private MockMvc studyApi(ConfigurableApplicationContext context, StudyTaskService service) {
+        return MockMvcBuilders.standaloneSetup(
+                        new StudyTaskController(service),
+                        new StudyEvidenceController(
+                                service,
+                                context.getBean(KnowledgeBaseService.class),
+                                context.getBean(DocumentQueryService.class)))
+                .setControllerAdvice(new ApiExceptionHandler())
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(context.getBean(JsonMapper.class)))
+                .build();
+    }
+
+    private UsernamePasswordAuthenticationToken owner(long id) {
+        return UsernamePasswordAuthenticationToken.authenticated(new AuthPrincipal(id, "owner"), null, List.of());
     }
 
     private void verifySourceAndEvidenceStorage(
@@ -351,6 +512,22 @@ class StudyTaskPersistenceTests {
             }
         }
 
+        StudyTaskResponse.Page firstPage =
+                service.list(2L, "SOURCE TEST", baseId, StudyTaskStatus.SUCCESS, StudySourceMode.HYBRID, 1, 2);
+        StudyTaskResponse.Page secondPage =
+                service.list(2L, "source test", baseId, StudyTaskStatus.SUCCESS, StudySourceMode.HYBRID, 2, 2);
+        assertThat(firstPage.total()).isEqualTo(3);
+        assertThat(firstPage.items()).hasSize(2);
+        assertThat(secondPage.total()).isEqualTo(3);
+        assertThat(secondPage.items()).hasSize(1);
+        assertThat(secondPage.items()).doesNotContainAnyElementsOf(firstPage.items());
+        assertThat(service.list(1L, "source test", baseId, StudyTaskStatus.SUCCESS, StudySourceMode.HYBRID, 1, 2)
+                        .total())
+                .isZero();
+        assertThat(service.list(2L, "source test", baseId, StudyTaskStatus.SUCCESS, StudySourceMode.WEB, 1, 2)
+                        .total())
+                .isZero();
+
         for (StudyTaskStatus stopped : List.of(StudyTaskStatus.CANCELLED, StudyTaskStatus.FAILED)) {
             long lateId = id++;
             StudyWorkflowService delegate = new StudyKnowledgeToolsTests().executionFixture("HYBRID", baseId);
@@ -421,6 +598,98 @@ class StudyTaskPersistenceTests {
         }
     }
 
+    private void verifyMultiSourceCreation(ConfigurableApplicationContext context, JdbcTemplate jdbc, long baseId)
+            throws Exception {
+        StudyDynamicExploration exploration = mock(StudyDynamicExploration.class);
+        StudyTaskExecutor executor = mock(StudyTaskExecutor.class);
+        JsonMapper json = context.getBean(JsonMapper.class);
+        StudyTaskService service = new StudyTaskService(
+                context.getBean(StudyTaskMapper.class),
+                context.getBean(StudyTaskResultMapper.class),
+                context.getBean(KnowledgeBaseService.class),
+                context.getBean(RedissonClient.class),
+                context.getBean(PlatformTransactionManager.class),
+                json,
+                executor,
+                exploration);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new StudyTaskController(service))
+                .setControllerAdvice(new ApiExceptionHandler())
+                .build();
+
+        String web =
+                """
+                {"topic":"Web","sourceMode":"WEB","explorationMode":null,"webEgressConfirmed":true}
+                """;
+        String hybrid =
+                """
+                {"topic":"Hybrid","sourceMode":"HYBRID","knowledgeBaseId":"%d","webEgressConfirmed":true}
+                """
+                        .formatted(baseId);
+        for (String request : List.of(web, hybrid)) {
+            for (String value : List.of("null", "false", "\"true\"")) {
+                createTask(mvc, 1, request.replace(":true", ":" + value)).andExpect(status().isBadRequest());
+            }
+            createTask(mvc, 1, request.replace(",\"webEgressConfirmed\":true", ""))
+                    .andExpect(status().isBadRequest());
+        }
+        createTask(mvc, 1, web.replace(":null", ":\"FIXED\"")).andExpect(status().isBadRequest());
+        createTask(mvc, 1, web.replace("\"topic\"", "\"knowledgeBaseId\":" + baseId + ",\"topic\""))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(exploration);
+
+        String unavailable = createTask(mvc, 1, web)
+                .andExpect(status().isServiceUnavailable())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(json.readTree(unavailable).path("code").asInt()).isEqualTo(50302);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM study_task WHERE owner_user_id IN (1, 2)", Long.class))
+                .isZero();
+        verifyNoInteractions(executor);
+
+        when(exploration.webToolsAvailable()).thenReturn(true);
+        String local =
+                """
+                {"topic":"Local","knowledgeBaseId":"%d"}
+                """.formatted(baseId);
+        String dynamic = local.replace("{", "{\"sourceMode\":null,\"explorationMode\":\"DYNAMIC\",");
+        createTask(mvc, 2, local).andExpect(status().isNotFound());
+        createTask(mvc, 2, hybrid).andExpect(status().isNotFound());
+        for (String request : List.of(local, dynamic, web, hybrid)) {
+            MockHttpServletResponse response = createTask(mvc, 1, request)
+                    .andExpect(status().isCreated())
+                    .andReturn()
+                    .getResponse();
+            JsonNode data = json.readTree(response.getContentAsString()).path("data");
+            long id = data.path("id").asLong();
+            assertThat(response.getHeader("Location")).isEqualTo("/v1/study/tasks/" + id);
+            assertThat(data.path("sourceMode").asText())
+                    .isEqualTo(request.equals(web) ? "WEB" : request.equals(hybrid) ? "HYBRID" : "LOCAL");
+            assertThat(data.path("explorationMode").asText()).isEqualTo(request.equals(local) ? "FIXED" : "DYNAMIC");
+            assertThat(data.path("status").asText()).isEqualTo("PENDING");
+            if (request.equals(web)) {
+                assertThat(service.get(id, 1).knowledgeBaseId()).isNull();
+                assertThat(service.get(id, 1).knowledgeBaseName()).isNull();
+                assertThat(data.hasNonNull("knowledgeBaseId")).isFalse();
+                assertThat(data.hasNonNull("knowledgeBaseName")).isFalse();
+            } else {
+                assertThat(data.path("knowledgeBaseId").asLong()).isEqualTo(baseId);
+                assertThat(data.path("knowledgeBaseName").asText()).isEqualTo("知识库");
+            }
+            verify(executor).submit(id);
+            createTask(mvc, 1, request.equals(web) ? local : web).andExpect(status().isConflict());
+            service.cancel(id, 1);
+            service.delete(id, 1);
+        }
+    }
+
+    private ResultActions createTask(MockMvc mvc, long owner, String body) throws Exception {
+        return mvc.perform(post("/v1/study/tasks")
+                .principal(new UsernamePasswordAuthenticationToken(new AuthPrincipal(owner, "owner"), null, List.of()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    }
+
     private void verifyExecution(
             ConfigurableApplicationContext context,
             AtomicReference<StudyWorkflowService> fixture,
@@ -441,7 +710,8 @@ class StudyTaskPersistenceTests {
                 redis,
                 context.getBean(PlatformTransactionManager.class),
                 context.getBean(JsonMapper.class),
-                executor);
+                executor,
+                mock(StudyDynamicExploration.class));
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         fixture.set(new StudySynthesisTests()
@@ -672,19 +942,31 @@ class StudyTaskPersistenceTests {
                     remote,
                     context.getBean(PlatformTransactionManager.class),
                     context.getBean(JsonMapper.class),
-                    mock(StudyTaskExecutor.class));
+                    mock(StudyTaskExecutor.class),
+                    mock(StudyDynamicExploration.class));
             long id = insert(tasks, baseId, "Remote cancellation");
             assertThat(executor.submit(id)).isTrue();
             await(entered);
-            MockMvcBuilders.standaloneSetup(new StudyTaskController(sender))
-                    .build()
-                    .perform(post("/v1/study/tasks/{id}/cancel", id)
-                            .principal(new UsernamePasswordAuthenticationToken(
-                                    new AuthPrincipal(1L, "owner"), null, List.of())))
-                    .andExpect(status().isOk());
+            MockMvc api = studyApi(context, sender);
+            String path = "/api/v1/study/tasks/" + id;
+            api.perform(post(path + "/cancel").servletPath("/api").principal(owner(1)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("CANCEL_REQUESTED"));
             awaitStatus(tasks, id, StudyTaskStatus.CANCELLED);
             assertThat(results.selectById(id).getReport()).isNull();
             assertThat(results.selectById(id).getTrace()).isNotBlank();
+            api.perform(get(path).servletPath("/api").principal(owner(1)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("CANCELLED"));
+            api.perform(get(path + "/report").servletPath("/api").principal(owner(1)))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value(40405));
+            api.perform(get(path + "/evidence/E1").servletPath("/api").principal(owner(1)))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value(40405));
+            api.perform(get(path + "/trace").servletPath("/api").principal(owner(1)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.nodes").isArray());
         } finally {
             stop.countDown();
             remote.shutdown();
@@ -696,7 +978,14 @@ class StudyTaskPersistenceTests {
         StudyTaskService service = context.getBean(StudyTaskService.class);
         assertThat(service.cancel(completed, 1).status()).isEqualTo(StudyTaskStatus.SUCCESS);
         JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
-        long pending = insert(tasks, baseId, "Pending timeout");
+        StudyTask web = new StudyTask();
+        web.setOwnerUserId(1L);
+        web.setSourceMode(StudySourceMode.WEB);
+        web.setExplorationMode(StudyExplorationMode.DYNAMIC);
+        web.setTopic("Pending timeout");
+        web.setStatus(StudyTaskStatus.PENDING);
+        tasks.insert(web);
+        long pending = web.getId();
         long running = insert(tasks, baseId, "Running timeout");
         long cancelling = insert(tasks, baseId, "Cancel cleanup");
         assertThat(tasks.startPending(running)).isEqualTo(1);

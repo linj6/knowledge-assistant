@@ -83,7 +83,7 @@ class BusinessExceptionTests {
                         case METHOD_NOT_ALLOWED -> 405;
                         case UNSUPPORTED_MEDIA_TYPE -> 415;
                         case INTERNAL_ERROR -> 500;
-                        case STUDY_SUBMISSION_UNAVAILABLE -> 503;
+                        case STUDY_SUBMISSION_UNAVAILABLE, STUDY_WEB_UNAVAILABLE -> 503;
                     };
             mvc.perform(get("/business/" + code.name()))
                     .andExpect(status().is(expectedStatus))

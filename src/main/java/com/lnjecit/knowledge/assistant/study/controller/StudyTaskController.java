@@ -6,6 +6,7 @@ import com.lnjecit.knowledge.assistant.study.dto.CreateStudyTaskRequest;
 import com.lnjecit.knowledge.assistant.study.dto.StudyTaskResponse;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTaskStatus;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.service.StudyTaskService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -42,12 +43,15 @@ public class StudyTaskController {
             Authentication authentication,
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
-        StudyTaskResponse task = service.create(new StudyRequest(
-                AuthPrincipal.requireUserId(authentication),
-                request.knowledgeBaseId(),
-                request.topic(),
-                request.learningGoal(),
-                request.explorationMode()));
+        StudyTaskResponse task = service.create(
+                new StudyRequest(
+                        AuthPrincipal.requireUserId(authentication),
+                        request.knowledgeBaseId(),
+                        request.topic(),
+                        request.learningGoal(),
+                        request.explorationMode(),
+                        request.sourceMode()),
+                request.confirmsWebEgress());
         httpResponse.setHeader(
                 "Location",
                 ServletUriComponentsBuilder.fromRequestUri(httpRequest)
@@ -64,10 +68,17 @@ public class StudyTaskController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) @Positive Long knowledgeBaseId,
             @RequestParam(required = false) StudyTaskStatus status,
+            @RequestParam(required = false) StudySourceMode sourceMode,
             @RequestParam(defaultValue = "1") @Positive int page,
             @RequestParam(defaultValue = "20") @Positive @Max(100) int pageSize) {
         return Result.success(service.list(
-                AuthPrincipal.requireUserId(authentication), keyword, knowledgeBaseId, status, page, pageSize));
+                AuthPrincipal.requireUserId(authentication),
+                keyword,
+                knowledgeBaseId,
+                status,
+                sourceMode,
+                page,
+                pageSize));
     }
 
     @GetMapping("/{id}")

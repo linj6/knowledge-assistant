@@ -3,6 +3,7 @@ package com.lnjecit.knowledge.assistant.study.dto;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTask;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTaskStatus;
 import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import java.time.Instant;
 import java.util.List;
@@ -16,6 +17,7 @@ public record StudyTaskResponse(
         String topic,
         String learningGoal,
         StudyExplorationMode explorationMode,
+        StudySourceMode sourceMode,
         StudyTaskStatus status,
         Stage currentStage,
         JsonNode progress,
@@ -34,6 +36,7 @@ public record StudyTaskResponse(
                 task.getTopic(),
                 task.getLearningGoal(),
                 task.getExplorationMode(),
+                task.getSourceMode(),
                 task.getStatus(),
                 task.getCurrentStage(),
                 json.readTree(task.getProgress()),

@@ -3,6 +3,7 @@ package com.lnjecit.knowledge.assistant.study.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTask;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTaskStatus;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import java.time.Instant;
 import java.util.List;
@@ -22,6 +23,7 @@ public interface StudyTaskMapper extends BaseMapper<StudyTask> {
             @Param("keyword") String keyword,
             @Param("knowledgeBaseId") Long knowledgeBaseId,
             @Param("status") StudyTaskStatus status,
+            @Param("sourceMode") StudySourceMode sourceMode,
             @Param("limit") int limit,
             @Param("offset") long offset);
 
@@ -29,7 +31,8 @@ public interface StudyTaskMapper extends BaseMapper<StudyTask> {
             @Param("ownerUserId") long ownerUserId,
             @Param("keyword") String keyword,
             @Param("knowledgeBaseId") Long knowledgeBaseId,
-            @Param("status") StudyTaskStatus status);
+            @Param("status") StudyTaskStatus status,
+            @Param("sourceMode") StudySourceMode sourceMode);
 
     int cancelOwned(@Param("id") long id, @Param("ownerUserId") long ownerUserId);
 

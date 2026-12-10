@@ -60,7 +60,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                     STUDY_TRACE_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case METHOD_NOT_ALLOWED -> HttpStatus.METHOD_NOT_ALLOWED;
             case UNSUPPORTED_MEDIA_TYPE -> HttpStatus.UNSUPPORTED_MEDIA_TYPE;
-            case STUDY_SUBMISSION_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case STUDY_SUBMISSION_UNAVAILABLE, STUDY_WEB_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
             case USERNAME_EXISTS,
                     TURN_ID_CONFLICT,

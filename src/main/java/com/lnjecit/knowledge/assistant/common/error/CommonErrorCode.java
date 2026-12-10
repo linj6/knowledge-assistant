@@ -19,6 +19,7 @@ public enum CommonErrorCode implements ErrorCode {
     STUDY_TASK_ACTIVE(40912, "存在未结束的专题学习任务"),
     STUDY_SUBMISSION_BUSY(40913, "专题学习任务正在提交，请稍后重试"),
     STUDY_SUBMISSION_UNAVAILABLE(50301, "专题学习任务暂时无法提交，请稍后重试"),
+    STUDY_WEB_UNAVAILABLE(50302, "专题学习网页工具暂不可用"),
     INVALID_ARGUMENT(40000, "请求参数不合法"),
     METHOD_NOT_ALLOWED(40500, "不支持的 HTTP 方法"),
     UNSUPPORTED_MEDIA_TYPE(41500, "不支持的媒体类型"),

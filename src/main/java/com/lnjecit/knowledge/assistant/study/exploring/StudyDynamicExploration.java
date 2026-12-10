@@ -62,8 +62,16 @@ public class StudyDynamicExploration {
         this.webWait = webWait;
     }
 
+    public boolean webToolsAvailable() {
+        return availableWebTools() != null;
+    }
+
+    private StudyWebTools availableWebTools() {
+        return mcpEnabled && webTools != null ? webTools.getIfAvailable() : null;
+    }
+
     StudyWebTools requireWebTools() {
-        StudyWebTools available = mcpEnabled && webTools != null ? webTools.getIfAvailable() : null;
+        StudyWebTools available = availableWebTools();
         if (available == null) throw new StudyExplorer.ExplorationException("STUDY_WEB_UNAVAILABLE");
         return available;
     }

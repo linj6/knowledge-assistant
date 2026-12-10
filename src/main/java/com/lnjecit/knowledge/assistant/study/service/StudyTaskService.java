@@ -7,8 +7,10 @@ import com.lnjecit.knowledge.assistant.study.dto.StudyTaskResponse;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTask;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTaskResult;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTaskStatus;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyDynamicExploration;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskMapper;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskResultMapper;
+import com.lnjecit.knowledge.assistant.study.model.Evidence;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
 import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import java.util.List;
@@ -25,6 +27,8 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 public class StudyTaskService {
@@ -37,6 +41,7 @@ public class StudyTaskService {
     private final JsonMapper json;
     private final StudyResultProtocol resultProtocol;
     private final StudyTaskExecutor executor;
+    private final StudyDynamicExploration exploration;
 
     public StudyTaskService(
             StudyTaskMapper tasks,
@@ -45,7 +50,8 @@ public class StudyTaskService {
             RedissonClient redis,
             PlatformTransactionManager transactions,
             JsonMapper json,
-            StudyTaskExecutor executor) {
+            StudyTaskExecutor executor,
+            StudyDynamicExploration exploration) {
         this.tasks = tasks;
         this.results = results;
         this.bases = bases;
@@ -53,16 +59,25 @@ public class StudyTaskService {
         this.json = json;
         this.resultProtocol = new StudyResultProtocol(json);
         this.executor = executor;
+        this.exploration = exploration;
         submission = new TransactionTemplate(transactions);
         submission.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     public StudyTaskResponse create(StudyRequest request) {
+        return create(request, false);
+    }
+
+    public StudyTaskResponse create(StudyRequest request, boolean webEgressConfirmed) {
         try {
             StudyRequest.validate(request);
-            if (request.sourceMode() != StudySourceMode.LOCAL) throw new IllegalArgumentException();
         } catch (IllegalArgumentException ex) {
             throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
+        }
+        if (request.sourceMode() != StudySourceMode.LOCAL) {
+            if (!webEgressConfirmed) throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
+            // 获取提交锁之前仅检查本地工具装配，避免创建已知无法执行的任务。
+            if (!exploration.webToolsAvailable()) throw new BusinessException(CommonErrorCode.STUDY_WEB_UNAVAILABLE);
         }
         RLock lock = acquire(request.ownerUserId());
         StudyTask task;
@@ -109,9 +124,12 @@ public class StudyTaskService {
     private StudyTask insertPending(StudyRequest request) {
         long owner = request.ownerUserId();
         Long baseId = request.knowledgeBaseId();
-        // 与知识库删除共用行锁，确保任务提交期间知识库有效。
-        bases.lockOwnedActive(baseId, owner);
-        String baseName = bases.requireOwned(baseId, owner).getName();
+        String baseName = null;
+        if (request.sourceMode() != StudySourceMode.WEB) {
+            // 与知识库删除共用行锁，确保任务提交期间知识库有效。
+            bases.lockOwnedActive(baseId, owner);
+            baseName = bases.requireOwned(baseId, owner).getName();
+        }
         if (tasks.existsActiveByOwner(owner)) {
             throw new BusinessException(CommonErrorCode.STUDY_TASK_ACTIVE);
         }
@@ -130,13 +148,22 @@ public class StudyTaskService {
     }
 
     public StudyTaskResponse.Page list(
-            long owner, String keyword, Long baseId, StudyTaskStatus status, int page, int pageSize) {
+            long owner,
+            String keyword,
+            Long baseId,
+            StudyTaskStatus status,
+            StudySourceMode sourceMode,
+            int page,
+            int pageSize) {
         String filter = keyword == null || keyword.isBlank() ? null : keyword.strip();
         List<StudyTaskResponse> items =
-                tasks.selectHistory(owner, filter, baseId, status, pageSize, (page - 1L) * pageSize).stream()
+                tasks
+                        .selectHistory(owner, filter, baseId, status, sourceMode, pageSize, (page - 1L) * pageSize)
+                        .stream()
                         .map(task -> StudyTaskResponse.from(task, json))
                         .toList();
-        return new StudyTaskResponse.Page(items, page, pageSize, tasks.countHistory(owner, filter, baseId, status));
+        return new StudyTaskResponse.Page(
+                items, page, pageSize, tasks.countHistory(owner, filter, baseId, status, sourceMode));
     }
 
     public StudyTaskResponse get(long id, long owner) {
@@ -164,13 +191,69 @@ public class StudyTaskService {
     public JsonNode result(long id, long owner, boolean trace) {
         StudyTask task = requireOwned(id, owner);
         StudyTaskResult result = results.selectById(id);
-        StudyResultProtocol.Parsed parsed = result == null ? null : resultProtocol.parse(task, result);
-        JsonNode content = parsed == null ? null : (trace ? parsed.trace() : parsed.report());
-        if (content == null) {
-            throw new BusinessException(
-                    trace ? CommonErrorCode.STUDY_TRACE_NOT_FOUND : CommonErrorCode.STUDY_REPORT_NOT_FOUND);
+        if (trace) {
+            // 诊断 Trace 也可用于没有交付报告的任务。
+            JsonNode content =
+                    result == null ? null : resultProtocol.parse(task, result).trace();
+            if (content == null) throw new BusinessException(CommonErrorCode.STUDY_TRACE_NOT_FOUND);
+            return content;
         }
-        return content;
+        JsonNode report = requireReport(task, result).report();
+        if (result.getSchemaVersion() == StudyResultProtocol.V1) return report;
+
+        ObjectNode response = json.createObjectNode();
+        response.set("content", report.path("content"));
+        ArrayNode sources = response.putArray("sources");
+        for (JsonNode source : report.path("sources")) {
+            ObjectNode projected = sources.addObject();
+            projected.set("evidenceId", source.get("evidenceId"));
+            projected.set("source", source.get("source"));
+            if (Evidence.Source.WEB.name().equals(source.path("source").asString())) {
+                ObjectNode web = projected.putObject("web");
+                copyFields(
+                        source.path("web"),
+                        web,
+                        List.of("requestedUrl", "title", "fetchedAt", "contentSha256", "completeness"));
+            } else {
+                for (String field : List.of("knowledgeBaseId", "documentId", "indexVersionId", "chunkId")) {
+                    projected.put(field, Long.toString(source.path(field).longValue()));
+                }
+                copyFields(source, projected, List.of("headingPath", "sourceStart", "sourceEnd"));
+            }
+        }
+        return response;
+    }
+
+    private static void copyFields(JsonNode source, ObjectNode target, List<String> fields) {
+        for (String field : fields) {
+            if (source.has(field)) target.set(field, source.get(field));
+        }
+    }
+
+    public EvidenceReference evidence(long id, long owner, String evidenceId) {
+        StudyTask task = requireOwned(id, owner);
+        StudyResultProtocol.Parsed parsed = requireReport(task, results.selectById(id));
+        // 先检查报告引用，再从同一任务的已校验快照中查找 WEB 正文。
+        for (JsonNode source : parsed.report().path("sources")) {
+            if (!evidenceId.equals(source.path("evidenceId").asString())) continue;
+            Evidence snapshot = parsed.evidence().stream()
+                    .filter(item -> item.source() == Evidence.Source.WEB && evidenceId.equals(item.id()))
+                    .findFirst()
+                    .orElse(null);
+            return new EvidenceReference(source, snapshot);
+        }
+        throw new BusinessException(CommonErrorCode.NOT_FOUND);
+    }
+
+    public record EvidenceReference(JsonNode source, Evidence webSnapshot) {}
+
+    private StudyResultProtocol.Parsed requireReport(StudyTask task, StudyTaskResult result) {
+        if (result != null
+                && (task.getStatus() == StudyTaskStatus.SUCCESS || task.getStatus() == StudyTaskStatus.PARTIAL)) {
+            StudyResultProtocol.Parsed parsed = resultProtocol.parse(task, result);
+            if (parsed.report() != null) return parsed;
+        }
+        throw new BusinessException(CommonErrorCode.STUDY_REPORT_NOT_FOUND);
     }
 
     public void delete(long id, long owner) {

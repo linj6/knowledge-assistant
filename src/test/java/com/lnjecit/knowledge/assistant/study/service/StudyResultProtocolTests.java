@@ -4,12 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
+import com.lnjecit.knowledge.assistant.auth.service.AuthPrincipal;
 import com.lnjecit.knowledge.assistant.common.error.BusinessException;
+import com.lnjecit.knowledge.assistant.common.error.CommonErrorCode;
 import com.lnjecit.knowledge.assistant.document.entity.DocumentChunk;
+import com.lnjecit.knowledge.assistant.document.service.DocumentQueryService;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
+import com.lnjecit.knowledge.assistant.study.controller.StudyEvidenceController;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTask;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTaskResult;
+import com.lnjecit.knowledge.assistant.study.entity.StudyTaskStatus;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyDynamicExploration;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyEvidenceCollector;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskMapper;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskResultMapper;
@@ -23,6 +30,7 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.redisson.api.RedissonClient;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -31,7 +39,7 @@ class StudyResultProtocolTests {
     private final StudyResultProtocol protocol = new StudyResultProtocol(json);
 
     @Test
-    void validatesFourSourceCombinationsAndRejectsNonLocalBeforeExecution() {
+    void validatesFourSourceCombinationsAndRequiresConfirmation() {
         for (StudySourceMode source : StudySourceMode.values()) {
             for (StudyExplorationMode exploration : StudyExplorationMode.values()) {
                 for (Long base : new Long[] {null, 0L, -1L, 7L}) {
@@ -59,7 +67,8 @@ class StudyResultProtocolTests {
                 redis,
                 mock(PlatformTransactionManager.class),
                 json,
-                executor);
+                executor,
+                mock(StudyDynamicExploration.class));
         StudyRequest web = new StudyRequest(1, null, "topic", null, StudyExplorationMode.DYNAMIC, StudySourceMode.WEB);
         assertThatThrownBy(() -> service.create(web)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(tasks, redis, executor);
@@ -191,6 +200,90 @@ class StudyResultProtocolTests {
             result.setSchemaVersion(version);
             assertThatThrownBy(() -> protocol.parse(task, result)).hasMessageContaining("/taskId");
         }
+    }
+
+    @Test
+    void exposesOnlyDeliveredReportReferencesAndKeepsWebSnapshotsTaskScoped() {
+        StudyTaskMapper tasks = mock(StudyTaskMapper.class);
+        StudyTaskResultMapper results = mock(StudyTaskResultMapper.class);
+        KnowledgeBaseService bases = mock(KnowledgeBaseService.class);
+        DocumentQueryService documents = mock(DocumentQueryService.class);
+        StudyDynamicExploration exploration = mock(StudyDynamicExploration.class);
+        StudyTaskService service = new StudyTaskService(
+                tasks,
+                results,
+                bases,
+                mock(RedissonClient.class),
+                mock(PlatformTransactionManager.class),
+                json,
+                mock(StudyTaskExecutor.class),
+                exploration);
+        StudyEvidenceController controller = new StudyEvidenceController(service, bases, documents);
+        var user = UsernamePasswordAuthenticationToken.authenticated(new AuthPrincipal(1L, "owner"), null, null);
+        StudyTask first = task();
+        StudyTask second = task();
+        second.setId(2L);
+        long big = 9007199254740993L;
+        Evidence local =
+                Evidence.local("E2", "已收集的本地正文", new Evidence.LocalMetadata(7L, big, big + 1, big + 2, null, 0, 1));
+        var trace = json.readTree("{\"nodes\":[]}");
+        for (StudyTask task : List.of(first, second)) {
+            task.setStatus(StudyTaskStatus.PARTIAL);
+            List<Evidence> evidence = List.of(
+                    Evidence.web(
+                            "E1",
+                            "快照 " + task.getId(),
+                            "https://example.org/cited",
+                            null,
+                            Instant.EPOCH,
+                            Evidence.Completeness.UNKNOWN),
+                    local,
+                    Evidence.web(
+                            "E3",
+                            "未引用正文",
+                            "https://example.org/uncited",
+                            null,
+                            Instant.EPOCH,
+                            Evidence.Completeness.UNKNOWN));
+            StudyReport.Content content = new StudyReport.Content(
+                    List.of(new Claim("结论", List.of("E1", "E2"))),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of());
+            StudyReport report = new StudyReport(content, StudyReport.resolveSources(content, evidence));
+            when(tasks.selectOwned(task.getId(), 1L)).thenReturn(task);
+            when(results.selectById(task.getId())).thenReturn(protocol.encodeV2(task, report, trace, evidence));
+        }
+
+        when(bases.requireOwned(7L, 1L)).thenThrow(new BusinessException(CommonErrorCode.KNOWLEDGE_BASE_NOT_FOUND));
+        var report = service.result(big, 1L, false);
+        assertThat(report.at("/sources/1/documentId").isString()).isTrue();
+        assertThat(report.at("/sources/1/documentId").asString()).isEqualTo(Long.toString(big));
+        assertThat(report.at("/sources/1/indexVersionId").asString()).isEqualTo(Long.toString(big + 1));
+        assertThat(report.at("/sources/1/chunkId").asString()).isEqualTo(Long.toString(big + 2));
+        assertThat(report.at("/sources/1/knowledgeBaseId").asString()).isEqualTo("7");
+        assertThat(report.at("/sources/0/chunkId").isMissingNode()).isTrue();
+        assertThat(report.toString()).doesNotContain("快照", "未引用正文", "已收集的本地正文");
+        assertThat(service.result(big, 1L, true)).isEqualTo(trace);
+        for (long id : List.of(big, 2L)) {
+            var response = json.valueToTree(controller.evidence(id, "E1", user));
+            assertThat(response.at("/data/source").asString()).isEqualTo("WEB");
+            assertThat(response.at("/data/content").asString()).isEqualTo("快照 " + id);
+            assertThat(response.at("/data/web/requestedUrl").asString()).isEqualTo("https://example.org/cited");
+        }
+        assertThatThrownBy(() -> controller.evidence(big, "E2", user)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> controller.evidence(big, "E3", user)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.evidence(big, 2L, "E1")).isInstanceOf(BusinessException.class);
+        for (StudyTaskStatus status :
+                List.of(StudyTaskStatus.FAILED, StudyTaskStatus.CANCELLED, StudyTaskStatus.INSUFFICIENT_EVIDENCE)) {
+            first.setStatus(status);
+            assertThatThrownBy(() -> service.result(big, 1L, false)).isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> service.evidence(big, 1L, "E1")).isInstanceOf(BusinessException.class);
+            assertThat(service.result(big, 1L, true)).isEqualTo(trace);
+        }
+        verifyNoInteractions(documents, exploration);
     }
 
     private static StudyTask task() {

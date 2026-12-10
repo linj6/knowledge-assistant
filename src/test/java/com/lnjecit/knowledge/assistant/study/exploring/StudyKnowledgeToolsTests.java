@@ -543,6 +543,11 @@ public class StudyKnowledgeToolsTests {
                 new StudyReportValidator());
     }
 
+    public void verifySingleExecutionFetch() {
+        verify(webFetch).fetch(URL);
+        org.mockito.Mockito.verifyNoMoreInteractions(webFetch);
+    }
+
     public StudyWorkflowService unavailableFixture() {
         return new StudyWorkflowService(planner(), validationExplorer(false, true), null, null, null);
     }

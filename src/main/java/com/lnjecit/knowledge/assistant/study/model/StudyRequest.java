@@ -27,7 +27,10 @@ public record StudyRequest(
 
     public StudyRequest {
         if (sourceMode == null) sourceMode = StudySourceMode.LOCAL;
-        if (explorationMode == null) explorationMode = StudyExplorationMode.FIXED;
+        if (explorationMode == null) {
+            explorationMode =
+                    sourceMode == StudySourceMode.LOCAL ? StudyExplorationMode.FIXED : StudyExplorationMode.DYNAMIC;
+        }
     }
 
     public StudyRequest(

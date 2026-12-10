@@ -35,6 +35,7 @@
         </if>
         <if test="knowledgeBaseId != null">AND knowledge_base_id = #{knowledgeBaseId}</if>
         <if test="status != null">AND status = #{status}</if>
+        <if test="sourceMode != null">AND source_mode = #{sourceMode}</if>
     </sql>
 
     <select id="selectHistory" resultMap="studyTask">
