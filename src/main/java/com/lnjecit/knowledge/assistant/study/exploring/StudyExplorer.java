@@ -23,6 +23,7 @@ import com.lnjecit.knowledge.assistant.study.model.ExplorationResult.DynamicSumm
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult.Status;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult.Hit;
+import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
 import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
@@ -91,26 +92,33 @@ public class StudyExplorer {
     }
 
     public ExplorationResult exploreDynamic(StudyRequest request, StudyPlan plan, StudyChatBudget budget) {
-        request.sourceMode().requireExecutable();
-        return exploreDynamicSources(request, plan, budget);
+        return exploreDynamicSources(request, plan, budget, null);
     }
 
-    /** 供探索层离线验证使用，沿用真实快照准备及 Agent Loop。 */
-    ExplorationResult exploreDynamicForValidation(StudyRequest request, StudyPlan plan, StudyChatBudget budget) {
+    public void requireDynamic(StudyRequest request, StudyChatBudget budget) {
         StudyRequest.validate(request);
-        return exploreDynamicSources(request, plan, budget);
+        if (request.explorationMode() != StudyExplorationMode.DYNAMIC || budget.exploringTotalLimit() == 0)
+            throw new IllegalArgumentException("EXPLORATION_BUDGET_MODE_MISMATCH");
+        if (request.sourceMode() != StudySourceMode.LOCAL) {
+            if (dynamicExploration == null) throw new ExplorationException("STUDY_WEB_UNAVAILABLE");
+            dynamicExploration.requireWebTools();
+        }
     }
 
-    private ExplorationResult exploreDynamicSources(StudyRequest request, StudyPlan plan, StudyChatBudget budget) {
-        if (budget.exploringTotalLimit() == 0) throw new IllegalArgumentException("EXPLORATION_BUDGET_MODE_MISMATCH");
+    public ExplorationResult exploreDynamicSources(
+            StudyRequest request, StudyPlan plan, StudyChatBudget budget, StudyWebState web) {
+        requireDynamic(request, budget);
         long started = System.nanoTime();
         ModelCallCancellation.checkpoint();
         checkInterrupted();
         StudySourceMode source = request.sourceMode();
-        if (source != StudySourceMode.LOCAL) dynamicExploration.requireWebTools();
+        if (source == StudySourceMode.HYBRID && (web == null || web.source() != source)) {
+            throw new ExplorationException("STUDY_WEB_AUTHORIZATION_MISSING");
+        }
         if (source == StudySourceMode.WEB) {
             if (plan == null) throw new IllegalArgumentException("INVALID_EXPLORATION_INPUT");
-            ExplorationContext context = ExplorationContext.webOnly(request.ownerUserId(), new StudyWebState());
+            ExplorationContext context =
+                    ExplorationContext.webOnly(request.ownerUserId(), web == null ? new StudyWebState() : web);
             ExplorationResult initial = new ExplorationResult(List.of(), List.of(), null, 0, Status.EMPTY_RESULT);
             return dynamicExploration.run(request, plan, initial, context, budget, started);
         }
@@ -120,7 +128,9 @@ public class StudyExplorer {
         }
         knowledgeBases.requireOwned(knowledgeBaseId, request.ownerUserId());
         PublishedVersionSnapshot snapshot = snapshots.read(knowledgeBaseId);
-        ExplorationContext context = new ExplorationContext(request.ownerUserId(), knowledgeBaseId, snapshot);
+        ExplorationContext context = source == StudySourceMode.HYBRID
+                ? new ExplorationContext(request.ownerUserId(), knowledgeBaseId, snapshot, web)
+                : new ExplorationContext(request.ownerUserId(), knowledgeBaseId, snapshot);
         ExplorationResult initial = snapshot.documents().isEmpty()
                 ? new ExplorationResult(
                         List.of(), List.of(), snapshot.snapshotHash(), elapsed(started), Status.EMPTY_RESULT)

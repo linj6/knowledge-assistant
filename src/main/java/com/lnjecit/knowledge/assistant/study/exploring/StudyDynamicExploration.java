@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.study.exploring;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
 import com.lnjecit.knowledge.assistant.study.StudySynthesisModel;
@@ -18,6 +19,7 @@ import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -37,6 +39,7 @@ public class StudyDynamicExploration {
     private final boolean mcpEnabled;
     private final Duration webWait;
     private final String multiContract = StudySynthesisModel.loadPrompt(StudyExplorationLoop.MULTI_PROMPT_VERSION);
+    private final String hybridContract = StudySynthesisModel.loadPrompt(StudyExplorationLoop.HYBRID_PROMPT_VERSION);
     private final JsonMapper json = JsonMapper.builder().build();
     private final TokenEstimator estimator = new TokenEstimator(0);
     private final String contract = StudySynthesisModel.loadPrompt(StudyExplorationLoop.PROMPT_VERSION);
@@ -60,8 +63,8 @@ public class StudyDynamicExploration {
     }
 
     StudyWebTools requireWebTools() {
-        StudyWebTools available = mcpEnabled ? webTools.getIfAvailable() : null;
-        if (available == null) throw new IllegalStateException("STUDY_WEB_UNAVAILABLE");
+        StudyWebTools available = mcpEnabled && webTools != null ? webTools.getIfAvailable() : null;
+        if (available == null) throw new StudyExplorer.ExplorationException("STUDY_WEB_UNAVAILABLE");
         return available;
     }
 
@@ -96,13 +99,14 @@ public class StudyDynamicExploration {
             excluded.remove(excludedIndex);
             if (estimator.estimate(json.writeValueAsString(selected)).estimatedTokens() > budget.initialEvidenceLimit()
                     || (exploration != null
-                            && !exploration.fitsInitial(prompt(request, plan, queries, selected, excluded), budget))) {
+                            && !exploration.fitsInitial(
+                                    prompt(request, plan, queries, selected, excluded, context.web()), budget))) {
                 selected.removeLast();
                 excluded.add(excludedIndex++, item.id());
             }
         }
         List<String> injected = selected.stream().map(EvidenceInput::evidenceId).toList();
-        Prompt prompt = prompt(request, plan, queries, selected, excluded);
+        Prompt prompt = prompt(request, plan, queries, selected, excluded, context.web());
         Result loop = exploration == null
                 ? new Result(
                         Stop.MODEL_FAILURE,
@@ -121,7 +125,9 @@ public class StudyDynamicExploration {
         List<QueryRetrievalResult> allQueries = new ArrayList<>(initial.queries());
         allQueries.addAll(context.dynamicRetrievals());
         List<Evidence> evidence = context.collector().evidence();
-        boolean failed = loop.toolFailure()
+        boolean failed = (source == StudySourceMode.HYBRID
+                        && (initial.status() == Status.FAILED || initial.status() == Status.PARTIAL))
+                || loop.toolFailure()
                 || switch (loop.reason()) {
                     case MODEL_FAILURE, INVALID_TOOL_CALL, FRAMEWORK_FAILURE -> true;
                     default -> false;
@@ -148,7 +154,8 @@ public class StudyDynamicExploration {
             StudyPlan plan,
             List<QueryInput> queries,
             List<EvidenceInput> selected,
-            List<String> excluded) {
+            List<String> excluded,
+            StudyWebState web) {
         String user = json.writeValueAsString(new Input(
                 request.topic(),
                 request.learningGoal(),
@@ -158,17 +165,13 @@ public class StudyDynamicExploration {
                 selected.size(),
                 selected.stream().map(EvidenceInput::evidenceId).toList(),
                 excluded,
-                selected));
+                selected,
+                request.sourceMode() == StudySourceMode.HYBRID ? web.authorizedQueries() : null));
         String system =
                 switch (request.sourceMode()) {
                     case LOCAL -> contract;
                     case WEB -> multiContract;
-                    case HYBRID -> multiContract
-                            + """
-
-                    也可以用 searchKnowledge 检索当前知识库，用 listDocuments 定位文档，
-                    用 readDocumentChunks 阅读已定位文档的正文。不要把本地正文发送给 searchWeb。
-                    """;
+                    case HYBRID -> hybridContract;
                 };
         return new Prompt(List.of(new SystemMessage(system), new UserMessage(user)));
     }
@@ -182,7 +185,8 @@ public class StudyDynamicExploration {
             int providedEvidenceCount,
             List<String> providedEvidenceIds,
             List<String> notProvidedEvidenceIds,
-            List<EvidenceInput> evidence) {}
+            List<EvidenceInput> evidence,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Map<String, String> authorizedWebQueries) {}
 
     private record QueryInput(
             String query, List<Integer> subtopicIndexes, String status, List<String> matchedEvidenceIds) {}

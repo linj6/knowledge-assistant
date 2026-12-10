@@ -13,6 +13,7 @@ import com.lnjecit.knowledge.assistant.study.model.PlanningResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyReport;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.EvidenceFlow;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Node;
@@ -67,7 +68,8 @@ public class StudyWorkflowService {
     }
 
     public StudyWorkflowResult execute(StudyRequest request, StudyChatBudget budget, StudyExecutionObserver observer) {
-        request.sourceMode().requireExecutable();
+        StudyRequest.validate(request);
+        boolean multiSource = request.sourceMode() != StudySourceMode.LOCAL;
         boolean dynamic = request.explorationMode() == StudyExplorationMode.DYNAMIC;
         if (dynamic != (budget.exploringTotalLimit() > 0)) {
             throw new IllegalArgumentException("EXPLORATION_BUDGET_MODE_MISMATCH");
@@ -75,12 +77,16 @@ public class StudyWorkflowService {
         Context context = new Context(budget, observer);
         try {
             context.begin(Stage.PLANNING);
-            context.planning = planner.plan(request, context.budget);
+            if (multiSource) explorer.requireDynamic(request, budget);
+            StudyPlanner.Prepared prepared = multiSource ? planner.prepare(request, budget) : null;
+            context.planning = multiSource ? prepared.planning() : planner.plan(request, budget);
             context.finish("SUCCESS", null);
 
             context.begin(Stage.EXPLORING);
             context.exploration = dynamic
-                    ? explorer.exploreDynamic(request, context.planning.plan(), budget)
+                    ? (multiSource
+                            ? explorer.exploreDynamicSources(request, context.planning.plan(), budget, prepared.web())
+                            : explorer.exploreDynamic(request, context.planning.plan(), budget))
                     : explorer.explore(request.ownerUserId(), request.knowledgeBaseId(), context.planning.plan());
             ExplorationResult.Status retrieval = context.exploration.status();
             String explorationError = null;
@@ -101,16 +107,22 @@ public class StudyWorkflowService {
                 if (Thread.currentThread().isInterrupted()) throw new ExplorationException("EXPLORATION_INTERRUPTED");
             }
             context.begin(Stage.OUTLINING);
-            context.outlining = outliner.outline(context.planning.plan(), context.exploration, context.budget);
+            context.outlining = outliner.outline(
+                    context.planning.plan(), context.exploration, context.budget, request.sourceMode());
             context.finish("SUCCESS", null);
 
             context.begin(Stage.GENERATING);
             GenerationResult generation = generator.generate(
-                    context.planning.plan(), context.exploration, context.outlining.outline(), context.budget);
+                    context.planning.plan(),
+                    context.exploration,
+                    context.outlining.outline(),
+                    context.budget,
+                    request.sourceMode());
             context.finish("SUCCESS", null);
 
             context.begin(Stage.VALIDATING);
-            ValidationResult validation = validator.validate(context.planning.plan(), generation, budget);
+            ValidationResult validation =
+                    validator.validate(context.planning.plan(), context.exploration, generation, budget);
             context.validation = validation.status();
             context.finish(validation.status().name(), validation.error());
             // 只交付通过校验的报告。

@@ -21,6 +21,7 @@ import com.lnjecit.knowledge.assistant.study.dto.StudyTaskResponse;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTask;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTaskResult;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTaskStatus;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyKnowledgeToolsTests;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskMapper;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskResultMapper;
 import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
@@ -261,11 +262,16 @@ class StudyTaskPersistenceTests {
             assertThat(tasks.existsActiveByOwner(1)).isFalse();
 
             verifyExecution(context, fixture, otherBaseId, output);
-            verifySourceAndEvidenceStorage(context, jdbc, otherBaseId);
+            verifySourceAndEvidenceStorage(
+                    context, jdbc, fixture, bases.create(2L, "多来源验证", null).getId());
         }
     }
 
-    private void verifySourceAndEvidenceStorage(ConfigurableApplicationContext context, JdbcTemplate jdbc, long baseId)
+    private void verifySourceAndEvidenceStorage(
+            ConfigurableApplicationContext context,
+            JdbcTemplate jdbc,
+            AtomicReference<StudyWorkflowService> fixture,
+            long baseId)
             throws Exception {
         StudyTaskMapper tasks = context.getBean(StudyTaskMapper.class);
         StudyTaskResultMapper results = context.getBean(StudyTaskResultMapper.class);
@@ -284,20 +290,7 @@ class StudyTaskPersistenceTests {
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update(insert, 101, "WEB", "DYNAMIC", baseId, null))
                 .isInstanceOf(DataIntegrityViolationException.class);
-        for (String mode : List.of("WEB", "HYBRID")) {
-            long id = "WEB".equals(mode) ? 101 : 102;
-            jdbc.update(
-                    insert,
-                    id,
-                    mode,
-                    "DYNAMIC",
-                    "WEB".equals(mode) ? null : baseId,
-                    "WEB".equals(mode) ? null : "snapshot");
-            assertThat(executor.submit(id)).isTrue();
-            awaitStatus(tasks, id, StudyTaskStatus.FAILED);
-            assertThat(tasks.selectOwned(id, 2).getErrorCode()).isEqualTo("STUDY_SOURCE_MODE_UNSUPPORTED");
-            assertThat(results.selectById(id)).isNull();
-        }
+        jdbc.update(insert, 101, "WEB", "DYNAMIC", null, null);
 
         String insertResult =
                 "INSERT INTO study_task_result(task_id, schema_version, evidence) VALUES (101, ?, CAST(? AS jsonb))";
@@ -307,29 +300,125 @@ class StudyTaskPersistenceTests {
             assertThatThrownBy(() -> jdbc.update(insertResult, 2, invalid))
                     .isInstanceOf(DataIntegrityViolationException.class);
         }
-        StudyTaskResult result = new StudyTaskResult();
-        result.setTaskId(101L);
-        result.setSchemaVersion(2);
-        result.setEvidence("[]");
-        result.setTrace("{\"nodes\":[]}");
-        assertThat(results.insert(result)).isEqualTo(1);
-        assertThat(results.selectById(101L).getEvidence()).isEqualTo("[]");
-        String snapshot =
-                """
-                [{"id":"E1","source":"WEB","content":"abc","web":{
-                    "requestedUrl":"https://example.org/p","title":null,"fetchedAt":"1970-01-01T00:00:00Z",
-                    "contentSha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-                    "completeness":"UNKNOWN"}}]
-                """;
-        result.setEvidence(snapshot);
-        assertThat(results.updateById(result)).isEqualTo(1);
+        fixture.set(new StudyKnowledgeToolsTests().unavailableFixture());
+        assertThat(executor.submit(101L)).isTrue();
+        awaitStatus(tasks, 101L, StudyTaskStatus.FAILED);
+        assertThat(tasks.selectOwned(101L, 2).getErrorCode()).isEqualTo("STUDY_WEB_UNAVAILABLE");
+        StudyTaskResult failed = results.selectById(101L);
+        assertThat(failed.getSchemaVersion()).isEqualTo(2);
+        assertThat(failed.getEvidence()).isEqualTo("[]");
+        assertThat(failed.getReport()).isNull();
+        assertThat(failed.getTrace()).contains("STUDY_WEB_UNAVAILABLE");
+
         JsonMapper json = context.getBean(JsonMapper.class);
-        assertThat(json.readTree(results.selectById(101L).getEvidence())).isEqualTo(json.readTree(snapshot));
-        assertThat(context.getBean(StudyTaskService.class)
-                        .result(101L, 2L, true)
-                        .path("nodes")
-                        .isArray())
-                .isTrue();
+        StudyTaskService service = context.getBean(StudyTaskService.class);
+        long id = 102;
+        for (String scenario : List.of("WEB", "HYBRID", "HYBRID_LOCAL", "HYBRID_UNCITED", "LOCAL")) {
+            boolean web = "WEB".equals(scenario);
+            boolean local = "LOCAL".equals(scenario);
+            fixture.set(new StudyKnowledgeToolsTests().executionFixture(scenario, baseId));
+            jdbc.update(
+                    insert,
+                    id,
+                    web ? "WEB" : local ? "LOCAL" : "HYBRID",
+                    "DYNAMIC",
+                    web ? null : baseId,
+                    web ? null : "snapshot");
+            assertThat(executor.submit(id)).isTrue();
+            awaitStatus(tasks, id, StudyTaskStatus.SUCCESS);
+            StudyTaskResult result = results.selectById(id);
+            assertThat(result.getSchemaVersion()).isEqualTo(local ? 1 : 2);
+            if (!web) assertSearchTrace(json, result, local);
+            if (local) {
+                assertThat(result.getEvidence()).isNull();
+                assertThat(service.result(id++, 2L, false).path("sources").size())
+                        .isEqualTo(1);
+                continue;
+            }
+            JsonNode evidence = json.readTree(result.getEvidence());
+            assertThat(evidence.size()).isEqualTo(web || "HYBRID_LOCAL".equals(scenario) ? 1 : 2);
+            JsonNode report = service.result(id, 2L, false);
+            assertThat(report.path("sources").size()).isEqualTo("HYBRID".equals(scenario) ? 2 : 1);
+            assertThat(service.result(id, 2L, true).path("nodes").size()).isEqualTo(5);
+            long taskId = id++;
+            assertThatThrownBy(() -> service.result(taskId, 1L, false)).isInstanceOf(BusinessException.class);
+            if (!"HYBRID_LOCAL".equals(scenario)) {
+                JsonNode page = evidence.get(web ? 0 : 1);
+                assertThat(page.path("content").asString()).isEqualTo("文".repeat(2996) + "TAIL");
+                assertThat(page.at("/web/requestedUrl").asString()).isEqualTo("https://example.org/one");
+                assertThat(page.at("/web/contentSha256").asString())
+                        .isEqualTo("79a1c54590fef36f16ca049ac22f4cc08307cd1db4dd8d40048cab9d8ed46241");
+            }
+        }
+
+        for (StudyTaskStatus stopped : List.of(StudyTaskStatus.CANCELLED, StudyTaskStatus.FAILED)) {
+            long lateId = id++;
+            StudyWorkflowService delegate = new StudyKnowledgeToolsTests().executionFixture("HYBRID", baseId);
+            StudyWorkflowService held = mock(StudyWorkflowService.class);
+            CountDownLatch ready = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            when(held.execute(any(StudyRequest.class), any(StudyChatBudget.class), any(StudyExecutionObserver.class)))
+                    .thenAnswer(call -> {
+                        var outcome = delegate.execute(call.getArgument(0), call.getArgument(1), call.getArgument(2));
+                        ready.countDown();
+                        await(release);
+                        return outcome;
+                    });
+            fixture.set(held);
+            jdbc.update(insert, lateId, "HYBRID", "DYNAMIC", baseId, "snapshot");
+            assertThat(executor.submit(lateId)).isTrue();
+            try {
+                await(ready);
+                if (stopped == StudyTaskStatus.CANCELLED) {
+                    assertThat(tasks.cancelOwned(lateId, 2L)).isEqualTo(1);
+                } else {
+                    jdbc.update(
+                            "UPDATE study_task SET started_at = now() - interval '11 minutes' WHERE id = ?", lateId);
+                    assertThat(tasks.expireTasks(600_000, 600_000, 180_000)).isEqualTo(1);
+                }
+            } finally {
+                release.countDown();
+            }
+            awaitStatus(tasks, lateId, stopped);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (results.selectById(lateId) == null && System.nanoTime() < deadline) Thread.sleep(20);
+            StudyTaskResult late = results.selectById(lateId);
+            assertThat(late).isNotNull();
+            assertThat(late.getSchemaVersion()).isEqualTo(2);
+            assertThat(late.getEvidence()).isEqualTo("[]");
+            assertThat(late.getReport()).isNull();
+            assertThat(late.getTrace()).contains("dynamicEvidenceFlow").doesNotContain("TAIL");
+            assertSearchTrace(json, late, false);
+        }
+
+        jdbc.update(insert, id, "WEB", "DYNAMIC", null, null);
+        StudyTaskResult existing = new StudyTaskResult();
+        existing.setTaskId(id);
+        existing.setSchemaVersion(2);
+        existing.setEvidence("[]");
+        existing.setTrace("{\"marker\":true}");
+        results.insert(existing);
+        fixture.set(new StudyKnowledgeToolsTests().executionFixture("WEB", baseId));
+        assertThat(executor.submit(id)).isTrue();
+        awaitStatus(tasks, id, StudyTaskStatus.FAILED);
+        assertThat(tasks.selectById(id).getErrorCode()).isEqualTo("TASK_PERSISTENCE_FAILED");
+        assertThat(results.selectById(id).getTrace()).contains("marker");
+    }
+
+    private static void assertSearchTrace(JsonMapper json, StudyTaskResult result, boolean local) {
+        JsonNode queries = json.readTree(result.getTrace()).at("/exploration/queries");
+        assertThat(queries.size()).isEqualTo(2);
+        assertThat(queries.get(0).path("query").asString()).isEqualTo("Topic");
+        JsonNode dynamic = queries.get(1);
+        assertThat(dynamic.at("/diagnostics/status").asString()).isEqualTo("SUCCESS");
+        assertThat(dynamic.at("/hits/0/evidenceId").asString()).isEqualTo("E1");
+        assertThat(dynamic.at("/hits/0/finalRank").asInt()).isEqualTo(1);
+        if (local) {
+            assertThat(dynamic.path("query").asString()).isEqualTo("RS04_TRACE_SENTINEL");
+        } else {
+            assertThat(dynamic.hasNonNull("query")).isFalse();
+            assertThat(result.getTrace()).doesNotContain("RS04_TRACE_SENTINEL");
+        }
     }
 
     private void verifyExecution(

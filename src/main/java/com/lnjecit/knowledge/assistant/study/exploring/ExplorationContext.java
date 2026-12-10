@@ -1,7 +1,9 @@
 package com.lnjecit.knowledge.assistant.study.exploring;
 
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer.ExplorationException;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -19,7 +21,7 @@ public final class ExplorationContext {
     private int executedToolCount;
 
     public ExplorationContext(long ownerUserId, Long knowledgeBaseId, PublishedVersionSnapshot snapshot) {
-        this(ownerUserId, knowledgeBaseId, snapshot, new StudyWebState());
+        this(ownerUserId, knowledgeBaseId, snapshot, StudyWebState.forTask(StudySourceMode.LOCAL, List.of()));
     }
 
     public ExplorationContext(
@@ -48,6 +50,9 @@ public final class ExplorationContext {
         this.snapshot = snapshot;
         this.collector = collector;
         this.web = Objects.requireNonNull(web);
+        if ((snapshot == null) != (web.source() == StudySourceMode.WEB)) {
+            throw new ExplorationException("EXPLORATION_SOURCE_MODE_MISMATCH");
+        }
     }
 
     public StudyWebState web() {

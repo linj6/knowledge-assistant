@@ -11,6 +11,7 @@ import com.lnjecit.knowledge.assistant.study.model.StudyOutline;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
 import com.lnjecit.knowledge.assistant.study.model.StudyReport;
 import com.lnjecit.knowledge.assistant.study.model.StudyReport.Content;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import org.springframework.stereotype.Component;
 
@@ -30,6 +31,15 @@ public class StudyReportGenerator {
 
     public GenerationResult generate(
             StudyPlan plan, ExplorationResult exploration, StudyOutline outline, StudyChatBudget budget) {
+        return generate(plan, exploration, outline, budget, StudySourceMode.LOCAL);
+    }
+
+    public GenerationResult generate(
+            StudyPlan plan,
+            ExplorationResult exploration,
+            StudyOutline outline,
+            StudyChatBudget budget,
+            StudySourceMode source) {
         Result<Content> result = model.call(
                 Stage.GENERATING,
                 PROMPT_VERSION,
@@ -40,7 +50,8 @@ public class StudyReportGenerator {
                 outline,
                 StudyCoverage.references(outline),
                 Content.class,
-                budget);
+                budget,
+                source);
         Content content = result.output();
         // 大纲中已记录的缺口必须保留，避免生成阶段静默提高覆盖状态。
         if (!content.gaps().containsAll(outline.gaps())) {

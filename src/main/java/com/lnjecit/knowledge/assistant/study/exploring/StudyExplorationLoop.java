@@ -65,7 +65,9 @@ public final class StudyExplorationLoop {
     private static final String READ = "readDocumentChunks";
     private static final Set<String> TOOLS = Set.of(SEARCH, LIST, READ);
     private static final String WEB_SEARCH = "searchWeb";
+    private static final String AUTHORIZED_SEARCH = "searchAuthorizedWeb";
     private static final String WEB_FETCH = "fetchWebPage";
+    static final String HYBRID_PROMPT_VERSION = "study-exploring-hybrid-v1";
     static final String MULTI_PROMPT_VERSION = "study-exploring-multi-v1";
     static final String PROMPT_VERSION = "study-exploring-v2";
     // 为后续调用保留状态、分页字段和少量证据编号的序列化空间。
@@ -92,6 +94,7 @@ public final class StudyExplorationLoop {
     private final Set<String> names;
     private final Duration webWait;
     private final boolean webEnabled;
+    private final StudySourceMode source;
 
     public StudyExplorationLoop(ChatModel model, StudyKnowledgeTools tools) {
         this(model, tools, System::nanoTime);
@@ -111,6 +114,7 @@ public final class StudyExplorationLoop {
         this.model = Objects.requireNonNull(model);
         this.nanoTime = nanoTime;
         this.webWait = webWait;
+        this.source = Objects.requireNonNull(source);
         webEnabled = source != StudySourceMode.LOCAL;
         List<ToolCallback> selected = new ArrayList<>();
         if (source != StudySourceMode.WEB) {
@@ -122,7 +126,11 @@ public final class StudyExplorationLoop {
         if (webEnabled) {
             if (webTools == null) throw new IllegalStateException("STUDY_WEB_UNAVAILABLE");
             Arrays.stream(ToolCallbacks.from(webTools))
-                    .filter(callback -> isWeb(callback.getToolDefinition().name()))
+                    .filter(callback -> {
+                        String name = callback.getToolDefinition().name();
+                        return WEB_FETCH.equals(name)
+                                || (source == StudySourceMode.HYBRID ? AUTHORIZED_SEARCH : WEB_SEARCH).equals(name);
+                    })
                     .forEach(selected::add);
         }
         callbacks = List.copyOf(selected);
@@ -132,7 +140,11 @@ public final class StudyExplorationLoop {
     }
 
     private static boolean isWeb(String name) {
-        return WEB_SEARCH.equals(name) || WEB_FETCH.equals(name);
+        return isWebSearch(name) || WEB_FETCH.equals(name);
+    }
+
+    private static boolean isWebSearch(String name) {
+        return WEB_SEARCH.equals(name) || AUTHORIZED_SEARCH.equals(name);
     }
 
     public record Limits(int chats, int batch, int total, int searches, int lists, int reads, Duration time) {
@@ -182,14 +194,20 @@ public final class StudyExplorationLoop {
             @JsonInclude(JsonInclude.Include.NON_NULL) List<String> submittedPartialIds,
             @JsonInclude(JsonInclude.Include.NON_NULL) WebBatch web) {}
 
-    public record WebBatch(int searchDispatches, int fetchDispatches, Integer newlyAuthorized, int authorizedTotal) {}
+    public record WebBatch(
+            int searchDispatches,
+            int fetchDispatches,
+            Integer newlyAuthorized,
+            int authorizedTotal,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Integer authorizedQueryCount) {}
 
     public record WebExecution(
             int candidatesObtained,
             int candidatesReturned,
             boolean cacheHit,
             String failureKind,
-            List<String> partialIds) {}
+            List<String> partialIds,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String authorizedQueryId) {}
 
     public record ToolExecution(
             String id,
@@ -251,6 +269,7 @@ public final class StudyExplorationLoop {
             List<QueryRetrievalResult> initialRetrievals,
             List<String> injected,
             List<String> excluded) {
+        if (context.web().source() != source) throw new ExplorationException("EXPLORATION_SOURCE_MODE_MISMATCH");
         Run run = new Run(
                 context,
                 limits,
@@ -348,7 +367,11 @@ public final class StudyExplorationLoop {
             if (input + MAX_OUTPUT > available) return run.result(Stop.BUDGET_EXHAUSTED, null);
             StudyModelCall pending = new StudyModelCall(
                     requestOptions.getModel(),
-                    webEnabled ? MULTI_PROMPT_VERSION : PROMPT_VERSION,
+                    switch (source) {
+                        case LOCAL -> PROMPT_VERSION;
+                        case WEB -> MULTI_PROMPT_VERSION;
+                        case HYBRID -> HYBRID_PROMPT_VERSION;
+                    },
                     null,
                     null,
                     0,
@@ -623,8 +646,10 @@ public final class StudyExplorationLoop {
                 toolArtifacts.add(new ToolArtifact(
                         call,
                         new ToolExecution(
-                                call == null ? null : call.id(),
-                                call == null ? null : call.name(),
+                                traceCallId(call, i),
+                                call == null || call.name() == null || (hybrid() && !names.contains(call.name()))
+                                        ? null
+                                        : call.name(),
                                 "NOT_EXECUTED",
                                 0,
                                 false,
@@ -654,7 +679,12 @@ public final class StudyExplorationLoop {
                                             context.web().searchDispatches(),
                                             context.web().fetchDispatches(),
                                             newlyAuthorized,
-                                            context.web().authorizedCount())
+                                            context.web().authorizedCount(),
+                                            context.web().source() == StudySourceMode.HYBRID
+                                                    ? context.web()
+                                                            .authorizedQueries()
+                                                            .size()
+                                                    : null)
                                     : null));
             budget.explorationTools(chats, () -> webEnabled ? modelRounds.getLast() : List.copyOf(toolArtifacts));
             toolArtifacts.clear();
@@ -727,6 +757,7 @@ public final class StudyExplorationLoop {
                     String raw = null;
                     String bounded = null;
                     String failureType = null;
+                    String authorizedId = null;
                     try {
                         if (webFailed) {
                             raw = "{\"status\":\"NOT_EXECUTED\"}";
@@ -738,9 +769,17 @@ public final class StudyExplorationLoop {
                         Key key = web ? null : key(name, args);
                         if (web ? !validWebArguments(name, args) : key == null) {
                             raw = "{\"status\":\"INVALID_ARGUMENT\"}";
+                        } else if (AUTHORIZED_SEARCH.equals(name)
+                                && context.web()
+                                                .authorizedQuery(
+                                                        args.path("queryId").asString())
+                                        == null) {
+                            raw = "{\"status\":\"UNAUTHORIZED_QUERY\"}";
                         } else if (!web && completed.contains(key)) {
                             raw = "{\"status\":\"DUPLICATE_CALL\"}";
                         } else {
+                            if (AUTHORIZED_SEARCH.equals(name))
+                                authorizedId = args.path("queryId").asString();
                             raw = delegate.call(arguments, toolContext);
                             String status = JSON.readTree(raw).path("status").asString();
                             if (web && ("FAILED".equals(status) || "TIMEOUT".equals(status))) {
@@ -751,7 +790,7 @@ public final class StudyExplorationLoop {
                         }
                         checkpoint();
                         bounded = boundResponse(raw, WEB_FETCH.equals(name));
-                        if (WEB_SEARCH.equals(name)) {
+                        if (isWebSearch(name)) {
                             JSON.readTree(bounded)
                                     .path("items")
                                     .forEach(item -> delivered.add(JSON.treeToValue(item, Candidate.class)));
@@ -768,7 +807,7 @@ public final class StudyExplorationLoop {
                         toolArtifacts.add(new ToolArtifact(
                                 call,
                                 new ToolExecution(
-                                        call.id(),
+                                        traceCallId(call, toolArtifacts.size()),
                                         name,
                                         failureType == null
                                                 ? original.path("status").asString()
@@ -802,11 +841,11 @@ public final class StudyExplorationLoop {
                                                 : failureType,
                                         web
                                                 ? new WebExecution(
-                                                        WEB_SEARCH.equals(name)
+                                                        isWebSearch(name)
                                                                 ? original.path("items")
                                                                         .size()
                                                                 : 0,
-                                                        WEB_SEARCH.equals(name)
+                                                        isWebSearch(name)
                                                                 ? returned.path("items")
                                                                         .size()
                                                                 : 0,
@@ -817,7 +856,8 @@ public final class StudyExplorationLoop {
                                                                                 .asString()),
                                                         original.path("failureKind")
                                                                 .asString(null),
-                                                        partialIds(returned))
+                                                        partialIds(returned),
+                                                        authorizedId)
                                                 : null),
                                 bounded));
                     }
@@ -825,8 +865,16 @@ public final class StudyExplorationLoop {
             };
         }
 
+        private boolean hybrid() {
+            return context.web().source() == StudySourceMode.HYBRID;
+        }
+
+        private String traceCallId(ToolCall call, int index) {
+            return hybrid() ? "call-" + (index + 1) : call == null ? null : call.id();
+        }
+
         private int dispatches(String name) {
-            if (WEB_SEARCH.equals(name)) return context.web().searchDispatches();
+            if (isWebSearch(name)) return context.web().searchDispatches();
             if (WEB_FETCH.equals(name)) return context.web().fetchDispatches();
             return 0;
         }
@@ -972,6 +1020,10 @@ public final class StudyExplorationLoop {
     }
 
     private static boolean validWebArguments(String name, JsonNode args) {
+        if (AUTHORIZED_SEARCH.equals(name)) {
+            return args.propertyNames().equals(Set.of("queryId"))
+                    && args.path("queryId").isTextual();
+        }
         if (WEB_SEARCH.equals(name)) {
             return args.propertyNames().equals(Set.of("query", "count"))
                     && args.path("query").isTextual()

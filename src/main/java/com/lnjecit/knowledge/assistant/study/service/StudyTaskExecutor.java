@@ -10,9 +10,9 @@ import com.lnjecit.knowledge.assistant.study.entity.StudyTaskResult;
 import com.lnjecit.knowledge.assistant.study.entity.StudyTaskStatus;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskMapper;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskResultMapper;
+import com.lnjecit.knowledge.assistant.study.model.Evidence;
 import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
-import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Node;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
@@ -20,7 +20,9 @@ import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,6 +45,7 @@ public class StudyTaskExecutor {
     private final StudyTaskResultMapper results;
     private final StudyWorkflowService workflow;
     private final JsonMapper json;
+    private final StudyResultProtocol protocol;
     private final TransactionTemplate writes;
     private final Duration timeLimit;
     private final Duration chatTimeout;
@@ -66,6 +69,7 @@ public class StudyTaskExecutor {
         this.results = results;
         this.workflow = workflow;
         this.json = json;
+        this.protocol = new StudyResultProtocol(json);
         this.timeLimit = timeLimit;
         this.chatTimeout = chatTimeout;
         writes = new TransactionTemplate(transactions);
@@ -132,7 +136,7 @@ public class StudyTaskExecutor {
             // 只有数据库抢占成功的工作线程才读取参数并调用模型。
             if (tasks.startPending(taskId) == 0) return;
             StudyTask task = tasks.selectById(taskId);
-            Progress execution = new Progress(taskId, task.getStartedAt().plus(timeLimit));
+            Progress execution = new Progress(taskId, task);
             progress = execution;
             StudyRequest request = new StudyRequest(
                     task.getOwnerUserId(),
@@ -141,22 +145,16 @@ public class StudyTaskExecutor {
                     task.getLearningGoal(),
                     task.getExplorationMode(),
                     task.getSourceMode());
-            // 预置的非本地任务走正常终态写入，避免进入规划或调用模型。
-            if (request.sourceMode() != StudySourceMode.LOCAL) {
-                finish(execution, StudyTaskStatus.FAILED, "STUDY_SOURCE_MODE_UNSUPPORTED", "专题学习来源模式尚未开放", null);
-                return;
+            StudyRequest.validate(request);
+            if (task.getId() == null
+                    || task.getId() != taskId
+                    || task.getSourceMode() != request.sourceMode()
+                    || task.getExplorationMode() != request.explorationMode()) {
+                throw new IllegalStateException("INVALID_STUDY_TASK");
             }
             StudyChatBudget budget = StudyChatBudget.business(
                     task.getExplorationMode() == StudyExplorationMode.DYNAMIC, chatTimeout, execution);
             StudyWorkflowResult outcome = cancellation.run(() -> workflow.execute(request, budget, execution));
-            StudyTaskResult result = new StudyTaskResult();
-            result.setTaskId(taskId);
-            result.setSchemaVersion(StudyResultProtocol.V1);
-            if (outcome.status() == StudyWorkflowResult.Status.SUCCESS
-                    || outcome.status() == StudyWorkflowResult.Status.PARTIAL) {
-                result.setReport(json.writeValueAsString(outcome.report()));
-            }
-            result.setTrace(json.writeValueAsString(StudyTaskTrace.from(outcome.trace())));
             for (Node node : outcome.trace().nodes()) {
                 progress.record(node);
                 if (node.error() != null && node.diagnostic() != null) {
@@ -172,7 +170,7 @@ public class StudyTaskExecutor {
             StudyTaskStatus status = StudyTaskStatus.valueOf(outcome.status().name());
             String error = status == StudyTaskStatus.FAILED ? progress.failureCode() : null;
             String message = error == null ? null : "TASK_TIMEOUT".equals(error) ? "专题学习执行超时" : "专题学习执行失败";
-            finish(execution, status, error, message, result);
+            finish(execution, status, error, message, outcome);
         } catch (RuntimeException failure) {
             boolean cancelled = failure instanceof CancellationException;
             if (!cancelled) {
@@ -195,23 +193,36 @@ public class StudyTaskExecutor {
     }
 
     private void finish(
-            Progress progress, StudyTaskStatus status, String error, String message, StudyTaskResult result) {
+            Progress progress, StudyTaskStatus status, String error, String message, StudyWorkflowResult outcome) {
         writes.executeWithoutResult(tx -> {
             // 同一行锁串行化取消、扫描和结果提交，结果写入失败时一并回滚终态。
             StudyTask task = tasks.lockTask(progress.taskId);
             if (task == null) return;
             StudyTaskStatus finalStatus = task.getStatus();
             if (finalStatus == StudyTaskStatus.RUNNING || finalStatus == StudyTaskStatus.CANCEL_REQUESTED) {
-                if (result != null) progress.save();
+                if (outcome != null) progress.save();
                 finalStatus = tasks.finishExecution(progress.taskId, status, error, message, progress.deadline);
             } else if (!"TASK_TIMEOUT".equals(task.getErrorCode())
                     && !(finalStatus == StudyTaskStatus.CANCELLED && task.getCancelRequestedAt() != null)) {
                 return;
             }
-            if (result == null) return;
-            if (finalStatus != StudyTaskStatus.SUCCESS && finalStatus != StudyTaskStatus.PARTIAL) {
-                result.setReport(null);
+            if (outcome == null) return;
+            // 数据库裁决终态后才决定是否保留报告及证据正文。
+            boolean delivered = finalStatus == StudyTaskStatus.SUCCESS || finalStatus == StudyTaskStatus.PARTIAL;
+            List<Evidence> evidence = delivered ? outcome.trace().exploration().evidence() : List.of();
+            if (task.getId() == null
+                    || task.getId() != progress.taskId
+                    || !Objects.equals(task.getOwnerUserId(), progress.claimed.getOwnerUserId())
+                    || task.getSourceMode() != progress.claimed.getSourceMode()
+                    || task.getExplorationMode() != progress.claimed.getExplorationMode()
+                    || !Objects.equals(task.getKnowledgeBaseId(), progress.claimed.getKnowledgeBaseId())) {
+                throw new IllegalStateException("INVALID_STUDY_TASK");
             }
+            StudyTaskResult result = protocol.encode(
+                    task,
+                    delivered ? Objects.requireNonNull(outcome.report()) : null,
+                    json.valueToTree(StudyTaskTrace.from(outcome.trace(), task.getSourceMode())),
+                    evidence);
             results.insert(result);
         });
     }
@@ -221,12 +232,14 @@ public class StudyTaskExecutor {
     private final class Progress implements StudyExecutionObserver {
         private final long taskId;
         private final Instant deadline;
+        private final StudyTask claimed;
         private final Map<Stage, NodeProgress> nodes = new EnumMap<>(Stage.class);
         private Stage stage;
 
-        private Progress(long taskId, Instant deadline) {
+        private Progress(long taskId, StudyTask claimed) {
             this.taskId = taskId;
-            this.deadline = deadline;
+            this.claimed = claimed;
+            this.deadline = claimed.getStartedAt().plus(timeLimit);
         }
 
         @Override
@@ -274,9 +287,10 @@ public class StudyTaskExecutor {
         }
 
         private String failureCode() {
-            return nodes.values().stream().anyMatch(node -> "TASK_TIMEOUT".equals(node.error()))
-                    ? "TASK_TIMEOUT"
-                    : "WORKFLOW_FAILED";
+            for (String code : List.of("TASK_TIMEOUT", "STUDY_WEB_UNAVAILABLE")) {
+                if (nodes.values().stream().anyMatch(node -> code.equals(node.error()))) return code;
+            }
+            return "WORKFLOW_FAILED";
         }
 
         private void publish() {

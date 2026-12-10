@@ -5,6 +5,7 @@ import com.lnjecit.knowledge.assistant.study.exploring.ExplorationContext;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer.ExplorationException;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyWebState;
 import com.lnjecit.knowledge.assistant.study.model.Evidence;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.web.PublicWebUrl;
 import com.lnjecit.knowledge.assistant.study.web.WebFetchService;
 import com.lnjecit.knowledge.assistant.study.web.WebFetchService.FetchResult;
@@ -31,6 +32,9 @@ public final class StudyWebTools {
         EMPTY_RESULT,
         INVALID_ARGUMENT,
         UNAUTHORIZED_URL,
+        UNAUTHORIZED_QUERY,
+        SOURCE_MODE_MISMATCH,
+        DUPLICATE_CALL,
         BUDGET_EXHAUSTED,
         TIMEOUT,
         FAILED
@@ -55,13 +59,30 @@ public final class StudyWebTools {
             ToolContext toolContext) {
         ExplorationContext context = context(toolContext);
         StudyWebState web = context.web();
+        if (web.source() != StudySourceMode.WEB) return rejected(Status.SOURCE_MODE_MISMATCH);
         int size = count(count);
         if (query == null || query.isBlank() || query.length() > 500 || size == 0) {
             return rejected(Status.INVALID_ARGUMENT);
         }
 
+        return dispatchSearch(web, query, size, null);
+    }
+
+    @Tool(description = "选择规划阶段已授权的公开网页搜索词。")
+    public Response<Candidate> searchAuthorizedWeb(
+            @ToolParam(description = "规划阶段分配的查询 ID") String queryId, ToolContext toolContext) {
+        StudyWebState web = context(toolContext).web();
+        if (web.source() != StudySourceMode.HYBRID) return rejected(Status.SOURCE_MODE_MISMATCH);
+        String query = web.authorizedQuery(queryId);
+        if (query == null) return rejected(Status.UNAUTHORIZED_QUERY);
+        if (web.selected(queryId)) return rejected(Status.DUPLICATE_CALL);
+        return dispatchSearch(web, query, 5, queryId);
+    }
+
+    private Response<Candidate> dispatchSearch(StudyWebState web, String query, int size, String queryId) {
         SearchResult result;
         if (!web.tryDispatchSearch()) return rejected(Status.BUDGET_EXHAUSTED);
+        if (queryId != null) web.recordSelection(queryId);
         try {
             result = search.search(query, size);
         } catch (RuntimeException failure) {
@@ -78,6 +99,7 @@ public final class StudyWebTools {
             @ToolParam(description = "搜索候选返回的原始 URL") String url, ToolContext toolContext) {
         ExplorationContext context = context(toolContext);
         StudyWebState web = context.web();
+        if (web.source() == StudySourceMode.LOCAL) return rejected(Status.SOURCE_MODE_MISMATCH);
         if (!PublicWebUrl.accepts(url)) return rejected(Status.INVALID_ARGUMENT);
         Candidate candidate = web.authorized(url);
         if (candidate == null) return rejected(Status.UNAUTHORIZED_URL);
@@ -87,7 +109,7 @@ public final class StudyWebTools {
         FetchResult result;
         if (!web.tryDispatchFetch()) return rejected(Status.BUDGET_EXHAUSTED);
         try {
-            result = fetch.fetch(url);
+            result = fetch.fetch(candidate.url());
         } catch (RuntimeException failure) {
             return failed(web, failure);
         }

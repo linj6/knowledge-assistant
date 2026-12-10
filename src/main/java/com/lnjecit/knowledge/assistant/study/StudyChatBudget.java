@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.study;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.PlanningResult.TokenUsage;
@@ -367,6 +368,7 @@ public final class StudyChatBudget {
                     reserved,
                     Source.UNKNOWN,
                     evidence,
+                    List.copyOf(excludedIds),
                     new Failure(causeTypes(failure), timeoutMillis));
             charges.add(charge);
             try {
@@ -414,7 +416,8 @@ public final class StudyChatBudget {
                     case UNKNOWN -> reserved;
                 };
         remaining += reserved - tokens;
-        Charge charge = new Charge(stage, sequence, completed, tokens, source, evidence, null);
+        Charge charge =
+                new Charge(stage, sequence, completed, tokens, source, evidence, List.copyOf(excludedIds), null);
         charges.add(charge);
         if (includeReplayPayload && artifacts != null) {
             Object content = exploration
@@ -501,5 +504,6 @@ public final class StudyChatBudget {
             long tokens,
             Source source,
             List<String> evidenceIds,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> excludedEvidenceIds,
             Failure failure) {}
 }

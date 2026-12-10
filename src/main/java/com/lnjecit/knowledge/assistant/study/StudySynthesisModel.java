@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.study;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
@@ -13,6 +14,7 @@ import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
 import com.lnjecit.knowledge.assistant.study.model.StudyOutline;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -95,7 +97,8 @@ public class StudySynthesisModel {
                 outline,
                 preferred,
                 outputType,
-                budget);
+                budget,
+                StudySourceMode.LOCAL);
     }
 
     public <T> Result<T> call(
@@ -108,12 +111,15 @@ public class StudySynthesisModel {
             StudyOutline outline,
             Set<String> preferred,
             Class<T> outputType,
-            StudyChatBudget budget) {
+            StudyChatBudget budget,
+            StudySourceMode source) {
         int requestBudget = budget.limit(limits.requestTokens());
         int maxOutput = limits.outputTokens();
+        boolean includesWeb = exploration.evidence().stream().anyMatch(item -> item.web() != null);
+        String system = includesWeb ? contract.replace("原始 Chunk", "原始证据正文") : contract;
         List<Evidence> selected = new ArrayList<>();
-        String user = serialize(plan, exploration, outline, selected);
-        long estimated = estimate(contract, user);
+        String user = serialize(plan, exploration, outline, selected, includesWeb);
+        long estimated = estimate(system, user);
         if (estimated + maxOutput > requestBudget) {
             budget.diagnostic(version, new StudyChatBudget.Violation("REQUEST_BUDGET_EXCEEDED", "/"));
             throw new SynthesisException("REQUEST_BUDGET_EXCEEDED");
@@ -124,8 +130,8 @@ public class StudySynthesisModel {
         ordered.sort(Comparator.comparing(evidence -> !preferred.contains(evidence.id())));
         for (Evidence evidence : ordered) {
             selected.add(evidence);
-            String candidate = serialize(plan, exploration, outline, selected);
-            long candidateTokens = estimate(contract, candidate);
+            String candidate = serialize(plan, exploration, outline, selected, includesWeb);
+            long candidateTokens = estimate(system, candidate);
             if (candidateTokens + maxOutput <= requestBudget) {
                 user = candidate;
                 estimated = candidateTokens;
@@ -157,17 +163,27 @@ public class StudySynthesisModel {
                             .temperature(TEMPERATURE)
                             .maxTokens(maxOutput)
                             .maxRetries(0)
+                            .toolCallbacks(List.of())
+                            .toolContext(null)
+                            .toolChoice("none")
                             .build()
                     : ChatOptions.builder()
                             .temperature(TEMPERATURE)
                             .maxTokens(maxOutput)
                             .build();
-            Prompt prompt = new Prompt(List.of(new SystemMessage(contract), new UserMessage(user)), options);
+            Prompt prompt = new Prompt(List.of(new SystemMessage(system), new UserMessage(user)), options);
             ModelCallCancellation.checkpoint();
             StudyModelCall pending =
                     new StudyModelCall(options.getModel(), version, null, null, 0, estimated, maxOutput);
             invocation = ModelCallCancellation.duringModelCall(() -> budget.invoke(
-                    stage, pending, evidenceIds, excludedIds, requestBudget, prompt, () -> model.call(prompt)));
+                    stage,
+                    pending,
+                    evidenceIds,
+                    excludedIds,
+                    requestBudget,
+                    prompt,
+                    () -> model.call(prompt),
+                    source == StudySourceMode.LOCAL));
         } catch (SynthesisException failure) {
             throw failure;
         } catch (CancellationException stopped) {
@@ -233,7 +249,11 @@ public class StudySynthesisModel {
     }
 
     private String serialize(
-            StudyPlan plan, ExplorationResult exploration, StudyOutline outline, List<Evidence> selected) {
+            StudyPlan plan,
+            ExplorationResult exploration,
+            StudyOutline outline,
+            List<Evidence> selected,
+            boolean includesWeb) {
         Set<String> ids = StudyCoverage.evidenceIds(selected);
         List<QueryInput> queries = exploration.queries().stream()
                 .map(query -> new QueryInput(
@@ -248,7 +268,12 @@ public class StudySynthesisModel {
                                 .toList()))
                 .toList();
         List<EvidenceInput> evidence = selected.stream()
-                .map(item -> new EvidenceInput(item.id(), item.content()))
+                .map(item -> new EvidenceInput(
+                        item.id(),
+                        item.content(),
+                        includesWeb ? item.source() : null,
+                        includesWeb ? item.local() : null,
+                        item.web()))
                 .toList();
         return mapper.writeValueAsString(new Input(
                 plan, outline, exploration.status(), queries, StudyCoverage.requiredGaps(plan, ids), evidence));
@@ -270,7 +295,13 @@ public class StudySynthesisModel {
             int retrievedHitCount,
             List<String> evidenceIds) {}
 
-    private record EvidenceInput(String id, String content) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private record EvidenceInput(
+            String id,
+            String content,
+            Evidence.Source source,
+            Evidence.LocalMetadata local,
+            Evidence.WebMetadata web) {}
 
     public record Result<T>(T output, List<Evidence> evidence, int budgetExcludedCount, StudyModelCall call) {}
 

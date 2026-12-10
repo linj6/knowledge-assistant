@@ -7,6 +7,7 @@ import com.lnjecit.knowledge.assistant.study.model.PlanningResult;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
 import com.lnjecit.knowledge.assistant.study.model.StudyOutline;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.EvidenceFlow;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Node;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Trace;
@@ -29,7 +30,7 @@ public record StudyTaskTrace(
         Outline outlining,
         ValidationResult.Status validationStatus,
         EvidenceFlow dynamicEvidenceFlow) {
-    public static StudyTaskTrace from(Trace trace) {
+    public static StudyTaskTrace from(Trace trace, StudySourceMode source) {
         ExplorationResult exploration = trace.exploration();
         OutlineResult outline = trace.outlining();
         return new StudyTaskTrace(
@@ -49,7 +50,7 @@ public record StudyTaskTrace(
                                 exploration.evidence().stream()
                                         .map(EvidenceRef::from)
                                         .toList(),
-                                exploration.queries(),
+                                queryDiagnostics(exploration.queries(), source),
                                 exploration.snapshotHash(),
                                 exploration.elapsedMillis(),
                                 exploration.status(),
@@ -65,6 +66,18 @@ public record StudyTaskTrace(
                                 outline.modelCall()),
                 trace.validationStatus(),
                 trace.dynamicEvidenceFlow());
+    }
+
+    private static List<QueryRetrievalResult> queryDiagnostics(
+            List<QueryRetrievalResult> queries, StudySourceMode source) {
+        if (source == StudySourceMode.LOCAL) return queries;
+        // 工具自由检索没有计划子主题索引，持久化时仅保留其诊断。
+        return queries.stream()
+                .map(query -> query.subtopicIndexes().isEmpty()
+                        ? new QueryRetrievalResult(
+                                null, query.subtopicIndexes(), query.hits(), query.diagnostics(), query.elapsedMillis())
+                        : query)
+                .toList();
     }
 
     public record Exploration(
@@ -92,6 +105,9 @@ public record StudyTaskTrace(
             int sourceStart,
             int sourceEnd) {
         static EvidenceRef from(Evidence evidence) {
+            if (evidence.source() == Evidence.Source.WEB) {
+                return new EvidenceRef(evidence.id(), evidence.source(), null, null, null, null, null, 0, 0);
+            }
             return new EvidenceRef(
                     evidence.id(),
                     evidence.source(),

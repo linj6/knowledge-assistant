@@ -10,6 +10,7 @@ import com.lnjecit.knowledge.assistant.study.entity.StudyTaskStatus;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskMapper;
 import com.lnjecit.knowledge.assistant.study.mapper.StudyTaskResultMapper;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.redisson.api.RLock;
@@ -59,7 +60,7 @@ public class StudyTaskService {
     public StudyTaskResponse create(StudyRequest request) {
         try {
             StudyRequest.validate(request);
-            request.sourceMode().requireExecutable();
+            if (request.sourceMode() != StudySourceMode.LOCAL) throw new IllegalArgumentException();
         } catch (IllegalArgumentException ex) {
             throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
         }

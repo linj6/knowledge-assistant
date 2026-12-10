@@ -9,6 +9,7 @@ import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.OutlineResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyOutline;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -28,6 +29,11 @@ public class StudyOutliner {
     }
 
     public OutlineResult outline(StudyPlan plan, ExplorationResult exploration, StudyChatBudget budget) {
+        return outline(plan, exploration, budget, StudySourceMode.LOCAL);
+    }
+
+    public OutlineResult outline(
+            StudyPlan plan, ExplorationResult exploration, StudyChatBudget budget, StudySourceMode source) {
         Result<StudyOutline> result = model.call(
                 Stage.OUTLINING,
                 PROMPT_VERSION,
@@ -38,7 +44,8 @@ public class StudyOutliner {
                 null,
                 Set.of(),
                 StudyOutline.class,
-                budget);
+                budget,
+                source);
         StudyChatBudget.Violation violation =
                 StudyCoverage.violation(result.output(), plan, StudyCoverage.evidenceIds(result.evidence()), "/topics");
         if (violation != null) {

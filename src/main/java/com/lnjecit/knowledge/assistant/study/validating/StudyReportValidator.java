@@ -17,7 +17,17 @@ import org.springframework.stereotype.Component;
 @Component
 public class StudyReportValidator {
     public ValidationResult validate(StudyPlan plan, ExplorationResult exploration, GenerationResult generation) {
-        return validate(plan, generation, new StudyChatBudget());
+        return validate(plan, exploration, generation, new StudyChatBudget());
+    }
+
+    public ValidationResult validate(
+            StudyPlan plan, ExplorationResult exploration, GenerationResult generation, StudyChatBudget budget) {
+        if (!exploration.evidence().containsAll(generation.injectedEvidence())
+                || StudyCoverage.evidenceIds(generation.injectedEvidence()).size()
+                        != generation.injectedEvidence().size()) {
+            return invalid(budget, new Violation("EVIDENCE_NOT_IN_TASK_SNAPSHOT", "/sources"));
+        }
+        return validate(plan, generation, budget);
     }
 
     public ValidationResult validate(StudyPlan plan, GenerationResult generation, StudyChatBudget budget) {

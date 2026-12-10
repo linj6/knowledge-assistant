@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.study.planning;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
@@ -7,10 +8,12 @@ import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Invocation;
+import com.lnjecit.knowledge.assistant.study.StudySynthesisModel;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyWebState;
 import com.lnjecit.knowledge.assistant.study.model.PlanningResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
-import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +27,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
@@ -32,6 +36,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class StudyPlanner {
     public static final String PROMPT_VERSION = "study-planning-v1";
+    private static final String HYBRID_VERSION = "study-planning-hybrid-v1";
+    private final String hybridContract = StudySynthesisModel.loadPrompt(HYBRID_VERSION);
     private static final double TEMPERATURE = 0.1;
     private static final Logger log = LoggerFactory.getLogger(StudyPlanner.class);
 
@@ -58,17 +64,30 @@ public class StudyPlanner {
     }
 
     public PlanningResult plan(StudyRequest request, StudyChatBudget budget) {
+        StudyRequest.validate(request);
+        return prepare(request, budget).planning();
+    }
+
+    /** 仅由已检查 Web 装配的内部探索入口使用。 */
+    public Prepared prepare(StudyRequest request, StudyChatBudget budget) {
         // 输入和归属校验均在获取模型之前执行，账号及知识库 ID 不发送给模型。
         StudyRequest.validate(request);
-        knowledgeBases.requireOwned(request.knowledgeBaseId(), request.ownerUserId());
+        StudySourceMode source = request.sourceMode();
+        if (source != StudySourceMode.WEB) {
+            knowledgeBases.requireOwned(request.knowledgeBaseId(), request.ownerUserId());
+        }
+        boolean hybrid = source == StudySourceMode.HYBRID;
+        String system = hybrid ? hybridContract : contract;
+        String version = hybrid ? HYBRID_VERSION : PROMPT_VERSION;
 
         long started = System.nanoTime();
         String modelName = null;
         String error = null;
+        int authorizedQueryCount = 0;
         try {
             String user = mapper.writeValueAsString(new PlanningInput(request.topic(), request.learningGoal()));
             // 完整序列化输入与预留输出共同计入本地估算预算。
-            long estimated = estimator.estimate(contract + user).estimatedTokens();
+            long estimated = estimator.estimate(system + user).estimatedTokens();
             int requestLimit = budget.limit(budget.planningLimits().requestTokens());
             int maxOutput = budget.planningLimits().outputTokens();
             if (estimated + maxOutput > requestLimit) {
@@ -90,12 +109,27 @@ public class StudyPlanner {
                             .temperature(TEMPERATURE)
                             .maxTokens(maxOutput)
                             .build();
+            if (source != StudySourceMode.LOCAL && options instanceof OpenAiChatOptions openAi) {
+                options = openAi.mutate()
+                        .toolCallbacks(List.of())
+                        .toolContext(null)
+                        .toolChoice("none")
+                        .n(1)
+                        .build();
+            }
             modelName = options.getModel();
-            Prompt prompt = new Prompt(List.of(new SystemMessage(contract), new UserMessage(user)), options);
+            Prompt prompt = new Prompt(List.of(new SystemMessage(system), new UserMessage(user)), options);
             ModelCallCancellation.checkpoint();
-            StudyModelCall pending = new StudyModelCall(modelName, PROMPT_VERSION, null, null, 0, estimated, maxOutput);
+            StudyModelCall pending = new StudyModelCall(modelName, version, null, null, 0, estimated, maxOutput);
             Invocation invocation = ModelCallCancellation.duringModelCall(() -> budget.invoke(
-                    Stage.PLANNING, pending, List.of(), List.of(), requestLimit, prompt, () -> model.call(prompt)));
+                    Stage.PLANNING,
+                    pending,
+                    List.of(),
+                    List.of(),
+                    requestLimit,
+                    prompt,
+                    () -> model.call(prompt),
+                    source == StudySourceMode.LOCAL));
             StudyModelCall call = invocation.call();
             modelName = call.modelName();
             String finish = call.finishReason();
@@ -103,11 +137,14 @@ public class StudyPlanner {
             ModelCallCancellation.checkpoint();
             if ("length".equalsIgnoreCase(finish)) throw new PlanningException("MODEL_RESPONSE_TRUNCATED");
             if (text == null || text.isBlank()) throw new PlanningException("MODEL_RESPONSE_EMPTY");
-            StudyPlan plan = parser.parse(text);
-            return new PlanningResult(plan, modelName, PROMPT_VERSION, call.usage(), finish, elapsedMillis(started));
+            StudyPlanParser.Parsed parsed = parser.parse(text, hybrid);
+            authorizedQueryCount = parsed.externalQueries().size();
+            PlanningResult planning =
+                    new PlanningResult(parsed.plan(), modelName, version, call.usage(), finish, elapsedMillis(started));
+            return new Prepared(planning, StudyWebState.forTask(source, parsed.externalQueries()));
         } catch (PlanningException failure) {
             error = failure.getMessage();
-            budget.diagnostic(PROMPT_VERSION, failure.violation);
+            budget.diagnostic(version, failure.violation);
             throw failure;
         } catch (CancellationException stopped) {
             throw stopped;
@@ -122,10 +159,11 @@ public class StudyPlanner {
                     ? FailureLog.redact(modelName)
                     : "unavailable";
             log.info(
-                    "stage=STUDY_PLANNING elapsedMillis={} model={} promptVersion={} error={}",
+                    "stage=STUDY_PLANNING elapsedMillis={} model={} promptVersion={} authorizedQueryCount={} error={}",
                     elapsedMillis(started),
                     safeModel,
-                    PROMPT_VERSION,
+                    version,
+                    authorizedQueryCount,
                     error);
         }
     }
@@ -133,6 +171,8 @@ public class StudyPlanner {
     private static long elapsedMillis(long started) {
         return (System.nanoTime() - started) / 1_000_000;
     }
+
+    public record Prepared(PlanningResult planning, @JsonIgnore StudyWebState web) {}
 
     private record PlanningInput(String topic, String learningGoal) {}
 

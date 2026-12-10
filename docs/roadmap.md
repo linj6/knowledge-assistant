@@ -56,7 +56,7 @@ flowchart LR
 | RS-01 | [多来源领域模型与数据库](archive/p5-rs-01.md) |
 | RS-02 | MCP Client 与外部服务适配 |
 | RS-03 | WEB 工具与 Agent Loop 扩展 |
-| RS-04 | 多来源 Workflow |
+| RS-04 | [多来源 Workflow 与结果持久化（已完成）](archive/p5-rs-04.md) |
 | RS-05 | 任务产品化后端 |
 | RS-06 | 前端功能扩展 |
 | RS-07 | 真实场景验收 |

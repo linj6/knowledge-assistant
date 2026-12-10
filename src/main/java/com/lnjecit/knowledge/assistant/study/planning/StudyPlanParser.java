@@ -3,10 +3,13 @@ package com.lnjecit.knowledge.assistant.study.planning;
 import com.lnjecit.knowledge.assistant.study.StudyQuery;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
 import com.lnjecit.knowledge.assistant.study.model.Subtopic;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamReadFeature;
@@ -24,14 +27,38 @@ final class StudyPlanParser {
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
 
+    record Parsed(StudyPlan plan, List<String> externalQueries) {}
+
     StudyPlan parse(String text) {
+        return parse(text, false).plan();
+    }
+
+    Parsed parse(String text, boolean hybrid) {
         JsonNode root;
         try {
             root = mapper.readTree(text);
         } catch (JacksonException invalidJson) {
             throw invalidPlan(invalidJson.getClass().getSimpleName(), "/");
         }
-        requireObject(root, 2, "/");
+        requireObject(root, hybrid ? 3 : 2, "/");
+        List<String> external = new ArrayList<>();
+        if (hybrid) {
+            JsonNode queries = root.path("externalQueries");
+            requireArray(queries, 6, "/externalQueries");
+            Set<String> keys = new HashSet<>();
+            for (JsonNode query : queries) {
+                String value = requiredText(query, "/externalQueries");
+                String key = StudyQuery.key(value);
+                if (query.asString().length() > 500
+                        || key.isEmpty()
+                        || !StandardCharsets.UTF_8.newEncoder().canEncode(value)
+                        || query.asString().codePoints().anyMatch(Character::isISOControl)
+                        || !keys.add(key)) {
+                    throw invalidPlan("INVALID_EXTERNAL_QUERY", "/externalQueries");
+                }
+                external.add(value);
+            }
+        }
         String learningObjective = requiredText(root.path("learningObjective"), "/learningObjective");
         JsonNode topics = root.path("subtopics");
         requireArray(topics, MAX_SUBTOPICS, "/subtopics");
@@ -61,7 +88,7 @@ final class StudyPlanParser {
             }
             subtopics.add(new Subtopic(title, objective, List.copyOf(unique.values())));
         }
-        return new StudyPlan(learningObjective, subtopics);
+        return new Parsed(new StudyPlan(learningObjective, subtopics), List.copyOf(external));
     }
 
     private static String requiredText(JsonNode field, String path) {

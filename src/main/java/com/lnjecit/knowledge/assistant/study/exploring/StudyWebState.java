@@ -2,13 +2,18 @@ package com.lnjecit.knowledge.assistant.study.exploring;
 
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer.ExplorationException;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.web.PublicWebUrl;
 import com.lnjecit.knowledge.assistant.study.web.WebSearchService.Candidate;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 
 /** 单个任务串行使用，候选权限在完整批次提交时生效。 */
 public final class StudyWebState {
@@ -24,6 +29,9 @@ public final class StudyWebState {
         }
     }
 
+    private final StudySourceMode source;
+    private final Map<String, String> queries;
+    private final Set<String> selected = new HashSet<>();
     private final Limits limits;
     private final Runnable deadlineCheckpoint;
     private final Map<String, Candidate> authorized = new LinkedHashMap<>();
@@ -39,8 +47,46 @@ public final class StudyWebState {
     }
 
     public StudyWebState(Limits limits, Runnable deadlineCheckpoint) {
+        this(StudySourceMode.WEB, Map.of(), limits, deadlineCheckpoint);
+    }
+
+    public static StudyWebState forTask(StudySourceMode source, List<String> externalQueries) {
+        Map<String, String> queries = new LinkedHashMap<>();
+        if (source == StudySourceMode.HYBRID) {
+            if (externalQueries.isEmpty() || externalQueries.size() > 6) {
+                throw new IllegalArgumentException("INVALID_EXTERNAL_QUERY_COUNT");
+            }
+            for (String query : externalQueries) queries.put(UUID.randomUUID().toString(), query);
+        }
+        return new StudyWebState(source, queries, Limits.defaults(), () -> {});
+    }
+
+    private StudyWebState(
+            StudySourceMode source, Map<String, String> queries, Limits limits, Runnable deadlineCheckpoint) {
+        this.source = Objects.requireNonNull(source);
+        this.queries = Collections.unmodifiableMap(new LinkedHashMap<>(queries));
         this.limits = Objects.requireNonNull(limits);
         this.deadlineCheckpoint = Objects.requireNonNull(deadlineCheckpoint);
+    }
+
+    public StudySourceMode source() {
+        return source;
+    }
+
+    Map<String, String> authorizedQueries() {
+        return queries;
+    }
+
+    public String authorizedQuery(String id) {
+        return source == StudySourceMode.HYBRID ? queries.get(id) : null;
+    }
+
+    public boolean selected(String id) {
+        return selected.contains(id);
+    }
+
+    public void recordSelection(String id) {
+        selected.add(id);
     }
 
     void bindLoop(Runnable checkpoint, Runnable beforeDispatch) {

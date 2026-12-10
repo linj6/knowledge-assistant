@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.study.model;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -44,7 +45,11 @@ public record Evidence(String id, Source source, String content, LocalMetadata l
     }
 
     public record WebMetadata(
-            String requestedUrl, String title, Instant fetchedAt, String contentSha256, Completeness completeness) {
+            String requestedUrl,
+            String title,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) Instant fetchedAt,
+            String contentSha256,
+            Completeness completeness) {
         public WebMetadata {
             URI url = parseRequestedUrl(requestedUrl);
             if (!("https".equalsIgnoreCase(url.getScheme()) || "http".equalsIgnoreCase(url.getScheme()))

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.lnjecit.knowledge.assistant.common.error.BusinessException;
@@ -34,21 +35,29 @@ import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapsh
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Charge;
 import com.lnjecit.knowledge.assistant.study.StudyExecutionObserver;
+import com.lnjecit.knowledge.assistant.study.StudySynthesisModel;
+import com.lnjecit.knowledge.assistant.study.StudyWorkflowService;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Limits;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Result;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Stop;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer.ExplorationException;
 import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyKnowledgeTools;
 import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyWebTools;
+import com.lnjecit.knowledge.assistant.study.generating.StudyReportGenerator;
 import com.lnjecit.knowledge.assistant.study.model.Evidence;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.QueryRetrievalResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
+import com.lnjecit.knowledge.assistant.study.model.StudyReport;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
 import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
+import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
+import com.lnjecit.knowledge.assistant.study.outlining.StudyOutliner;
+import com.lnjecit.knowledge.assistant.study.planning.StudyPlanner;
+import com.lnjecit.knowledge.assistant.study.validating.StudyReportValidator;
 import com.lnjecit.knowledge.assistant.study.web.WebFetchService;
 import com.lnjecit.knowledge.assistant.study.web.WebFetchService.FetchResult;
 import com.lnjecit.knowledge.assistant.study.web.WebSearchService;
@@ -91,7 +100,7 @@ import org.springframework.dao.QueryTimeoutException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-class StudyKnowledgeToolsTests {
+public class StudyKnowledgeToolsTests {
     private static final RetrievalStrategy STRATEGY = RetrievalStrategy.HYBRID_RRF;
     private static final RetrievalParameters PARAMETERS = RetrievalParameters.defaults();
     private final KnowledgeBaseService knowledgeBases = mock(KnowledgeBaseService.class);
@@ -126,7 +135,7 @@ class StudyKnowledgeToolsTests {
                         answer());
         List<StudyChatBudget.Artifact> trace = new ArrayList<>();
         ExplorationResult result = validationExplorer(true, true)
-                .exploreDynamicForValidation(
+                .exploreDynamic(
                         sourceRequest(StudySourceMode.WEB),
                         new StudyPlan("objective", List.of()),
                         StudyChatBudget.liveDynamic(trace::add));
@@ -164,50 +173,405 @@ class StudyKnowledgeToolsTests {
     }
 
     @Test
-    void hybridSharesEvidenceNumberingAndAllowsPreviouslyAuthorizedUrlInSearchBatch() {
-        AtomicLong nanos = new AtomicLong();
-        when(webSearch.search("topic", 3)).thenReturn(candidates(URL), candidates(OTHER));
+    void hybridPlansInIsolationThenDispatchesOnlyFrozenQueries() {
+        when(snapshots.read(11L)).thenReturn(snapshot);
+        stubSearch(11L, "LOCAL_SENTINEL_145");
+        when(webSearch.search("public one", 5)).thenReturn(candidates(URL));
+        when(webSearch.search("public two", 5)).thenReturn(candidates(OTHER));
         when(webFetch.fetch(URL)).thenReturn(page(URL, "web body"));
-        when(documents.publishedChunks(snapshot, 21L, 31L, 1, 3))
-                .thenReturn(new PublishedChunkPage("file.md", 1, List.of(chunk(41L, 0))));
-        when(model.call(any(Prompt.class)))
-                .thenReturn(
-                        answer(webSearch("1")),
-                        answer(
-                                webSearch("2"),
-                                tool("3", "readDocumentChunks", "{\"documentId\":\"21\",\"page\":1}"),
-                                webFetch("4", URL)),
-                        answer(webSearch("5")),
-                        answer());
-        Result result = multiLoop(StudySourceMode.HYBRID, nanos, Duration.ZERO)
-                .run(initial(), context, StudyChatBudget.dynamic(), Limits.defaults(), List.of());
-        assertThat(result.reason()).isEqualTo(Stop.MODEL_FINISHED);
-        assertThat(result.toolCallCount()).isEqualTo(5);
-        assertThat(result.visibleIds()).containsExactly("E1", "E2");
-        assertThat(context.collector().evidence())
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        List<String> ids = new ArrayList<>();
+        when(model.call(any(Prompt.class))).thenAnswer(invocation -> {
+            Prompt prompt = invocation.getArgument(0);
+            return switch (calls.getAndIncrement()) {
+                case 0 -> {
+                    assertThat(prompt.getInstructions()).hasSize(2);
+                    assertThat(prompt.getSystemMessage().getText()).contains("study-planning-hybrid-v1");
+                    assertThat(prompt.getUserMessage().getText())
+                            .isEqualTo("{\"topic\":\"topic\",\"learningGoal\":null}");
+                    yield planningAnswer("[\"public one\",\"public two\",\"public three\"]");
+                }
+                case 1 -> {
+                    assertThat(((OpenAiChatOptions) prompt.getOptions()).getToolCallbacks())
+                            .extracting(callback -> callback.getToolDefinition().name())
+                            .containsExactlyInAnyOrder(
+                                    "searchAuthorizedWeb",
+                                    "fetchWebPage",
+                                    "readDocumentChunks",
+                                    "searchKnowledge",
+                                    "listDocuments");
+                    assertThat(prompt.getUserMessage().getText()).contains("LOCAL_SENTINEL_145");
+                    json.readTree(prompt.getUserMessage().getText())
+                            .path("authorizedWebQueries")
+                            .propertyNames()
+                            .forEach(ids::add);
+                    yield answer(
+                            authorized("1", "LOCAL_SENTINEL_145"),
+                            authorized("2", "rewritten LOCAL_SENTINEL_145"),
+                            authorized("3", "sentinel summary"));
+                }
+                case 2 -> answer(
+                        authorized("4", "LOCAL_SENTINEL_145 + public one"),
+                        authorized("5", ids.get(0)),
+                        webFetch("6", URL));
+                case 3 -> answer(authorized("7", ids.get(0)), authorized("8", ids.get(1)), webFetch("9", URL));
+                case 4 -> answer(authorized("10", ids.get(2)));
+                default -> answer();
+            };
+        });
+        List<StudyChatBudget.Artifact> artifacts = new ArrayList<>();
+        ExplorationResult result = planAndExplore(
+                validationExplorer(true, true),
+                sourceRequest(StudySourceMode.HYBRID),
+                planner(),
+                StudyChatBudget.liveDynamic(artifacts::add));
+        assertThat(result.dynamic().stop()).isEqualTo(Stop.MODEL_FINISHED);
+        assertThat(result.evidence())
                 .extracting(Evidence::source)
                 .containsExactly(Evidence.Source.LOCAL_KNOWLEDGE, Evidence.Source.WEB);
-        assertThat(result.rounds().get(2).tools().getFirst().status()).isEqualTo("BUDGET_EXHAUSTED");
-        InOrder order = inOrder(webSearch, documents, webFetch);
-        order.verify(webSearch, times(2)).search("topic", 3);
-        order.verify(documents).publishedChunks(snapshot, 21L, 31L, 1, 3);
+        assertThat(result.dynamic().rounds().stream().flatMap(round -> round.tools().stream()))
+                .extracting(StudyExplorationLoop.ToolExecution::status)
+                .containsExactly(
+                        "UNAUTHORIZED_QUERY",
+                        "UNAUTHORIZED_QUERY",
+                        "UNAUTHORIZED_QUERY",
+                        "UNAUTHORIZED_QUERY",
+                        "SUCCESS",
+                        "UNAUTHORIZED_URL",
+                        "DUPLICATE_CALL",
+                        "SUCCESS",
+                        "SUCCESS",
+                        "BUDGET_EXHAUSTED");
+        assertThat(json.writeValueAsString(artifacts))
+                .doesNotContain("LOCAL_SENTINEL_145", "sentinel summary", "web body", "public one", URL)
+                .contains(ids.get(0));
+        InOrder order = inOrder(webSearch, webFetch);
+        order.verify(webSearch).search("public one", 5);
+        order.verify(webSearch).search("public two", 5);
         order.verify(webFetch).fetch(URL);
-        ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
-        verify(model, times(4)).call(prompt.capture());
-        assertThat(((OpenAiChatOptions) prompt.getValue().getOptions()).getToolCallbacks())
-                .extracting(callback -> callback.getToolDefinition().name())
-                .containsExactlyInAnyOrder(
-                        "searchWeb", "fetchWebPage", "readDocumentChunks", "searchKnowledge", "listDocuments");
+        verifyNoMoreInteractions(webSearch, webFetch);
+    }
+
+    @Test
+    void hybridRejectsFreeSearchCrossTaskIdsAndMalformedArguments() {
+        StudyWebState state = StudyWebState.forTask(StudySourceMode.HYBRID, List.of("public"));
+        ExplorationContext hybrid = new ExplorationContext(7L, 11L, snapshot, state);
+        ToolContext toolsContext = new ToolContext(Map.of(ExplorationContext.TOOL_CONTEXT_KEY, hybrid));
+        String id = state.authorizedQueries().keySet().iterator().next();
+        String foreign = StudyWebState.forTask(StudySourceMode.HYBRID, List.of("other"))
+                .authorizedQueries()
+                .keySet()
+                .iterator()
+                .next();
+        assertThat(webTools.searchWeb("local", java.math.BigDecimal.ONE, toolsContext)
+                        .status()
+                        .name())
+                .isEqualTo("SOURCE_MODE_MISMATCH");
+        assertThat(webTools.searchAuthorizedWeb(foreign, toolsContext).status().name())
+                .isEqualTo("UNAUTHORIZED_QUERY");
+        assertThat(webTools.searchAuthorizedWeb(null, toolsContext).status().name())
+                .isEqualTo("UNAUTHORIZED_QUERY");
+        assertThatThrownBy(() -> multiLoop(StudySourceMode.WEB, new AtomicLong(), Duration.ZERO)
+                        .run(initial(), hybrid, StudyChatBudget.dynamic(), Limits.defaults(), List.of()))
+                .hasMessage("EXPLORATION_SOURCE_MODE_MISMATCH");
+        for (ToolCall call : List.of(
+                webSearch("free"),
+                tool("duplicate", "searchAuthorizedWeb", "{\"queryId\":\"" + id + "\",\"queryId\":\"secret\"}"))) {
+            when(model.call(any(Prompt.class))).thenReturn(answer(call));
+            assertThat(multiLoop(StudySourceMode.HYBRID, new AtomicLong(), Duration.ZERO)
+                            .run(initial(), hybrid, StudyChatBudget.dynamic(), Limits.defaults(), List.of())
+                            .reason())
+                    .isEqualTo(Stop.INVALID_TOOL_CALL);
+        }
+        when(model.call(any(Prompt.class)))
+                .thenReturn(
+                        answer(
+                                tool("extra", "searchAuthorizedWeb", "{\"queryId\":\"" + id + "\",\"count\":5}"),
+                                tool("missing", "searchAuthorizedWeb", "{}")),
+                        answer());
+        Result result = multiLoop(StudySourceMode.HYBRID, new AtomicLong(), Duration.ZERO)
+                .run(initial(), hybrid, StudyChatBudget.dynamic(), Limits.defaults(), List.of());
+        assertThat(result.rounds().getFirst().tools())
+                .extracting(StudyExplorationLoop.ToolExecution::status)
+                .containsExactly("INVALID_ARGUMENT", "INVALID_ARGUMENT");
+        verifyNoInteractions(webSearch, webFetch);
+    }
+
+    @Test
+    void hybridRejectsInvalidPlanningBeforeExploration() {
+        for (String queries : List.of(
+                "null",
+                "[]",
+                "[1]",
+                "[\" \"]",
+                "[\"x\",\" X \"]",
+                "[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\"]",
+                "[\"" + "a".repeat(501) + "\"]",
+                "[{\"query\":\"x\",\"count\":5}]")) {
+            when(model.call(any(Prompt.class))).thenReturn(planningAnswer(queries));
+            assertThatThrownBy(() -> planAndExplore(
+                            validationExplorer(true, true),
+                            sourceRequest(StudySourceMode.HYBRID),
+                            planner(),
+                            StudyChatBudget.dynamic()))
+                    .hasMessage("INVALID_PLAN");
+        }
+        verify(model, times(8)).call(any(Prompt.class));
+        verifyNoInteractions(snapshots, retrieval, webSearch, webFetch);
+    }
+
+    @Test
+    void hybridContinuesAfterEmptySnapshotAndOrdinaryInitialFailure() {
+        when(model.call(any(Prompt.class))).thenAnswer(invocation -> {
+            Prompt prompt = invocation.getArgument(0);
+            if (prompt.getSystemMessage().getText().contains("study-planning-hybrid-v1")) {
+                return planningAnswer("[\"public\"]");
+            }
+            return answer();
+        });
+        StudyExplorer explorer = validationExplorer(true, true);
+        when(snapshots.read(11L)).thenReturn(PublishedVersionSnapshot.of(11L, List.of()));
+        assertThat(planAndExplore(explorer, sourceRequest(StudySourceMode.HYBRID), planner(), StudyChatBudget.dynamic())
+                        .status())
+                .isEqualTo(ExplorationResult.Status.EMPTY_RESULT);
+        verifyNoInteractions(retrieval);
+
+        when(snapshots.read(11L)).thenReturn(snapshot);
+        when(retrieval.searchWithSnapshot(11L, "Topic", List.of(STRATEGY), PARAMETERS, snapshot))
+                .thenThrow(new IllegalStateException("sensitive failure detail"));
+        ExplorationResult failed =
+                planAndExplore(explorer, sourceRequest(StudySourceMode.HYBRID), planner(), StudyChatBudget.dynamic());
+        assertThat(failed.status()).isEqualTo(ExplorationResult.Status.FAILED);
+        assertThat(failed.queries().getFirst().diagnostics().status()).isEqualTo(RetrievalStatus.FAILED);
+        assertThat(failed.dynamic().chatCalls()).isEqualTo(1);
+    }
+
+    @Test
+    void hybridTerminatesOnOwnershipOrSnapshotIntegrityFailure() {
+        StudyExplorer explorer = validationExplorer(true, true);
+        BusinessException denied = new BusinessException(CommonErrorCode.KNOWLEDGE_BASE_NOT_FOUND);
+        when(knowledgeBases.requireOwned(11L, 7L)).thenThrow(denied);
+        assertThatThrownBy(() -> planAndExplore(
+                        explorer, sourceRequest(StudySourceMode.HYBRID), planner(), StudyChatBudget.dynamic()))
+                .isSameAs(denied);
+        verifyNoInteractions(model, snapshots);
+        org.mockito.Mockito.reset(knowledgeBases);
+        when(snapshots.read(11L)).thenReturn(snapshot);
+        when(model.call(any(Prompt.class))).thenReturn(planningAnswer("[\"public\"]"));
+        when(retrieval.searchWithSnapshot(11L, "Topic", List.of(STRATEGY), PARAMETERS, snapshot))
+                .thenThrow(new SnapshotChangedException());
+        assertThatThrownBy(() -> planAndExplore(
+                        explorer, sourceRequest(StudySourceMode.HYBRID), planner(), StudyChatBudget.dynamic()))
+                .hasMessage("EXPLORATION_SNAPSHOT_MISMATCH");
+        verify(model).call(any(Prompt.class));
+        verifyNoInteractions(webSearch, webFetch);
+    }
+
+    @Test
+    void webPlanningAndExplorationAvoidLocalDependencies() {
+        when(model.call(any(Prompt.class)))
+                .thenReturn(
+                        new ChatResponse(
+                                List.of(
+                                        new Generation(
+                                                new AssistantMessage(
+                                                        """
+                        {"learningObjective":"objective","subtopics":[{"title":"title","objective":"goal","queries":["Topic"]}]}
+                        """)))),
+                        answer(webSearch("1")),
+                        answer());
+        when(webSearch.search("topic", 3)).thenReturn(candidates(URL));
+        List<StudyChatBudget.Artifact> artifacts = new ArrayList<>();
+        ExplorationResult result = planAndExplore(
+                validationExplorer(true, true),
+                sourceRequest(StudySourceMode.WEB),
+                planner(),
+                StudyChatBudget.liveDynamic(artifacts::add));
+        assertThat(result.status()).isEqualTo(ExplorationResult.Status.EMPTY_RESULT);
+        verify(model, times(3)).call(any(Prompt.class));
+        verify(webSearch).search("topic", 3);
+        verifyNoInteractions(knowledgeBases, snapshots, documents, retrieval);
+        assertThat(json.writeValueAsString(artifacts)).doesNotContain(URL, "learningObjective");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"WEB", "HYBRID", "HYBRID_LOCAL", "LOCAL"})
+    void runsFiveNodesWithRealExplorationAndSynthesis(String scenario) {
+        boolean webOnly = "WEB".equals(scenario);
+        boolean fetch = webOnly || "HYBRID".equals(scenario);
+        StudySourceMode source = "LOCAL".equals(scenario)
+                ? StudySourceMode.LOCAL
+                : webOnly ? StudySourceMode.WEB : StudySourceMode.HYBRID;
+        List<StudyChatBudget.Artifact> artifacts = new ArrayList<>();
+        StudyWorkflowResult result = executionFixture(scenario, 11L)
+                .execute(sourceRequest(source), StudyChatBudget.liveDynamic(artifacts::add));
+        if (source == StudySourceMode.LOCAL) {
+            for (String stage : List.of(StudyOutliner.PROMPT_VERSION, StudyReportGenerator.PROMPT_VERSION)) {
+                assertThat(artifacts.stream().filter(item -> stage.equals(item.stage())))
+                        .extracting(StudyChatBudget.Artifact::kind)
+                        .contains("request", "response");
+            }
+            assertThat(json.writeValueAsString(artifacts)).contains("RS04_TRACE_SENTINEL");
+        } else {
+            assertThat(artifacts)
+                    .isNotEmpty()
+                    .noneMatch(item -> "request".equals(item.kind()) || "response".equals(item.kind()));
+            assertThat(json.writeValueAsString(artifacts)).doesNotContain("RS04_TRACE_SENTINEL", "TAIL", URL);
+        }
+        assertThat(result.status())
+                .as("nodes %s", result.trace().nodes())
+                .isEqualTo(StudyWorkflowResult.Status.SUCCESS);
+        assertThat(result.trace().nodes()).hasSize(5).noneMatch(node -> "SKIPPED".equals(node.status()));
+        assertThat(result.report().sources())
+                .extracting(StudyReport.Source::source)
+                .containsExactlyElementsOf(
+                        webOnly
+                                ? List.of(Evidence.Source.WEB)
+                                : fetch
+                                        ? List.of(Evidence.Source.LOCAL_KNOWLEDGE, Evidence.Source.WEB)
+                                        : List.of(Evidence.Source.LOCAL_KNOWLEDGE));
+        List<String> expectedIds = fetch && !webOnly ? List.of("E1", "E2") : List.of("E1");
+        for (int node : List.of(2, 3)) {
+            var charge = result.trace().nodes().get(node).chatCalls().getFirst();
+            assertThat(charge.evidenceIds()).containsExactlyElementsOf(expectedIds);
+            assertThat(charge.excludedEvidenceIds()).isEmpty();
+        }
+        if (fetch) {
+            assertThat(result.trace().exploration().dynamic().rounds().stream()
+                            .flatMap(round -> round.submittedPartialIds().stream()))
+                    .contains(webOnly ? "E1" : "E2");
+        }
+        if (fetch) {
+            verify(webFetch).fetch(URL);
+            verify(webSearch).search(webOnly ? "topic" : "public", webOnly ? 3 : 5);
+            verifyNoMoreInteractions(webSearch, webFetch);
+        } else {
+            verifyNoInteractions(webSearch, webFetch);
+        }
+        if (webOnly) verifyNoInteractions(knowledgeBases, snapshots, documents, retrieval);
+    }
+
+    public StudyWorkflowService executionFixture(String scenario, long baseId) {
+        boolean webOnly = "WEB".equals(scenario);
+        boolean localOnly = "LOCAL".equals(scenario);
+        boolean fetch = !localOnly && !"HYBRID_LOCAL".equals(scenario);
+        if (!webOnly) {
+            PublishedVersionSnapshot executionSnapshot = PublishedVersionSnapshot.of(baseId, snapshot.documents());
+            when(snapshots.read(baseId)).thenReturn(executionSnapshot);
+            stubSearch(baseId, baseId, executionSnapshot, "RS04_TRACE_SENTINEL");
+            List<RetrievalResult> hits =
+                    retrieval.searchWithSnapshot(baseId, "Topic", List.of(STRATEGY), PARAMETERS, executionSnapshot);
+            when(retrieval.searchWithSnapshot(
+                            baseId, "RS04_TRACE_SENTINEL", List.of(STRATEGY), PARAMETERS, executionSnapshot))
+                    .thenReturn(hits);
+        }
+        String body = "文".repeat(2996) + "TAIL";
+        if (fetch) {
+            when(webSearch.search(webOnly ? "topic" : "public", webOnly ? 3 : 5))
+                    .thenReturn(candidates(URL));
+            when(webFetch.fetch(URL)).thenReturn(page(URL, body));
+        }
+        String cited = "HYBRID".equals(scenario) ? "[\"E1\",\"E2\"]" : "[\"E1\"]";
+        String topics =
+                """
+                [{"subtopicIndex":0,"coverage":"COVERED","claims":[{"text":"结论","evidenceIds":%s}]}]
+                """
+                        .formatted(cited);
+        when(model.call(any(Prompt.class))).thenAnswer(invocation -> {
+            Prompt prompt = invocation.getArgument(0);
+            String input = prompt.getUserMessage().getText();
+            var data = json.readTree(input);
+            if (data.has("topic") && !data.has("plan")) {
+                return (webOnly || localOnly)
+                        ? new ChatResponse(
+                                List.of(
+                                        new Generation(
+                                                new AssistantMessage(
+                                                        """
+                                {"learningObjective":"objective","subtopics":[{"title":"title","objective":"goal","queries":["Topic"]}]}
+                                """))))
+                        : planningAnswer("[\"public\"]");
+            }
+            if (prompt.getOptions() instanceof OpenAiChatOptions options
+                    && !options.getToolCallbacks().isEmpty()) {
+                long responses = prompt.getInstructions().stream()
+                        .filter(ToolResponseMessage.class::isInstance)
+                        .count();
+                if (!webOnly && responses == 0) {
+                    assertThat(input).contains("RS04_TRACE_SENTINEL");
+                    ToolCall localSearch = tool("local", "searchKnowledge", "{\"query\":\"RS04_TRACE_SENTINEL\"}");
+                    if (!fetch) return answer(localSearch);
+                    return answer(
+                            localSearch,
+                            authorized(
+                                    "search",
+                                    data.path("authorizedWebQueries")
+                                            .propertyNames()
+                                            .iterator()
+                                            .next()));
+                }
+                if (!fetch) return answer();
+                if (responses == 0) {
+                    return answer(webSearch("search"));
+                }
+                if (responses == 1) return answer(webFetch("fetch", URL));
+                return answer();
+            }
+            if (prompt.getOptions() instanceof OpenAiChatOptions options) {
+                assertThat(options.getToolCallbacks()).isEmpty();
+                assertThat(options.getToolChoice()).isEqualTo("none");
+            }
+            if (fetch) {
+                var item = data.path("evidence").get(webOnly ? 0 : 1);
+                assertThat(item.path("content").asString()).isEqualTo(body);
+                assertThat(item.path("web").path("requestedUrl").asString()).isEqualTo(URL);
+            }
+            String details = data.path("outline").isNull() ? "" : ",\"details\":" + topics;
+            return new ChatResponse(List.of(new Generation(new AssistantMessage(
+                    """
+                    {"overview":[],"topics":%s,"relationships":[],"learningOrder":[0],"gaps":[]%s}
+                    """
+                            .formatted(topics, details)))));
+        });
+        var synthesis = new StudySynthesisModel(
+                new StaticListableBeanFactory(Map.of("model", model)).getBeanProvider(ChatModel.class));
+        return new StudyWorkflowService(
+                planner(),
+                validationExplorer(true, true),
+                new StudyOutliner(synthesis),
+                new StudyReportGenerator(synthesis),
+                new StudyReportValidator());
+    }
+
+    public StudyWorkflowService unavailableFixture() {
+        return new StudyWorkflowService(planner(), validationExplorer(false, true), null, null, null);
+    }
+
+    private static ToolCall authorized(String id, String queryId) {
+        return tool(id, "searchAuthorizedWeb", "{\"queryId\":\"" + queryId + "\"}");
+    }
+
+    private static ChatResponse planningAnswer(String queries) {
+        String text =
+                """
+                {"learningObjective":"objective","subtopics":[{"title":"title","objective":"goal","queries":["Topic"]}],
+                "externalQueries":%s}
+                """
+                        .formatted(queries);
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
+    }
+
+    private StudyPlanner planner() {
+        return new StudyPlanner(
+                knowledgeBases, new StaticListableBeanFactory(Map.of("model", model)).getBeanProvider(ChatModel.class));
     }
 
     @Test
     void disabledOrIncompleteMcpRejectsWebAndHybrid() {
         for (StudySourceMode source : List.of(StudySourceMode.WEB, StudySourceMode.HYBRID)) {
             for (StudyExplorer explorer : List.of(validationExplorer(false, true), validationExplorer(true, false))) {
-                assertThatThrownBy(() -> explorer.exploreDynamicForValidation(
-                                sourceRequest(source),
-                                new StudyPlan("objective", List.of()),
-                                StudyChatBudget.dynamic()))
+                assertThatThrownBy(() ->
+                                planAndExplore(explorer, sourceRequest(source), planner(), StudyChatBudget.dynamic()))
                         .hasMessage("STUDY_WEB_UNAVAILABLE");
             }
         }
@@ -469,6 +833,13 @@ class StudyKnowledgeToolsTests {
                 item.path("content").asString("").codePoints().count(),
                 item.path("contentTruncated").asBoolean(false));
         return responseTokens;
+    }
+
+    private static ExplorationResult planAndExplore(
+            StudyExplorer explorer, StudyRequest request, StudyPlanner planner, StudyChatBudget budget) {
+        explorer.requireDynamic(request, budget);
+        StudyPlanner.Prepared prepared = planner.prepare(request, budget);
+        return explorer.exploreDynamicSources(request, prepared.planning().plan(), budget, prepared.web());
     }
 
     private StudyExplorer validationExplorer(boolean enabled, boolean configured) {
@@ -1178,6 +1549,15 @@ class StudyKnowledgeToolsTests {
     }
 
     private RetrievalDiagnostics stubSearch(Long returnedKb) {
+        return stubSearch(returnedKb, "body");
+    }
+
+    private RetrievalDiagnostics stubSearch(Long returnedKb, String content) {
+        return stubSearch(11L, returnedKb, snapshot, content);
+    }
+
+    private RetrievalDiagnostics stubSearch(
+            long baseId, Long returnedKb, PublishedVersionSnapshot snapshot, String content) {
         RetrievalDiagnostics diagnostics = new RetrievalDiagnostics(
                 STRATEGY,
                 STRATEGY,
@@ -1188,8 +1568,22 @@ class StudyKnowledgeToolsTests {
                 List.of(),
                 null);
         RankedChunk chunk = new RankedChunk(
-                41L, 21L, 31L, returnedKb, "body", 0, 4, "Heading", null, null, null, null, null, null, 1);
-        when(retrieval.searchWithSnapshot(11L, "Topic", List.of(STRATEGY), PARAMETERS, snapshot))
+                41L,
+                21L,
+                31L,
+                returnedKb,
+                content,
+                0,
+                content.length(),
+                "Heading",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                1);
+        when(retrieval.searchWithSnapshot(baseId, "Topic", List.of(STRATEGY), PARAMETERS, snapshot))
                 .thenReturn(List.of(new RetrievalResult(List.of(chunk), diagnostics)));
         return diagnostics;
     }

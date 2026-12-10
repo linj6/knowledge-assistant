@@ -23,6 +23,8 @@ final class StudyResultProtocol {
     static final int V1 = 1;
     static final int V2 = 2;
 
+    // API 将 Long 序列化为字符串。V2 存储协议使用精确的 JSON 整数。
+    private static final JsonMapper STORAGE_JSON = new JsonMapper();
     private final JsonMapper json;
 
     StudyResultProtocol(JsonMapper json) {
@@ -38,7 +40,7 @@ final class StudyResultProtocol {
             node.put("source", item.source().name());
             node.put("content", item.content());
             if (item.local() != null) {
-                node.set("local", json.valueToTree(item.local()));
+                node.set("local", STORAGE_JSON.valueToTree(item.local()));
             } else {
                 Evidence.WebMetadata web = item.web();
                 ObjectNode metadata = node.putObject("web");
@@ -50,6 +52,40 @@ final class StudyResultProtocol {
             }
         }
         return json.writeValueAsString(array);
+    }
+
+    StudyTaskResult encode(StudyTask task, StudyReport report, JsonNode trace, List<Evidence> evidence) {
+        if (task.getSourceMode() != StudySourceMode.LOCAL) return encodeV2(task, report, trace, evidence);
+        require(task.getId() != null, "/taskId");
+        Map<String, Evidence> byId = validateEvidence(task, evidence);
+        StudyTaskResult result = new StudyTaskResult();
+        result.setTaskId(task.getId());
+        result.setSchemaVersion(V1);
+        if (report != null) {
+            JsonNode encoded = STORAGE_JSON.valueToTree(report);
+            validateReport(encoded, byId);
+            result.setReport(json.writeValueAsString(report));
+        }
+        require(trace == null || trace.isObject(), "/trace");
+        if (trace != null) result.setTrace(json.writeValueAsString(trace));
+        return result;
+    }
+
+    /** V2 保留整个任务证据快照。 */
+    StudyTaskResult encodeV2(StudyTask task, StudyReport report, JsonNode trace, List<Evidence> evidence) {
+        require(task.getId() != null, "/taskId");
+        StudyTaskResult result = new StudyTaskResult();
+        result.setTaskId(task.getId());
+        result.setSchemaVersion(V2);
+        result.setEvidence(encodeEvidence(task, evidence));
+        if (report != null) {
+            JsonNode encoded = STORAGE_JSON.valueToTree(report);
+            validateReport(encoded, validateEvidence(task, evidence));
+            result.setReport(json.writeValueAsString(encoded));
+        }
+        require(trace == null || trace.isObject(), "/trace");
+        if (trace != null) result.setTrace(json.writeValueAsString(trace));
+        return result;
     }
 
     Parsed parse(StudyTask task, StudyTaskResult result) {
@@ -93,17 +129,7 @@ final class StudyResultProtocol {
                 return Evidence.local(id, content, localMetadata(local, path + "/local"));
             }
             String webPath = path + "/web";
-            return new Evidence(
-                    id,
-                    source,
-                    content,
-                    null,
-                    new Evidence.WebMetadata(
-                            string(web, "requestedUrl", webPath, false),
-                            string(web, "title", webPath, true),
-                            Instant.parse(string(web, "fetchedAt", webPath, false)),
-                            string(web, "contentSha256", webPath, false),
-                            Evidence.Completeness.valueOf(string(web, "completeness", webPath, false))));
+            return new Evidence(id, source, content, null, webMetadata(web, webPath));
         } catch (RuntimeException ex) {
             if (ex instanceof ProtocolException protocol) throw protocol;
             String reason = "EVIDENCE_CONTENT_HASH_MISMATCH".equals(ex.getMessage())
@@ -111,6 +137,16 @@ final class StudyResultProtocol {
                     : " (" + ex.getClass().getSimpleName() + ")";
             throw invalid(path + reason);
         }
+    }
+
+    private Evidence.WebMetadata webMetadata(JsonNode web, String path) {
+        require(web.isObject(), path);
+        return new Evidence.WebMetadata(
+                string(web, "requestedUrl", path, false),
+                string(web, "title", path, true),
+                Instant.parse(string(web, "fetchedAt", path, false)),
+                string(web, "contentSha256", path, false),
+                Evidence.Completeness.valueOf(string(web, "completeness", path, false)));
     }
 
     private Evidence.LocalMetadata localMetadata(JsonNode node, String path) {
@@ -163,11 +199,27 @@ final class StudyResultProtocol {
             String path = "/report/sources/" + index++;
             String id = string(source, "evidenceId", path, false);
             Evidence item = evidence.get(id);
-            require(references.remove(id) && item != null && item.local() != null, path + "/evidenceId");
+            require(references.remove(id) && item != null, path + "/evidenceId");
             require(item.source().name().equals(string(source, "source", path, false)), path + "/source");
             try {
-                require(item.local().equals(localMetadata(source, path)), path + "/identity");
-            } catch (IllegalArgumentException ex) {
+                if (item.web() == null) {
+                    require(
+                            absent(source.path("web")) && item.local().equals(localMetadata(source, path)),
+                            path + "/identity");
+                } else {
+                    for (String field :
+                            List.of("knowledgeBaseId", "documentId", "indexVersionId", "chunkId", "headingPath")) {
+                        require(absent(source.path(field)), path + "/" + field);
+                    }
+                    for (String field : List.of("sourceStart", "sourceEnd")) {
+                        require(
+                                absent(source.path(field)) || integer(source, field, path, true) == 0,
+                                path + "/" + field);
+                    }
+                    require(item.web().equals(webMetadata(source.path("web"), path + "/web")), path + "/identity");
+                }
+            } catch (RuntimeException ex) {
+                if (ex instanceof ProtocolException protocol) throw protocol;
                 throw invalid(path + "/identity");
             }
         }

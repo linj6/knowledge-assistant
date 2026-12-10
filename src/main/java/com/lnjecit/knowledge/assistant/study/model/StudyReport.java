@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.study.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.lnjecit.knowledge.assistant.study.StudyCoverage;
 import com.lnjecit.knowledge.assistant.study.model.StudyOutline.Claim;
 import com.lnjecit.knowledge.assistant.study.model.StudyOutline.Gap;
@@ -51,8 +52,35 @@ public record StudyReport(Content content, List<Source> sources) {
             Long chunkId,
             String headingPath,
             int sourceStart,
-            int sourceEnd) {
+            int sourceEnd,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Evidence.WebMetadata web) {
+        public Source(
+                String evidenceId,
+                Evidence.Source source,
+                Long knowledgeBaseId,
+                Long documentId,
+                Long indexVersionId,
+                Long chunkId,
+                String headingPath,
+                int sourceStart,
+                int sourceEnd) {
+            this(
+                    evidenceId,
+                    source,
+                    knowledgeBaseId,
+                    documentId,
+                    indexVersionId,
+                    chunkId,
+                    headingPath,
+                    sourceStart,
+                    sourceEnd,
+                    null);
+        }
+
         public static Source from(Evidence evidence) {
+            if (evidence.source() == Evidence.Source.WEB) {
+                return new Source(evidence.id(), evidence.source(), null, null, null, null, null, 0, 0, evidence.web());
+            }
             return new Source(
                     evidence.id(),
                     evidence.source(),
