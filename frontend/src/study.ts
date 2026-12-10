@@ -22,12 +22,20 @@ export const stages = {
     VALIDATING: '报告校验',
 };
 
+export const sourceLabels = {
+    LOCAL: '仅知识库',
+    WEB: '仅公开网页',
+    HYBRID: '知识库和公开网页',
+};
+export type SourceMode = keyof typeof sourceLabels;
+
 export type Mode = 'FIXED' | 'DYNAMIC';
 export type NodeProgress = { status: string; elapsedMillis?: string | number | null; error?: string | null };
 export type StudyTask = {
     id: string;
     knowledgeBaseId: string | null;
-    knowledgeBaseName: string;
+    knowledgeBaseName: string | null;
+    sourceMode?: SourceMode;
     topic: string;
     learningGoal: string | null;
     explorationMode: Mode;
@@ -41,7 +49,7 @@ export type StudyTask = {
 export type Claim = { text: string; evidenceIds: string[] };
 type Topic = { subtopicIndex: number; coverage: 'COVERED' | 'PARTIAL' | 'MISSING'; claims: Claim[] };
 export type StudyReport = {
-    content: {
+    content?: {
         overview: Claim[];
         topics: Topic[];
         details: Topic[];
@@ -49,5 +57,31 @@ export type StudyReport = {
         learningOrder: number[];
         gaps: { subtopicIndex: number; missingKnowledge: string }[];
     };
-    sources: { evidenceId: string }[];
+    sections?: unknown[];
+    sources?: StudySource[];
 };
+
+type WebMetadata = {
+    requestedUrl: string;
+    title: string | null;
+    fetchedAt: string;
+    contentSha256: string;
+    completeness: 'UNKNOWN' | 'TRUNCATED_BY_APPLICATION';
+};
+
+type StudySource = { evidenceId: string } & (
+    | { source?: 'LOCAL_KNOWLEDGE' }
+    | { source: 'WEB'; web: WebMetadata }
+);
+
+export type StudyEvidence =
+    | {
+          source?: 'LOCAL_KNOWLEDGE';
+          filename: string;
+          chunkId: string;
+          headingPath: string | null;
+          sourceStart: number | null;
+          sourceEnd: number | null;
+          content: string;
+      }
+    | { source: 'WEB'; evidenceId: string; content: string; web: WebMetadata };

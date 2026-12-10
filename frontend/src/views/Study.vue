@@ -2,16 +2,19 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError, errorMessage, request } from '../http';
-import { librariesPath, useRead, type Chunk, type Library } from '../management';
-import { headingLabel } from '../model';
+import { librariesPath, useRead, type Library } from '../management';
+import { dateLabel, headingLabel } from '../model';
 import {
     activeStatuses,
     isActive,
     stages,
+    sourceLabels,
     statusLabels,
     taskPath,
     type Mode,
+    type SourceMode,
     type Status,
+    type StudyEvidence,
     type StudyReport,
     type StudyTask,
 } from '../study';
@@ -25,10 +28,18 @@ const detailPath = computed(() => (selected.value ? taskPath + '/' + encodeURICo
 const keyword = ref('');
 const library = ref('');
 const status = ref<Status | ''>('');
+const source = ref<SourceMode | ''>('');
+watch(
+    source,
+    (mode) => {
+        if (mode === 'WEB') library.value = '';
+    },
+    { flush: 'sync' },
+);
 const page = ref(1);
 const pageSize = 10;
 watch(
-    [keyword, library, status],
+    [keyword, library, status, source],
     () => {
         page.value = 1;
     },
@@ -39,6 +50,7 @@ const historyPath = computed(() => {
     if (keyword.value.trim()) query.set('keyword', keyword.value.trim());
     if (library.value) query.set('knowledgeBaseId', library.value);
     if (status.value) query.set('status', status.value);
+    if (source.value) query.set('sourceMode', source.value);
     return taskPath + '?' + query;
 });
 type TaskPage = { items: StudyTask[]; total: string | number };
@@ -101,7 +113,10 @@ const trace = useRead<Trace>(
             : '',
     ),
 );
-const evidence = useRead<Chunk & { filename: string }>(
+const evidenceSource = computed(() =>
+    report.data.value?.sources?.find((item) => item.evidenceId === evidenceId.value)?.source,
+);
+const evidence = useRead<StudyEvidence>(
     computed(() =>
         evidenceId.value && report.data.value
             ? detailPath.value + '/evidence/' + encodeURIComponent(evidenceId.value)
@@ -110,9 +125,24 @@ const evidence = useRead<Chunk & { filename: string }>(
     0,
     (failure) =>
         failure instanceof ApiError && [403, 404].includes(failure.status ?? 0)
-            ? '该引用已失效。原文档、知识库或索引版本已删除或不可访问。'
+            ? evidenceSource.value === 'WEB'
+                ? '该网页快照不可用。'
+                : '该引用已失效。原文档、知识库或索引版本已删除或不可访问。'
             : errorMessage(failure),
 );
+
+const webEvidence = computed(() =>
+    evidence.data.value?.source === 'WEB' ? evidence.data.value : undefined,
+);
+const webUrl = computed(() => {
+    if (!webEvidence.value) return '';
+    try {
+        const url = new URL(webEvidence.value.web.requestedUrl);
+        return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+    } catch {
+        return '';
+    }
+});
 
 watch(
     [detailPath, refreshing],
@@ -177,7 +207,14 @@ const dialogOpen = computed({
     },
 });
 const target = ref<StudyTask>();
-const form = ref({ knowledgeBaseId: '', topic: '', learningGoal: '', explorationMode: 'FIXED' as Mode });
+const form = ref({
+    sourceMode: 'LOCAL' as SourceMode,
+    knowledgeBaseId: '',
+    topic: '',
+    learningGoal: '',
+    explorationMode: 'FIXED' as Mode,
+    webEgressConfirmed: false,
+});
 const dialogError = ref('');
 const hasLibrary = (id: string | null) => libraries.data.value?.some((item) => item.id === id);
 const modeLabels = { FIXED: '固定探索', DYNAMIC: '动态探索' };
@@ -185,22 +222,53 @@ const modeDescriptions = {
     FIXED: '按学习计划检索资料并生成报告。',
     DYNAMIC: '根据检索结果调整探索路径，可能增加模型调用次数和执行时间。',
 };
+const usesWeb = computed(() => form.value.sourceMode !== 'LOCAL');
+const needsLibrary = computed(() => form.value.sourceMode !== 'WEB');
+const topicLength = computed(() => Array.from(form.value.topic.trim()).length);
+const goalLength = computed(() => Array.from(form.value.learningGoal.trim()).length);
+const canSubmit = computed(
+    () =>
+        !active.value &&
+        topicLength.value > 0 &&
+        topicLength.value <= 200 &&
+        goalLength.value <= 1000 &&
+        (!needsLibrary.value ||
+            (!libraries.loading.value && !libraries.error.value && hasLibrary(form.value.knowledgeBaseId))) &&
+        (!usesWeb.value || form.value.webEgressConfirmed),
+);
+
+function selectSource(mode: SourceMode) {
+    form.value.sourceMode = mode;
+    form.value.webEgressConfirmed = false;
+    form.value.explorationMode = mode === 'LOCAL' ? 'FIXED' : 'DYNAMIC';
+    if (mode === 'WEB') form.value.knowledgeBaseId = '';
+    dialogError.value = '';
+}
+
+function sourceDescription(task: StudyTask) {
+    const mode = task.sourceMode ?? 'LOCAL';
+    const name = task.knowledgeBaseName;
+    return mode !== 'WEB' && name ? sourceLabels[mode] + ' · ' + name : sourceLabels[mode];
+}
+
 function openDialog(kind: NonNullable<typeof dialog.value>, item?: StudyTask) {
     target.value = item;
     form.value = {
+        sourceMode: item?.sourceMode ?? 'LOCAL',
         knowledgeBaseId: item?.knowledgeBaseId ?? '',
         topic: item?.topic ?? '',
         learningGoal: item?.learningGoal ?? '',
         explorationMode: item?.explorationMode ?? 'FIXED',
+        webEgressConfirmed: false,
     };
     dialogError.value = '';
     dialog.value = kind;
-    if (kind !== 'delete') libraries.reload();
+    if (kind !== 'delete' && needsLibrary.value) libraries.reload();
 }
 async function save() {
     const item = target.value;
     const deleting = dialog.value === 'delete';
-    if (busy.value || (deleting ? !item : !hasLibrary(form.value.knowledgeBaseId) || !form.value.topic.trim())) return;
+    if (busy.value || (deleting ? !item : !canSubmit.value)) return;
     busy.value = true;
     dialogError.value = '';
     try {
@@ -213,7 +281,10 @@ async function save() {
                 method: 'POST',
                 signal: mutation.signal,
                 body: {
-                    ...form.value,
+                    sourceMode: form.value.sourceMode,
+                    explorationMode: form.value.explorationMode,
+                    ...(needsLibrary.value ? { knowledgeBaseId: form.value.knowledgeBaseId } : {}),
+                    ...(usesWeb.value ? { webEgressConfirmed: form.value.webEgressConfirmed } : {}),
                     topic: form.value.topic.trim(),
                     learningGoal: form.value.learningGoal.trim() || null,
                 },
@@ -228,7 +299,11 @@ async function save() {
         dialog.value = undefined;
     } catch (failure) {
         if (mutation.signal.aborted) return;
-        dialogError.value = errorMessage(failure);
+        dialogError.value =
+            failure instanceof ApiError && failure.code === 50302
+                ? '联网研究暂不可用，请稍后重试，或使用仅知识库来源。' +
+                  (failure.requestId ? '（请求 ID：' + failure.requestId + '）' : '')
+                : errorMessage(failure);
         if (failure instanceof ApiError && failure.code === 40912) void findActive();
         if (failure instanceof ApiError && failure.status === 404) libraries.reload();
     } finally {
@@ -293,7 +368,16 @@ const nodeLabels: Record<string, string> = {
                 {{ activeError }} <button class="text-btn" @click="findActive">重试</button>
             </p>
             <el-input v-model="keyword" placeholder="搜索学习主题" aria-label="搜索学习主题" clearable />
-            <el-select v-model="library" placeholder="全部知识库" aria-label="筛选知识库" clearable>
+            <el-select v-model="source" placeholder="全部来源" aria-label="筛选研究来源" clearable>
+                <el-option v-for="(label, mode) in sourceLabels" :key="mode" :label="label" :value="mode" />
+            </el-select>
+            <el-select
+                v-model="library"
+                placeholder="全部知识库"
+                aria-label="筛选知识库"
+                :disabled="source === 'WEB'"
+                clearable
+            >
                 <el-option v-for="item in libraries.data.value" :key="item.id" :label="item.name" :value="item.id" />
             </el-select>
             <p v-if="libraries.error.value" class="error">
@@ -319,7 +403,7 @@ const nodeLabels: Record<string, string> = {
                     <RouterLink :to="'/study/' + item.id">
                         <span :title="item.topic">{{ item.topic }}</span>
                         <small class="muted"
-                            >{{ item.knowledgeBaseName }} ·
+                            >{{ sourceDescription(item) }} ·
                             {{ statusLabels[item.id === task?.id ? task.status : item.status] }}</small
                         >
                     </RouterLink>
@@ -350,7 +434,7 @@ const nodeLabels: Record<string, string> = {
                         <div>
                             <h1>{{ task.topic }}</h1>
                             <p class="muted">
-                                {{ task.knowledgeBaseName }} · {{ modeLabels[task.explorationMode] }} ·
+                                {{ sourceDescription(task) }} · {{ modeLabels[task.explorationMode] }} ·
                                 {{ new Date(task.createdAt).toLocaleString() }}
                             </p>
                         </div>
@@ -367,7 +451,7 @@ const nodeLabels: Record<string, string> = {
                         <template v-if="!isActive(task)">
                             <el-button @click="traceOpen = true">执行详情</el-button>
                             <el-button
-                                :disabled="busy || !hasLibrary(task.knowledgeBaseId)"
+                                :disabled="busy || (task.sourceMode !== 'WEB' && !hasLibrary(task.knowledgeBaseId))"
                                 @click="openDialog('repeat', task)"
                                 >重新学习</el-button
                             >
@@ -377,7 +461,10 @@ const nodeLabels: Record<string, string> = {
                         </template>
                     </div>
                 </header>
-                <p v-if="!isActive(task) && libraries.data.value && !hasLibrary(task.knowledgeBaseId)" class="muted">
+                <p
+                    v-if="!isActive(task) && task.sourceMode !== 'WEB' && libraries.data.value && !hasLibrary(task.knowledgeBaseId)"
+                    class="muted"
+                >
                     原知识库已删除或不可访问，无法重新学习。
                 </p>
                 <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
@@ -417,7 +504,7 @@ const nodeLabels: Record<string, string> = {
                     <button class="text-btn" @click="report.reload">重试</button>
                 </div>
                 <StudyReportView
-                    v-else-if="report.data.value?.content"
+                    v-else-if="report.data.value"
                     :report="report.data.value"
                     :titles="trace.data.value?.planning?.plan?.subtopics?.map((entry) => entry.title)"
                     @evidence="evidenceId = $event"
@@ -438,26 +525,43 @@ const nodeLabels: Record<string, string> = {
         >
             <form class="form" @submit.prevent="save">
                 <template v-if="dialog === 'create'">
-                    <label
-                        >知识库
-                        <el-select v-model="form.knowledgeBaseId" placeholder="选择知识库" aria-label="选择知识库">
-                            <el-option
-                                v-for="item in libraries.data.value"
-                                :key="item.id"
-                                :label="item.name"
-                                :value="item.id"
+                    <fieldset class="study-modes">
+                        <legend>研究来源</legend>
+                        <label v-for="(label, mode) in sourceLabels" :key="mode" class="mode-option">
+                            <input
+                                type="radio"
+                                name="study-source"
+                                :checked="form.sourceMode === mode"
+                                @change="selectSource(mode)"
                             />
-                        </el-select>
-                    </label>
-                    <p v-if="libraries.error.value" class="error">
-                        {{ libraries.error.value }}
-                        <button type="button" class="text-btn" @click="libraries.reload">重试</button>
-                    </p>
-                    <p v-else-if="libraries.loading.value" class="muted">正在加载知识库…</p>
-                    <p v-else-if="!libraries.data.value?.length" class="muted">暂无可用知识库。</p>
+                            {{ label }}
+                        </label>
+                    </fieldset>
+                    <template v-if="needsLibrary">
+                        <label
+                            >知识库
+                            <el-select v-model="form.knowledgeBaseId" placeholder="选择知识库" aria-label="选择知识库">
+                                <el-option
+                                    v-for="item in libraries.data.value"
+                                    :key="item.id"
+                                    :label="item.name"
+                                    :value="item.id"
+                                />
+                            </el-select>
+                        </label>
+                        <p v-if="libraries.error.value" class="error">
+                            {{ libraries.error.value }}
+                            <button type="button" class="text-btn" @click="libraries.reload">重试</button>
+                        </p>
+                        <p v-else-if="libraries.loading.value" class="muted">正在加载知识库…</p>
+                        <p v-else-if="!libraries.data.value?.length" class="muted">暂无可用知识库。</p>
+                    </template>
                     <label>学习主题 <el-input v-model="form.topic" required /></label>
                     <label>学习目标（选填） <el-input v-model="form.learningGoal" type="textarea" /></label>
-                    <fieldset class="study-modes">
+                    <p v-if="topicLength > 200 || goalLength > 1000" class="error" role="alert">
+                        学习主题最多 200 字，学习目标最多 1000 字。
+                    </p>
+                    <fieldset v-if="!usesWeb" class="study-modes">
                         <legend>探索模式</legend>
                         <label v-for="(label, mode) in modeLabels" :key="mode" class="mode-option">
                             <input v-model="form.explorationMode" type="radio" :value="mode" name="study-mode" />
@@ -467,19 +571,36 @@ const nodeLabels: Record<string, string> = {
                             >
                         </label>
                     </fieldset>
+                    <p v-else class="muted">联网研究使用动态探索，可能增加模型调用次数和执行时间。</p>
                 </template>
                 <template v-else-if="dialog === 'repeat'">
                     <p>使用原参数为「{{ target?.topic }}」创建新任务？</p>
-                    <p class="muted">{{ target?.knowledgeBaseName }} · {{ modeLabels[form.explorationMode] }}</p>
+                    <p class="muted">{{ target && sourceDescription(target) }} · {{ modeLabels[form.explorationMode] }}</p>
                     <p v-if="form.learningGoal">{{ form.learningGoal }}</p>
-                    <p v-if="libraries.loading.value" class="muted">正在检查原知识库…</p>
-                    <p v-else-if="libraries.error.value" class="error">
-                        {{ libraries.error.value }}
-                        <button type="button" class="text-btn" @click="libraries.reload">重试</button>
-                    </p>
-                    <p v-else-if="!hasLibrary(form.knowledgeBaseId)" class="error">原知识库已删除或不可访问。</p>
+                    <template v-if="needsLibrary">
+                        <p v-if="libraries.loading.value" class="muted">正在检查原知识库…</p>
+                        <p v-else-if="libraries.error.value" class="error">
+                            {{ libraries.error.value }}
+                            <button type="button" class="text-btn" @click="libraries.reload">重试</button>
+                        </p>
+                        <p v-else-if="!hasLibrary(form.knowledgeBaseId)" class="error">原知识库已删除或不可访问。</p>
+                    </template>
                 </template>
                 <p v-else>确定删除「{{ target?.topic }}」及其学习报告和执行详情？</p>
+                <fieldset v-if="dialog !== 'delete' && usesWeb" class="study-modes">
+                    <legend>联网搜索确认</legend>
+                    <p id="study-egress-description" class="muted">
+                        系统会根据学习主题和目标生成搜索词，并将搜索词发送给外部搜索服务。请勿在主题或目标中填写敏感信息。
+                    </p>
+                    <label class="mode-option">
+                        <input
+                            v-model="form.webEgressConfirmed"
+                            type="checkbox"
+                            aria-describedby="study-egress-description"
+                        />
+                        同意本次任务将搜索词发送给外部服务
+                    </label>
+                </fieldset>
                 <div v-if="dialog !== 'delete' && active" class="study-notice">
                     存在未结束的任务。<button type="button" class="text-btn" @click="viewActive">查看活动任务</button>
                 </div>
@@ -494,14 +615,7 @@ const nodeLabels: Record<string, string> = {
                         native-type="submit"
                         :loading="busy"
                         :type="dialog === 'delete' ? 'danger' : 'primary'"
-                        :disabled="
-                            dialog !== 'delete' &&
-                            (!!active ||
-                                libraries.loading.value ||
-                                !!libraries.error.value ||
-                                !hasLibrary(form.knowledgeBaseId) ||
-                                !form.topic.trim())
-                        "
+                        :disabled="busy || (dialog !== 'delete' && !canSubmit)"
                     >
                         {{ dialog === 'delete' ? '确认删除' : dialog === 'repeat' ? '确认重新学习' : '开始学习' }}
                     </el-button>
@@ -524,7 +638,23 @@ const nodeLabels: Record<string, string> = {
                 {{ evidence.error.value }}
                 <button class="text-btn" @click="evidence.reload">重试</button>
             </p>
-            <article v-else-if="evidence.data.value" class="surface evidence">
+            <article v-else-if="webEvidence" class="surface evidence">
+                <p class="muted">公开网页快照</p>
+                <strong>{{ webEvidence.web.title || '无标题网页' }}</strong>
+                <p class="study-goal">
+                    <a v-if="webUrl" :href="webUrl" target="_blank" rel="noopener noreferrer">
+                        {{ webEvidence.web.requestedUrl }}
+                    </a>
+                    <span v-else>{{ webEvidence.web.requestedUrl }}</span>
+                </p>
+                <p class="muted">抓取时间 {{ dateLabel(webEvidence.web.fetchedAt) }}</p>
+                <p class="muted">
+                    {{ webEvidence.web.completeness === 'TRUNCATED_BY_APPLICATION' ? '正文已截断' : '正文完整性未知' }}
+                </p>
+                <pre>{{ webEvidence.content }}</pre>
+            </article>
+            <article v-else-if="evidence.data.value && evidence.data.value.source !== 'WEB'" class="surface evidence">
+                <p class="muted">知识库证据</p>
                 <strong>{{ evidence.data.value.filename }}</strong>
                 <p class="muted">{{ headingLabel(evidence.data.value.headingPath) }}</p>
                 <p class="muted">
@@ -619,6 +749,10 @@ const nodeLabels: Record<string, string> = {
 }
 .study-progress small {
     color: var(--muted);
+}
+.evidence pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 .study-modes {
     border: 1px solid var(--line);

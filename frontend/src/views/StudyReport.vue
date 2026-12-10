@@ -1,14 +1,25 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import Markdown from '../Markdown.vue';
 import type { StudyReport } from '../study';
 
-defineProps<{ report: StudyReport; titles?: string[] }>();
+const props = defineProps<{ report: StudyReport; titles?: string[] }>();
 const emit = defineEmits<{ evidence: [id: string] }>();
+function citationLabel(id: string) {
+    const source = props.report.sources?.find((item) => item.evidenceId === id);
+    return '[' + id + '] ' + (source?.source === 'WEB' ? '网页快照' : '知识库');
+}
+
+const legacySections = computed(() =>
+    Array.isArray(props.report.sections)
+        ? props.report.sections.filter((section): section is string => typeof section === 'string' && !!section.trim())
+        : [],
+);
 const coverage = { COVERED: '已覆盖', PARTIAL: '部分覆盖', MISSING: '缺少证据' };
 </script>
 
 <template>
-    <article class="surface study-report">
+    <article v-if="report.content" class="surface study-report">
         <section
             v-for="(section, index) in [
                 { title: '专题概览', claims: report.content.overview },
@@ -24,7 +35,7 @@ const coverage = { COVERED: '已覆盖', PARTIAL: '部分覆盖', MISSING: '缺�
             <template v-for="claim in section.claims" :key="claim.text">
                 <Markdown :text="claim.text" :citation-ids="claim.evidenceIds" @citation="emit('evidence', $event)" />
                 <button v-for="id in claim.evidenceIds" :key="id" class="text-btn" @click="emit('evidence', id)">
-                    [{{ id }}]
+                    {{ citationLabel(id) }}
                 </button>
             </template>
             <div v-for="topic in section.topics" :key="topic.subtopicIndex" class="study-topic">
@@ -39,7 +50,7 @@ const coverage = { COVERED: '已覆盖', PARTIAL: '部分覆盖', MISSING: '缺�
                         @citation="emit('evidence', $event)"
                     />
                     <button v-for="id in claim.evidenceIds" :key="id" class="text-btn" @click="emit('evidence', id)">
-                        [{{ id }}]
+                        {{ citationLabel(id) }}
                     </button>
                 </template>
             </div>
@@ -60,6 +71,11 @@ const coverage = { COVERED: '已覆盖', PARTIAL: '部分覆盖', MISSING: '缺�
             </p>
         </section>
     </article>
+    <article v-else-if="legacySections.length" class="surface study-report">
+        <h2>学习报告</h2>
+        <Markdown v-for="(section, index) in legacySections" :key="index" :text="section" />
+    </article>
+    <p v-else class="surface empty">学习报告暂无内容。</p>
 </template>
 
 <style scoped>
