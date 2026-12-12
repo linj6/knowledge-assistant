@@ -1,6 +1,7 @@
 package com.lnjecit.knowledge.assistant.retrieval.vector;
 
 import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog;
 import com.lnjecit.knowledge.assistant.retrieval.embedding.QueryEmbeddingService;
 import com.lnjecit.knowledge.assistant.retrieval.embedding.QueryVector;
 import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
@@ -40,14 +41,17 @@ public class VectorRetriever {
         if (context.snapshot().documents().isEmpty()) return new Recall(List.of(), List.of(), null);
         long start = System.nanoTime();
         QueryVector vector;
+        ModelCallLog modelLog = ModelCallLog.open("EMBEDDING");
         try {
             vector = embedding.getObject().embed(context.query());
         } catch (RuntimeException failure) {
-            FailureLog.error(LoggerFactory.getLogger(getClass()), "VectorRetriever", failure);
+            FailureLog.model(LoggerFactory.getLogger(getClass()), "EMBEDDING", failure);
             return new Recall(
                     List.of(),
                     List.of(stage(RetrievalDiagnostics.Phase.EMBEDDING, start, List.of())),
                     RetrievalDiagnostics.Failure.EMBEDDING_FAILED);
+        } finally {
+            modelLog.close();
         }
         RetrievalDiagnostics.Stage embedded = stage(RetrievalDiagnostics.Phase.EMBEDDING, start, List.of());
         Recall recall = retrieve(context, vector);

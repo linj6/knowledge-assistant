@@ -197,8 +197,7 @@ class ProfileConfigurationTests {
                     .isFalse();
             assertThat(environment.getProperty("assistant.embedding.baseline-authorized", Boolean.class))
                     .isFalse();
-            assertThat(environment.getProperty("assistant.model.chat-model", ""))
-                    .isEmpty();
+            assertThat(environment.getProperty("assistant.model.chat-model")).isEqualTo("qwen-plus");
         }
         StandardEnvironment common = load(null, true);
         assertThat(common.getProperty("assistant.model.api-key")).isEmpty();
@@ -206,6 +205,78 @@ class ProfileConfigurationTests {
         // 缺少部署变量时必须报错，不能落回本地数据库。
         assertThatThrownBy(() -> prod.getProperty("spring.datasource.url"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void ideaSampleUsesOneKeyForOnlineConfiguration() throws Exception {
+        String sample = Files.readString(Path.of("config/application-local.yml.example"));
+        Files.writeString(
+                directory.resolve("application-local.yml"),
+                sample.replace("${DASHSCOPE_API_KEY:}", "sk-offline-fixture"));
+        StandardEnvironment local = load("local", true);
+        assertOnlineDefaults(local);
+        assertThat(local.getProperty("spring.ai.mcp.client.enabled", Boolean.class))
+                .isTrue();
+    }
+
+    @Test
+    void onboardingPropertiesLoadForProdWithOrWithoutAuthorization() throws Exception {
+        Path file = directory.resolve("online.properties");
+        for (boolean authorized : new boolean[] {true, false}) {
+            Files.writeString(
+                    file,
+                    """
+                    assistant.bailian.api-key=%s
+                    assistant.model.enabled=%s
+                    assistant.model.online-authorized=%s
+                    assistant.worker.enabled=%s
+                    assistant.rerank.enabled=%s
+                    spring.ai.mcp.client.enabled=%s
+                    """
+                            .formatted(
+                                    authorized ? "sk-offline-fixture" : "",
+                                    authorized,
+                                    authorized,
+                                    authorized,
+                                    authorized,
+                                    authorized));
+            StandardEnvironment prod = OnlineConfiguration.load(OnlineAuthorizationTests.environment(Map.of(
+                    "spring.config.location", "classpath:/",
+                    "spring.config.additional-location", file.toUri().toString(),
+                    "spring.profiles.active", "prod")));
+            assertThat(prod.getProperty("spring.ai.mcp.client.enabled", Boolean.class))
+                    .isEqualTo(authorized);
+            if (authorized) {
+                assertOnlineDefaults(prod);
+                String connection = "spring.ai.mcp.client.streamable-http.connections.";
+                for (String name : List.of("web-search", "web-fetch")) {
+                    assertThat(prod.getProperty(connection + name + ".url"))
+                            .isEqualTo("https://dashscope.aliyuncs.com");
+                }
+                assertThat(prod.getProperty("assistant.mcp.web-search.bailian-endpoint"))
+                        .isEqualTo("/api/v1/mcps/WebSearch/mcp");
+                assertThat(prod.getProperty("assistant.mcp.web-fetch.bailian-endpoint"))
+                        .isEqualTo("/api/v1/mcps/WebFetch/mcp");
+            } else {
+                for (String feature : List.of("model", "worker", "rerank")) {
+                    assertThat(prod.getProperty("assistant." + feature + ".enabled", Boolean.class))
+                            .isFalse();
+                }
+                assertThat(prod.getProperty("assistant.model.api-key")).isEmpty();
+            }
+        }
+    }
+
+    private void assertOnlineDefaults(StandardEnvironment environment) {
+        ModelProperties model = OnlineConfiguration.model(environment);
+        RerankProperties rerank = OnlineConfiguration.rerank(environment);
+        assertThat(model.getApiKey()).isEqualTo("sk-offline-fixture");
+        assertThat(rerank.getApiKey()).isEqualTo(model.getApiKey());
+        assertThat(model.getChatModel()).isEqualTo("qwen-plus");
+        assertThat(model.getEmbeddingModel()).isEqualTo("text-embedding-v4");
+        assertThat(model.getDimensions()).isEqualTo(1024);
+        assertThat(environment.getProperty("assistant.worker.enabled", Boolean.class))
+                .isTrue();
     }
 
     @Test

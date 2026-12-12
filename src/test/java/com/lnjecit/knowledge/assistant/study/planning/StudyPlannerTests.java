@@ -184,7 +184,7 @@ class StudyPlannerTests {
                         "sensitive", new java.net.SocketTimeoutException("sensitive timeout")));
         assertThatThrownBy(() -> planner.plan(REQUEST))
                 .hasMessage("MODEL_TIMEOUT")
-                .hasNoCause();
+                .hasRootCauseInstanceOf(java.net.SocketTimeoutException.class);
         org.mockito.Mockito.verify(model).call(any(Prompt.class));
     }
 

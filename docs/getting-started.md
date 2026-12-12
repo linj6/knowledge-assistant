@@ -22,10 +22,10 @@
 
 保留 `.env.onboarding` 以复用凭据，并与数据卷一起备份。脚本在检测到已有部署资源而配置缺失时会停止。原有 IDEA 开发环境继续使用下文的配置及项目。
 
-首次启动时，脚本会提示在线调用可能产生费用，并可能将问题与文档内容发送给阿里云百炼。输入 `YES` 确认后，按提示输入百炼 API Key。密钥输入不会回显。确认后同时启用 Chat（`qwen-plus`）、Embedding（`text-embedding-v4`，1024 维）和导入 Worker。Rerank 在一键部署中保持关闭，IDEA 开发配置仍可单独启用 `qwen3-rerank`。
+首次启动时，脚本会提示在线调用可能产生费用，并可能将问题与文档内容发送给阿里云百炼。输入 `YES` 确认后，按提示输入百炼 API Key。密钥输入不会回显。确定后启用 Chat、Embedding、导入 Worker 、Rerank 和联网研究。使用联网研究前，在百炼 MCP 广场开通 WebSearch 和 WebFetch。
 
-- 输入 `NO` 可继续启动，在线模型和 Worker 保持关闭。授权提示直接回车、密钥输入留空或按 Ctrl+C 可取消交互。
-- 后续运行 `./start.ps1` 会复用已保存的授权或关闭状态。已有模型配置不完整时，脚本会重新询问授权。
+- 输入 `NO` 可继续启动，在线模型、Worker、重排和联网研究保持关闭。授权提示直接回车、密钥输入留空或按 Ctrl+C 可取消交互。
+- 后续运行 `./start.ps1` 会复用已保存的授权或关闭状态。新版沿用已有的授权记录。旧版记录可通过 `-ConfigureModel` 更新，以启用重排和联网研究。
 - 运行 `./start.ps1 -ConfigureModel` 可启用在线模型或更换密钥。重新确认并输入有效格式的密钥后才替换已保存的配置。在该流程中拒绝或取消会保留原配置。
 - 运行 `./start.ps1 -RevokeModelAuthorization` 会停止旧应用容器、清除本地密钥，并以在线模型和 Worker 关闭的配置启动。该操作只撤销本部署的授权。若要作废密钥本身，请在阿里云百炼控制台处理。
 
@@ -65,22 +65,31 @@
 
 ## 应用配置与启动
 
-将 [配置样例](../config/application-local.yml.example) 复制到 `config/application-local.yml`。已有文件时按需补齐。该路径已被 Git 忽略。Compose 的 `.env` 不会自动进入 Spring Boot 进程。将数据库密码填入外部配置，使其与初始化凭据一致，并通过启动进程的环境变量提供 `KA_INFRA_MINIO_USER`、`KA_INFRA_MINIO_PASSWORD`，或在外部 YAML 设置 `assistant.minio.access-key` 和 `assistant.minio.secret-key`。
+从仓库根目录启动并启用 `local` Profile 时，Spring Boot 读取 Git 忽略的 `config/application-local.yml`，用其中的配置覆盖内置默认值。首次配置可将 [配置样例](../config/application-local.yml.example) 复制到这个路径。已有文件请保留，按需合并到现有的 `spring` 和 `assistant` 节点，同一级配置键只保留一份。
 
-| 配置 | 本地使用方式 |
+### 基础启动
+
+在个人 YAML 中填写 PostgreSQL 密码及 MinIO 访问密钥和秘密密钥，分别对应 Compose `.env` 中的 `KA_INFRA_PG_PASSWORD`、`KA_INFRA_MINIO_USER` 和 `KA_INFRA_MINIO_PASSWORD`。也可保留样例中的变量引用，将这些变量设在启动应用的终端或 IDEA Run Configuration 中。Compose 的 `.env` 只供 Compose 读取，Spring Boot 进程需要单独获得这些值。
+
+| 配置 | 继承的本地默认值 |
 | --- | --- |
-| PostgreSQL | local Profile 默认连接 `jdbc:postgresql://localhost:5432/ka`，用户为 `ka`，Flyway 启动时迁移 |
-| Redis | 默认连接 `localhost:6379`，用于登录会话 |
-| Elasticsearch | local Profile 默认启用，端点为 `http://localhost:9200` |
-| 导入 Worker | 默认关闭。数据库、MinIO、ES 和 Embedding 就绪后设置 `assistant.worker.enabled=true`，本地使用单应用实例 |
-| Chat / Embedding | 获得真实调用及费用授权后，再设置 `assistant.model.enabled=true`、`online-authorized=true`，填写真实 API Key，并核对端点、模型 ID 和维度。local 内置配置使用 DashScope 兼容端点、`qwen-plus`、`text-embedding-v4`、1024 维 |
-| Rerank | 单独授权后才打开 `assistant.rerank.enabled` 和 `online-authorized`，核对端点、`qwen3-rerank` 和独立 API Key 配置 |
+| PostgreSQL | `jdbc:postgresql://localhost:5432/ka`，用户 `ka`，Flyway 启动时迁移 |
+| Redis | `localhost:6379`，用于登录会话 |
+| Elasticsearch | 已启用，端点为 `http://localhost:9200` |
+| MinIO | `http://localhost:9000`，Bucket 为 `knowledge-assistant` |
+| 应用 | 端口 `8080`，导入 Worker 和在线模型关闭 |
 
-仓库默认关闭 Chat、Embedding 和 Rerank，选择 local Profile 后仍然关闭。每组客户端只有在对应的 `enabled` 和 `online-authorized` 同时为 `true` 时才会初始化。
+仅基础启动时，将 `assistant.model.online-authorized` 设为 `false`。使用默认在线配置前，确认允许向百炼发送数据并承担费用，然后在百炼控制台的 API Key 页面创建 Key，只在 `assistant.bailian.api-key` 填写一次，并保留样例中的授权设置。Chat、Embedding、导入 Worker、Rerank 和联网研究随授权启用。默认使用 `qwen-plus`、`text-embedding-v4`（1024 维）和 `qwen3-rerank`。已有个人配置中的组件级 Key、开关和地址优先，若要继承新默认值，请删除这些旧覆盖。
 
-确认允许向供应商发送数据并承担调用费用后，在 Git 忽略的 `config/application-local.yml` 中为需要使用的组填写 API Key，并将该组的两个开关都设为 `true`。从仓库根目录启动并选择 local Profile 时，Spring Boot 会读取这份个人覆盖配置，后续启动可沿用。模型启用后，问答、向量检索及文档导入等操作可能向供应商发送数据并产生费用；混合重排使用独立的 Rerank 配置。密钥仅保存在个人配置或启动进程的环境变量中。[local 默认配置](../src/main/resources/application-local.yml)
+在线测试仍需单独满足对应授权条件，Embedding 基线测试还需设置 `assistant.embedding.baseline-authorized: true`。
 
-在线测试也要求对应的两个开关均为 `true`，Embedding 基线测试还要求 `assistant.embedding.baseline-authorized=true`。仅选择 local Profile 不会授权在线测试。[Maven profile](../pom.xml) 和 [授权测试](../src/test/java/com/lnjecit/knowledge/assistant/OnlineAuthorizationTests.java)
+### 联网研究
+
+使用联网研究前，在百炼 MCP 广场开通 WebSearch 和 WebFetch。默认使用 `dashscope.aliyuncs.com` 的公共 Streamable HTTP 端点，并复用百炼 Key。如果控制台为你的账号或地域提供其他地址，使用下方自定义配置。[百炼 MCP 文档](https://help.aliyun.com/zh/model-studio/mcp-introduction/)
+
+使用自定义服务时，可在 `spring.ai.mcp.client.streamable-http.connections.web-search` 和 `web-fetch` 下分别填写 `url`（协议和主机，可带端口）与 `endpoint`（例如 `/mcp`），并在 `assistant.mcp.web-search.token` 和 `assistant.mcp.web-fetch.token` 下分别填写服务商提供的 Bearer Token。
+
+### 启动应用
 
 ```powershell
 mvn spring-boot:run "-Dspring-boot.run.profiles=local"
@@ -118,7 +127,7 @@ docker build -t knowledge-assistant:local .
 
 ### 真实模型人工验收
 
-使用一键部署时运行 `.\start.ps1 -ConfigureModel`，确认费用及数据发送后输入 `YES`，再隐藏输入阿里云百炼 API Key。脚本保存授权并启用 Chat、Embedding 和导入 Worker。使用 JAR 时通过上文的 Git 忽略配置设置 `assistant.model.api-key`、`assistant.model.enabled=true`、`assistant.model.online-authorized=true` 和 `assistant.worker.enabled=true`，核对模型名称、端点及 1024 维后用 local Profile 启动。随后按下文注册、建库、导入并等待发布，再验证检索和带引用问答。完成后，一键部署可运行 `.\start.ps1 -RevokeModelAuthorization`，JAR 部署可关闭个人配置中的模型授权及 Worker 后重启。
+使用一键部署时运行 `.\start.ps1 -ConfigureModel`，确认费用及数据发送后输入 `YES`，再隐藏输入阿里云百炼 API Key。脚本保存授权并启用 Chat、Embedding、导入 Worker 和重排。使用 JAR 时通过上文的 Git 忽略配置设置 `assistant.bailian.api-key` 和 `assistant.model.online-authorized=true`，核对模型名称、端点及 1024 维后用 local Profile 启动。随后按下文注册、建库、导入并等待发布，再验证检索和带引用问答。完成后，一键部署可运行 `.\start.ps1 -RevokeModelAuthorization`，JAR 部署可关闭个人配置中的模型授权及 Worker 后重启。
 
 ## 首次使用与排查
 

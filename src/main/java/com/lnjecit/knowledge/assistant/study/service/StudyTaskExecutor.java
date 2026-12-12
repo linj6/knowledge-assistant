@@ -1,6 +1,8 @@
 package com.lnjecit.knowledge.assistant.study.service;
 
+import com.lnjecit.knowledge.assistant.common.RequestIdContext;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog.TaskContext;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
 import com.lnjecit.knowledge.assistant.study.StudyExecutionObserver;
 import com.lnjecit.knowledge.assistant.study.StudyWorkflowService;
@@ -108,17 +110,22 @@ public class StudyTaskExecutor {
 
     private final class Work implements Runnable {
         private final long id;
+        private final TaskContext logContext;
         private final ModelCallCancellation cancellation = new ModelCallCancellation();
         private volatile boolean cancelled;
 
         private Work(long id) {
             this.id = id;
+            this.logContext = new TaskContext(Long.toString(id), RequestIdContext.current());
         }
 
         @Override
         public void run() {
             try {
-                execute(id, cancellation);
+                logContext.run(() -> {
+                    execute(id, cancellation);
+                    return null;
+                });
             } finally {
                 local.remove(id, this);
             }
@@ -153,7 +160,7 @@ public class StudyTaskExecutor {
                 throw new IllegalStateException("INVALID_STUDY_TASK");
             }
             StudyChatBudget budget = StudyChatBudget.business(
-                    task.getExplorationMode() == StudyExplorationMode.DYNAMIC, chatTimeout, execution);
+                    task.getExplorationMode() == StudyExplorationMode.DYNAMIC, chatTimeout, execution, taskId);
             StudyWorkflowResult outcome = cancellation.run(() -> workflow.execute(request, budget, execution));
             for (Node node : outcome.trace().nodes()) {
                 progress.record(node);

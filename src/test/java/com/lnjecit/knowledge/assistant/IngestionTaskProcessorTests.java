@@ -101,12 +101,12 @@ class IngestionTaskProcessorTests {
             TaskService service = mock(TaskService.class);
             new TaskWorker(service, processor).execute(claim);
             java.util.List<ch.qos.logback.classic.spi.ILoggingEvent> stacks = events.list.stream()
-                    .filter(e -> e.getThrowableProxy() != null)
+                    .filter(e -> e.getFormattedMessage().startsWith("event=FAILURE"))
                     .toList();
             org.assertj.core.api.Assertions.assertThat(stacks).hasSize(1);
             org.assertj.core.api.Assertions.assertThat(LoggingBoundaryTests.render(stacks.getFirst()))
-                    .contains("taskId=1", "synthetic " + stage + " failed", "SQLException", "sqlState=08006")
-                    .doesNotContain("fixture-stage-password");
+                    .contains("taskId=1", "Caused by: java.sql.SQLException", "sqlState=08006")
+                    .doesNotContain("fixture-stage-password", "synthetic " + stage + " failed");
             verify(service).fail(claim, TaskExecutionException.Code.EXECUTION_FAILED);
         } finally {
             logger.detachAppender(events);

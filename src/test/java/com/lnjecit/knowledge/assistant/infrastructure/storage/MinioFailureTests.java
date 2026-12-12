@@ -36,12 +36,10 @@ class MinioFailureTests {
             new com.lnjecit.knowledge.assistant.infrastructure.web.ApiExceptionHandler()
                     .unexpected((Exception) failure);
             org.assertj.core.api.Assertions.assertThat(events.list).hasSize(1);
-            String output = com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog.redact(
-                    ch.qos.logback.classic.spi.ThrowableProxyUtil.asString(
-                            events.list.getFirst().getThrowableProxy()));
+            String output = events.list.getFirst().getFormattedMessage();
             org.assertj.core.api.Assertions.assertThat(output)
-                    .contains("Object upload failed", "synthetic upload failure", "IOException")
-                    .doesNotContain("fixture-upload-password");
+                    .contains("event=FAILURE", "Caused by: java.io.IOException")
+                    .doesNotContain("fixture-upload-password", "Object upload failed", "synthetic upload failure");
         } finally {
             logger.detachAppender(events);
             events.stop();

@@ -5,6 +5,7 @@ import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
 import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Invocation;
@@ -84,6 +85,7 @@ public class StudyPlanner {
         String modelName = null;
         String error = null;
         int authorizedQueryCount = 0;
+        ModelCallLog modelLog = budget.logScope("STUDY_PLANNING");
         try {
             String user = mapper.writeValueAsString(new PlanningInput(request.topic(), request.learningGoal()));
             // 完整序列化输入与预留输出共同计入本地估算预算。
@@ -104,18 +106,17 @@ public class StudyPlanner {
                             .temperature(TEMPERATURE)
                             .maxTokens(maxOutput)
                             .maxRetries(0)
+                            // 规划不调用工具，省略 tools 和 tool_choice，避免供应商拒绝无工具请求。
+                            .toolCallbacks(List.of())
+                            .toolContext(null)
+                            .toolChoice(null)
                             .build()
                     : ChatOptions.builder()
                             .temperature(TEMPERATURE)
                             .maxTokens(maxOutput)
                             .build();
             if (source != StudySourceMode.LOCAL && options instanceof OpenAiChatOptions openAi) {
-                options = openAi.mutate()
-                        .toolCallbacks(List.of())
-                        .toolContext(null)
-                        .toolChoice("none")
-                        .n(1)
-                        .build();
+                options = openAi.mutate().n(1).build();
             }
             modelName = options.getModel();
             Prompt prompt = new Prompt(List.of(new SystemMessage(system), new UserMessage(user)), options);
@@ -152,9 +153,10 @@ public class StudyPlanner {
             budget.checkpoint();
             error = "MODEL_" + ModelFailures.classify(failure).name();
             ModelCallCancellation.checkpoint();
-            // 供应商异常可能包含请求内容或凭据，只传播安全分类。
-            throw new PlanningException(error);
+            budget.logModelFailure(log, "STUDY_PLANNING", failure);
+            throw (PlanningException) new PlanningException(error).initCause(failure);
         } finally {
+            modelLog.close();
             String safeModel = modelName != null && modelName.matches("[a-zA-Z0-9._:/-]{1,120}")
                     ? FailureLog.redact(modelName)
                     : "unavailable";

@@ -380,15 +380,19 @@ class McpSpikeOfflineTests {
     @Test
     void researchMcpRejectsMissingAddressAndToken() throws Exception {
         researchContext()
-                .withPropertyValues("spring.ai.mcp.client.enabled=true")
-                .run(context -> assertThat(context.getStartupFailure())
-                        .hasRootCauseMessage("MCP 连接需要有效的 HTTP(S) 地址及端点 [web-search]"));
+                .withPropertyValues(
+                        "spring.ai.mcp.client.enabled=true",
+                        "spring.ai.mcp.client.streamable-http.connections.web-search.url=")
+                .run(
+                        context -> assertThat(context.getStartupFailure())
+                                .hasRootCauseMessage(
+                                        "MCP 需要有效的 spring.ai.mcp.client.streamable-http.connections.web-search.url 和对应的 endpoint"));
         try (Stub search = new Stub("legacy");
                 Stub fetch = new Stub("legacy")) {
             researchContext(search, fetch)
                     .withPropertyValues("KA_MCP_WEB_FETCH_TOKEN=")
                     .run(context -> assertThat(context.getStartupFailure())
-                            .hasRootCauseMessage("MCP 连接需要有效的 Bearer 凭据 [web-fetch]"));
+                            .hasRootCauseMessage("MCP 需要有效的 assistant.mcp.web-fetch.token"));
             assertThat(search.methods).isEmpty();
             assertThat(fetch.methods).isEmpty();
         }
@@ -401,8 +405,10 @@ class McpSpikeOfflineTests {
             researchContext(search, fetch)
                     .withPropertyValues(
                             "spring.ai.mcp.client.streamable-http.connections.web-search.url=http://127.0.0.1:65536")
-                    .run(context -> assertThat(context.getStartupFailure())
-                            .hasRootCauseMessage("MCP 连接需要有效的 HTTP(S) 地址及端点 [web-search]"));
+                    .run(
+                            context -> assertThat(context.getStartupFailure())
+                                    .hasRootCauseMessage(
+                                            "MCP 需要有效的 spring.ai.mcp.client.streamable-http.connections.web-search.url 和对应的 endpoint"));
             assertThat(search.methods).isEmpty();
             assertThat(fetch.methods).isEmpty();
         }

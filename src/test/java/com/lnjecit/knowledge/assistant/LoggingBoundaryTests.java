@@ -121,18 +121,16 @@ class LoggingBoundaryTests {
         try {
             new TaskScheduler(tasks, processors, new WorkerProperties()).scan();
             assertThat(events.list.stream()
-                            .filter(e -> e.getThrowableProxy() != null)
+                            .filter(e -> e.getFormattedMessage().startsWith("event=FAILURE"))
                             .toList())
                     .hasSize(1);
             ILoggingEvent event = events.list.stream()
-                    .filter(e -> e.getThrowableProxy() != null)
+                    .filter(e -> e.getFormattedMessage().startsWith("event=FAILURE"))
                     .findFirst()
                     .orElseThrow();
-            assertThat(((ThrowableProxy) event.getThrowableProxy()).getThrowable())
-                    .isSameAs(failure);
             assertThat(render(event))
-                    .contains("recovery failed", "SQLException", "connection rejected")
-                    .doesNotContain("fixture-db");
+                    .contains("IllegalStateException", "SQLException", "sqlState=08006")
+                    .doesNotContain("fixture-db", "recovery failed", "connection rejected");
             verify(tasks, never()).claimNext(anyString());
         } finally {
             logger.detachAppender(events);
@@ -156,11 +154,12 @@ class LoggingBoundaryTests {
                     })
                     .execute(claim);
             assertThat(events.list.stream()
-                            .filter(e -> e.getThrowableProxy() != null)
+                            .filter(e -> e.getFormattedMessage().startsWith("event=FAILURE"))
                             .toList())
                     .hasSize(1);
             assertThat(render(events.list.getFirst()))
-                    .contains("taskId=1", "errorCode=EXECUTION_FAILED", "vector write failed", "SQLException");
+                    .contains("taskId=1", "errorCode=EXECUTION_FAILED", "SQLException")
+                    .doesNotContain("vector write failed", "constraint rejected");
             verify(tasks).fail(claim, TaskExecutionException.Code.EXECUTION_FAILED);
             assertThat(new ApiExceptionHandler()
                             .unexpected(original)

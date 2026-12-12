@@ -4,6 +4,8 @@ import com.lnjecit.knowledge.assistant.conversation.dto.HistoryTurn;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog;
 import com.lnjecit.knowledge.assistant.rag.RagService;
 import com.lnjecit.knowledge.assistant.rag.trace.RagTrace;
 import com.lnjecit.knowledge.assistant.rag.trace.RagTraceCapture;
@@ -11,6 +13,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -85,6 +88,7 @@ public class QueryRewriter {
         Prompt request = new Prompt(List.of(new SystemMessage(contract), new UserMessage(user)), options);
 
         ChatResponse response;
+        ModelCallLog modelLog = ModelCallLog.open("RAG_REWRITE");
         try {
             response = ModelCallCancellation.duringModelCall(() -> trace == null
                     ? model.call(request)
@@ -106,7 +110,10 @@ public class QueryRewriter {
             ModelCallCancellation.checkpoint();
             if (failure instanceof CancellationException || ModelFailures.classify(failure) == ModelFailures.Kind.OTHER)
                 throw failure;
+            FailureLog.model(LoggerFactory.getLogger(QueryRewriter.class), "RAG_REWRITE", failure);
             return fallback;
+        } finally {
+            modelLog.close();
         }
         ModelCallCancellation.checkpoint();
 

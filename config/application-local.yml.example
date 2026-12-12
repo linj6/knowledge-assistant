@@ -1,16 +1,17 @@
-# 复制到同目录 application-local.yml；已有文件请手工补齐，不要覆盖。
-# 模型 ID、Endpoint、维度继承 classpath local 默认值。
+# 复制为 config/application-local.yml，从仓库根目录启用 local Profile。
+# 已有个人配置时按节点合并，同一级配置键只保留一份。
 spring:
   datasource:
-    password: "<LOCAL_POSTGRES_PASSWORD>"
+    # Docker Compose 初次配置时填写 .env 的 KA_INFRA_PG_PASSWORD，或在 IDEA 环境中设置同名变量。
+    password: "${KA_INFRA_PG_PASSWORD:}"
 assistant:
+  minio:
+    # 导入文件时需要，与 Compose .env 中对应的 MinIO 用户和密码一致。
+    access-key: "${KA_INFRA_MINIO_USER:}"
+    secret-key: "${KA_INFRA_MINIO_PASSWORD:}"
+  bailian:
+    # 从阿里云百炼控制台的 API Key 页面复制 Key。授权在线调用时必填，供模型、重排和百炼 MCP 共用。
+    api-key: "${DASHSCOPE_API_KEY:}"
   model:
-    api-key: "<DASHSCOPE_API_KEY>"
-    enabled: false
-    online-authorized: false
-  embedding:
-    baseline-authorized: false
-  rerank:
-    enabled: false
-    online-authorized: false
-# 仅启用 Rerank 时另行填写 assistant.rerank.endpoint 和 api-key。
+    # 同意向百炼发送数据并承担费用后设为 true，同时启用模型、文档导入、重排和联网研究。
+    online-authorized: true

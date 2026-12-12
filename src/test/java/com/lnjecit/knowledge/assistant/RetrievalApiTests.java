@@ -66,11 +66,11 @@ class RetrievalApiTests {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.results[3].diagnostics.error").value("EMBEDDING_FAILED"));
             org.assertj.core.api.Assertions.assertThat(capture.list)
-                    .filteredOn(event -> event.getThrowableProxy() != null)
+                    .filteredOn(event -> event.getFormattedMessage().startsWith("event=MODEL_FAILURE"))
                     .hasSize(1)
                     .allSatisfy(event -> org.assertj.core.api.Assertions.assertThat(LoggingBoundaryTests.render(event))
-                            .contains("connection detail")
-                            .doesNotContain("fixture-token"));
+                            .contains("boundary=EMBEDDING", "IllegalStateException", "\n\tat ")
+                            .doesNotContain("connection detail", "fixture-token"));
             org.mockito.Mockito.verify(fixture.embedding).embed("query");
         } finally {
             logger.detachAppender(capture);
@@ -162,8 +162,8 @@ class RetrievalApiTests {
             org.assertj.core.api.Assertions.assertThat(capture.list)
                     .filteredOn(event -> event.getLevel() == ch.qos.logback.classic.Level.ERROR)
                     .hasSize(1)
-                    .allSatisfy(event -> org.assertj.core.api.Assertions.assertThat(event.getThrowableProxy())
-                            .isNotNull());
+                    .allSatisfy(event -> org.assertj.core.api.Assertions.assertThat(event.getFormattedMessage())
+                            .contains("event=MODEL_FAILURE", "boundary=EMBEDDING", "IllegalStateException", "\n\tat "));
         } finally {
             logger.detachAppender(capture);
             capture.stop();

@@ -9,11 +9,17 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.lnjecit.knowledge.assistant.common.RequestIdContext;
+import com.lnjecit.knowledge.assistant.conversation.dto.HistoryTurn;
 import com.lnjecit.knowledge.assistant.document.service.DocumentQueryService;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelConfiguration;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.config.ModelProperties;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
+import com.lnjecit.knowledge.assistant.rag.rewrite.QueryRewriter;
 import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
 import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics;
@@ -24,10 +30,13 @@ import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedDocument;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshotService;
+import com.lnjecit.knowledge.assistant.study.exploring.ExplorationContext;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyDynamicExploration;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorationLoop.Stop;
 import com.lnjecit.knowledge.assistant.study.exploring.StudyExplorer;
+import com.lnjecit.knowledge.assistant.study.exploring.StudyWebState;
 import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyKnowledgeTools;
+import com.lnjecit.knowledge.assistant.study.exploring.tool.StudyWebTools;
 import com.lnjecit.knowledge.assistant.study.generating.StudyReportGenerator;
 import com.lnjecit.knowledge.assistant.study.model.Evidence;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
@@ -38,8 +47,10 @@ import com.lnjecit.knowledge.assistant.study.model.StudyExplorationMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
 import com.lnjecit.knowledge.assistant.study.model.StudyOutline;
 import com.lnjecit.knowledge.assistant.study.model.StudyOutline.Coverage;
+import com.lnjecit.knowledge.assistant.study.model.StudyOutline.Gap;
 import com.lnjecit.knowledge.assistant.study.model.StudyPlan;
 import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
+import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Status;
@@ -48,12 +59,18 @@ import com.lnjecit.knowledge.assistant.study.model.ValidationResult;
 import com.lnjecit.knowledge.assistant.study.outlining.StudyOutliner;
 import com.lnjecit.knowledge.assistant.study.planning.StudyPlanner;
 import com.lnjecit.knowledge.assistant.study.validating.StudyReportValidator;
+import com.lnjecit.knowledge.assistant.study.web.WebFetchService.FetchResult;
+import com.lnjecit.knowledge.assistant.study.web.WebSearchService.Candidate;
+import com.lnjecit.knowledge.assistant.study.web.WebSearchService.SearchResult;
 import com.sun.net.httpserver.HttpServer;
 import java.io.InterruptedIOException;
+import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -61,6 +78,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
@@ -71,7 +89,11 @@ import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -96,6 +118,68 @@ class StudySynthesisTests {
     private final StudyOutliner outliner = new StudyOutliner(model);
     private final StudyReportGenerator generator = new StudyReportGenerator(model);
     private final StudyReportValidator validator = new StudyReportValidator();
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void replaysFocusedWebSnapshotThroughOutliningAndGeneration(boolean includesReturnContract) {
+        String url = "https://example.com/future#intro";
+        String defaultContract =
+                "If pending at the deadline, completeOnTimeout completes normally with the default value.";
+        String exceptionContract =
+                "If pending at the deadline, orTimeout completes exceptionally with TimeoutException.";
+        String returnContract = "Both methods return the same CompletableFuture instance on which they were invoked.";
+        String filler = "Background 😀. ".repeat(260) + "\n\n";
+        String body = "# Introduction\n" + filler
+                + "## completeOnTimeout\n" + defaultContract + "\n\n" + filler
+                + "## orTimeout\n" + exceptionContract + "\n"
+                + (includesReturnContract ? returnContract + "\n\n" : "\n") + filler;
+        StudyWebState web = new StudyWebState();
+        ExplorationContext task = ExplorationContext.webOnly(1L, web);
+        ToolContext context = new ToolContext(Map.of(ExplorationContext.TOOL_CONTEXT_KEY, task));
+        StudyWebTools tools = new StudyWebTools(
+                (query, count) -> new SearchResult(List.of(new Candidate("Timeout guide", url, null)), null),
+                requested -> new FetchResult(requested, body, Instant.EPOCH, 200));
+        web.commitBatch(tools.searchWeb("completeOnTimeout orTimeout", BigDecimal.ONE, context)
+                .items());
+        String toolContent = tools.fetchWebPage(url, context).items().getFirst().content();
+
+        Evidence evidence = task.collector().evidence().getFirst();
+        String saved = evidence.content();
+        assertThat(saved).isEqualTo(toolContent).startsWith("\n\n[…原文省略…]");
+        assertThat(saved.codePointCount(0, saved.length())).isLessThanOrEqualTo(3000);
+        assertThat(saved)
+                .containsSubsequence(
+                        "## completeOnTimeout\n" + defaultContract, "[…原文省略…]", "## orTimeout\n" + exceptionContract);
+        assertThat(evidence.web().requestedUrl()).isEqualTo(url);
+        assertThat(evidence.web().completeness()).isEqualTo(Evidence.Completeness.TRUNCATED_BY_APPLICATION);
+        if (includesReturnContract) {
+            assertThat(saved).contains(returnContract);
+        } else {
+            assertThat(saved).doesNotContain("same CompletableFuture instance");
+        }
+
+        StudyPlan plan = new StudyPlan(
+                "Compare timeout methods",
+                List.of(new Subtopic("Timeouts", "Compare contracts", List.of("completeOnTimeout orTimeout"))));
+        ExplorationResult exploration = exploration(List.of(evidence), List.of(), false);
+        String outlineJson = OUTLINE.replace("E2", "E1").replace("Indexes speed lookups", defaultContract);
+        String reportJson = REPORT.replace("E2", "E1").replace("Indexes speed lookups", defaultContract);
+        when(chat.call(any(Prompt.class))).thenReturn(response(outlineJson, "stop"), response(reportJson, "stop"));
+        StudyChatBudget budget = new StudyChatBudget();
+        OutlineResult outline = outliner.outline(plan, exploration, budget, StudySourceMode.WEB);
+        GenerationResult generation =
+                generator.generate(plan, exploration, outline.outline(), budget, StudySourceMode.WEB);
+
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(chat, times(2)).call(prompts.capture());
+        for (Prompt prompt : prompts.getAllValues()) {
+            JsonNode input = JsonMapper.builder()
+                    .build()
+                    .readTree(prompt.getUserMessage().getText());
+            assertThat(input.path("evidence").get(0).path("content").asString()).isEqualTo(saved);
+        }
+        assertThat(generation.report().sources().getFirst().evidenceId()).isEqualTo(evidence.id());
+    }
 
     @Test
     void buildsReportWithOriginalEvidenceAndJavaSourcesInTwoCalls() {
@@ -239,14 +323,55 @@ class StudySynthesisTests {
                         response(
                                 OUTLINE.replace("COVERED", "PARTIAL").replace("\"gaps\":[]", "\"gaps\":" + gaps),
                                 "stop"),
+                        response(REPORT.replace("COVERED", "PARTIAL"), "stop"));
+        OutlineResult outline = outliner.outline(PLAN, exploration);
+        GenerationResult generation = generator.generate(PLAN, exploration, outline.outline());
+        assertThat(generation.report().content().gaps())
+                .containsExactly(new Gap(0, "Insufficient evidence for update cost"));
+        assertThat(generation.report().sources()).isNotEmpty();
+        assertThat(validator.validate(PLAN, exploration, generation).status())
+                .isEqualTo(ValidationResult.Status.PARTIAL);
+    }
+
+    @Test
+    void mergesReportGapsByExactEquality() {
+        ExplorationResult exploration = exploration(List.of(evidence("E2", "raw")), List.of(), false);
+        String original = """
+                {"subtopicIndex":0,"missingKnowledge":"Update cost"}""";
+        String additional = """
+                {"subtopicIndex":0,"missingKnowledge":"Storage cost"}""";
+        String reportGaps = "[" + original + "," + additional + "," + additional + "]";
+        when(chat.call(any(Prompt.class)))
+                .thenReturn(
                         response(
-                                REPORT.replace("COVERED", "PARTIAL").replace("\"gaps\":[]", "\"gaps\":" + gaps),
+                                OUTLINE.replace("COVERED", "PARTIAL")
+                                        .replace("\"gaps\":[]", "\"gaps\":[" + original + "]"),
+                                "stop"),
+                        response(
+                                REPORT.replace("COVERED", "PARTIAL").replace("\"gaps\":[]", "\"gaps\":" + reportGaps),
                                 "stop"));
         OutlineResult outline = outliner.outline(PLAN, exploration);
         GenerationResult generation = generator.generate(PLAN, exploration, outline.outline());
-        assertThat(outline.outline().gaps()).hasSize(1);
-        assertThat(validator.validate(PLAN, exploration, generation).status())
-                .isEqualTo(ValidationResult.Status.PARTIAL);
+        assertThat(generation.report().content().gaps())
+                .containsExactly(new Gap(0, "Update cost"), new Gap(0, "Storage cost"));
+    }
+
+    @Test
+    void rejectsCoveredTopicWithInheritedGap() {
+        ExplorationResult exploration = exploration(List.of(evidence("E2", "raw")), List.of(), false);
+        String outlineJson = OUTLINE.replace("COVERED", "PARTIAL")
+                .replace(
+                        "\"gaps\":[]",
+                        """
+                        "gaps":[{"subtopicIndex":0,"missingKnowledge":"Update cost"}]""");
+        when(chat.call(any(Prompt.class))).thenReturn(response(outlineJson, "stop"), response(REPORT, "stop"));
+        OutlineResult outline = outliner.outline(PLAN, exploration);
+        GenerationResult generation = generator.generate(PLAN, exploration, outline.outline());
+        StudyChatBudget budget = new StudyChatBudget();
+        ValidationResult validation = validator.validate(PLAN, exploration, generation, budget);
+        assertThat(validation.status()).isEqualTo(ValidationResult.Status.INVALID);
+        assertThat(budget.takeNodeDiagnostic())
+                .isEqualTo(new StudyChatBudget.Violation("COVERAGE_GAP_MISMATCH", "/topics/0/coverage"));
     }
 
     @Test
@@ -417,6 +542,201 @@ class StudySynthesisTests {
     }
 
     @Test
+    void planningAndOutliningOmitToolFieldsInHttpRequests() throws Exception {
+        String plan =
+                """
+                {"learningObjective":"Learn indexes","subtopics":[{"title":"Indexes","objective":"Understand lookup","queries":["index"]}]}
+                """
+                        .strip();
+        List<String> replies = List.of(
+                plan, plan.substring(0, plan.length() - 1) + ",\"externalQueries\":[\"database index\"]}", OUTLINE);
+        JsonMapper json = JsonMapper.builder().build();
+        List<JsonNode> requests = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                JsonNode request = json.readTree(exchange.getRequestBody().readAllBytes());
+                int position = requests.size();
+                requests.add(request);
+                boolean hasTools = request.has("tools") || request.has("tool_choice");
+                Object body = hasTools
+                        ? Map.of("error", Map.of("message", "unexpected tool fields", "code", "invalid_parameter"))
+                        : Map.of(
+                                "id",
+                                "study-stub",
+                                "object",
+                                "chat.completion",
+                                "created",
+                                1,
+                                "model",
+                                "local-stub",
+                                "choices",
+                                List.of(Map.of(
+                                        "index",
+                                        0,
+                                        "finish_reason",
+                                        "stop",
+                                        "message",
+                                        Map.of("role", "assistant", "content", replies.get(position)))));
+                byte[] response = json.writeValueAsBytes(body);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(hasTools ? 400 : 200, response.length);
+                exchange.getResponseBody().write(response);
+            }
+        });
+        server.start();
+        try {
+            ModelProperties properties = new ModelProperties();
+            properties.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
+            properties.setApiKey("fixture-study-tool-key");
+            properties.setChatModel("local-stub");
+            OpenAiChatModel configured = new ModelConfiguration().chatModel(properties);
+            OpenAiChatModel client = OpenAiChatModel.builder()
+                    .options(configured
+                            .getOptions()
+                            .mutate()
+                            .toolCallbacks(List.of(mock(ToolCallback.class)))
+                            .toolChoice("auto")
+                            .build())
+                    .build();
+            ObjectProvider<ChatModel> models =
+                    new StaticListableBeanFactory(Map.of("chat", client)).getBeanProvider(ChatModel.class);
+            StudyPlanner planner = new StudyPlanner(mock(KnowledgeBaseService.class), models);
+            planner.prepare(
+                    new StudyRequest(1, null, "Indexes", null, StudyExplorationMode.DYNAMIC, StudySourceMode.WEB),
+                    StudyChatBudget.dynamic());
+            planner.prepare(
+                    new StudyRequest(1, 7L, "Indexes", null, StudyExplorationMode.DYNAMIC, StudySourceMode.HYBRID),
+                    StudyChatBudget.dynamic());
+            new StudyOutliner(new StudySynthesisModel(models))
+                    .outline(
+                            PLAN,
+                            exploration(
+                                    List.of(evidence("E2", "Raw index chunk")), List.of(query(false, "E2")), false));
+
+            assertThat(requests).hasSize(3).allSatisfy(request -> {
+                assertThat(request.has("tools")).isFalse();
+                assertThat(request.has("tool_choice")).isFalse();
+            });
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void logsHttp400OnceForStudyFailureAndRewriteFallback() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        AtomicInteger requests = new AtomicInteger();
+        server.createContext("/", exchange -> {
+            requests.incrementAndGet();
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                byte[] body =
+                        """
+                        {"error":{"code":"invalid_parameter","message":"unsupported parameter fake-loopback-key Authorization: Bearer fixture-response-token","type":"invalid_request_error"}}
+                        """
+                                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.getResponseHeaders().set("x-request-id", "vendor-400");
+                exchange.sendResponseHeaders(400, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        Logger root = (Logger) org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        root.addAppender(logs);
+        server.start();
+        RequestIdContext.set("local-400");
+        try {
+            ModelProperties properties = new ModelProperties();
+            properties.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
+            properties.setApiKey("fake-loopback-key");
+            properties.setChatModel("local-stub");
+            ChatModel client = new ModelConfiguration().chatModel(properties);
+            org.springframework.beans.factory.ObjectProvider<ChatModel> provider =
+                    new StaticListableBeanFactory(Map.of("chat", client)).getBeanProvider(ChatModel.class);
+            StudyOutliner localOutliner = new StudyOutliner(new StudySynthesisModel(provider));
+            StudyChatBudget budget =
+                    StudyChatBudget.business(false, Duration.ofSeconds(10), new StudyExecutionObserver() {}, 42L);
+
+            assertThatThrownBy(() -> localOutliner.outline(PLAN, exploration(List.of(), List.of(), false), budget))
+                    .hasMessage("MODEL_REQUEST_REJECTED")
+                    .hasRootCauseInstanceOf(com.openai.errors.BadRequestException.class);
+            ChatModel wrappedClient = org.mockito.Mockito.spy(client);
+            org.mockito.Mockito.doAnswer(invocation -> {
+                        try {
+                            return invocation.callRealMethod();
+                        } catch (com.openai.errors.BadRequestException failure) {
+                            throw new IllegalStateException(
+                                    "adapter rejection api_key=fixture-exception-key Authorization: Bearer fixture-exception-token",
+                                    failure);
+                        }
+                    })
+                    .when(wrappedClient)
+                    .call(any(Prompt.class));
+            QueryRewriter.Result rewrite = new QueryRewriter(
+                            new StaticListableBeanFactory(Map.of("chat", wrappedClient))
+                                    .getBeanProvider(ChatModel.class))
+                    .rewrite(
+                            "follow-up",
+                            List.of(new HistoryTurn(
+                                    "history fake-loopback-key Authorization: Bearer fixture-request-token",
+                                    "answer")));
+            assertThat(rewrite).isEqualTo(new QueryRewriter.Result("follow-up", QueryRewriter.Status.FALLBACK));
+            assertThat(requests.get()).isEqualTo(2);
+
+            List<String> diagnostics = logs.list.stream()
+                    .filter(event -> event.getLevel() == ch.qos.logback.classic.Level.ERROR)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+            assertThat(diagnostics).hasSize(2);
+            assertThat(diagnostics.getFirst()).contains("taskId=42", "outlining");
+            assertThat(diagnostics.getLast()).contains("RAG_REWRITE");
+            assertThat(diagnostics.getLast()).contains("IllegalStateException", "Caused by");
+            assertThat(diagnostics).allSatisfy(message -> assertThat(message)
+                    .contains(
+                            "event=MODEL_FAILURE",
+                            "requestId=local-400",
+                            "httpStatus=400",
+                            "model=local-stub",
+                            "BadRequestException",
+                            "\n\tat "));
+            List<String> wire = logs.list.stream()
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .filter(message -> message.contains("event=MODEL_INPUT") || message.contains("event=MODEL_OUTPUT"))
+                    .toList();
+            assertThat(wire).hasSize(4);
+            assertThat(wire.get(2)).contains("RAG_REWRITE", "model=local-stub");
+            assertThat(wire.get(3)).contains("RAG_REWRITE", "httpStatus=400");
+            for (int i = 0; i < diagnostics.size(); i++) {
+                String callId = diagnostics.get(i).split("callId=")[1].split(" ")[0];
+                assertThat(wire.subList(i * 2, i * 2 + 2))
+                        .allSatisfy(message -> assertThat(message).contains(callId));
+            }
+            assertThat(logs.list.stream().map(ILoggingEvent::getFormattedMessage))
+                    .allSatisfy(message -> assertThat(message)
+                            .doesNotContain(
+                                    "fake-loopback-key",
+                                    "fixture-request-token",
+                                    "fixture-response-token",
+                                    "fixture-exception-key",
+                                    "fixture-exception-token",
+                                    "adapter rejection",
+                                    "invalid_parameter",
+                                    "unsupported parameter",
+                                    "vendor-400",
+                                    "history fake",
+                                    "max_tokens"));
+        } finally {
+            RequestIdContext.clear();
+            root.detachAppender(logs);
+            logs.stop();
+            server.stop(0);
+        }
+    }
+
+    @Test
     void classifiesSdkCallTimeoutAndRetainsSafeDiagnostics() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         AtomicInteger requests = new AtomicInteger();
@@ -446,7 +766,7 @@ class StudySynthesisTests {
 
             assertThatThrownBy(() -> localOutliner.outline(PLAN, exploration(List.of(), List.of(), false), budget))
                     .hasMessage("MODEL_TIMEOUT")
-                    .hasNoCause();
+                    .hasCauseInstanceOf(com.openai.errors.OpenAIIoException.class);
             StudyChatBudget.Charge charge = budget.charges().getFirst();
             assertThat(charge.source()).isEqualTo(StudyChatBudget.Source.UNKNOWN);
             assertThat(charge.failure().configuredTimeoutMillis()).isEqualTo(1000);
@@ -665,21 +985,43 @@ class StudySynthesisTests {
     @Test
     void withholdsGapOnlyReportWhenNoClaimUsesEvidence() {
         search("index", RetrievalStatus.SUCCESS);
-        search("update", RetrievalStatus.SUCCESS);
-        String missing =
+        List<Integer> indexes = IntStream.range(0, 6).boxed().toList();
+        String subtopics = String.join(
+                ",",
+                indexes.stream()
+                        .map(index ->
+                                """
+                        {"title":"Topic %d","objective":"Understand lookup","queries":["index"]}"""
+                                        .formatted(index))
+                        .toList());
+        String plan =
                 """
-                {"overview":[],"topics":[{"subtopicIndex":0,"coverage":"MISSING","claims":[]}],
-                "relationships":[],"learningOrder":[0],
-                "gaps":[{"subtopicIndex":0,"missingKnowledge":"Insufficient injected evidence"}]}""";
-        String report = missing.replace(
-                "\"relationships\"",
+                {"learningObjective":"Understand indexes","subtopics":[%s]}""".formatted(subtopics);
+        String topics = String.join(
+                ",",
+                indexes.stream()
+                        .map(index ->
+                                """
+                        {"subtopicIndex":%d,"coverage":"MISSING","claims":[]}"""
+                                        .formatted(index))
+                        .toList());
+        String gaps = String.join(
+                ",",
+                indexes.stream()
+                        .map(index ->
+                                """
+                        {"subtopicIndex":%d,"missingKnowledge":"Insufficient injected evidence"}"""
+                                        .formatted(index))
+                        .toList());
+        String structure =
                 """
-                "details":[{"subtopicIndex":0,"coverage":"MISSING","claims":[]}],"relationships" """);
+                {"overview":[],"topics":[%s],"relationships":[],"learningOrder":%s,"gaps":[%s]}""";
+        String outline = structure.formatted(topics, indexes, gaps);
+        String report = structure
+                .formatted(topics, indexes, "")
+                .replace("\"relationships\"", "\"details\":[" + topics + "],\"relationships\"");
         when(chat.call(any(Prompt.class)))
-                .thenReturn(
-                        measured(WORKFLOW_PLAN, 100),
-                        measured(OUTLINE.replace("E2", "E1"), 200),
-                        measured(report, 300));
+                .thenReturn(measured(plan, 100), measured(outline, 200), measured(report, 300));
         StudyWorkflowResult result = runWorkflow();
         assertThat(result.status()).isEqualTo(Status.INSUFFICIENT_EVIDENCE);
         assertThat(result.report()).isNull();

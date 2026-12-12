@@ -58,8 +58,9 @@ class ImportObservabilityTests {
             assertThatThrownBy(() -> new TaskWorker(tasks, processor).execute(claim))
                     .isSameAs(update);
             assertThat(appender.list).hasSize(2);
-            assertThat(appender.list.getFirst().getThrowableProxy().getMessage())
-                    .contains("document secret");
+            assertThat(appender.list.getFirst().getFormattedMessage())
+                    .contains("event=FAILURE", "IllegalArgumentException", "\n\tat ")
+                    .doesNotContain("document secret");
             String message = appender.list.getLast().getFormattedMessage();
             assertThat(message)
                     .contains(

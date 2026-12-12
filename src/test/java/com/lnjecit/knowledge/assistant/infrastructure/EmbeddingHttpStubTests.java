@@ -38,7 +38,7 @@ class EmbeddingHttpStubTests {
         server.start();
         try {
             ModelProperties properties = new ModelProperties();
-            properties.setApiKey("local-stub");
+            properties.setApiKey("fixture-embedding-http-key");
             properties.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
             properties.setEmbeddingModel("text-embedding-v4");
             properties.setDimensions(1024);

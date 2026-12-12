@@ -91,6 +91,7 @@ public final class StudyWebTools {
         web.checkpoint();
         if (result == null || result.candidates().size() > size) return failure(Kind.INVALID_RESPONSE);
         List<Candidate> items = web.stage(result.candidates());
+        if (!items.isEmpty()) web.recordSnapshotQuery(query);
         return new Response<>(items.isEmpty() ? Status.EMPTY_RESULT : Status.SUCCESS, items, null);
     }
 
@@ -103,15 +104,18 @@ public final class StudyWebTools {
         if (!PublicWebUrl.accepts(url)) return rejected(Status.INVALID_ARGUMENT);
         Candidate candidate = web.authorized(url);
         if (candidate == null) return rejected(Status.UNAUTHORIZED_URL);
+        if (web.failedPage(url)) return failure(Kind.TARGET_HTTP);
         String saved = web.fetchedEvidenceId(url);
         if (saved != null) return fetched(context.collector().find(saved));
 
         FetchResult result;
-        if (!web.tryDispatchFetch()) return rejected(Status.BUDGET_EXHAUSTED);
+        if (!web.tryDispatchFetch(url)) return rejected(Status.BUDGET_EXHAUSTED);
         try {
             result = fetch.fetch(candidate.url());
         } catch (RuntimeException failure) {
-            return failed(web, failure);
+            Response<FetchItem> response = failed(web, failure);
+            if (response.failureKind() == Kind.TARGET_HTTP) web.markFailedPage(url);
+            return response;
         }
         web.checkpoint();
         if (result == null
@@ -121,7 +125,10 @@ public final class StudyWebTools {
                 || result.fetchedAt() == null) {
             return failure(Kind.INVALID_RESPONSE);
         }
-        if (result.targetStatusCode() != 200) return failure(Kind.TARGET_HTTP);
+        if (result.targetStatusCode() != 200) {
+            web.markFailedPage(url);
+            return failure(Kind.TARGET_HTTP);
+        }
         String content = result.content();
         if (content == null
                 || content.isBlank()
@@ -131,7 +138,7 @@ public final class StudyWebTools {
         if (content.getBytes(StandardCharsets.UTF_8).length > 128 * 1024) return failure(Kind.RESPONSE_TOO_LARGE);
 
         boolean truncated = content.codePointCount(0, content.length()) > web.snapshotCodePoints();
-        if (truncated) content = content.substring(0, content.offsetByCodePoints(0, web.snapshotCodePoints()));
+        if (truncated) content = WebSnapshotExcerpt.select(content, web.snapshotCodePoints(), web.snapshotQueries());
         if (content.isBlank()) return failure(Kind.INVALID_RESPONSE);
         web.checkpoint();
         String id = context.collector()

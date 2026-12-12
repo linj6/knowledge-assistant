@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget;
 import com.lnjecit.knowledge.assistant.study.StudyQuery;
@@ -35,11 +36,13 @@ import java.util.concurrent.CancellationException;
 import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage.ToolResponse;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.ToolContext;
@@ -72,6 +75,7 @@ public final class StudyExplorationLoop {
     static final String PROMPT_VERSION = "study-exploring-v2";
     // 为后续调用保留状态、分页字段和少量证据编号的序列化空间。
     private static final int MINIMUM_RESPONSE_TOKENS = 256;
+    private static final int WEB_BATCH_RESPONSE_TOKENS = 4000;
     private static final int MAX_OUTPUT = 2048;
     private static final TokenEstimator ESTIMATOR = new TokenEstimator(16);
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -352,7 +356,7 @@ public final class StudyExplorationLoop {
             if (run.chats >= run.limits.chats()) return run.result(Stop.MAX_CHAT_CALLS, null);
             int available = budget.exploringAvailable();
             Prompt estimatedRequest = new Prompt(run.history, requestOptions);
-            long input = estimateInput(estimatedRequest);
+            long input = estimate(estimatedRequest, requestOptions.getToolCallbacks());
             int requestLimit = budget.exploringLimits().requestTokens();
             if (requestLimit > 0 && input + MAX_OUTPUT > requestLimit) {
                 run.rejectedRequest = new RejectedRequest(input, MAX_OUTPUT, requestLimit);
@@ -390,6 +394,7 @@ public final class StudyExplorationLoop {
                     : new Prompt(run.history, chatOptions);
             long remainingBefore = budget.remaining();
             int callsBefore = run.chats;
+            ModelCallLog modelLog = budget.logScope("STUDY_EXPLORING");
             try {
                 response = ModelCallCancellation.duringModelCall(() -> budget.invoke(
                                 Stage.EXPLORING,
@@ -409,8 +414,10 @@ public final class StudyExplorationLoop {
                         .response();
             } catch (RuntimeException failure) {
                 propagateFatal(failure);
+                budget.logModelFailure(LoggerFactory.getLogger(StudyExplorationLoop.class), "STUDY_EXPLORING", failure);
                 return run.result(Stop.MODEL_FAILURE, failure);
             } finally {
+                modelLog.close();
                 if (run.chats > callsBefore) {
                     run.modelRounds.add(new Round(
                             run.chats,
@@ -432,6 +439,23 @@ public final class StudyExplorationLoop {
                 run.checkpoint();
                 run.history = new ArrayList<>(run.history);
                 run.history.add(output);
+                // 已有候选却没有正文时，使用现有预算补一次只读网页的模型调用。
+                if (source == StudySourceMode.WEB
+                        && !run.supplementalFetch
+                        && run.context.collector().evidence().isEmpty()
+                        && run.context.web().canFetchUntriedCandidate()
+                        && run.chats < run.limits.chats()
+                        && run.attempts < run.limits.total()
+                        && run.limits.batch() > 0
+                        && run.remainingNanos() >= webWait.toNanos()
+                        && budget.limitWait(webWait).compareTo(webWait) >= 0) {
+                    run.supplementalFetch = true;
+                    run.history.add(
+                            new UserMessage("还没有网页正文。请从先前工具结果已返回且尚未尝试的候选中选择与主题最相关的页面，" + "用 fetchWebPage 读取原始 URL。"));
+                    requestOptions = fetchOnly(requestOptions);
+                    executionOptions = fetchOnly(executionOptions);
+                    continue;
+                }
                 return run.result(Stop.MODEL_FINISHED, null);
             }
             run.batch = output.getToolCalls();
@@ -473,15 +497,34 @@ public final class StudyExplorationLoop {
                     propagated.addSuppressed(artifactFailure);
                 }
             }
+            // 补充抓取没有正文时沿用证据不足流程，工具失败原因已记在 Trace 中。
+            if (run.supplementalFetch
+                    && (stopped == null || stopped == Stop.WEB_SERVICE_FAILURE)
+                    && run.context.collector().evidence().isEmpty()) {
+                run.toolFailure = false;
+                return run.result(Stop.MODEL_FINISHED, null);
+            }
+            if (stopped == Stop.MAX_TOOL_CALLS && run.retryOversizedAuthorizedSearch(output)) continue;
             if (stopped != null) return run.result(stopped, frameworkFailure);
+            // 补充轮的工具结果已经入库，无需再调用模型确认，包括恰好用完模型轮次时。
+            if (run.supplementalFetch) return run.result(Stop.MODEL_FINISHED, null);
         }
+    }
+
+    private static OpenAiChatOptions fetchOnly(OpenAiChatOptions options) {
+        return options.mutate()
+                .toolCallbacks(options.getToolCallbacks().stream()
+                        .filter(callback ->
+                                WEB_FETCH.equals(callback.getToolDefinition().name()))
+                        .toList())
+                .build();
     }
 
     private Stop executeBatch(ChatResponse response, OpenAiChatOptions options, StudyChatBudget budget, Run run) {
         Stop rejected = run.validate(run.batch);
         if (rejected != null) return rejected;
         run.callsRemaining = run.batch.size();
-        run.responseRemaining = run.webEnabled ? 4000 : budget.toolBatchResponseLimit();
+        run.responseRemaining = run.webEnabled ? WEB_BATCH_RESPONSE_TOKENS : budget.toolBatchResponseLimit();
         run.batchVisible.clear();
         if ((long) run.callsRemaining * MINIMUM_RESPONSE_TOKENS > run.responseRemaining) {
             return Stop.FRAMEWORK_FAILURE;
@@ -585,6 +628,8 @@ public final class StudyExplorationLoop {
         private final Set<String> excluded = new LinkedHashSet<>();
         private List<String> submitted = List.of();
         private boolean toolFailure;
+        private boolean supplementalFetch;
+        private boolean retriedOversizedAuthorizedSearch;
         private RejectedRequest rejectedRequest;
         private final List<Round> modelRounds = new ArrayList<>();
         private final List<ToolArtifact> toolArtifacts = new ArrayList<>();
@@ -708,6 +753,7 @@ public final class StudyExplorationLoop {
                 if (call == null
                         || call.name() == null
                         || !names.contains(call.name())
+                        || (supplementalFetch && !WEB_FETCH.equals(call.name()))
                         || !"function".equals(call.type())
                         || call.id() == null
                         || call.id().isBlank()
@@ -729,6 +775,39 @@ public final class StudyExplorationLoop {
                 }
             }
             return null;
+        }
+
+        private boolean retryOversizedAuthorizedSearch(AssistantMessage output) {
+            int maxCalls = Math.min(limits.batch(), limits.total() - attempts);
+            if (!hybrid()
+                    || retriedOversizedAuthorizedSearch
+                    || chats >= limits.chats()
+                    || maxCalls <= 0
+                    || batch.size() <= limits.batch()
+                    || !batch.stream().allMatch(call -> AUTHORIZED_SEARCH.equals(call.name()))) {
+                return false;
+            }
+            // 整批未派发，逐条回复原调用 ID，并让模型在剩余额度内重新选择授权查询。
+            String feedback =
+                    """
+                    {"status":"NOT_EXECUTED","reason":"MAX_TOOL_CALLS","maxCallsPerBatch":%d,"action":"RETRY_SMALLER_BATCH"}
+                    """
+                            .formatted(maxCalls)
+                            .strip();
+            List<ToolResponse> responses = batch.stream()
+                    .map(call -> new ToolResponse(call.id(), call.name(), feedback))
+                    .toList();
+            if (responses.stream()
+                            .mapToLong(reply -> tokens(reply.id(), reply.name(), reply.responseData()))
+                            .sum()
+                    > WEB_BATCH_RESPONSE_TOKENS) {
+                return false;
+            }
+            retriedOversizedAuthorizedSearch = true;
+            history = new ArrayList<>(history);
+            history.add(output);
+            history.add(ToolResponseMessage.builder().responses(responses).build());
+            return true;
         }
 
         private ToolCallback wrap(ToolCallback delegate) {
@@ -780,10 +859,22 @@ public final class StudyExplorationLoop {
                         } else {
                             if (AUTHORIZED_SEARCH.equals(name))
                                 authorizedId = args.path("queryId").asString();
-                            raw = delegate.call(arguments, toolContext);
-                            String status = JSON.readTree(raw).path("status").asString();
+                            String previousCall = MDC.get("toolCallId");
+                            MDC.put("toolCallId", call.id());
+                            try {
+                                raw = delegate.call(arguments, toolContext);
+                            } finally {
+                                if (previousCall == null) MDC.remove("toolCallId");
+                                else MDC.put("toolCallId", previousCall);
+                            }
+                            JsonNode response = JSON.readTree(raw);
+                            String status = response.path("status").asString();
                             if (web && ("FAILED".equals(status) || "TIMEOUT".equals(status))) {
-                                webFailed = true;
+                                // 单页失败交回模型，服务级或未分类失败仍停止探索。
+                                webFailed = !WEB_FETCH.equals(name)
+                                        || !"TARGET_HTTP"
+                                                .equals(response.path("failureKind")
+                                                        .asString());
                                 toolFailure = true;
                             }
                             if (!web && ("SUCCESS".equals(status) || "EMPTY_RESULT".equals(status))) completed.add(key);

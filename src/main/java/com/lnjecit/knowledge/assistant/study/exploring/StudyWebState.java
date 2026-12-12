@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,11 +32,14 @@ public final class StudyWebState {
 
     private final StudySourceMode source;
     private final Map<String, String> queries;
+    private final Set<String> snapshotQueries = new LinkedHashSet<>();
     private final Set<String> selected = new HashSet<>();
     private final Limits limits;
     private final Runnable deadlineCheckpoint;
     private final Map<String, Candidate> authorized = new LinkedHashMap<>();
     private final Map<String, Candidate> pending = new LinkedHashMap<>();
+    private final Set<String> attemptedFetches = new HashSet<>();
+    private final Set<String> failedPages = new HashSet<>();
     private final Map<String, String> fetched = new HashMap<>();
     private Runnable loopCheckpoint = () -> {};
     private Runnable dispatchCheckpoint = () -> {};
@@ -152,12 +156,28 @@ public final class StudyWebState {
         return authorized.get(url);
     }
 
+    public boolean failedPage(String url) {
+        return failedPages.contains(url);
+    }
+
+    public void markFailedPage(String url) {
+        failedPages.add(url);
+    }
+
     public String fetchedEvidenceId(String url) {
         return fetched.get(url);
     }
 
     public void recordFetched(String url, String id) {
         fetched.put(url, id);
+    }
+
+    public void recordSnapshotQuery(String query) {
+        snapshotQueries.add(query);
+    }
+
+    public List<String> snapshotQueries() {
+        return List.copyOf(snapshotQueries);
     }
 
     public int snapshotCodePoints() {
@@ -180,11 +200,17 @@ public final class StudyWebState {
         return true;
     }
 
-    public boolean tryDispatchFetch() {
+    boolean canFetchUntriedCandidate() {
+        return fetchDispatches < limits.fetches()
+                && authorized.keySet().stream().anyMatch(url -> !attemptedFetches.contains(url));
+    }
+
+    public boolean tryDispatchFetch(String url) {
         checkpoint();
         if (fetchDispatches >= limits.fetches()) return false;
         dispatchCheckpoint.run();
         fetchDispatches++;
+        attemptedFetches.add(url);
         return true;
     }
 }

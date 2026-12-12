@@ -1,5 +1,7 @@
 package com.lnjecit.knowledge.assistant.infrastructure.ai;
 
+import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -50,6 +52,7 @@ public final class DashScopeReranker implements Reranker {
                 || timeout.isNegative()) throw new IllegalArgumentException("Invalid rerank client configuration");
         this.endpoint = endpoint;
         this.apiKey = apiKey;
+        FailureLog.registerCredential(apiKey);
         this.model = model;
         this.timeout = timeout;
         // 禁止重定向，避免鉴权信息发送到其他地址；不添加自动重试，限制费用和调用次数。
@@ -91,7 +94,12 @@ public final class DashScopeReranker implements Reranker {
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
-            CompletableFuture<HttpResponse<byte[]>> pending = client.sendAsync(request, info -> limitedBody());
+            ModelCallLog log = ModelCallLog.transport("RERANK");
+            log.input(model);
+            CompletableFuture<HttpResponse<byte[]>> pending = client.sendAsync(request, info -> {
+                log.output(info.statusCode());
+                return limitedBody();
+            });
             HttpResponse<byte[]> response;
             try {
                 // 总时限覆盖响应体读取，防止只收到响应头后持续阻塞。
@@ -107,8 +115,7 @@ public final class DashScopeReranker implements Reranker {
             }
             if (response.statusCode() != 200)
                 throw ModelFailures.rerankFailure(
-                        ModelFailures.httpStatus(response.statusCode()),
-                        providerFailure(response.statusCode(), response.body()));
+                        ModelFailures.httpStatus(response.statusCode()), providerFailure(response));
             return parse(response.body(), snapshot, count);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -116,22 +123,22 @@ public final class DashScopeReranker implements Reranker {
 
         } catch (RuntimeException ex) {
             if (ex instanceof ModelFailures.SafeModelException safe) throw safe;
-            // 保留原始因果链，由最终日志边界提取并脱敏诊断信息。
+            // 保留原始因果链，由最终日志边界记录异常类型和堆栈。
             throw ModelFailures.rerankFailure(ModelFailures.Kind.OTHER, ex);
         }
     }
 
-    private IllegalStateException providerFailure(int status, byte[] body) {
-        String detail = "Rerank httpStatus=" + status;
+    private ModelFailures.ProviderHttpException providerFailure(HttpResponse<byte[]> response) {
+        String code = null;
+        String requestId = response.headers().firstValue("x-request-id").orElse(null);
         try {
-            JsonNode error = mapper.readTree(body);
-            // 仅保留供应商错误字段，不携带原始响应体或请求 Payload。
-            detail += " providerCode=" + error.path("code").asText("") + " description="
-                    + error.path("message").asText("");
+            JsonNode error = mapper.readTree(response.body());
+            code = error.path("code").asText(null);
+            if (requestId == null) requestId = error.path("request_id").asText(null);
         } catch (RuntimeException ignored) {
-            detail += " errorBody=unparseable";
+            // 非 JSON 错误响应仍保留 HTTP 状态。
         }
-        return new IllegalStateException(detail);
+        return new ModelFailures.ProviderHttpException(response.statusCode(), code, requestId);
     }
 
     private List<RerankResult> parse(byte[] body, List<RerankCandidate> snapshot, int count) {

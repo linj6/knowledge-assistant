@@ -50,6 +50,31 @@ public final class ModelFailures {
         return (SafeModelException) new SafeModelException(kind).initCause(cause);
     }
 
+    public static final class ProviderHttpException extends IllegalStateException {
+        private final int status;
+        private final String code;
+        private final String requestId;
+
+        ProviderHttpException(int status, String code, String requestId) {
+            super("Rerank httpStatus=" + status);
+            this.status = status;
+            this.code = code;
+            this.requestId = requestId;
+        }
+
+        public int status() {
+            return status;
+        }
+
+        public String code() {
+            return code;
+        }
+
+        public String requestId() {
+            return requestId;
+        }
+    }
+
     public static Kind httpStatus(int status) {
         if (status == 401 || status == 403) return Kind.AUTHENTICATION;
         if (status == 429) return Kind.RATE_LIMIT;

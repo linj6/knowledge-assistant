@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.study.service;
 
+import com.lnjecit.knowledge.assistant.common.RequestIdContext;
 import com.lnjecit.knowledge.assistant.common.error.BusinessException;
 import com.lnjecit.knowledge.assistant.common.error.CommonErrorCode;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
@@ -94,6 +95,7 @@ public class StudyTaskService {
                 LOG.warn("专题学习提交锁释放失败");
             }
         }
+        LOG.info("event=STUDY_TASK_CREATED requestId={} taskId={}", RequestIdContext.current(), task.getId());
         if (!unlocked) {
             long taskId = task.getId();
             submission.executeWithoutResult(

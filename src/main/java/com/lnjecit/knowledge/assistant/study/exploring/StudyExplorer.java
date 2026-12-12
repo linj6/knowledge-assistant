@@ -3,6 +3,7 @@ package com.lnjecit.knowledge.assistant.study.exploring;
 import com.lnjecit.knowledge.assistant.common.error.BusinessException;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog.TaskContext;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
 import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
@@ -198,8 +199,10 @@ public class StudyExplorer {
         // 每个任务独立检索，调用线程按提交顺序读取结果。
         try (ExecutorService executor = Executors.newFixedThreadPool(Math.min(MAX_PARALLEL, queries.size()))) {
             List<Future<SearchResult>> futures = new ArrayList<>();
+            TaskContext logContext = TaskContext.capture();
             for (Query query : queries) {
-                futures.add(executor.submit(() -> search(knowledgeBaseId, query.text(), snapshot)));
+                futures.add(
+                        executor.submit(() -> logContext.run(() -> search(knowledgeBaseId, query.text(), snapshot))));
             }
             try {
                 for (Future<SearchResult> future : futures) {

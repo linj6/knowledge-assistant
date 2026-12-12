@@ -1,6 +1,8 @@
 package com.lnjecit.knowledge.assistant.ingestion.task;
 
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +28,7 @@ public class TaskWorker {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Worker cannot execute inside transaction");
         long started = System.nanoTime();
+        ModelCallLog modelLog = ModelCallLog.open("EMBEDDING_BATCH", task.taskId());
         try {
             TaskExecutionContext context = new TaskExecutionContext(duration);
             context.checkTimeout();
@@ -36,11 +39,14 @@ public class TaskWorker {
             TaskExecutionException.Code code = failure instanceof TaskExecutionException known
                     ? known.code()
                     : TaskExecutionException.Code.EXECUTION_FAILED;
-            FailureLog.error(
-                    LOG,
-                    "TaskWorker errorCode=" + code.name() + " taskId=" + task.taskId() + " documentId="
-                            + task.documentId() + " indexVersionId=" + task.indexVersionId(),
-                    failure);
+            String boundary = "TaskWorker errorCode=" + code.name() + " taskId=" + task.taskId() + " documentId="
+                    + task.documentId() + " indexVersionId=" + task.indexVersionId();
+            if (failure.getCause() instanceof ModelFailures.SafeModelException
+                    || failure instanceof ModelFailures.SafeModelException) {
+                FailureLog.model(LOG, "EMBEDDING_BATCH " + boundary, failure);
+            } else {
+                FailureLog.error(LOG, boundary, failure);
+            }
             try {
                 tasks.fail(task, code);
             } catch (RuntimeException updateFailure) {
@@ -65,6 +71,8 @@ public class TaskWorker {
                     code.name(),
                     failure.getClass().getName(),
                     ImportEvents.elapsed(started));
+        } finally {
+            modelLog.close();
         }
         // 处理器返回不代表已发布，不允许在这里标记 SUCCEEDED。
     }

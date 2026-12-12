@@ -2,6 +2,8 @@ package com.lnjecit.knowledge.assistant.study;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog;
 import com.lnjecit.knowledge.assistant.study.model.ExplorationResult;
 import com.lnjecit.knowledge.assistant.study.model.PlanningResult.TokenUsage;
 import com.lnjecit.knowledge.assistant.study.model.StudyModelCall;
@@ -13,6 +15,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
@@ -50,6 +53,16 @@ public final class StudyChatBudget {
         return failedExploration;
     }
 
+    private final Long taskId;
+
+    public ModelCallLog logScope(String stage) {
+        return ModelCallLog.open(stage, taskId);
+    }
+
+    public void logModelFailure(Logger logger, String stage, Throwable failure) {
+        FailureLog.model(logger, stage, failure);
+    }
+
     public StudyChatBudget() {
         this(false, false, null);
     }
@@ -79,11 +92,16 @@ public final class StudyChatBudget {
     }
 
     private StudyChatBudget(boolean live, boolean dynamic, Consumer<Artifact> artifacts) {
-        this(live, dynamic, artifacts, null, null);
+        this(live, dynamic, artifacts, null, null, null);
     }
 
     public static StudyChatBudget business(boolean dynamic, Duration chatTimeout, StudyExecutionObserver observer) {
-        return new StudyChatBudget(false, dynamic, null, Objects.requireNonNull(chatTimeout), observer);
+        return new StudyChatBudget(false, dynamic, null, Objects.requireNonNull(chatTimeout), observer, null);
+    }
+
+    public static StudyChatBudget business(
+            boolean dynamic, Duration chatTimeout, StudyExecutionObserver observer, long taskId) {
+        return new StudyChatBudget(false, dynamic, null, Objects.requireNonNull(chatTimeout), observer, taskId);
     }
 
     private StudyChatBudget(
@@ -91,7 +109,9 @@ public final class StudyChatBudget {
             boolean dynamic,
             Consumer<Artifact> artifacts,
             Duration chatTimeout,
-            StudyExecutionObserver observer) {
+            StudyExecutionObserver observer,
+            Long taskId) {
+        this.taskId = taskId;
         this.live = live;
         this.chatTimeout = chatTimeout;
         this.observer = observer;

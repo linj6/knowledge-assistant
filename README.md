@@ -27,7 +27,9 @@ Knowledge Assistant 是一个基于 Java / Spring AI 构建的个人知识库与
 .\start.ps1
 ```
 
-首次运行时，输入 `YES` 显式授权在线调用及可能产生的费用，再按隐藏输入提示填写阿里云百炼 API Key。输入 `NO` 也可继续部署，在线模型和导入 Worker 保持关闭。脚本会构建镜像、启动应用和基础设施、执行 Flyway 迁移、初始化 MinIO Bucket 和生命周期规则，并在健康检查通过后打开 `http://127.0.0.1:8080/`。
+首次运行时，输入 `YES` 显式授权在线调用及可能产生的费用，再按隐藏输入提示填写阿里云百炼 API Key。同一把 Key 用于模型、导入、重排和联网研究。使用联网研究前，在百炼 MCP 广场开通 WebSearch 和 WebFetch。输入 `NO` 也可继续部署，在线功能保持关闭。脚本会构建镜像、启动应用和基础设施、执行 Flyway 迁移、初始化 MinIO Bucket 和生命周期规则，并在健康检查通过后打开 `http://127.0.0.1:8080/`。
+
+使用 IDEA 时，从仓库根目录启用 `local` Profile，在个人 `config/application-local.yml` 的 `assistant.bailian.api-key` 填写一次百炼 Key。授权和联网研究设置见 [本地配置样例](config/application-local.yml.example)。
 
 完整参数、资源实测和排查方法见 [Windows 一键部署](docs/getting-started.md#windows-一键部署)。需要使用 IDEA + Vite 调试或通过 Maven 打包时，参见[开发模式的环境准备](docs/getting-started.md#环境与基础设施)和 [local Profile 启动说明](docs/getting-started.md#应用配置与启动)。
 

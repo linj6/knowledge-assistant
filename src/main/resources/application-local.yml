@@ -1,39 +1,21 @@
-# 非敏感本地配置；密码与真实 API Key 由外部 config/application-local.yml 覆盖。
+# Docker Compose 的本地连接；凭据来自个人配置或进程环境。
 spring:
+  ai:
+    mcp:
+      client:
+        enabled: ${KA_MCP_ENABLED:${assistant.model.online-authorized}}
   datasource:
     url: jdbc:postgresql://localhost:5432/ka
     username: ka
-    password: replace-with-local-password
+    password: ${KA_INFRA_PG_PASSWORD:}
 assistant:
   retrieval:
     default-strategy: VECTOR
-  worker:
-    enabled: false
   elasticsearch:
     enabled: true
-    endpoint: http://localhost:9200
-  minio:
-    endpoint: http://localhost:9000
-    access-key: ${KA_INFRA_MINIO_USER:replace-with-local-user}
-    secret-key: ${KA_INFRA_MINIO_PASSWORD:replace-with-local-password}
-    bucket: knowledge-assistant
-  model:
-    enabled: false
-    online-authorized: false
-    base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
-    chat-model: qwen-plus
-    embedding-model: text-embedding-v4
-    dimensions: 1024
-    api-key: "REPLACE_WITH_DASHSCOPE_API_KEY"
-    timeout-seconds: 30
-  embedding:
-    baseline-authorized: false
+  worker:
+    enabled: ${assistant.model.online-authorized}
   rerank:
-    enabled: false
-    online-authorized: false
-    model: qwen3-rerank
-    endpoint: https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank
-    api-key: "REPLACE_WITH_DASHSCOPE_API_KEY"
-    timeout-seconds: 30
-server:
-  port: 8080
+    enabled: ${ASSISTANT_RERANK_ENABLED:${assistant.model.online-authorized}}
+  model:
+    enabled: ${assistant.model.online-authorized}

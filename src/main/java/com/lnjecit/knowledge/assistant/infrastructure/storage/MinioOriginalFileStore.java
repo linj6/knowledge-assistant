@@ -23,6 +23,7 @@ public class MinioOriginalFileStore implements OriginalFileStore {
     private final MinioClient client;
     private final String bucket;
     private final int maxFileBytes;
+    private final String missingCredential;
 
     public MinioOriginalFileStore(String endpoint, String accessKey, String secretKey, String bucket) {
         this(endpoint, accessKey, secretKey, bucket, new UploadProperties());
@@ -39,7 +40,10 @@ public class MinioOriginalFileStore implements OriginalFileStore {
         this.maxFileBytes = uploads.getMaxFileBytes();
         this.bucket = bucket;
         // 未配置凭据时允许离线启动，实际上传明确失败；构造客户端不进行网络请求。
-        this.client = accessKey.isBlank() || secretKey.isBlank()
+        this.missingCredential = accessKey.isBlank()
+                ? "assistant.minio.access-key"
+                : secretKey.isBlank() ? "assistant.minio.secret-key" : null;
+        this.client = missingCredential != null
                 ? null
                 : MinioClient.builder()
                         .endpoint(endpoint)
@@ -54,7 +58,7 @@ public class MinioOriginalFileStore implements OriginalFileStore {
     }
 
     private MinioClient client() {
-        if (client == null) throw new IllegalStateException("Object storage is not configured");
+        if (client == null) throw new IllegalStateException("Object storage requires " + missingCredential);
         return client;
     }
 

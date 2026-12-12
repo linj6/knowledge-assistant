@@ -60,13 +60,22 @@ class RerankTests {
             exchange.getResponseBody().write(bytes);
             exchange.close();
         });
+        ch.qos.logback.classic.Logger root =
+                (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> events =
+                new ch.qos.logback.core.read.ListAppender<>();
+        events.start();
+        root.addAppender(events);
         server.start();
-        try {
+        try (com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog ignored =
+                com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog.open("RERANK")) {
             DashScopeReranker client = client(server.getAddress().getPort(), Duration.ofSeconds(2));
             if (failure == null) check.accept(client.rerank("question", INPUT, topN));
             else {
                 Throwable error =
                         org.assertj.core.api.Assertions.catchThrowable(() -> client.rerank("question", INPUT, topN));
+                com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog.model(
+                        root, "RERANK", new IllegalStateException("private-rerank-wrapper", error));
                 assertThat(ModelFailures.classify(error)).isEqualTo(failure);
                 assertThat(error)
                         .hasMessageNotContaining("fake-secret")
@@ -74,7 +83,28 @@ class RerankTests {
                         .hasMessageNotContaining(body);
             }
             assertThat(requests.get()).isEqualTo(1);
+            List<String> diagnostics = events.list.stream()
+                    .map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                    .filter(message -> message.startsWith("event=MODEL_"))
+                    .toList();
+            assertThat(diagnostics).hasSize(failure == null ? 2 : 3);
+            String callId = diagnostics.getFirst().split("callId=")[1].split(" ")[0];
+            assertThat(diagnostics).allSatisfy(message -> assertThat(message)
+                    .contains(callId)
+                    .doesNotContain(
+                            "question",
+                            "private-text",
+                            "fake-secret",
+                            "private-rerank-wrapper",
+                            "relevance_score",
+                            "return_documents"));
+            assertThat(diagnostics.get(1)).contains("event=MODEL_OUTPUT", "httpStatus=" + status);
+            if (failure != null)
+                assertThat(diagnostics.getLast())
+                        .contains("event=MODEL_FAILURE", "kind=" + failure, "IllegalStateException", "Caused by");
         } finally {
+            root.detachAppender(events);
+            events.stop();
             server.stop(0);
         }
     }
@@ -203,7 +233,7 @@ class RerankTests {
         RerankProperties properties = new RerankProperties();
         properties.afterPropertiesSet();
         properties.setEnabled(true);
-        assertThatThrownBy(properties::afterPropertiesSet).hasMessage("Invalid assistant.rerank configuration");
+        assertThatThrownBy(properties::afterPropertiesSet).hasMessageContaining("assistant.rerank.api-key");
         properties.setEndpoint("https://trusted.example/api");
         properties.setApiKey("fake-secret");
         properties.afterPropertiesSet();
@@ -243,7 +273,7 @@ class RerankTests {
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> OnlineConfiguration.rerank(OnlineAuthorizationTests.environment(java.util.Map.of(
                         "assistant.rerank.enabled", "true", "assistant.rerank.online-authorized", "true"))))
-                .hasMessage("Invalid assistant.rerank configuration");
+                .hasMessageContaining("assistant.rerank.api-key");
         assertThat(RerankOnlineIT.class.getSimpleName()).endsWith("IT");
     }
 }

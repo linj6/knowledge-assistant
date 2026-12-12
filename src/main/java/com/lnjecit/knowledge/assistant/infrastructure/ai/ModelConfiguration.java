@@ -1,8 +1,11 @@
 package com.lnjecit.knowledge.assistant.infrastructure.ai;
 
 import com.lnjecit.knowledge.assistant.infrastructure.config.ModelProperties;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog;
 import java.net.URI;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.OpenAiEmbeddingModel;
@@ -54,9 +57,11 @@ public class ModelConfiguration {
     @Bean
     public OpenAiChatModel chatModel(ModelProperties p) {
         validateChat(p);
+        FailureLog.registerCredential(p.getApiKey());
         // 使用当前版本的客户端构建路径，禁用 SDK 自动重试以限制调用次数。
         return OpenAiChatModel.builder()
-                .httpClientBuilderCustomizer(ModelCallCancellation.customizer())
+                .httpClientBuilderCustomizers(
+                        List.of(ModelCallCancellation.customizer(), ModelCallLog.openAi("CHAT", p.getChatModel())))
                 .options(OpenAiChatOptions.builder()
                         .apiKey(p.getApiKey())
                         .baseUrl(p.getBaseUrl())
@@ -71,7 +76,9 @@ public class ModelConfiguration {
     @Bean
     public OpenAiEmbeddingModel embeddingModel(ModelProperties p) {
         validateEmbedding(p);
+        FailureLog.registerCredential(p.getApiKey());
         return OpenAiEmbeddingModel.builder()
+                .httpClientBuilderCustomizer(ModelCallLog.openAi("EMBEDDING", p.getEmbeddingModel()))
                 .options(OpenAiEmbeddingOptions.builder()
                         .apiKey(p.getApiKey())
                         .baseUrl(p.getBaseUrl())

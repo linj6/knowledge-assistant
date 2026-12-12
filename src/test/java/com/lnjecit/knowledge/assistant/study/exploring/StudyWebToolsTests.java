@@ -128,7 +128,9 @@ class StudyWebToolsTests {
 
     @Test
     void invalidFetchesDoNotCreateEvidenceOrRefundBudget() {
-        authorize(task);
+        task.web()
+                .commitBatch(
+                        task.web().stage(List.of(new Candidate(null, URL, null), new Candidate(null, OTHER, null))));
         when(fetch.fetch(URL))
                 .thenReturn(
                         new FetchResult(URL, " ", NOW, 200),
@@ -139,7 +141,8 @@ class StudyWebToolsTests {
             assertThat(tools.fetchWebPage(URL, context).failureKind()).isEqualTo(Kind.INVALID_RESPONSE);
         }
         assertThat(tools.fetchWebPage(URL, context).failureKind()).isEqualTo(Kind.TARGET_HTTP);
-        assertThat(tools.fetchWebPage(URL, context).status()).isEqualTo(Status.BUDGET_EXHAUSTED);
+        assertThat(tools.fetchWebPage(URL, context).failureKind()).isEqualTo(Kind.TARGET_HTTP);
+        assertThat(tools.fetchWebPage(OTHER, context).status()).isEqualTo(Status.BUDGET_EXHAUSTED);
         assertThat(task.web().fetchDispatches()).isEqualTo(4);
         assertThat(task.collector().evidence()).isEmpty();
     }

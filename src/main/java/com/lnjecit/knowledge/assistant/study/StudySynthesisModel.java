@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics.Failure;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus;
 import com.lnjecit.knowledge.assistant.study.StudyChatBudget.Invocation;
@@ -23,6 +24,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -154,6 +156,7 @@ public class StudySynthesisModel {
                 .map(Evidence::id)
                 .filter(id -> !selectedIds.contains(id))
                 .toList();
+        ModelCallLog modelLog = budget.logScope(version);
         try {
             ChatModel model = models.getIfAvailable();
             if (model == null) throw new SynthesisException("MODEL_NOT_CONFIGURED");
@@ -165,7 +168,7 @@ public class StudySynthesisModel {
                             .maxRetries(0)
                             .toolCallbacks(List.of())
                             .toolContext(null)
-                            .toolChoice("none")
+                            .toolChoice(null)
                             .build()
                     : ChatOptions.builder()
                             .temperature(TEMPERATURE)
@@ -191,9 +194,11 @@ public class StudySynthesisModel {
         } catch (RuntimeException failure) {
             budget.checkpoint();
             ModelCallCancellation.checkpoint();
-            // 供应商错误只保留安全分类，避免传播请求内容和凭据。
+            budget.logModelFailure(LoggerFactory.getLogger(StudySynthesisModel.class), version, failure);
             throw new SynthesisException(
-                    "MODEL_" + ModelFailures.classify(failure).name());
+                    "MODEL_" + ModelFailures.classify(failure).name(), failure);
+        } finally {
+            modelLog.close();
         }
 
         StudyModelCall call = invocation.call();
@@ -306,6 +311,10 @@ public class StudySynthesisModel {
     public record Result<T>(T output, List<Evidence> evidence, int budgetExcludedCount, StudyModelCall call) {}
 
     public static final class SynthesisException extends IllegalStateException {
+        private SynthesisException(String code, Throwable cause) {
+            super(code, cause);
+        }
+
         public SynthesisException(String code) {
             super(code);
         }

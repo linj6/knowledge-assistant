@@ -759,7 +759,7 @@ const nodeLabels: Record<string, string> = {
     border-radius: 8px;
     padding: 12px;
 }
-.study-modes label.mode-option {
+form.form .study-modes > label.mode-option {
     display: flex;
     align-items: flex-start;
     gap: 8px;

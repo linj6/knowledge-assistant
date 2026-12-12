@@ -28,6 +28,19 @@ function Get-ModelSettings([string]$Revision, [string]$Key) {
     $enabled = if ($Key) { 'true' } else { 'false' }
     @(
         "# revision=$Revision"
+        "assistant.bailian.api-key=$Key"
+        "assistant.model.enabled=$enabled"
+        "assistant.model.online-authorized=$enabled"
+        "assistant.worker.enabled=$enabled"
+        "assistant.rerank.enabled=$enabled"
+        "spring.ai.mcp.client.enabled=$enabled"
+    )
+}
+
+function Get-LegacyModelSettings([string]$Revision, [string]$Key) {
+    $enabled = if ($Key) { 'true' } else { 'false' }
+    @(
+        "# revision=$Revision"
         "assistant.model.api-key=$Key"
         "assistant.model.enabled=$enabled"
         "assistant.model.online-authorized=$enabled"
@@ -44,10 +57,14 @@ function Read-ModelState([string]$Path) {
     $lines = [IO.File]::ReadAllLines($Path)
     if ($lines.Length -lt 2 -or $lines[0] -cnotmatch '^# revision=([0-9a-f]{32})$') { return }
     $revision = $Matches[1]
-    if ($lines[1] -cnotmatch '^assistant\.model\.api-key=(sk-[A-Za-z0-9_-]+)?$') { return }
+    if ($lines[1] -cnotmatch '^assistant\.(?:model|bailian)\.api-key=(sk-[A-Za-z0-9_-]+)?$') { return }
     $key = $Matches[1]
     # Only reuse a complete generated record with a consistent authorization state.
-    $expected = Get-ModelSettings $revision $key
+    if ($lines[1].StartsWith('assistant.model.')) {
+        $expected = Get-LegacyModelSettings $revision $key
+    } else {
+        $expected = Get-ModelSettings $revision $key
+    }
     if (($lines -join "`n") -ceq ($expected -join "`n")) {
         [PSCustomObject]@{ Revision = $revision; Enabled = [bool]$key }
     }

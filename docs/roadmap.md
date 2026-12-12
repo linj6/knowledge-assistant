@@ -59,8 +59,8 @@ flowchart LR
 | RS-04 | [多来源 Workflow 与结果持久化（已完成）](archive/p5-rs-04.md) |
 | RS-05 | 任务产品化后端 |
 | RS-06 | 前端功能扩展 |
-| RS-07 | 真实场景验收 |
-| RS-08 | 集中回归、工程审查、文档归档 |
+| RS-07 | [真实场景验收（通过）](archive/p5-rs-07.md) |
+| RS-08 | [集中回归、工程审查与验收记录（通过，READY TO MERGE P5: YES）](archive/p5-rs-08.md) |
 
 ### 长期演进
 

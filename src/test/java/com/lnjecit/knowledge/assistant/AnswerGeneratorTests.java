@@ -55,13 +55,19 @@ class AnswerGeneratorTests {
             exchange.getResponseBody().write(bytes);
             exchange.close();
         });
+        ch.qos.logback.classic.Logger wireLogger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(
+                com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> wireLogs =
+                new ch.qos.logback.core.read.ListAppender<>();
+        wireLogs.start();
+        wireLogger.addAppender(wireLogs);
         server.start();
         try {
             org.springframework.ai.openai.OpenAiChatModel model =
                     new com.lnjecit.knowledge.assistant.infrastructure.ai.ModelConfiguration()
                             .chatModel(ModelCapabilityTests.properties(
                                     "http://127.0.0.1:" + server.getAddress().getPort() + "/v1"));
-            RawGenerationResult result = generator(model).generate("q", context("[]"));
+            RawGenerationResult result = generator(model).generate("private-chat-request", context("[]"));
             assertThat(result.modelId()).isEqualTo("fake-chat");
             assertThat(result.usage().totalTokens()).isEqualTo(10);
             assertThat(result.finishReason()).isEqualToIgnoringCase("stop");
@@ -71,29 +77,43 @@ class AnswerGeneratorTests {
             assertThat(body.path("max_tokens").asInt()).isEqualTo(1024);
             assertThat(body.path("temperature").asDouble()).isEqualTo(0.1);
             assertThat(body.path("messages").get(0).path("role").asText()).isEqualTo("system");
+            List<String> wire = wireLogs.list.stream()
+                    .map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                    .toList();
+            assertThat(wire).hasSize(2);
+            assertThat(wire.getFirst()).contains("event=MODEL_INPUT", "stage=RAG_GENERATION", "model=fake-chat");
+            assertThat(wire.getLast())
+                    .contains("event=MODEL_OUTPUT", "stage=RAG_GENERATION", "httpStatus=200", "elapsedMs=");
+            assertThat(wire.getLast())
+                    .contains(wire.getFirst().split("callId=")[1].split(" ")[0]);
             assertThat(calls.get()).isOne();
             assertThat(model.getOptions().getMaxTokens()).isEqualTo(128);
             assertThat(model.getOptions().getMaxRetries()).isZero();
             status.set(429);
-            assertThatThrownBy(() -> generator(model).generate("q", context("[]")))
+            assertThatThrownBy(() -> generator(model).generate("private-chat-request", context("[]")))
                     .hasMessage("MODEL_RATE_LIMITED");
             assertThat(calls.get()).isEqualTo(2);
             status.set(401);
-            assertThatThrownBy(() -> generator(model).generate("q", context("[]")))
+            assertThatThrownBy(() -> generator(model).generate("private-chat-request", context("[]")))
                     .hasMessage("MODEL_AUTHENTICATION_FAILED");
             assertThat(calls.get()).isEqualTo(3);
+            assertThat(wireLogs.list).allSatisfy(event -> assertThat(event.getFormattedMessage())
+                    .doesNotContain("private-chat-request", "candidate", "messages", "choices"));
         } finally {
+            wireLogger.detachAppender(wireLogs);
+            wireLogs.stop();
             server.stop(0);
         }
     }
 
     @Test
-    void logsOmitPayloadAndRetainNetworkCause() {
+    void logsRedactCredentialsAndRetainNetworkCause() {
         ChatModel model = mock(ChatModel.class);
         when(model.call(any(Prompt.class)))
                 .thenThrow(new RuntimeException(
-                        "QUESTION_PRIVATE CONTEXT_PRIVATE password=secret",
-                        new java.net.ConnectException("connection refused")));
+                        "QUESTION_PRIVATE CONTEXT_PRIVATE api_key=fixture-exception-key",
+                        new java.net.ConnectException(
+                                "connection refused Authorization: Bearer fixture-exception-token")));
         ch.qos.logback.classic.Logger logger =
                 (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(AnswerGenerator.class);
         ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender =
@@ -107,12 +127,14 @@ class AnswerGeneratorTests {
                     .filter(event -> event.getLevel() == ch.qos.logback.classic.Level.ERROR)
                     .toList();
             assertThat(errors).hasSize(1);
-            String rendered = errors.getFirst().getFormattedMessage()
-                    + ch.qos.logback.classic.spi.ThrowableProxyUtil.asString(
-                            errors.getFirst().getThrowableProxy());
-            assertThat(com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog.redact(rendered))
-                    .contains("connection refused", "ConnectException")
-                    .doesNotContain("password=secret");
+            assertThat(errors.getFirst().getFormattedMessage())
+                    .contains("event=MODEL_FAILURE", "ConnectException", "\n\tat ")
+                    .doesNotContain(
+                            "connection refused",
+                            "QUESTION_PRIVATE",
+                            "CONTEXT_PRIVATE",
+                            "fixture-exception-key",
+                            "fixture-exception-token");
             assertThat(appender.list.getLast().getFormattedMessage())
                     .contains("rag-answer-v1", "elapsedMillis=", "requestId=");
             appender.list.clear();
@@ -120,7 +142,8 @@ class AnswerGeneratorTests {
             assertThatThrownBy(() -> generator(model).generate("QUESTION_PRIVATE", context("[]"), List.of(), memory))
                     .hasMessage("MODEL_UNAVAILABLE");
             assertThat(appender.list).allSatisfy(event -> {
-                assertThat(event.getFormattedMessage()).doesNotContain("QUESTION_PRIVATE", "CONTEXT_PRIVATE");
+                assertThat(event.getFormattedMessage())
+                        .doesNotContain("fixture-exception-key", "fixture-exception-token");
                 assertThat(event.getThrowableProxy()).isNull();
             });
         } finally {

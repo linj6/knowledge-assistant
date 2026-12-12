@@ -4,6 +4,7 @@ import com.lnjecit.knowledge.assistant.common.RequestIdContext;
 import com.lnjecit.knowledge.assistant.common.error.BusinessException;
 import com.lnjecit.knowledge.assistant.common.error.CommonErrorCode;
 import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog;
 import com.lnjecit.knowledge.assistant.retrieval.embedding.QueryEmbeddingService;
 import com.lnjecit.knowledge.assistant.retrieval.embedding.QueryVector;
 import com.lnjecit.knowledge.assistant.retrieval.fusion.RrfFusionService;
@@ -197,14 +198,17 @@ public class RetrievalService {
         List<Stage> stages = new ArrayList<>();
         long start = System.nanoTime();
         QueryVector vector;
+        ModelCallLog modelLog = ModelCallLog.open("EMBEDDING");
         try {
             vector = embeddings.getObject().embed(query);
         } catch (RuntimeException failure) {
-            FailureLog.error(LoggerFactory.getLogger(RetrievalService.class), "EMBEDDING", failure);
+            FailureLog.model(LoggerFactory.getLogger(RetrievalService.class), "EMBEDDING", failure);
             return new Output(
                     List.of(),
                     List.of(stage(Phase.EMBEDDING, start, List.of())),
                     Failure.classify(failure, Failure.EMBEDDING_FAILED));
+        } finally {
+            modelLog.close();
         }
         stages.add(stage(Phase.EMBEDDING, start, List.of()));
         start = System.nanoTime();
@@ -265,15 +269,18 @@ public class RetrievalService {
         if (fused.failure() != null || fused.chunks().isEmpty()) return fused;
         List<Stage> stages = new ArrayList<>(fused.stages());
         long start = System.nanoTime();
+        ModelCallLog modelLog = ModelCallLog.open("RERANK");
         try {
             // 完整融合池参与重排，finalTopK 最后执行，避免提前丢失可能被提升的候选。
             List<RankedChunk> chunks = rerank.rerank(query, fused.chunks(), parameters);
             stages.add(stage(Phase.RERANK, start, candidates(chunks, true)));
             return new Output(chunks, stages, null);
         } catch (RuntimeException failure) {
-            FailureLog.error(LoggerFactory.getLogger(RetrievalService.class), "RERANK", failure);
+            FailureLog.model(LoggerFactory.getLogger(RetrievalService.class), "RERANK", failure);
             stages.add(stage(Phase.RERANK, start, List.of()));
             return new Output(List.of(), stages, Failure.classify(failure, Failure.RERANK_FAILED));
+        } finally {
+            modelLog.close();
         }
     }
 

@@ -57,6 +57,13 @@ public class RerankProperties implements InitializingBean {
     @Override
     public void afterPropertiesSet() {
         if (!enabled) return;
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new IllegalStateException(
+                    "assistant.rerank.api-key is required (defaults to assistant.bailian.api-key)");
+        }
+        if (endpoint == null || endpoint.isBlank()) {
+            throw new IllegalStateException("assistant.rerank.endpoint is required when enabled");
+        }
         try {
             URI uri = URI.create(endpoint);
             if (!"https".equals(uri.getScheme())
@@ -66,8 +73,6 @@ public class RerankProperties implements InitializingBean {
                     || uri.getFragment() != null
                     || uri.getPath().isBlank()
                     || !"qwen3-rerank".equals(model)
-                    || apiKey == null
-                    || apiKey.isBlank()
                     || apiKey.chars().anyMatch(c -> c < 32 || c == 127)
                     || timeoutSeconds < 1
                     || timeoutSeconds > 300) throw new IllegalArgumentException();

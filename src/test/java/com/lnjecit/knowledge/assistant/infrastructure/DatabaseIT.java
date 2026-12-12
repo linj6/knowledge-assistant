@@ -1032,7 +1032,7 @@ class DatabaseIT {
                             .current()
                             .getVersion()
                             .getVersion())
-                    .isEqualTo("18");
+                    .isEqualTo("19");
             assertThat(jdbc.queryForList(
                             "SELECT contype::text FROM pg_constraint WHERE conrelid = 'rag_trace'::regclass",
                             String.class))

@@ -6,6 +6,7 @@ import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTranspor
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.springframework.ai.mcp.client.common.autoconfigure.properties.McpClientCommonProperties;
 import org.springframework.ai.mcp.client.common.autoconfigure.properties.McpStreamableHttpClientProperties;
@@ -37,7 +38,8 @@ public class ResearchMcpConfiguration {
             String token = tokens.get(name);
             if (token != null) {
                 // 兼容百炼的协议版本仅应用于这两个连接。
-                builder.supportedProtocolVersions(List.of("2024-11-05"))
+                builder.endpoint(endpoint(properties.getConnections().get(name), environment, name))
+                        .supportedProtocolVersions(List.of("2024-11-05"))
                         .connectTimeout(connectTimeout)
                         .openConnectionOnStartup(false)
                         .resumableStreams(false)
@@ -81,23 +83,42 @@ public class ResearchMcpConfiguration {
 
     private static String token(McpStreamableHttpClientProperties properties, Environment environment, String name) {
         ConnectionParameters connection = properties.getConnections().get(name);
-        if (connection == null || !validAddress(connection)) {
-            throw new IllegalStateException("MCP 连接需要有效的 HTTP(S) 地址及端点 [" + name + "]");
+        String addressKey = "spring.ai.mcp.client.streamable-http.connections." + name + ".url";
+        if (connection == null || !validAddress(connection, endpoint(connection, environment, name))) {
+            throw new IllegalStateException("MCP 需要有效的 " + addressKey + " 和对应的 endpoint");
         }
-        String token = Binder.get(environment)
-                .bind("assistant.mcp." + name + ".token", String.class)
-                .orElse("");
+        String tokenKey = "assistant.mcp." + name + ".token";
+        String token = Binder.get(environment).bind(tokenKey, String.class).orElse("");
+        if (token.isEmpty() && isBailianAddress(connection, environment)) {
+            token = environment.getProperty("assistant.bailian.api-key", "");
+            tokenKey = "assistant.bailian.api-key";
+        }
         if (token.isBlank() || token.chars().anyMatch(character -> character <= 32 || character >= 127)) {
-            throw new IllegalStateException("MCP 连接需要有效的 Bearer 凭据 [" + name + "]");
+            throw new IllegalStateException("MCP 需要有效的 " + tokenKey);
         }
         return token;
     }
 
-    private static boolean validAddress(ConnectionParameters connection) {
+    private static String endpoint(ConnectionParameters connection, Environment environment, String name) {
+        if (connection.endpoint() != null) {
+            return connection.endpoint();
+        }
+        String fallback = isBailianAddress(connection, environment)
+                ? environment.getProperty("assistant.mcp." + name + ".bailian-endpoint", "/mcp")
+                : "/mcp";
+        return environment.getProperty(
+                "KA_MCP_" + name.toUpperCase(Locale.ROOT).replace('-', '_') + "_ENDPOINT", fallback);
+    }
+
+    private static boolean isBailianAddress(ConnectionParameters connection, Environment environment) {
+        return connection.url() != null
+                && connection.url().equals(environment.getProperty("assistant.mcp.bailian-url"));
+    }
+
+    private static boolean validAddress(ConnectionParameters connection, String endpoint) {
         try {
             URI base = URI.create(connection.url() == null ? "" : connection.url());
-            String endpoint = connection.endpoint();
-            URI path = URI.create(endpoint == null ? "/mcp" : endpoint);
+            URI path = URI.create(endpoint);
             return ("http".equalsIgnoreCase(base.getScheme()) || "https".equalsIgnoreCase(base.getScheme()))
                     && base.getHost() != null
                     && !base.getRawAuthority().endsWith(":")

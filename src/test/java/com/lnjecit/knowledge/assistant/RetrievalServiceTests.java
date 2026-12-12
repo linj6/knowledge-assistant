@@ -122,11 +122,12 @@ class RetrievalServiceTests {
                     .allSatisfy(
                             result -> assertThat(result.diagnostics().status()).isEqualTo(RetrievalStatus.FAILED));
             List<ch.qos.logback.classic.spi.ILoggingEvent> stacks = events.list.stream()
-                    .filter(e -> e.getThrowableProxy() != null)
+                    .filter(e -> e.getFormattedMessage().startsWith("event=FAILURE"))
                     .toList();
             assertThat(stacks).hasSize(1);
             assertThat(LoggingBoundaryTests.render(stacks.getFirst()))
-                    .contains("synthetic snapshot failure", "SQLException", "sqlState=08006");
+                    .contains("IllegalStateException", "SQLException", "sqlState=08006")
+                    .doesNotContain("synthetic snapshot failure", "connection rejected");
         } finally {
             logger.detachAppender(events);
             events.stop();

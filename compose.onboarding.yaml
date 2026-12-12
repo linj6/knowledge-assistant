@@ -48,7 +48,6 @@ services:
       KA_INFRA_MINIO_USER: ${KA_INFRA_MINIO_USER:?Run start.ps1}
       KA_INFRA_MINIO_PASSWORD: ${KA_INFRA_MINIO_PASSWORD:?Run start.ps1}
       KA_MINIO_BUCKET: ${KA_MINIO_BUCKET:-knowledge-assistant}
-      ASSISTANT_RERANK_ENABLED: "false"
     depends_on:
       postgres:
         condition: service_healthy

@@ -20,9 +20,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.MDC;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.json.JsonMapper;
 
 class BailianWebServicesTests {
@@ -99,6 +103,40 @@ class BailianWebServicesTests {
         fails(Kind.INVALID_RESPONSE, () -> fetch.fetch(URL));
         respond(false, "{\"target_status_code\":200,\"content\":\"  \"}");
         fails(Kind.INVALID_RESPONSE, () -> fetch.fetch(URL));
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void logsPageAndMcpFailuresWithDistinctStatusAndCorrelation(CapturedOutput output) {
+        String url = URL + "?private=fixture-query#fixture-fragment";
+        try (MDC.MDCCloseable task = MDC.putCloseable("taskId", "123");
+                MDC.MDCCloseable call = MDC.putCloseable("toolCallId", "fetch-404")) {
+            respond(
+                    true,
+                    """
+                    {"target_status_code":404,"code":"PAGE_NOT_FOUND","request_id":"provider-1",
+                    "message":"Page not found; token=fixture-secret"}
+                    """);
+            fails(Kind.TARGET_HTTP, () -> fetch.fetch(url));
+        }
+        try (MDC.MDCCloseable task = MDC.putCloseable("taskId", "123");
+                MDC.MDCCloseable call = MDC.putCloseable("toolCallId", "fetch-503")) {
+            respond(
+                    true,
+                    """
+                    {"status":503,"request_id":"provider-2","message":"Service unavailable"}
+                    """);
+            fails(Kind.TOOL_ERROR, () -> fetch.fetch(url));
+        }
+        assertThat(output.getAll())
+                .contains(
+                        "result=TARGET_HTTP taskId=123 toolCallId=fetch-404 targetUrl=" + URL
+                                + " providerCode=PAGE_NOT_FOUND providerRequestId=provider-1 targetStatus=404",
+                        "Page not found",
+                        "result=TOOL_ERROR taskId=123 toolCallId=fetch-503 targetUrl=" + URL
+                                + " providerCode=503 providerRequestId=provider-2 targetStatus=null",
+                        "Service unavailable")
+                .doesNotContain("fixture-query", "fixture-fragment", "fixture-secret");
     }
 
     @Test

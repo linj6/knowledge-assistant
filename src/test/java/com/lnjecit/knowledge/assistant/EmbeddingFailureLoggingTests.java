@@ -49,7 +49,7 @@ class EmbeddingFailureLoggingTests {
             exchange.close();
         });
         server.start();
-        Logger logger = (Logger) LoggerFactory.getLogger(TaskWorker.class);
+        Logger logger = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
         ListAppender<ILoggingEvent> events = new ListAppender<>();
         events.start();
         logger.addAppender(events);
@@ -81,7 +81,7 @@ class EmbeddingFailureLoggingTests {
             ClaimedTask claim = new ClaimedTask(1L, 2L, 3L, "owner", 1);
             new TaskWorker(tasks, (task, context) -> service.embed(2L, 3L)).execute(claim);
             List<ILoggingEvent> failures = events.list.stream()
-                    .filter(event -> event.getThrowableProxy() != null)
+                    .filter(event -> event.getLevel() == ch.qos.logback.classic.Level.ERROR)
                     .toList();
             assertThat(failures).hasSize(1);
             String output = LoggingBoundaryTests.render(failures.getFirst());
@@ -89,10 +89,34 @@ class EmbeddingFailureLoggingTests {
                     .contains("taskId=1", "Caused by", "EmbeddingService")
                     .doesNotContain("fixture-response-token", "fixture-vector-password", "fixture-http-key");
             if (scenario.equals("http"))
-                assertThat(output).contains("AUTHENTICATION", "UnauthorizedException", "synthetic rejection");
+                assertThat(output)
+                        .contains(
+                                "stage=EMBEDDING_BATCH",
+                                "model=text-embedding-v4",
+                                "httpStatus=401",
+                                "AUTHENTICATION",
+                                "UnauthorizedException");
             if (scenario.equals("response"))
-                assertThat(output).contains("INVALID_RESPONSE", "Invalid embedding response");
-            if (scenario.equals("pg")) assertThat(output).contains("SQLException", "synthetic vector write rejected");
+                assertThat(output).contains("INVALID_RESPONSE", "InvalidResponseException");
+            if (scenario.equals("pg")) assertThat(output).contains("SQLException", "Caused by");
+            assertThat(events.list).allSatisfy(event -> assertThat(LoggingBoundaryTests.render(event))
+                    .doesNotContain(
+                            "synthetic input",
+                            "synthetic rejection",
+                            "synthetic vector write rejected",
+                            "Invalid embedding response",
+                            "fixture-response-token",
+                            "fixture-http-key",
+                            vector));
+            if (!scenario.equals("pg")) {
+                String callId = output.split("callId=")[1].split(" ")[0];
+                assertThat(events.list.stream()
+                                .map(ILoggingEvent::getFormattedMessage)
+                                .filter(message -> message.startsWith("event=MODEL_INPUT")
+                                        || message.startsWith("event=MODEL_OUTPUT")))
+                        .hasSize(2)
+                        .allSatisfy(message -> assertThat(message).contains(callId));
+            }
             verify(tasks).fail(claim, TaskExecutionException.Code.EXECUTION_FAILED);
         } finally {
             logger.detachAppender(events);

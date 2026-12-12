@@ -15,11 +15,9 @@ spring:
         streamable-http:
           connections:
             web-search:
-              url: ${KA_MCP_WEB_SEARCH_URL:}
-              endpoint: ${KA_MCP_WEB_SEARCH_ENDPOINT:/mcp}
+              url: ${KA_MCP_WEB_SEARCH_URL:${assistant.mcp.bailian-url}}
             web-fetch:
-              url: ${KA_MCP_WEB_FETCH_URL:}
-              endpoint: ${KA_MCP_WEB_FETCH_ENDPOINT:/mcp}
+              url: ${KA_MCP_WEB_FETCH_URL:${assistant.mcp.bailian-url}}
         toolcallback:
           enabled: false
         annotation-scanner:
@@ -58,6 +56,8 @@ spring:
     enabled: true
     baseline-on-migrate: false
 assistant:
+  bailian:
+    api-key: ${DASHSCOPE_API_KEY:}
   study:
     worker-threads: 1
     queue-capacity: 8
@@ -116,24 +116,31 @@ assistant:
     secret-key: ${KA_INFRA_MINIO_PASSWORD:}
     bucket: ${KA_MINIO_BUCKET:knowledge-assistant}
   model:
+    base-url: ${ASSISTANT_MODEL_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+    chat-model: ${ASSISTANT_MODEL_CHAT_MODEL:qwen-plus}
     embedding-model: ${ASSISTANT_MODEL_EMBEDDING_MODEL:text-embedding-v4}
     dimensions: ${ASSISTANT_MODEL_DIMENSIONS:1024}
     enabled: false
     online-authorized: false
-    api-key: ""
+    api-key: ${ASSISTANT_MODEL_API_KEY:${assistant.bailian.api-key}}
     timeout-seconds: 30
   embedding:
     max-input-code-points: 800
     baseline-authorized: false
   rerank:
-    enabled: false
-    online-authorized: false
-    api-key: ""
+    enabled: ${ASSISTANT_RERANK_ENABLED:false}
+    online-authorized: ${assistant.model.online-authorized}
+    endpoint: ${ASSISTANT_RERANK_ENDPOINT:https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank}
+    model: ${ASSISTANT_RERANK_MODEL:qwen3-rerank}
+    api-key: ${ASSISTANT_RERANK_API_KEY:${assistant.bailian.api-key}}
     timeout-seconds: 30
   mcp:
+    bailian-url: https://dashscope.aliyuncs.com
     connect-timeout: ${KA_MCP_CONNECT_TIMEOUT:15s}
     initialization-timeout: ${KA_MCP_INITIALIZATION_TIMEOUT:15s}
     web-search:
+      bailian-endpoint: /api/v1/mcps/WebSearch/mcp
       token: ${KA_MCP_WEB_SEARCH_TOKEN:}
     web-fetch:
+      bailian-endpoint: /api/v1/mcps/WebFetch/mcp
       token: ${KA_MCP_WEB_FETCH_TOKEN:}

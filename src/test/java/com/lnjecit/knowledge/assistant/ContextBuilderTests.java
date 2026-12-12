@@ -135,8 +135,14 @@ class ContextBuilderTests {
             assertThat(event.getLevel()).isEqualTo(ch.qos.logback.classic.Level.ERROR);
             String rendered = LoggingBoundaryTests.render(event);
             assertThat(rendered)
-                    .contains("RAG_CONTEXT", expected.name(), "CAUSE_PRIVATE", "SUPPRESSED_PRIVATE")
-                    .doesNotContain("password=secret");
+                    .contains("RAG_CONTEXT", expected.name(), "Caused by: java.lang.RuntimeException", "\n\tat ")
+                    .doesNotContain(
+                            "password=secret",
+                            "CAUSE_PRIVATE",
+                            "SUPPRESSED_PRIVATE",
+                            "QUESTION_PRIVATE",
+                            "CHUNK_PRIVATE",
+                            "CONTEXT_PRIVATE");
         } finally {
             logger.detachAppender(appender);
             appender.stop();

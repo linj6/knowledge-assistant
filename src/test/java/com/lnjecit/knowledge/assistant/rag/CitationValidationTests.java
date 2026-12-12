@@ -321,14 +321,14 @@ class CitationValidationTests {
                             .findFirst()
                             .orElseThrow()
                             .getFormattedMessage())
-                    .contains("requestId=", "RAG_")
+                    .contains("event=FAILURE", "requestId=", "RAG_", "\n\tat ")
                     .doesNotContain("PRIVATE_RAW", "PRIVATE_CONTEXT", "PRIVATE_QUESTION");
             assertThat(appender.list.stream()
                             .filter(e -> e.getLevel() == ch.qos.logback.classic.Level.ERROR)
                             .findFirst()
                             .orElseThrow()
                             .getThrowableProxy())
-                    .isNotNull();
+                    .isNull();
         } finally {
             logger.detachAppender(appender);
         }

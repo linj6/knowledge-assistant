@@ -6,6 +6,7 @@ import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
 import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog;
 import com.lnjecit.knowledge.assistant.memory.dto.MemoryTrace;
 import com.lnjecit.knowledge.assistant.memory.dto.RecalledMemory;
 import com.lnjecit.knowledge.assistant.rag.context.AssembledContext;
@@ -184,6 +185,7 @@ public class AnswerGenerator {
         String modelId = "unavailable";
         String promptVersion = null;
         int injectedCount = 0;
+        ModelCallLog modelLog = ModelCallLog.open("RAG_GENERATION");
         try {
             ChatModel model = models.getIfAvailable();
             if (model == null) throw new GenerationException(RagError.MODEL_NOT_CONFIGURED, null);
@@ -249,18 +251,10 @@ public class AnswerGenerator {
                 case AUTHENTICATION -> RagError.MODEL_AUTHENTICATION_FAILED;
                 default -> RagError.GENERATION_FAILED;
             };
-            if (memory.isEmpty()) {
-                FailureLog.error(log, "RAG_GENERATION", failure);
-            } else {
-                // 供应商异常可能回显模型请求，只记录错误分类和异常类型。
-                log.error(
-                        "event=RAG_GENERATION_FAILED requestId={} error={} failureType={}",
-                        RequestIdContext.current(),
-                        error,
-                        failure.getClass().getSimpleName());
-            }
+            FailureLog.model(log, "RAG_GENERATION", failure);
             throw new GenerationException(error, failure);
         } finally {
+            modelLog.close();
             // 模型名称只用于安全诊断，不打印任何输入和候选文本。
             try {
                 log.info(

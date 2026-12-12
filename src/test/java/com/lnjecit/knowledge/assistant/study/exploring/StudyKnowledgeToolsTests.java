@@ -20,6 +20,7 @@ import com.lnjecit.knowledge.assistant.document.dto.DocumentSummaryResponse;
 import com.lnjecit.knowledge.assistant.document.entity.DocumentChunk;
 import com.lnjecit.knowledge.assistant.document.service.DocumentQueryService;
 import com.lnjecit.knowledge.assistant.document.service.DocumentQueryService.PublishedChunkPage;
+import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog.TaskContext;
 import com.lnjecit.knowledge.assistant.knowledge.service.KnowledgeBaseService;
 import com.lnjecit.knowledge.assistant.retrieval.RetrievalService;
 import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
@@ -55,6 +56,7 @@ import com.lnjecit.knowledge.assistant.study.model.StudyRequest;
 import com.lnjecit.knowledge.assistant.study.model.StudySourceMode;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult;
 import com.lnjecit.knowledge.assistant.study.model.StudyWorkflowResult.Stage;
+import com.lnjecit.knowledge.assistant.study.model.Subtopic;
 import com.lnjecit.knowledge.assistant.study.outlining.StudyOutliner;
 import com.lnjecit.knowledge.assistant.study.planning.StudyPlanner;
 import com.lnjecit.knowledge.assistant.study.validating.StudyReportValidator;
@@ -253,6 +255,137 @@ public class StudyKnowledgeToolsTests {
     }
 
     @Test
+    void hybridTask2131403397388341249KeepsSearchAndFetchWithinRequestBudget() {
+        List<String> queries =
+                List.of("public one", "public two", "public three", "public four", "public five", "public six");
+        StudyWebState state = StudyWebState.forTask(StudySourceMode.HYBRID, queries);
+        ExplorationContext hybrid = new ExplorationContext(7L, 11L, snapshot, state);
+        String localBody = "本地队列笔记" + "文".repeat(620);
+        for (int i = 0; i < 7; i++) {
+            DocumentChunk item = chunk(41L + i, i);
+            item.setContent(localBody + i);
+            hybrid.collector().add(item);
+        }
+        List<QueryRetrievalResult> diagnostics = new ArrayList<>();
+        var legacyRetrievals = json.createArrayNode();
+        RetrievalDiagnostics diagnostic = stubSearch(11L);
+        for (int i = 0; i < 18; i++) {
+            String query = "查".repeat(235) + i;
+            diagnostics.add(new QueryRetrievalResult(query, List.of(0), List.of(), diagnostic, 0));
+            var entry = legacyRetrievals.addObject().put("query", query);
+            entry.putArray("subtopicIndexes").add(0);
+            entry.put("status", "SUCCESS").putArray("matchedEvidenceIds");
+        }
+        ExplorationResult initial = new ExplorationResult(
+                hybrid.collector().evidence(),
+                diagnostics,
+                snapshot.snapshotHash(),
+                0,
+                ExplorationResult.Status.SUCCESS);
+        StudyPlan plan = new StudyPlan("比较队列满处理方式", List.of(new Subtopic("阻塞队列", "说明契约", List.of("队列".repeat(460)))));
+        List<String> ids = List.copyOf(state.authorizedQueries().keySet());
+        for (int i = 0; i < 2; i++) {
+            List<Candidate> batch = new ArrayList<>();
+            for (int j = 0; j < 5; j++) {
+                batch.add(new Candidate("Oracle candidate", URL + "?candidate=" + i + j, "摘".repeat(650)));
+            }
+            when(webSearch.search(queries.get(i), 5)).thenReturn(new SearchResult(batch, null));
+        }
+        String selectedUrl = URL + "?candidate=00";
+        String webBody = "Oracle put、offer 和限时 offer 的抓取正文";
+        when(webFetch.fetch(selectedUrl)).thenReturn(page(selectedUrl, webBody));
+
+        var models = new StaticListableBeanFactory(Map.of("model", model)).getBeanProvider(ChatModel.class);
+        var webTools = new StaticListableBeanFactory(Map.of("web", new StudyWebTools(webSearch, webFetch)))
+                .getBeanProvider(StudyWebTools.class);
+        StudyDynamicExploration exploration = new StudyDynamicExploration(
+                models,
+                new StudyKnowledgeTools(knowledgeBases, snapshots, retrieval, documents, STRATEGY),
+                webTools,
+                true,
+                Duration.ofMillis(1));
+        StudyChatBudget budget = StudyChatBudget.business(true, Duration.ofSeconds(7), new StudyExecutionObserver() {});
+        List<Long> before = new ArrayList<>();
+        List<Long> after = new ArrayList<>();
+        when(model.call(any(Prompt.class))).thenAnswer(invocation -> {
+            Prompt prompt = invocation.getArgument(0);
+            var input = (tools.jackson.databind.node.ObjectNode)
+                    json.readTree(prompt.getUserMessage().getText());
+            List<ToolCallback> callbacks =
+                    prompt.getOptions() instanceof OpenAiChatOptions options ? options.getToolCallbacks() : List.of();
+            if (callbacks.isEmpty()) {
+                assertThat(input.path("evidence").toString()).contains(localBody, webBody);
+                return new ChatResponse(
+                        List.of(
+                                new Generation(
+                                        new AssistantMessage(
+                                                """
+                        {"overview":[],"topics":[{"subtopicIndex":0,"coverage":"COVERED",
+                        "claims":[{"text":"队列满处理","evidenceIds":["E1","E8"]}]}],
+                        "relationships":[],"learningOrder":[0],"gaps":[]}
+                        """))));
+            }
+            assertThat(input.has("initialRetrievals")).isFalse();
+            assertThat(input.path("evidence")).hasSize(7);
+            assertThat(input.path("evidence").get(0).path("content").asString()).isEqualTo(localBody + "0");
+            assertThat(input.path("providedEvidenceIds")).hasSize(7);
+            assertThat(input.path("authorizedWebQueries").size()).isEqualTo(6);
+            long round = prompt.getInstructions().stream()
+                    .filter(ToolResponseMessage.class::isInstance)
+                    .count();
+            if (round < 2) {
+                after.add(StudyExplorationLoop.estimate(prompt, callbacks));
+                // 只还原旧请求的初始检索诊断，沿用真实工具历史和同一估算器。
+                input.set("initialRetrievals", legacyRetrievals);
+                var messages = new ArrayList<>(prompt.getInstructions());
+                messages.set(1, new UserMessage(json.writeValueAsString(input)));
+                before.add(StudyExplorationLoop.estimate(new Prompt(messages, prompt.getOptions()), callbacks));
+            }
+            if (round == 0) {
+                AssistantMessage selection = AssistantMessage.builder()
+                        .content("选择两个授权查询")
+                        .properties(Map.of("reasoningContent", "推".repeat(1450)))
+                        .toolCalls(List.of(authorized("call-1", ids.get(0)), authorized("call-2", ids.get(1))))
+                        .build();
+                return new ChatResponse(
+                        List.of(new Generation(selection)),
+                        ChatResponseMetadata.builder()
+                                .usage(new DefaultUsage(5079, 713))
+                                .build());
+            }
+            if (round == 1) {
+                ToolResponseMessage results =
+                        (ToolResponseMessage) prompt.getInstructions().getLast();
+                assertThat(results.getResponses()).hasSize(2).allSatisfy(response -> assertThat(
+                                json.readTree(response.responseData()).path("items"))
+                        .hasSize(2));
+                assertThat(results.getResponses().getFirst().responseData()).contains(selectedUrl);
+                return new ChatResponse(
+                        answer(webFetch("fetch", selectedUrl)).getResults(),
+                        ChatResponseMetadata.builder()
+                                .usage(new DefaultUsage(5000, 100))
+                                .build());
+            }
+            return answer();
+        });
+
+        ExplorationResult result = exploration.run(
+                sourceRequest(StudySourceMode.HYBRID), plan, initial, hybrid, budget, System.nanoTime());
+        assertThat(result.dynamic().stop()).isEqualTo(Stop.MODEL_FINISHED);
+        assertThat(result.queries()).containsExactlyElementsOf(diagnostics);
+        assertThat(result.dynamic().initialInjectedIds()).containsExactly("E1", "E2", "E3", "E4", "E5", "E6", "E7");
+        assertThat(result.dynamic().rounds().getFirst().web().newlyAuthorized()).isEqualTo(4);
+        verify(webSearch).search(queries.get(0), 5);
+        verify(webSearch).search(queries.get(1), 5);
+        verify(webFetch).fetch(selectedUrl);
+        System.out.printf("Hybrid replay input tokens before=%s after=%s%n", before, after);
+        assertThat(before.getFirst() + 2048).isLessThanOrEqualTo(24000);
+        assertThat(before.get(1) + 2048).isGreaterThan(24000);
+        assertThat(after.get(1) + 2048).isLessThanOrEqualTo(24000);
+        new StudyOutliner(new StudySynthesisModel(models)).outline(plan, result, budget, StudySourceMode.HYBRID);
+    }
+
+    @Test
     void hybridRejectsFreeSearchCrossTaskIdsAndMalformedArguments() {
         StudyWebState state = StudyWebState.forTask(StudySourceMode.HYBRID, List.of("public"));
         ExplorationContext hybrid = new ExplorationContext(7L, 11L, snapshot, state);
@@ -388,8 +521,9 @@ public class StudyKnowledgeToolsTests {
                 planner(),
                 StudyChatBudget.liveDynamic(artifacts::add));
         assertThat(result.status()).isEqualTo(ExplorationResult.Status.EMPTY_RESULT);
-        verify(model, times(3)).call(any(Prompt.class));
+        verify(model, times(4)).call(any(Prompt.class));
         verify(webSearch).search("topic", 3);
+        verifyNoInteractions(webFetch);
         verifyNoInteractions(knowledgeBases, snapshots, documents, retrieval);
         assertThat(json.writeValueAsString(artifacts)).doesNotContain(URL, "learningObjective");
     }
@@ -451,8 +585,85 @@ public class StudyKnowledgeToolsTests {
         if (webOnly) verifyNoInteractions(knowledgeBases, snapshots, documents, retrieval);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"WEB_PAGE_FAILURE", "WEB_SERVICE_FAILURE"})
+    void webFetchFailureScopeControlsRecoveryAndKeepsEvidenceAvailableForCitation(String scenario) {
+        boolean pageFailure = "WEB_PAGE_FAILURE".equals(scenario);
+        StudyWorkflowResult result = new TaskContext("123", "fixture").run(() -> executionFixture(scenario, 11L)
+                .execute(sourceRequest(StudySourceMode.WEB), StudyChatBudget.dynamic()));
+        assertThat(result.trace().exploration().dynamic().stop())
+                .isEqualTo(pageFailure ? Stop.MODEL_FINISHED : Stop.WEB_SERVICE_FAILURE);
+        assertThat(result.trace().exploration().dynamic().rounds().stream()
+                        .filter(round -> round.web() != null)
+                        .map(round -> round.web().fetchDispatches()))
+                .containsExactly(0, 1, 2);
+        assertThat(result.trace().dynamicEvidenceFlow().outliningIds()).containsExactly("E1");
+        assertThat(result.trace().dynamicEvidenceFlow().generatingIds()).containsExactly("E1");
+        assertThat(result.trace().dynamicEvidenceFlow().citedIds()).containsExactly("E1");
+        assertThat(result.report().sources()).hasSize(1);
+        verify(webFetch).fetch(URL);
+        verify(webFetch).fetch(OTHER);
+        verifyNoMoreInteractions(webFetch);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"WEB_RETRY_FETCH", "WEB_RETRY_STOP", "WEB_RETRY_EMPTY"})
+    void webStopOffersOneFetchOnlyRound(String scenario) {
+        boolean fetchSucceeds = "WEB_RETRY_FETCH".equals(scenario);
+        boolean stopsAgain = "WEB_RETRY_STOP".equals(scenario);
+        StudyWorkflowResult result =
+                executionFixture(scenario, 11L).execute(sourceRequest(StudySourceMode.WEB), StudyChatBudget.dynamic());
+        var exploration = result.trace().exploration().dynamic();
+        assertThat(exploration.chatCalls()).isEqualTo(fetchSucceeds ? 5 : 3);
+        assertThat(exploration.stop()).isEqualTo(Stop.MODEL_FINISHED);
+        verify(webSearch, times(fetchSucceeds ? 2 : 1)).search("topic", 3);
+        if (stopsAgain) {
+            verifyNoInteractions(webFetch);
+        } else {
+            verify(webFetch).fetch(URL);
+            verifyNoMoreInteractions(webFetch);
+        }
+        if (fetchSucceeds) {
+            assertThat(exploration.rounds().get(2).tools().getFirst().status()).isEqualTo("BUDGET_EXHAUSTED");
+            assertThat(exploration.rounds().getLast().tools())
+                    .extracting(StudyExplorationLoop.ToolExecution::status)
+                    .containsExactly("UNAUTHORIZED_URL", "SUCCESS");
+            assertThat(result.status()).isEqualTo(StudyWorkflowResult.Status.SUCCESS);
+            assertThat(result.trace().dynamicEvidenceFlow().outliningIds()).containsExactly("E1");
+            assertThat(result.trace().dynamicEvidenceFlow().generatingIds()).containsExactly("E1");
+            assertThat(result.trace().dynamicEvidenceFlow().citedIds()).containsExactly("E1");
+        } else {
+            assertThat(result.status()).isEqualTo(StudyWorkflowResult.Status.INSUFFICIENT_EVIDENCE);
+            assertThat(result.trace().nodes().subList(2, 5)).allMatch(node -> "SKIPPED".equals(node.status()));
+        }
+    }
+
+    @Test
+    void hybridRetriesAnOversizedAuthorizedSearchBatchAndOutlinesFetchedEvidence() {
+        StudyWorkflowResult result = executionFixture("HYBRID_BATCH_RETRY", 11L)
+                .execute(sourceRequest(StudySourceMode.HYBRID), StudyChatBudget.dynamic());
+        var exploration = result.trace().exploration().dynamic();
+        assertThat(exploration.rounds().getFirst().tools()).hasSize(4).allSatisfy(tool -> {
+            assertThat(tool.status()).isEqualTo("NOT_EXECUTED");
+            assertThat(tool.failureType()).isEqualTo("MAX_TOOL_CALLS");
+            assertThat(tool.accessedService()).isFalse();
+        });
+        assertThat(exploration.rounds().getFirst().web().searchDispatches()).isZero();
+        assertThat(exploration.toolCalls()).isEqualTo(2);
+        assertThat(result.trace().dynamicEvidenceFlow().outliningIds()).containsExactly("E2");
+        assertThat(result.status()).isEqualTo(StudyWorkflowResult.Status.SUCCESS);
+        InOrder order = inOrder(webSearch, webFetch);
+        order.verify(webSearch).search("public", 5);
+        order.verify(webFetch).fetch(URL);
+        verifyNoMoreInteractions(webSearch, webFetch);
+    }
+
     public StudyWorkflowService executionFixture(String scenario, long baseId) {
-        boolean webOnly = "WEB".equals(scenario);
+        boolean pageFailure = "WEB_PAGE_FAILURE".equals(scenario);
+        boolean serviceFailure = "WEB_SERVICE_FAILURE".equals(scenario);
+        boolean retry = scenario.startsWith("WEB_RETRY_");
+        boolean hybridBatchRetry = "HYBRID_BATCH_RETRY".equals(scenario);
+        boolean webOnly = "WEB".equals(scenario) || pageFailure || serviceFailure || retry;
         boolean localOnly = "LOCAL".equals(scenario);
         boolean fetch = !localOnly && !"HYBRID_LOCAL".equals(scenario);
         if (!webOnly) {
@@ -468,10 +679,22 @@ public class StudyKnowledgeToolsTests {
         String body = "文".repeat(2996) + "TAIL";
         if (fetch) {
             when(webSearch.search(webOnly ? "topic" : "public", webOnly ? 3 : 5))
-                    .thenReturn(candidates(URL));
-            when(webFetch.fetch(URL)).thenReturn(page(URL, body));
+                    .thenReturn(pageFailure || serviceFailure ? candidates(URL, OTHER, THIRD) : candidates(URL));
+            String evidenceUrl = pageFailure ? OTHER : URL;
+            when(webFetch.fetch(evidenceUrl))
+                    .thenReturn(page(evidenceUrl, "WEB_RETRY_EMPTY".equals(scenario) ? "" : body));
+            if (pageFailure) {
+                when(webFetch.fetch(URL)).thenAnswer(invocation -> {
+                    assertThat(org.slf4j.MDC.get("taskId")).isEqualTo("123");
+                    assertThat(org.slf4j.MDC.get("toolCallId")).isEqualTo("fetch");
+                    throw new WebServiceException(WebServiceException.Kind.TARGET_HTTP);
+                });
+            }
+            if (serviceFailure) {
+                when(webFetch.fetch(OTHER)).thenThrow(new WebServiceException(WebServiceException.Kind.PROVIDER_ERROR));
+            }
         }
-        String cited = "HYBRID".equals(scenario) ? "[\"E1\",\"E2\"]" : "[\"E1\"]";
+        String cited = "HYBRID".equals(scenario) || hybridBatchRetry ? "[\"E1\",\"E2\"]" : "[\"E1\"]";
         String topics =
                 """
                 [{"subtopicIndex":0,"coverage":"COVERED","claims":[{"text":"结论","evidenceIds":%s}]}]
@@ -479,7 +702,7 @@ public class StudyKnowledgeToolsTests {
                         .formatted(cited);
         when(model.call(any(Prompt.class))).thenAnswer(invocation -> {
             Prompt prompt = invocation.getArgument(0);
-            String input = prompt.getUserMessage().getText();
+            String input = prompt.getUserMessages().getFirst().getText();
             var data = json.readTree(input);
             if (data.has("topic") && !data.has("plan")) {
                 return (webOnly || localOnly)
@@ -490,13 +713,45 @@ public class StudyKnowledgeToolsTests {
                                                         """
                                 {"learningObjective":"objective","subtopics":[{"title":"title","objective":"goal","queries":["Topic"]}]}
                                 """))))
-                        : planningAnswer("[\"public\"]");
+                        : planningAnswer(
+                                hybridBatchRetry
+                                        ? "[\"public\",\"public two\",\"public three\",\"public four\"]"
+                                        : "[\"public\"]");
             }
             if (prompt.getOptions() instanceof OpenAiChatOptions options
                     && !options.getToolCallbacks().isEmpty()) {
                 long responses = prompt.getInstructions().stream()
                         .filter(ToolResponseMessage.class::isInstance)
                         .count();
+                if (hybridBatchRetry && responses <= 1) {
+                    List<String> ids = new ArrayList<>();
+                    data.path("authorizedWebQueries").propertyNames().forEach(ids::add);
+                    if (responses == 0) {
+                        return answer(
+                                authorized("one", ids.get(0)), authorized("two", ids.get(1)),
+                                authorized("three", ids.get(2)), authorized("four", ids.get(3)));
+                    }
+                    verifyNoInteractions(webSearch, webFetch);
+                    ToolResponseMessage feedback =
+                            (ToolResponseMessage) prompt.getInstructions().getLast();
+                    assertThat(feedback.getResponses())
+                            .extracting(ToolResponseMessage.ToolResponse::id)
+                            .containsExactly("one", "two", "three", "four");
+                    assertThat(feedback.getResponses()).allSatisfy(response -> assertThat(response.responseData())
+                            .contains(
+                                    "NOT_EXECUTED", "MAX_TOOL_CALLS", "\"maxCallsPerBatch\":3", "RETRY_SMALLER_BATCH"));
+                    return answer(authorized("retry", ids.get(0)));
+                }
+                if (hybridBatchRetry) {
+                    if (responses == 2) {
+                        ToolResponseMessage searchResult =
+                                (ToolResponseMessage) prompt.getInstructions().getLast();
+                        assertThat(searchResult.getResponses().getFirst().responseData())
+                                .contains(URL);
+                        return answer(webFetch("fetch", URL));
+                    }
+                    return answer();
+                }
                 if (!webOnly && responses == 0) {
                     assertThat(input).contains("RS04_TRACE_SENTINEL");
                     ToolCall localSearch = tool("local", "searchKnowledge", "{\"query\":\"RS04_TRACE_SENTINEL\"}");
@@ -511,20 +766,39 @@ public class StudyKnowledgeToolsTests {
                                             .next()));
                 }
                 if (!fetch) return answer();
+                if (retry) {
+                    if (responses < ("WEB_RETRY_FETCH".equals(scenario) ? 3 : 1)) {
+                        return answer(webSearch("search-" + responses));
+                    }
+                    if (options.getToolCallbacks().size() > 1) return answer();
+                    assertThat(options.getToolCallbacks())
+                            .extracting(callback -> callback.getToolDefinition().name())
+                            .containsExactly("fetchWebPage");
+                    assertThat(prompt.getInstructions().getLast().getText()).contains("先前工具结果", "原始 URL");
+                    return "WEB_RETRY_FETCH".equals(scenario)
+                            ? answer(webFetch("rejected", OTHER), webFetch("fetch", URL))
+                            : "WEB_RETRY_EMPTY".equals(scenario) ? answer(webFetch("fetch-empty", URL)) : answer();
+                }
                 if (responses == 0) {
                     return answer(webSearch("search"));
                 }
                 if (responses == 1) return answer(webFetch("fetch", URL));
+                if (responses == 2 && pageFailure) {
+                    assertThat(prompt.getInstructions().toString()).contains("TARGET_HTTP");
+                    return answer(webFetch("duplicate", URL), webFetch("next", OTHER));
+                }
+                if (responses == 2 && serviceFailure) {
+                    return answer(webFetch("service-error", OTHER), webFetch("skipped", THIRD));
+                }
                 return answer();
             }
             if (prompt.getOptions() instanceof OpenAiChatOptions options) {
                 assertThat(options.getToolCallbacks()).isEmpty();
-                assertThat(options.getToolChoice()).isEqualTo("none");
             }
             if (fetch) {
-                var item = data.path("evidence").get(webOnly ? 0 : 1);
+                var item = data.path("evidence").path(webOnly ? 0 : 1);
                 assertThat(item.path("content").asString()).isEqualTo(body);
-                assertThat(item.path("web").path("requestedUrl").asString()).isEqualTo(URL);
+                assertThat(item.path("web").path("requestedUrl").asString()).isEqualTo(pageFailure ? OTHER : URL);
             }
             String details = data.path("outline").isNull() ? "" : ",\"details\":" + topics;
             return new ChatResponse(List.of(new Generation(new AssistantMessage(
