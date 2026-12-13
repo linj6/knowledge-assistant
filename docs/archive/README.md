@@ -1,5 +1,7 @@
 # 研发文档归档
 
+[SDD-06 试点整改与最终工程验收](sdd-06.md)记录交接规则、归档门禁、完整分支审查及验收结论。
+
 [SDD-05 存量 Trace 规范驱动开发试点](sdd-05.md)记录 Baseline、分轮验收、OpenSpec 归档和跨会话证据交接。
 
 [SDD-04 OpenSpec 与 Code Review 集成](sdd-04.md)记录统一审查规则、Skill 适配及八个场景推演。
