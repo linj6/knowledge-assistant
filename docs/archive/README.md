@@ -1,5 +1,7 @@
 # 研发文档归档
 
+[SDD-04 OpenSpec 与 Code Review 集成](sdd-04.md)记录统一审查规则、Skill 适配及八个场景推演。
+
 [SDD-03 OpenSpec 项目级规范适配](sdd-03.md)记录项目级开发规则、配置注入与原生格式兼容性验证。
 
 [P5 MCP 技术预研归档（SPIKE-01）](p5-mcp-spike-report.md)记录百炼协议兼容、工具与证据契约、Qwen 闭环和正式接入边界。

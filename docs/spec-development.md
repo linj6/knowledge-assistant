@@ -60,7 +60,7 @@ Explore 默认只读，业务代码编辑、技术预研执行和真实供应商
 | GROUP | 指定任务组 |
 | TASK | 指定任务 |
 
-粒度通过用户指令和项目约定表达。Apply 前检查 Git 基线和工作区、规划确认、本轮授权、前置任务和依赖、源码与任务状态、对应 Spec、Design 和验收条件。范围不清时先确认。完成当前授权范围即停止，后续任务和 Git 操作需要相应授权。普通 Apply 沿用现有审查触发规则。
+粒度通过用户指令和项目约定表达。Apply 前检查 Git 基线和工作区、规划确认、本轮授权、前置任务和依赖、源码与任务状态、对应 Spec、Design 和验收条件。范围不清时先确认。完成当前授权范围即停止，后续任务和 Git 操作需要相应授权。Apply 执行必要的 Spec 自检，核对授权范围内的实现、验收场景、任务状态与验证证据。独立 Code Review 沿用现有触发规则，由[工程审查规范](code-review.md#spec-compliance)统一定义 Spec Compliance。不额外启用 OpenSpec Verify Skill。审查发现的问题需要独立整改授权。
 
 保留 Markdown Checklist。`- [ ]` 表示完成条件尚未满足，`- [x]` 表示已满足任务定义的完成条件。验证未执行时如实记录。执行中、阻塞、等待验证等以普通文字补充。复杂 Change 可在 `tasks.md` 补记实施、验证、交接及阻塞信息，沿用原生 Artifact。
 
@@ -74,7 +74,7 @@ Explore 默认只读，业务代码编辑、技术预研执行和真实供应商
 
 使用当前版本支持的原生 `ADDED`、`MODIFIED`、`REMOVED`、`RENAMED` 段。MODIFIED 写出修改后的完整 Requirement，并保留仍有效的 Scenario。同一 Change 完成实施、验证和人工验收后，默认经 Archive Skill 完成必要的同步与归档。独立 Sync 仅在特殊场景获明确授权时使用。Main Spec 只接收已交付行为。
 
-归档前逐项核对：
+归档前完成完整 Change 的规范符合性检查及适用工程审查，具体方法见[工程审查规范](code-review.md#归档前审查与归档后复核)。OpenSpec Validate 仅负责适用的结构、格式及工具规则校验。归档条件如下。
 
 - 规划已确认，必需任务已完成，Spec 与实际实现一致。
 - OpenSpec Validate 通过，适用自动化测试通过，必需 AI 质量评估已完成。
@@ -83,7 +83,7 @@ Explore 默认只读，业务代码编辑、技术预研执行和真实供应商
 
 全部满足时报告 `READY TO ARCHIVE: YES`，否则报告 `READY TO ARCHIVE: NO` 并说明缺项。任务关闭依据任务完成条件，Change 归档依据 G4 和上述清单，Git 合并依据工程审查门禁及合并授权。
 
-归档后核对 Main Spec 增量、原有 Requirement、Archived Change、活动变更列表、Validate 结果及完整 Git Diff。最终合并候选须保持代码、测试、Main Spec 和归档一致。
+归档后对最终候选执行增量复核，核对 Main Spec 增量、原有 Requirement、Archived Change、活动变更列表、Validate 结果及完整 Git Diff。按[工程审查规范](code-review.md#归档前审查与归档后复核)复用仍然适用的审查和验证证据。最终合并候选须保持代码、测试、Main Spec 和归档一致。
 
 ## 多 Change、暂停与取消
 
