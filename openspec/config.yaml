@@ -1,33 +1,35 @@
 schema: spec-driven
 skillsScope: project
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+context: |
+  Knowledge Assistant 是基于 Java、Spring Boot 和 Spring AI 的个人知识管理与 RAG 问答项目，包含 Memory、专题学习和知识研究等能力。
+  围绕真实需求复用现有能力，保持模块边界清晰，避免过度设计。
+  开发入口：AGENTS.md、docs/spec-development.md。
+  查阅架构和功能：docs/architecture.md、docs/core-features.md。
+  查阅工程和验证规范：docs/code-style.md、docs/package-structure.md、docs/code-review.md、docs/evaluation.md。
+  通过源码、依赖、配置和测试核实当前版本及实际行为。已确认的 Spec 定义预期行为。
+  业务说明、设计和任务默认使用中文，保留 OpenSpec 原生结构及技术关键字。
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
-
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+rules:
+  proposal:
+    - 明确真实需求、预期价值、变更范围和非目标。
+    - 列出新增或修改的 Capability 及影响范围。
+    - 区分已确认需求、假设和待确认事项。
+    - 避免引入无关功能和技术。
+  specs:
+    - 遵循原生 Requirement 和 Scenario 格式，描述可观察、可验证的系统行为。
+    - 按影响覆盖正常、异常、边界和权限场景。
+    - 明确兼容性、状态及适用的 AI 执行边界。
+    - 仅将已确认的需求写为正式契约，沿用原生标题，REQ 和 AC 编号可省略。
+  design:
+    - 优先复用现有架构及基础设施。
+    - 说明关键技术决策、理由和必要替代方案。
+    - 按影响分析数据、接口、并发、安全和兼容性。
+    - AI 功能按需分析上下文、Evidence、预算、工具及失败处理。
+    - 明确验证方案及待确认的关键设计。
+  tasks:
+    - 按依赖拆分可独立实施和验证的任务，关联相关 Requirement 或 Scenario。
+    - 明确受影响范围和验证工作。
+    - 区分自动化测试、真实模型评估和人工验收。
+    - 仅在任务及其必需验证完成后勾选。
+    - 任务限于已确认功能及相关变更。

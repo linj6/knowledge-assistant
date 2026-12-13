@@ -14,6 +14,7 @@ Knowledge Assistant 是基于 Java / Spring AI 的个人知识管理与 RAG 问�
 - [现行代码风格与验证](docs/code-style.md)
 - [现行 Java 包结构](docs/package-structure.md)
 - [Code Review 工程规范](docs/code-review.md)
+- [OpenSpec 项目开发规范](docs/spec-development.md)
 
 当前实现与版本以源码、配置、Flyway 和测试为准。当前 pom.xml 使用 Java 21、Spring Boot 4.1.2、Spring AI 2.0.2。文档冲突应先报告，例如历史架构规格的 Spring Boot 3.x 与当前 pom.xml 不同。保护冻结评估输入和历史正文。
 
@@ -27,6 +28,13 @@ Knowledge Assistant 是基于 Java / Spring AI 的个人知识管理与 RAG 问�
 - 不提交密钥、Token 或其他敏感信息，不在日志或异常中输出敏感原文。
 - 不修改已经执行过的 Flyway Migration；数据库演进新增迁移。
 - 不擅自升级依赖版本。
+
+## Spec-Driven Development
+
+- 简单修复、文档及契约不变的局部改动使用 DIRECT。新功能、重要行为变更和复杂跨模块改动使用 SPEC。DIRECT 触及业务契约变更时转入 SPEC。
+- SPEC 遵循 [OpenSpec 项目开发规范](docs/spec-development.md)，使用原生 OpenSpec Skills。
+- 分别核对规划确认与本轮实施授权，Apply 只执行当前授权范围。关键需求或设计变更须经人工确认。
+- 规范同步及归档遵循项目门禁。Git、真实模型、Docker 及其他外部操作继续遵守各自的权限规则。
 
 ## 测试与验证
 
@@ -54,3 +62,5 @@ Knowledge Assistant 是基于 Java / Spring AI 的个人知识管理与 RAG 问�
 ## 任务完成报告
 
 简洁说明修改文件及主要变更、实际执行的测试和检查、未执行的验证及原因、已知限制，以及 Commit SHA。
+
+SPEC 开发补充 Change 名称、授权范围、任务状态、规范一致性与下一建议任务。
