@@ -20,9 +20,15 @@ test('reads only injected generation payload and preserves redacted text', () =>
     assert.deepEqual(contextText(payload.evidence[0].content), { value: 'injected [REDACTED]', truncated: false });
 });
 
-test('handles earlier payloads without history or memory and preserves explicit emptiness', () => {
-    assert.deepEqual(read({ question: 'q', evidence: [], history: [] }), {
-        state: 'ready', evidence: [], history: [], memory: undefined,
+test('preserves explicitly empty context arrays', () => {
+    assert.deepEqual(read({ question: 'q', evidence: [], history: [], memory: [] }), {
+        state: 'ready', evidence: [], history: [], memory: [],
+    });
+});
+
+test('accepts earlier payloads that omit history and memory', () => {
+    assert.deepEqual(read({ question: 'q', evidence: [] }), {
+        state: 'ready', evidence: [], history: undefined, memory: undefined,
     });
 });
 
@@ -31,7 +37,20 @@ test('reports missing, truncated and invalid snapshots without guessing their co
     assert.equal(readContextSnapshot({ value: '{"question":', truncated: true }).state, 'truncated');
     assert.equal(readContextSnapshot({ value: '{"question":[REDACTED]}', truncated: false }).state, 'invalid');
     assert.equal(read({ question: 'rewrite query', history: [] }).state, 'invalid');
+    assert.equal(read(null).state, 'invalid');
     assert.equal(contextText(null), undefined);
+});
+
+test('keeps usable evidence objects in snapshot order', () => {
+    const first = { evidenceId: 'E2' };
+    const second = { evidenceId: 'E1' };
+    assert.deepEqual(read({ question: 'q', evidence: [first, null, second] }), {
+        state: 'ready', evidence: [first, second], history: undefined, memory: undefined,
+    });
+});
+
+test('rejects a snapshot whose nonempty evidence array has no usable objects', () => {
+    assert.deepEqual(read({ question: 'q', evidence: [null] }), { state: 'invalid' });
 });
 
 test('reads rewrite history from the user message snapshot when its body is available', () => {

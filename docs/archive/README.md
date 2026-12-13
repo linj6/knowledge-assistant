@@ -1,5 +1,7 @@
 # 研发文档归档
 
+[SDD-05 存量 Trace 规范驱动开发试点](sdd-05.md)记录 Baseline、分轮验收、OpenSpec 归档和跨会话证据交接。
+
 [SDD-04 OpenSpec 与 Code Review 集成](sdd-04.md)记录统一审查规则、Skill 适配及八个场景推演。
 
 [SDD-03 OpenSpec 项目级规范适配](sdd-03.md)记录项目级开发规则、配置注入与原生格式兼容性验证。

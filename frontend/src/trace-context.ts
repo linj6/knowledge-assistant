@@ -12,9 +12,12 @@ export function readContextSnapshot(snapshot?: TraceText) {
     try {
         const value: unknown = JSON.parse(snapshot.value);
         if (isEntry(value) && typeof value.question === 'string' && Array.isArray(value.evidence)) {
+            const evidence = value.evidence.filter(isEntry);
+            // 区分明确为空的证据列表与全部条目都无法使用的快照。
+            if (value.evidence.length > 0 && evidence.length === 0) return { state: 'invalid' } as const;
             return {
                 state: 'ready',
-                evidence: value.evidence.filter(isEntry),
+                evidence,
                 history: Array.isArray(value.history) ? value.history.filter(isEntry) : undefined,
                 memory: Array.isArray(value.memory) ? value.memory.filter(isEntry) : undefined,
             } as const;
