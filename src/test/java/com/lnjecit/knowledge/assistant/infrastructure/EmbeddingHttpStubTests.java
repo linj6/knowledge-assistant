@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.lnjecit.knowledge.assistant.document.entity.DocumentChunk;
 import com.lnjecit.knowledge.assistant.document.entity.IndexVersion;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelConfiguration;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.SharedEmbeddingService;
 import com.lnjecit.knowledge.assistant.infrastructure.config.ModelProperties;
 import com.lnjecit.knowledge.assistant.ingestion.embedding.EmbeddingProperties;
 import com.lnjecit.knowledge.assistant.ingestion.embedding.EmbeddingRepository;
@@ -76,6 +77,81 @@ class EmbeddingHttpStubTests {
             verify(repository, org.mockito.Mockito.never()).write(eq(2L), eq(3L), anyList(), anyList());
 
         } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void sharedClientSendsOneFullBatchAndDoesNotRetryHttpFailure() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        java.util.concurrent.atomic.AtomicInteger requests = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicReference<String> requestBody =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        server.createContext("/v1/embeddings", exchange -> {
+            requests.incrementAndGet();
+            requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            exchange.sendResponseHeaders(500, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            ModelProperties properties = new ModelProperties();
+            properties.setApiKey("fixture-embedding-http-key");
+            properties.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
+            properties.setEmbeddingModel("text-embedding-v4");
+            properties.setDimensions(1024);
+            SharedEmbeddingService service =
+                    new SharedEmbeddingService(new ModelConfiguration().embeddingModel(properties));
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                            () -> service.embedBatch(java.util.Collections.nCopies(10, "batch item")))
+                    .hasMessageContaining("EMBEDDING_BATCH")
+                    .hasMessageContaining("SERVER");
+            assertThat(requests.get()).isEqualTo(1);
+            var request =
+                    tools.jackson.databind.json.JsonMapper.builder().build().readTree(requestBody.get());
+            assertThat(request.path("input").size()).isEqualTo(10);
+            assertThat(request.path("model").asString()).isEqualTo("text-embedding-v4");
+            assertThat(request.path("dimensions").asInt()).isEqualTo(1024);
+            assertThat(request.path("encoding_format").asString()).isEqualTo("float");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void sharedClientTimesOutWhileReadingResponseBody() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger requests = new java.util.concurrent.atomic.AtomicInteger();
+        server.createContext("/v1/embeddings", exchange -> {
+            requests.incrementAndGet();
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, 100);
+            exchange.getResponseBody().write('{');
+            exchange.getResponseBody().flush();
+            try {
+                release.await();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } finally {
+                exchange.close();
+            }
+        });
+        server.start();
+        try {
+            ModelProperties properties = new ModelProperties();
+            properties.setApiKey("fixture-embedding-http-key");
+            properties.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
+            properties.setEmbeddingModel("text-embedding-v4");
+            properties.setDimensions(1024);
+            properties.setTimeoutSeconds(1);
+            SharedEmbeddingService service =
+                    new SharedEmbeddingService(new ModelConfiguration().embeddingModel(properties));
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.embed("text"))
+                    .hasMessageContaining("TIMEOUT");
+            assertThat(requests.get()).isEqualTo(1);
+        } finally {
+            release.countDown();
             server.stop(0);
         }
     }

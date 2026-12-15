@@ -56,6 +56,11 @@ public final class ModelResponseChecks {
         return dimensions;
     }
 
+    static void nonzero(float[] output) {
+        for (float value : output) if (value != 0) return;
+        throw invalid();
+    }
+
     private static IllegalStateException invalid() {
         return new InvalidResponseException("Invalid embedding response");
     }

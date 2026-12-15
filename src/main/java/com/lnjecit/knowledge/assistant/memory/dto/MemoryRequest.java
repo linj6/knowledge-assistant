@@ -9,6 +9,7 @@ public final class MemoryRequest {
 
     public String content;
     public String keywords;
+    public Boolean enabled;
 
     public static final class Update {
         @NotNull

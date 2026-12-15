@@ -538,10 +538,43 @@ class AuthBusinessHttpTests {
         error(send(app, "POST", memories, owner, csrf, body.replace("BACKGROUND", "UNKNOWN")), 400);
         JsonNode created = memoryData(send(app, "POST", memories, owner, csrf, body));
         assertThat(created.path("content").asString()).isEqualTo("Java");
-        assertThat(created.path("enabled").asBoolean()).isTrue();
+        assertThat(created.path("enabled").asBoolean()).isFalse();
+        assertThat(created.path("embeddingStatus").asString()).isEqualTo("NOT_REQUIRED");
         assertThat(created.path("sourceType").asString()).isEqualTo("MANUAL");
         assertThat(created.path("id").isString()).isTrue();
         String path = memories + "/" + created.path("id").asString();
+        String regenerate = path + "/embedding/regenerate";
+        String backfill = memories + "/embeddings/backfill";
+        HttpResponse<String> anonymous = send(app, "GET", "auth/csrf", null, null, null);
+        error(send(app, "POST", backfill, cookie(anonymous), token(anonymous), null), 401);
+        error(send(app, "POST", regenerate, owner, null, null), 403);
+        assertError(send(app, "POST", regenerate, other, otherCsrf, null), 404, 40403);
+        JsonNode regenerated = memoryData(send(app, "POST", regenerate, owner, csrf, null));
+        assertThat(regenerated.path("embeddingStatus").asString()).isEqualTo("NOT_REQUIRED");
+        assertThat(regenerated.path("embeddingStatusConfirmed").asBoolean()).isTrue();
+        assertThat(regenerated.has("embeddingModel")).isFalse();
+        JsonNode foreignPending = memoryData(send(
+                app,
+                "POST",
+                memories,
+                other,
+                otherCsrf,
+                """
+                {"type":"OTHER","content":"other pending"}
+                """));
+        JsonNode batch = memoryData(send(app, "POST", backfill, owner, csrf, null));
+        for (String field : List.of(
+                "attemptedCount",
+                "readyCount",
+                "failedCount",
+                "skippedCount",
+                "unconfirmedCount",
+                "remainingPendingCount")) {
+            assertThat(batch.path(field).isIntegralNumber()).isTrue();
+            assertThat(batch.path(field).asInt()).isZero();
+        }
+        memoryData(
+                send(app, "DELETE", memories + "/" + foreignPending.path("id").asString(), other, otherCsrf, null));
         assertError(send(app, "POST", memories, owner, csrf, body), 409, 40903);
         String update =
                 """
@@ -555,9 +588,13 @@ class AuthBusinessHttpTests {
         JsonNode updated = memoryData(send(app, "PUT", path, owner, csrf, update));
         assertThat(updated.path("enabled").asBoolean()).isFalse();
         assertThat(updated.path("keywords").isNull()).isTrue();
+        assertThat(updated.path("embeddingStatus").asString()).isEqualTo("PENDING");
+        assertThat(updated.path("embeddingStatusConfirmed").asBoolean()).isTrue();
+        assertThat(updated.has("embeddingRevision")).isFalse();
         assertThat(updated.path("updatedAt").asString())
                 .isNotEqualTo(created.path("updatedAt").asString());
-        JsonNode second = memoryData(send(app, "POST", memories, owner, csrf, body));
+        JsonNode second = memoryData(send(app, "POST", memories, owner, csrf, body.replace(",\"enabled\":false", "")));
+        assertThat(second.path("enabled").asBoolean()).isTrue();
         assertError(send(app, "PUT", memories + "/" + second.path("id").asString(), owner, csrf, update), 409, 40903);
         assertThat(memoryData(send(app, "GET", memories, owner, null, null))
                         .path(0)
@@ -568,8 +605,8 @@ class AuthBusinessHttpTests {
         JdbcTemplate jdbc = app.getBean(JdbcTemplate.class);
         jdbc.update(
                 """
-                INSERT INTO user_memory(id,user_id,type,content,source_type)
-                SELECT n, app_user.id, 'OTHER', 'seed-' || n, 'MANUAL'
+                INSERT INTO user_memory(id,user_id,type,content,source_type,embedding_status)
+                SELECT n, app_user.id, 'OTHER', 'seed-' || n, 'MANUAL', 'PENDING'
                 FROM app_user CROSS JOIN generate_series(1,48) AS n
                 WHERE username='memoryowner'
                 """);

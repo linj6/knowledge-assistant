@@ -11,6 +11,7 @@ import com.lnjecit.knowledge.assistant.KnowledgeAssistantApplication;
 import com.lnjecit.knowledge.assistant.conversation.dto.HistoryTurn;
 import com.lnjecit.knowledge.assistant.conversation.service.TurnHistoryService;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelConfiguration;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.SharedEmbeddingService;
 import com.lnjecit.knowledge.assistant.infrastructure.config.ModelProperties;
 import com.lnjecit.knowledge.assistant.rag.RagService;
 import com.lnjecit.knowledge.assistant.rag.context.ContextBuilder;
@@ -264,7 +265,9 @@ class P3Query02Tests {
 
         RetrievalService retrieval = new RetrievalService(
                 context.getBean(PublishedVersionSnapshotService.class),
-                provider(QueryEmbeddingService.class, new QueryEmbeddingService(recordedEmbedding)),
+                provider(
+                        QueryEmbeddingService.class,
+                        new QueryEmbeddingService(new SharedEmbeddingService(recordedEmbedding))),
                 context.getBean(VectorRetriever.class),
                 context.getBeanProvider(KeywordRetriever.class),
                 context.getBean(RrfFusionService.class),

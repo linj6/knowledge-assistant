@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lnjecit.knowledge.assistant.memory.mapper.UserMemoryEmbeddingMapper">
+    <resultMap id="embeddingResult" type="com.lnjecit.knowledge.assistant.memory.entity.UserMemory">
+        <id column="id" property="id"/>
+        <result column="user_id" property="userId"/>
+        <result column="embedding" property="embedding"
+                typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.VectorTypeHandler"/>
+        <result column="embedding_status" property="embeddingStatus"/>
+        <result column="embedding_model" property="embeddingModel"/>
+        <result column="embedding_updated_at" property="embeddingUpdatedAt"/>
+        <result column="embedding_revision" property="embeddingRevision"/>
+    </resultMap>
+
+    <select id="findOwned" resultMap="embeddingResult">
+        SELECT id, user_id, embedding, embedding_status, embedding_model, embedding_updated_at, embedding_revision
+        FROM user_memory
+        WHERE user_id = #{userId} AND id = #{id}
+    </select>
+
+    <update id="writeReady">
+        UPDATE user_memory
+        SET embedding = #{embedding,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.VectorTypeHandler},
+            embedding_status = 'READY',
+            embedding_model = #{model},
+            embedding_updated_at = #{generatedAt}
+        WHERE user_id = #{userId} AND id = #{id}
+          AND embedding_revision = #{revision} AND embedding_status = 'PENDING'
+    </update>
+</mapper>

@@ -18,6 +18,7 @@ import com.lnjecit.knowledge.assistant.KnowledgeAssistantApplication;
 import com.lnjecit.knowledge.assistant.auth.entity.User;
 import com.lnjecit.knowledge.assistant.auth.repository.UserRepository;
 import com.lnjecit.knowledge.assistant.common.error.BusinessException;
+import com.lnjecit.knowledge.assistant.common.error.CommonErrorCode;
 import com.lnjecit.knowledge.assistant.conversation.dto.HistoryTurn;
 import com.lnjecit.knowledge.assistant.conversation.dto.TurnResponse;
 import com.lnjecit.knowledge.assistant.conversation.entity.Conversation;
@@ -29,7 +30,13 @@ import com.lnjecit.knowledge.assistant.conversation.service.ConversationService;
 import com.lnjecit.knowledge.assistant.conversation.service.TurnExecutor;
 import com.lnjecit.knowledge.assistant.conversation.service.TurnHistoryService;
 import com.lnjecit.knowledge.assistant.conversation.service.TurnService;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.SharedEmbeddingService;
+import com.lnjecit.knowledge.assistant.memory.dto.MemoryBackfillResponse;
+import com.lnjecit.knowledge.assistant.memory.dto.MemoryResponse;
+import com.lnjecit.knowledge.assistant.memory.entity.MemoryEmbeddingStatus;
 import com.lnjecit.knowledge.assistant.memory.entity.MemoryType;
+import com.lnjecit.knowledge.assistant.memory.entity.UserMemory;
 import com.lnjecit.knowledge.assistant.memory.repository.UserMemoryRepository;
 import com.lnjecit.knowledge.assistant.memory.service.MemoryRecallProperties;
 import com.lnjecit.knowledge.assistant.memory.service.MemoryRecallService;
@@ -59,7 +66,9 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -83,6 +92,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -103,9 +113,354 @@ class DatabaseIT {
         options.add("--spring.datasource.url=" + postgres.getJdbcUrl());
         options.add("--spring.datasource.username=" + postgres.getUsername());
         options.add("--spring.datasource.password=" + postgres.getPassword());
-        options.add("--assistant.model.enabled=false");
+        if (options.stream().noneMatch(option -> option.startsWith("--assistant.model.enabled=")))
+            options.add("--assistant.model.enabled=false");
+        options.add("--assistant.model.online-authorized=false");
         options.add("--assistant.rerank.enabled=false");
         return app.run(options.toArray(String[]::new));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"disabled", "unconfigured", "unauthorized"})
+    void memoryRemainsAvailableWithoutEmbedding(String mode) {
+        boolean enabled = mode.equals("unauthorized");
+        String embeddingModel = mode.equals("unconfigured") ? "" : "text-embedding-v4";
+        try (ConfigurableApplicationContext context = start(
+                "--assistant.model.enabled=" + enabled,
+                "--assistant.model.embedding-model=" + embeddingModel,
+                "--assistant.model.api-key=")) {
+            assertThat(context.getBeansOfType(SharedEmbeddingService.class)).isEmpty();
+            assertThat(context.getBeansOfType(org.springframework.ai.embedding.EmbeddingModel.class))
+                    .isEmpty();
+            JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+            jdbc.update(
+                    "INSERT INTO app_user (id, username, password_hash, status) VALUES (1, 'offline', 'fixture', 'ACTIVE')");
+            MemoryService service = context.getBean(MemoryService.class);
+            UserMemoryRepository repository = context.getBean(UserMemoryRepository.class);
+            service.updateSettings(1L, true);
+            UserMemory global = service.create(1L, MemoryType.BACKGROUND, "global profile", null);
+            UserMemory pending = service.create(1L, MemoryType.LEARNING_GOAL, "postgres topic", "postgres");
+            UserMemory ready = service.create(1L, MemoryType.LEARNING_GOAL, "existing topic", "existing");
+            float[] vector = new float[1024];
+            vector[0] = 1;
+            assertThat(repository.writeReadyEmbedding(
+                            1L, ready.getId(), 0, vector, "text-embedding-v4", java.time.Instant.now()))
+                    .isEqualTo(1);
+
+            service.update(1L, pending.getId(), MemoryType.LEARNING_GOAL, "updated topic", "postgres", true);
+            assertThat(service.list(1L)).hasSize(3);
+            assertThat(context.getBean(MemoryRecallService.class).recall(1L, "postgres"))
+                    .hasSize(2);
+            assertThat(repository.findOwnedEmbedding(1L, pending.getId()).getEmbeddingStatus())
+                    .isEqualTo(MemoryEmbeddingStatus.PENDING);
+            assertThat(service.regenerate(1L, pending.getId()).getEmbeddingRevision())
+                    .isEqualTo(1);
+            assertThat(service.regenerate(1L, ready.getId()).getEmbeddingRevision())
+                    .isZero();
+            MemoryBackfillResponse offline = service.backfill(1L);
+            assertThat(offline.attemptedCount()).isZero();
+            assertThat(offline.remainingPendingCount()).isEqualTo(1);
+            UserMemory existing = repository.findOwnedEmbedding(1L, ready.getId());
+            assertThat(existing.getEmbeddingStatus()).isEqualTo(MemoryEmbeddingStatus.READY);
+            assertThat(existing.getEmbedding()).isEqualTo("[1" + ",0".repeat(1023) + "]");
+            service.delete(1L, global.getId());
+            assertThat(service.list(1L)).hasSize(2);
+        }
+    }
+
+    @Test
+    void regeneratesEligibleMemoryAndReusesCompatibleReady() {
+        try (ConfigurableApplicationContext context = start()) {
+            SharedEmbeddingService embedding = mock(SharedEmbeddingService.class);
+            MemoryService service = memoryWithMock(context, embedding);
+            JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+            UserMemory pending = service.create(1, MemoryType.OTHER, "recover", null);
+            UserMemory disabled = service.create(1, MemoryType.OTHER, "disabled", null, false);
+            UserMemory global = service.create(1, MemoryType.BACKGROUND, "global", null);
+            long id = pending.getId();
+            assertThat(service.regenerate(1, id).getEmbeddingRevision()).isZero();
+            service.updateSettings(1, true);
+            assertThat(service.regenerate(1, disabled.getId()).getEmbeddingRevision())
+                    .isZero();
+            assertThat(service.regenerate(1, global.getId()).getEmbeddingRevision())
+                    .isZero();
+            assertThatThrownBy(() -> service.regenerate(2, id)).hasMessageContaining("记忆不存在");
+            verifyNoMoreInteractions(embedding);
+
+            when(embedding.embed("recover")).thenThrow(ModelFailures.rerankFailure(ModelFailures.Kind.TIMEOUT));
+            assertThat(service.regenerate(1, id).getEmbeddingStatus()).isEqualTo(MemoryEmbeddingStatus.FAILED);
+            float[] vector = new float[1024];
+            vector[0] = 1;
+            org.mockito.Mockito.doReturn(vector).when(embedding).embed("recover");
+            UserMemory ready = service.regenerate(1, id);
+            assertThat(service.regenerate(1, id).getEmbeddingRevision()).isEqualTo(2);
+            verify(embedding, times(2)).embed("recover");
+            jdbc.update("UPDATE user_memory SET embedding_model='older-model' WHERE id=?", id);
+            assertThat(MemoryResponse.from(service.list(1).stream()
+                                    .filter(memory -> memory.getId() == id)
+                                    .findFirst()
+                                    .orElseThrow())
+                            .embeddingStatus())
+                    .isEqualTo("UNAVAILABLE");
+            UserMemory recovered = service.regenerate(1, id);
+            assertThat(recovered.getEmbeddingRevision()).isEqualTo(3);
+            assertThat(recovered.getEmbeddingStatus()).isEqualTo(MemoryEmbeddingStatus.READY);
+            assertThat(recovered.getUpdatedAt()).isEqualTo(ready.getUpdatedAt());
+        }
+    }
+
+    @Test
+    void backfillsOneBoundedBatchAndCountsIndependentWriteBacks() {
+        try (ConfigurableApplicationContext context = start()) {
+            SharedEmbeddingService embedding = mock(SharedEmbeddingService.class);
+            MemoryService service = memoryWithMock(context, embedding);
+            JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+            UserMemory deleted = service.create(1, MemoryType.OTHER, "delete during batch", null);
+            for (int index = 0; index < 11; index++) {
+                service.create(1, MemoryType.OTHER, "batch " + index, null);
+            }
+            jdbc.update(
+                    "INSERT INTO app_user (id, username, password_hash, status) VALUES (2, 'batch-other', 'fixture', 'ACTIVE')");
+            UserMemory foreign = service.create(2, MemoryType.OTHER, "foreign pending", null);
+            service.create(1, MemoryType.OTHER, "disabled", null, false);
+            service.create(1, MemoryType.BACKGROUND, "global", null);
+            jdbc.update("UPDATE user_memory SET updated_at=now() + interval '1 day' WHERE id=?", deleted.getId());
+            jdbc.execute("ALTER TABLE user_memory ADD CHECK (content <> 'batch 10' OR embedding_status <> 'READY')");
+            assertThat(service.backfill(1).attemptedCount()).isZero();
+            service.updateSettings(1, true);
+            float[] vector = new float[1024];
+            vector[0] = 1;
+            when(embedding.embedBatch(org.mockito.ArgumentMatchers.anyList())).thenAnswer(call -> {
+                List<String> inputs = call.getArgument(0);
+                assertThat(inputs)
+                        .hasSize(10)
+                        .contains("delete during batch", "batch 10")
+                        .doesNotContain("disabled", "global", "foreign pending");
+                assertThat(TransactionSynchronizationManager.getResourceMap()).isEmpty();
+                service.delete(1, deleted.getId());
+                return java.util.Collections.nCopies(inputs.size(), vector);
+            });
+            MemoryBackfillResponse result = service.backfill(1);
+            assertThat(result.attemptedCount()).isEqualTo(10);
+            assertThat(result.readyCount()).isEqualTo(8);
+            assertThat(result.failedCount()).isZero();
+            assertThat(result.skippedCount()).isEqualTo(1);
+            assertThat(result.unconfirmedCount()).isEqualTo(1);
+            assertThat(result.remainingPendingCount()).isEqualTo(3);
+            verify(embedding).embedBatch(org.mockito.ArgumentMatchers.anyList());
+
+            org.mockito.Mockito.doThrow(
+                            ModelFailures.safe("EMBEDDING_BATCH", new IllegalArgumentException("invalid response")))
+                    .when(embedding)
+                    .embedBatch(org.mockito.ArgumentMatchers.anyList());
+            MemoryBackfillResponse rejected = service.backfill(1);
+            assertThat(rejected.attemptedCount()).isEqualTo(3);
+            assertThat(rejected.failedCount()).isEqualTo(3);
+            assertThat(rejected.readyCount()).isZero();
+            assertThat(service.backfill(1).attemptedCount()).isZero();
+            verify(embedding, times(2)).embedBatch(org.mockito.ArgumentMatchers.anyList());
+            assertThat(context.getBean(UserMemoryRepository.class)
+                            .findOwned(2, foreign.getId())
+                            .getEmbeddingRevision())
+                    .isZero();
+        }
+    }
+
+    @Test
+    void memoryCrudCommitsBeforeEmbeddingAndPreservesBusinessData() {
+        try (ConfigurableApplicationContext context = start()) {
+            SharedEmbeddingService embedding = mock(SharedEmbeddingService.class);
+            MemoryService service = memoryWithMock(context, embedding);
+            JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+            TransactionTemplate transaction =
+                    new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+            MemoryType topic = MemoryType.LEARNING_GOAL;
+            assertThatThrownBy(() -> transaction.execute(status -> service.create(1, topic, "outer", null)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("MEMORY_WRITE_REQUIRES_NON_TRANSACTIONAL_CALLER");
+            assertThat(service.list(1)).isEmpty();
+            UserMemory pending = service.create(1, topic, "initial", null);
+            assertThat(pending.getEmbeddingStatus()).isEqualTo(MemoryEmbeddingStatus.PENDING);
+            verifyNoMoreInteractions(embedding);
+            service.updateSettings(1, true);
+
+            when(embedding.embed("changed\n关键词：java,spring")).thenAnswer(call -> {
+                assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                        .isFalse();
+                assertThat(TransactionSynchronizationManager.getResourceMap()).isEmpty();
+                assertThat(jdbc.queryForObject(
+                                "SELECT content FROM user_memory WHERE id=?", String.class, pending.getId()))
+                        .isEqualTo("changed");
+                float[] vector = new float[1024];
+                vector[0] = 1;
+                return vector;
+            });
+            UserMemory ready = service.update(1, pending.getId(), topic, " changed ", " java, ,spring ", true);
+            assertThat(ready.getEmbeddingStatus()).isEqualTo(MemoryEmbeddingStatus.READY);
+            assertThat(ready.getEmbeddingRevision()).isEqualTo(1);
+            UserMemory disabled = service.update(1, ready.getId(), topic, "changed", "java,spring", false);
+            assertThat(disabled.getEmbeddingStatus()).isEqualTo(MemoryEmbeddingStatus.READY);
+            assertThat(service.update(1, ready.getId(), topic, "changed", "java,spring", true)
+                            .getEmbeddingRevision())
+                    .isEqualTo(1);
+            verify(embedding).embed("changed\n关键词：java,spring");
+            verifyNoMoreInteractions(embedding);
+
+            when(embedding.embed("saved")).thenThrow(ModelFailures.rerankFailure(ModelFailures.Kind.TIMEOUT));
+            UserMemory failed = service.update(1, ready.getId(), topic, "saved", null, true);
+            assertThat(failed.getEmbeddingStatus()).isEqualTo(MemoryEmbeddingStatus.FAILED);
+            assertThat(failed.getEmbeddingRevision()).isEqualTo(2);
+            assertThat(service.list(1).getFirst().getContent()).isEqualTo("saved");
+            service.update(1, ready.getId(), topic, "saved", null, true);
+            verify(embedding).embed("saved");
+            service.update(1, ready.getId(), topic, "saved", null, false);
+            assertThat(service.update(1, ready.getId(), topic, "saved", null, true)
+                            .getEmbeddingRevision())
+                    .isEqualTo(3);
+            verify(embedding, times(2)).embed("saved");
+        }
+    }
+
+    @Test
+    void memoryCrudReportsUnconfirmedWhenEmbeddingWriteBackFails() {
+        try (ConfigurableApplicationContext context = start()) {
+            SharedEmbeddingService embedding = mock(SharedEmbeddingService.class);
+            MemoryService service = memoryWithMock(context, embedding);
+            service.updateSettings(1, true);
+            MemoryType topic = MemoryType.LEARNING_GOAL;
+            UserMemory disabled = service.create(1, topic, "inactive", null, false);
+            assertThat(disabled.getEnabled()).isFalse();
+            assertThat(disabled.getEmbeddingStatus()).isEqualTo(MemoryEmbeddingStatus.PENDING);
+            verifyNoMoreInteractions(embedding);
+
+            float[] vector = new float[1024];
+            vector[0] = 1;
+            when(embedding.embed("new topic")).thenReturn(vector);
+            UserMemory ready = service.create(1, topic, "new topic", null);
+            assertThat(ready.getEmbeddingStatus()).isEqualTo(MemoryEmbeddingStatus.READY);
+            assertThat(ready.getEmbeddingRevision()).isZero();
+            UserMemory reused = service.update(1, ready.getId(), MemoryType.TECH_PREFERENCE, "new topic", null, true);
+            assertThat(reused.getEmbeddingStatus()).isEqualTo(MemoryEmbeddingStatus.READY);
+            assertThat(reused.getEmbeddingRevision()).isZero();
+            verify(embedding).embed("new topic");
+
+            JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+            jdbc.execute("ALTER TABLE user_memory ADD CHECK (content <> 'committed' OR embedding_status <> 'READY')");
+            when(embedding.embed("committed")).thenReturn(vector);
+            MemoryResponse response =
+                    MemoryResponse.from(service.update(1, ready.getId(), topic, "committed", null, true));
+            assertThat(response.content()).isEqualTo("committed");
+            assertThat(response.embeddingStatus()).isNull();
+            assertThat(response.embeddingStatusConfirmed()).isFalse();
+            assertThat(response.operationWarning()).isEqualTo("MEMORY_EMBEDDING_STATUS_UNCONFIRMED");
+            UserMemory persisted = context.getBean(UserMemoryRepository.class).findOwned(1, ready.getId());
+            assertThat(persisted.getContent()).isEqualTo("committed");
+            assertThat(persisted.getEmbeddingStatus()).isEqualTo(MemoryEmbeddingStatus.PENDING);
+            assertThat(persisted.getUpdatedAt()).isEqualTo(response.updatedAt());
+        }
+    }
+
+    @Test
+    void memoryCrudRejectsLateSuccessAndFailureAfterConcurrentChanges() throws Exception {
+        try (ConfigurableApplicationContext context = start();
+                ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            SharedEmbeddingService embedding = mock(SharedEmbeddingService.class);
+            MemoryService service = memoryWithMock(context, embedding);
+            MemoryType topic = MemoryType.LEARNING_GOAL;
+            for (String operation : List.of("edit", "failed edit", "convert", "delete")) {
+                service.updateSettings(1, false);
+                long id = service.create(1, topic, operation, null).getId();
+                service.updateSettings(1, true);
+                CountDownLatch called = new CountDownLatch(1);
+                CountDownLatch release = new CountDownLatch(1);
+                String input = operation + " in flight";
+                when(embedding.embed(input)).thenAnswer(call -> {
+                    called.countDown();
+                    assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+                    if (operation.equals("convert") || operation.equals("failed edit")) {
+                        throw ModelFailures.rerankFailure(ModelFailures.Kind.TIMEOUT);
+                    }
+                    float[] vector = new float[1024];
+                    vector[0] = 1;
+                    return vector;
+                });
+                Future<UserMemory> inFlight = executor.submit(() -> service.update(1, id, topic, input, null, true));
+                try {
+                    assertThat(called.await(10, TimeUnit.SECONDS)).isTrue();
+                    service.updateSettings(1, false);
+                    switch (operation) {
+                        case "edit", "failed edit" -> service.update(
+                                1, id, topic, operation + " new input", null, true);
+                        case "convert" -> service.update(1, id, MemoryType.BACKGROUND, input, null, true);
+                        case "delete" -> service.delete(1, id);
+                    }
+                } finally {
+                    release.countDown();
+                }
+                UserMemoryRepository repository = context.getBean(UserMemoryRepository.class);
+                if (operation.equals("delete")) {
+                    assertThatThrownBy(() -> inFlight.get(10, TimeUnit.SECONDS))
+                            .hasCauseInstanceOf(BusinessException.class);
+                    assertThat(repository.findOwned(1, id)).isNull();
+                } else {
+                    assertThat(inFlight.get(10, TimeUnit.SECONDS).getEmbeddingStatus())
+                            .isNull();
+                    UserMemory current = repository.findOwnedEmbedding(1, id);
+                    assertThat(current.getEmbeddingRevision()).isEqualTo(2);
+                    assertThat(current.getEmbedding()).isNull();
+                    assertThat(current.getEmbeddingStatus())
+                            .isEqualTo(
+                                    operation.endsWith("edit")
+                                            ? MemoryEmbeddingStatus.PENDING
+                                            : MemoryEmbeddingStatus.NOT_REQUIRED);
+                }
+            }
+        }
+    }
+
+    @Test
+    void memoryCrudSerializesConcurrentCreatesAtCapacity() throws Exception {
+        try (ConfigurableApplicationContext context = start();
+                ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            SharedEmbeddingService embedding = mock(SharedEmbeddingService.class);
+            MemoryService service = memoryWithMock(context, embedding);
+            for (int i = 0; i < 49; i++) {
+                service.create(1, MemoryType.BACKGROUND, "entry " + i, null);
+            }
+            CountDownLatch start = new CountDownLatch(1);
+            Callable<String> create = () -> {
+                assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                try {
+                    service.create(
+                            1, MemoryType.BACKGROUND, Thread.currentThread().getName(), null);
+                    return "CREATED";
+                } catch (BusinessException failure) {
+                    return failure.getMessage();
+                }
+            };
+            Future<String> first = executor.submit(create);
+            Future<String> second = executor.submit(create);
+            start.countDown();
+            assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(
+                            "CREATED", new BusinessException(CommonErrorCode.MEMORY_LIMIT_REACHED).getMessage());
+            assertThat(service.list(1)).hasSize(50);
+            verifyNoMoreInteractions(embedding);
+        }
+    }
+
+    private static MemoryService memoryWithMock(
+            ConfigurableApplicationContext context, SharedEmbeddingService embedding) {
+        new JdbcTemplate(context.getBean(DataSource.class))
+                .update(
+                        "INSERT INTO app_user (id, username, password_hash, status) VALUES (1, 'memory-fixture', 'fixture', 'ACTIVE')");
+        StaticListableBeanFactory beans = new StaticListableBeanFactory();
+        beans.addBean("embedding", embedding);
+        return new MemoryService(
+                context.getBean(UserMemoryRepository.class),
+                context.getBean(UserRepository.class),
+                beans.getBeanProvider(SharedEmbeddingService.class),
+                context.getBean(PlatformTransactionManager.class));
     }
 
     @Test
@@ -148,6 +503,99 @@ class DatabaseIT {
                 }
             }
             System.out.println("M0-05: vector distances=0,1; repeat migrations=0");
+        }
+    }
+
+    @Test
+    void upgradesMemoryFromV19AndMapsEmbeddingSeparately() {
+        org.springframework.jdbc.datasource.DriverManagerDataSource source =
+                new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                        postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        Flyway.configure().dataSource(source).target("19").load().migrate();
+        JdbcTemplate jdbc = new JdbcTemplate(source);
+        jdbc.execute(
+                """
+                INSERT INTO app_user (id, username, password_hash, status, memory_enabled)
+                VALUES (1, 'memory-owner', 'test-only', 'ACTIVE', true),
+                       (2, 'memory-other', 'test-only', 'ACTIVE', false);
+                INSERT INTO user_memory (id, user_id, type, content, keywords, source_type, enabled, created_at, updated_at)
+                VALUES (11, 1, 'BACKGROUND', 'profile', NULL, 'MANUAL', false, '2025-01-01T00:00:00Z', '2025-02-01T00:00:00Z'),
+                       (12, 1, 'LEARNING_GOAL', 'goal', 'java,spring', 'MANUAL', true, '2025-01-02T00:00:00Z', '2025-02-02T00:00:00Z');
+                INSERT INTO knowledge_base (id, name, owner_user_id) VALUES (3, 'memory-test', 1);
+                INSERT INTO chat_conversation (id, owner_user_id, knowledge_base_id) VALUES (4, 1, 3);
+                """);
+        UUID turn = insertHistoryPair(jdbc, 4L, 20, "ANSWERED");
+        jdbc.update(
+                """
+                UPDATE chat_message SET memory_trace = '{"injectedCount":1,"items":[{"content":"profile"}]}'
+                WHERE turn_id = ? AND role = 'ASSISTANT'
+                """,
+                turn);
+        List<String> legacyRows =
+                jdbc.queryForList("SELECT to_jsonb(m)::text FROM user_memory m ORDER BY id", String.class);
+        String traceSql = "SELECT memory_trace::text FROM chat_message WHERE turn_id = ? AND role = 'ASSISTANT'";
+        String trace = jdbc.queryForObject(traceSql, String.class, turn);
+
+        try (ConfigurableApplicationContext context = start()) {
+            assertThat(context.getBean(Flyway.class)
+                            .info()
+                            .current()
+                            .getVersion()
+                            .getVersion())
+                    .isEqualTo("20");
+            assertThat(jdbc.queryForList("SELECT memory_enabled FROM app_user ORDER BY id", Boolean.class))
+                    .containsExactly(false, false);
+            assertThat(jdbc.queryForList(
+                            """
+                    SELECT (to_jsonb(m) - ARRAY['embedding','embedding_model','embedding_status',
+                        'embedding_updated_at','embedding_revision'])::text FROM user_memory m ORDER BY id
+                    """,
+                            String.class))
+                    .isEqualTo(legacyRows);
+            assertThat(jdbc.queryForObject(traceSql, String.class, turn)).isEqualTo(trace);
+            assertThat(jdbc.queryForList("SELECT embedding_status FROM user_memory ORDER BY id", String.class))
+                    .containsExactly("NOT_REQUIRED", "PENDING");
+            assertThat(jdbc.queryForList("SELECT embedding_revision FROM user_memory ORDER BY id", Long.class))
+                    .containsExactly(0L, 0L);
+
+            assertThat(context.getBeansOfType(org.springframework.ai.embedding.EmbeddingModel.class))
+                    .isEmpty();
+            UserMemoryRepository memories = context.getBean(UserMemoryRepository.class);
+            Instant updatedAt = memories.findOwned(1L, 12L).getUpdatedAt();
+            Instant generatedAt = Instant.parse("2025-03-01T00:00:00Z");
+            float[] vector = new float[1024];
+            vector[0] = 1;
+            assertThat(memories.writeReadyEmbedding(2L, 12L, 0, vector, "fixture", generatedAt))
+                    .isZero();
+            assertThat(memories.writeReadyEmbedding(1L, 12L, 1, vector, "fixture", generatedAt))
+                    .isZero();
+            assertThat(memories.writeReadyEmbedding(1L, 12L, 0, vector, "fixture", generatedAt))
+                    .isOne();
+            UserMemory stored = memories.findOwnedEmbedding(1L, 12L);
+            assertThat(stored.getEmbedding()).startsWith("[1,0,0,");
+            assertThat(stored.getEmbeddingStatus()).isEqualTo(MemoryEmbeddingStatus.READY);
+            assertThat(stored.getEmbeddingModel()).isEqualTo("fixture");
+            assertThat(stored.getEmbeddingUpdatedAt()).isEqualTo(generatedAt);
+            assertThat(stored.getEmbeddingRevision()).isZero();
+            assertThat(memories.findOwnedEmbedding(2L, 12L)).isNull();
+            assertThat(memories.findOwned(1L, 12L).getUpdatedAt()).isEqualTo(updatedAt);
+            assertThat(memories.listOwned(1L)).hasSize(2).allSatisfy(row -> assertThat(row.getEmbedding())
+                    .isNull());
+            assertThat(com.baomidou.mybatisplus.core.metadata.TableInfoHelper.getTableInfo(UserMemory.class)
+                            .getAllSqlSelect()
+                            .split(","))
+                    .doesNotContain("embedding");
+            assertThatThrownBy(() -> jdbc.update("UPDATE user_memory SET embedding_model = NULL WHERE id = 12"))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThatThrownBy(() -> jdbc.update("UPDATE user_memory SET embedding_revision = -1 WHERE id = 12"))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThatThrownBy(() -> jdbc.update("UPDATE user_memory SET embedding_status = 'READY' WHERE id = 11"))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+
+            context.getBean(MemoryService.class).update(1L, 12L, MemoryType.BACKGROUND, "goal", null, true);
+            UserMemory converted = memories.findOwnedEmbedding(1L, 12L);
+            assertThat(converted.getEmbeddingStatus()).isEqualTo(MemoryEmbeddingStatus.NOT_REQUIRED);
+            assertThat(converted.getEmbedding()).isNull();
         }
     }
 
@@ -507,9 +955,9 @@ class DatabaseIT {
             jdbc.update("UPDATE app_user SET memory_enabled = true WHERE id = 1");
             jdbc.update(
                     """
-                    INSERT INTO user_memory (id, user_id, type, content, source_type)
-                    VALUES (?, 1, 'BACKGROUND', 'private profile', 'MANUAL'),
-                           (?, 2, 'BACKGROUND', 'foreign profile', 'MANUAL')
+                    INSERT INTO user_memory (id, user_id, type, content, source_type, embedding_status)
+                    VALUES (?, 1, 'BACKGROUND', 'private profile', 'MANUAL', 'NOT_REQUIRED'),
+                           (?, 2, 'BACKGROUND', 'foreign profile', 'MANUAL', 'NOT_REQUIRED')
                     """,
                     memoryId,
                     memoryId + 1);
@@ -1032,7 +1480,7 @@ class DatabaseIT {
                             .current()
                             .getVersion()
                             .getVersion())
-                    .isEqualTo("19");
+                    .isEqualTo("20");
             assertThat(jdbc.queryForList(
                             "SELECT contype::text FROM pg_constraint WHERE conrelid = 'rag_trace'::regclass",
                             String.class))

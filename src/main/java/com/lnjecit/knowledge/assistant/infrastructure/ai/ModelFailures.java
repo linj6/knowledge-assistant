@@ -94,6 +94,7 @@ public final class ModelFailures {
 
     public static Kind classify(Throwable failure) {
         int depth = 0;
+        boolean invalidResponse = false;
         for (Throwable cause = failure; cause != null && depth++ < 16; cause = cause.getCause()) {
             if (cause instanceof SafeModelException safe) return safe.kind;
             if (cause instanceof NoSuchBeanDefinitionException) return Kind.CONFIGURATION;
@@ -113,8 +114,10 @@ public final class ModelFailures {
                 if (status >= 400) return Kind.REQUEST_REJECTED;
             }
             if (cause instanceof ModelResponseChecks.InvalidResponseException
-                    || cause instanceof OpenAIInvalidDataException) return Kind.INVALID_RESPONSE;
+                    || cause instanceof OpenAIInvalidDataException) invalidResponse = true;
         }
+        // SDK 读取响应体超时时会用 InvalidDataException 包装传输超时。
+        if (invalidResponse) return Kind.INVALID_RESPONSE;
         depth = 0;
         for (Throwable cause = failure; cause != null && depth++ < 16; cause = cause.getCause()) {
             if (cause instanceof IOException || cause instanceof OpenAIIoException) return Kind.CONNECTION;

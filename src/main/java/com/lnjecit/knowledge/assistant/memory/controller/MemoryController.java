@@ -2,6 +2,7 @@ package com.lnjecit.knowledge.assistant.memory.controller;
 
 import com.lnjecit.knowledge.assistant.auth.service.AuthPrincipal;
 import com.lnjecit.knowledge.assistant.common.api.Result;
+import com.lnjecit.knowledge.assistant.memory.dto.MemoryBackfillResponse;
 import com.lnjecit.knowledge.assistant.memory.dto.MemoryRequest;
 import com.lnjecit.knowledge.assistant.memory.dto.MemoryResponse;
 import com.lnjecit.knowledge.assistant.memory.dto.MemorySettings;
@@ -37,7 +38,11 @@ public class MemoryController {
     @PostMapping("/memories")
     public Result<MemoryResponse> create(Authentication authentication, @Valid @RequestBody MemoryRequest request) {
         return Result.success(MemoryResponse.from(service.create(
-                AuthPrincipal.requireUserId(authentication), request.type, request.content, request.keywords)));
+                AuthPrincipal.requireUserId(authentication),
+                request.type,
+                request.content,
+                request.keywords,
+                !Boolean.FALSE.equals(request.enabled))));
     }
 
     @PutMapping("/memories/{id}")
@@ -50,6 +55,16 @@ public class MemoryController {
                 request.content,
                 request.keywords,
                 request.enabled)));
+    }
+
+    @PostMapping("/memories/{id}/embedding/regenerate")
+    public Result<MemoryResponse> regenerate(Authentication authentication, @PathVariable long id) {
+        return Result.success(MemoryResponse.from(service.regenerate(AuthPrincipal.requireUserId(authentication), id)));
+    }
+
+    @PostMapping("/memories/embeddings/backfill")
+    public Result<MemoryBackfillResponse> backfill(Authentication authentication) {
+        return Result.success(service.backfill(AuthPrincipal.requireUserId(authentication)));
     }
 
     @DeleteMapping("/memories/{id}")

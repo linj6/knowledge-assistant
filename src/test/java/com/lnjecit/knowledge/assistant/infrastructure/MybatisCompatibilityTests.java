@@ -52,12 +52,12 @@ class MybatisCompatibilityTests {
                     """);
             jdbc.execute(
                     """
-                    INSERT INTO user_memory(id, user_id, type, content, source_type, enabled, updated_at)
-                    VALUES (10, 1, 'BACKGROUND', 'first', 'MANUAL', true, '2025-02-01T00:00:00Z'),
-                           (11, 1, 'BACKGROUND', 'second', 'MANUAL', true, '2025-02-01T00:00:00Z'),
-                           (12, 1, 'BACKGROUND', 'disabled', 'MANUAL', false, '2025-03-01T00:00:00Z'),
-                           (13, 2, 'BACKGROUND', 'other user', 'MANUAL', true, '2025-03-01T00:00:00Z'),
-                           (14, 1, 'BACKGROUND', 'older', 'MANUAL', true, '2025-01-01T00:00:00Z')
+                    INSERT INTO user_memory(id, user_id, type, content, source_type, enabled, updated_at, embedding_status)
+                    VALUES (10, 1, 'BACKGROUND', 'first', 'MANUAL', true, '2025-02-01T00:00:00Z', 'NOT_REQUIRED'),
+                           (11, 1, 'BACKGROUND', 'second', 'MANUAL', true, '2025-02-01T00:00:00Z', 'NOT_REQUIRED'),
+                           (12, 1, 'BACKGROUND', 'disabled', 'MANUAL', false, '2025-03-01T00:00:00Z', 'NOT_REQUIRED'),
+                           (13, 2, 'BACKGROUND', 'other user', 'MANUAL', true, '2025-03-01T00:00:00Z', 'NOT_REQUIRED'),
+                           (14, 1, 'BACKGROUND', 'older', 'MANUAL', true, '2025-01-01T00:00:00Z', 'NOT_REQUIRED')
                     """);
 
             MemoryRecallService recall = context.getBean(MemoryRecallService.class);
@@ -98,13 +98,13 @@ class MybatisCompatibilityTests {
             jdbc.execute("CREATE TABLE compatibility_probe(id BIGINT PRIMARY KEY, content TEXT NOT NULL)");
             assertThat(context.getBean(org.flywaydb.core.Flyway.class).migrate().migrationsExecuted)
                     .isZero();
-            // 成功记录必须覆盖当前 V1～V19。
+            // 成功记录必须覆盖当前 V1～V20。
             assertThat(jdbc.queryForList(
                             "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank",
                             String.class))
                     .containsExactly(
                             "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
-                            "18", "19");
+                            "18", "19", "20");
             // 外键覆盖会话、消息、用户记忆、问答 Trace 和专题学习。
             assertThat(jdbc.queryForList(
                             "SELECT conname FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace",

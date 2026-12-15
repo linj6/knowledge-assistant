@@ -21,6 +21,8 @@ import org.springframework.context.annotation.Configuration;
 public class ModelConfiguration {
     public static void validate(ModelProperties p) {
         p.afterPropertiesSet();
+        if (p.isEnabled() && (p.getApiKey() == null || p.getApiKey().isBlank()))
+            throw new IllegalStateException("assistant.model.api-key is required when enabled");
         try {
             URI uri = URI.create(p.getBaseUrl());
             if (uri.getHost() == null

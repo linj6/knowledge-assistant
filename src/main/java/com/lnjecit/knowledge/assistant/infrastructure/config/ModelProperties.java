@@ -83,9 +83,6 @@ public class ModelProperties implements InitializingBean {
 
     @Override
     public void afterPropertiesSet() {
-        // 只报告字段规则，避免绑定校验器把被拒绝的密钥值写入启动日志。
-        if (enabled && (apiKey == null || apiKey.isBlank()))
-            throw new IllegalStateException("assistant.model.api-key is required when enabled");
         if (timeoutSeconds < 1 || timeoutSeconds > 300)
             throw new IllegalStateException("assistant.model.timeout-seconds must be between 1 and 300");
         if (getChatTimeoutSeconds() < 1 || getChatTimeoutSeconds() > 300)

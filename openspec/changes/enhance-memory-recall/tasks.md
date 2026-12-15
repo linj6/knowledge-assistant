@@ -4,11 +4,63 @@
 
 ## 1. MEM-02 向量存储、生命周期与管理
 
-- [ ] 1.1 MEM-02A 核对实际 Flyway 版本，新增字段、约束与历史迁移，扩展 Entity、Repository、专用 Mapper。用现有 Testcontainers 核对新建和升级、账号开关重置、历史正文及 Trace 保留、模型不调用、普通列表不读向量及实际字段映射。
-- [ ] 1.2 MEM-02B 提取共享单文本及有限批量能力，保留 Retrieval 入口和导入主流程。核实 SDK 和供应商批次限制及 HTTP 超时语义，用 Stub 验证模型配置、输入、结果数量、index、维度、非零有限值、无事务及一次调用。分别验证模型关闭、未配置及模型开启但 online-authorized=false 时应用可启动、Memory CRUD 和规则召回可用、无新 Memory 专用模型调用、待生成保持 PENDING 且已有有效向量保留。
-- [ ] 1.3 MEM-02C 依赖 02A、02B。接入创建与更新、启停、实际提交后生成和 revision 并发写回。以定向测试覆盖外层事务、50 条并发容量、向量失效/复用、未发起保持待生成、生成失败保留原始保存、迟到成功或失败不覆盖编辑、转换或删除。
-- [ ] 1.4 MEM-02D 依赖 02C。核定两条恢复 API 路由和统一响应字段，实现有效 READY 幂等、不可用 READY 恢复、有限单批补齐及未确认状态。验证归属、开关、启停、批次限制、计数恒等式、非法批次、部分成功和并发删除。任何实质 API 变更先人工确认。
-- [ ] 1.5 MEM-02E 依赖 02D。扩展 Memory 页面并更新管理、升级和外发说明，核对同步保存与前端超时。用现有前端测试及本地阶段验收覆盖状态、权限、loading、刷新恢复和无超时自动重发，证明管理、生成和恢复闭环。阶段内 Conversation 可继续使用 V1 关键词召回。
+- [x] 1.1 MEM-02A 核对实际 Flyway 版本，新增字段、约束与历史迁移，扩展 Entity、Repository、专用 Mapper。用现有 Testcontainers 核对新建和升级、账号开关重置、历史正文及 Trace 保留、模型不调用、普通列表不读向量及实际字段映射。
+- [x] 1.2 MEM-02B 提取共享单文本及有限批量能力，保留 Retrieval 入口和导入主流程。核实 SDK 和供应商批次限制及 HTTP 超时语义，用 Stub 验证模型配置、输入、结果数量、index、维度、非零有限值、无事务及一次调用。分别验证模型关闭、未配置及模型开启但 online-authorized=false 时应用可启动、Memory CRUD 和规则召回可用、无新 Memory 专用模型调用、待生成保持 PENDING 且已有有效向量保留。
+- [x] 1.3 MEM-02C 依赖 02A、02B。接入创建与更新、启停、实际提交后生成和 revision 并发写回。以定向测试覆盖外层事务、50 条并发容量、向量失效/复用、未发起保持待生成、生成失败保留原始保存、迟到成功或失败不覆盖编辑、转换或删除。
+- [x] 1.4 MEM-02D 依赖 02C。核定两条恢复 API 路由和统一响应字段，实现有效 READY 幂等、不可用 READY 恢复、有限单批补齐及未确认状态。验证归属、开关、启停、批次限制、计数恒等式、非法批次、部分成功和并发删除。任何实质 API 变更先人工确认。
+- [x] 1.5 MEM-02E 依赖 02D。扩展 Memory 页面并更新管理、升级和外发说明，核对同步保存与前端超时。用现有前端测试及本地阶段验收覆盖状态、权限、loading、刷新恢复和无超时自动重发，证明管理、生成和恢复闭环。阶段内 Conversation 可继续使用 V1 关键词召回。
+
+
+### MEM-02A 实施与验证记录
+
+- 2026-12-14，`enhance-memory-recall`，授权范围为 TASK 1.1 及其 Docker / Maven 定向验证。分支 `feature/memory-v2`，HEAD `40d1f0afa124166fc50748221c2e09153bef1d8a`，候选存于未提交工作区。
+- 候选 SHA-256 `99e3a2089c354efee4dfd9e51b7d88df2df787615ef899356029be39e1c486be`（10 个 `src/` 文件）。复核时取 `git ls-files -z --modified --others --exclude-standard -- src` 的路径，按路径字节排序，依次拼接路径、NUL 和文件原始字节的 SHA-256 二进制摘要，对拼接结果计算 SHA-256。
+- V20 增加向量字段和一致性 CHECK，按类型初始化历史状态及代次，关闭已开启的账号开关，保留历史条目及消息 Trace。Entity、Repository 和专用 Mapper 复用向量基础设施，普通查询排除向量，现有创建及类型转换兼容新约束。定向调整最新迁移断言及相关 SQL 测试数据。
+- Maven Surefire 定向验证 16 项通过，0 失败、0 错误、0 跳过。范围为 `AuthBusinessHttpTests#managesExplicitMemoryWithOwnershipAndCapacity`、`AuthMigrationTests`、`DatabaseIT#migrationAndVector+upgradesMemoryFromV19AndMapsEmbeddingSeparately+generatesAndPersistsAnswersWithOnlyCurrentConversationHistoryAndEvidence+upgradesV8AndPersistsConversationsAndMessages`、`MybatisCompatibilityTests`、`MemoryRecallServiceTests`、`StudyTaskPersistenceTests#migratesEmptyDatabaseThroughV20InOneRun`。首次编译因新增测试重复注解失败，修正后上述完整定向范围通过。最终运行包含 Spotless 检查。
+- Spec Compliance 自检通过，覆盖 D1 和 Migration Plan、Delta 的升级保留与开关重置场景。Testcontainers 覆盖空库、V19 升级、历史字段及 Trace 保留、模型关闭且无 Embedding Bean、普通列表投影、实际 pgvector 绑定与读回、归属和代次条件、约束、业务更新时间及现有 CRUD。严格 OpenSpec Validate 与 `git diff --check` 通过。未触发独立代码审查。
+- 任务 1.1 完成。未执行全量回归、真实模型调用或部署回退。旧版应用的插入 SQL 不提供必填的 `embedding_status`，V20 后须使用配套应用写入。若回滚旧应用，需依照设计验证数据库备份恢复。生成、输入失效与完整代次生命周期仍按 1.2/1.3 推进。下一任务 MEM-02B 可在核对候选并取得独立授权后开始。
+
+- 注释补充候选 SHA-256 `67d1f47e45acb1c6a38313a012fa343220dbaae543ce315687867850f5a97c6b`（10 个 `src/` 文件，同上算法）。仅增加 V20 的五个列注释及 UserMemory 对应字段注释。针对新候选重跑 `DatabaseIT#migrationAndVector+upgradesMemoryFromV19AndMapsEmbeddingSeparately`，2 项通过，0 失败、0 错误、0 跳过。其余定向验证沿用原候选证据。
+
+- Mapper XML 调整候选 SHA-256 `8bed76ac983c93f357d373ff9db21dadeafdd76c2ca5a8da2de2192cb4c79bd6`（11 个 `src/` 文件，同上算法）。将专用 Mapper 的 SQL 和结果映射迁至 XML，补全状态枚举和对应实体字段注释。经 Spotless 格式化后，重跑 `DatabaseIT#upgradesMemoryFromV19AndMapsEmbeddingSeparately`，1 项通过，0 失败、0 错误、0 跳过。其余验证沿用原候选证据。
+
+### MEM-02B 实施与验证记录
+
+- 2026-12-14，`enhance-memory-recall`，G3 规划已确认，本轮授权限 TASK 1.2 及定向 Maven / Docker / Testcontainers 验证。分支 `feature/memory-v2`，HEAD `40d1f0afa124166fc50748221c2e09153bef1d8a`。开始时的 11 个源码和测试文件哈希与 MEM-02A 最终交接一致。最终未提交候选含 20 个 `src/` 文件，按同一算法所得 SHA-256 为 `2673b5ec96e25b0def0530e3794a06783f52b826d2181fc5949692ecb46dd3aa`。
+- 共享服务支持单文本和 1～10 条单批请求，核对实际客户端模型、维度、编码和 SDK 零重试。拒绝空白输入、活动事务或线程绑定资源，按规范化 index 校验并重排，拒绝数量错误、越界或重复 index、维度不符、非有限值及零向量。保留 Retrieval 的 `embed(String)` 入口，沿用既有故障分类与脱敏日志，导入批处理流程未改。凭据校验移至实际模型配置路径，保证未获线上授权且无凭据时可启动。
+- 核对实际 Spring AI 2.0.2 / OpenAI Java 4.80.0。直接 `call(EmbeddingRequest)` 将一批输入交给一次 SDK create，未见该路径附加文本条数限制或拆批。默认 30 秒配置映射到 OkHttp 整次调用超时。本地 Stub 证实响应体读取超时、10 条输入单请求和 HTTP 500 不重试，并据此修正 SDK 外层 InvalidDataException 掩盖内层超时的分类。百炼北京 OpenAI 兼容接口的 text-embedding-v4 上限为每批 10 条、每条 8192 Token。[供应商文档](https://www.alibabacloud.com/help/en/model-studio/embedding-interfaces-compatible-with-openai)
+- 最终诊断及核心定向测试 45 项通过，0 失败、0 错误、0 跳过，覆盖 QueryEmbeddingTests、EmbeddingHttpStubTests、EmbeddingFailureLoggingTests、RetrievalServiceTests、RetrievalFoundationTests、RetrievalDefaultStrategyTests 和 MemoryRecallServiceTests。Testcontainers 的 DatabaseIT 三种离线配置及 V19 升级共 4 项通过，覆盖启动、模型 Bean 缺失、Memory CRUD、全局和关键词召回、PENDING 保留及 READY 完整向量保留。此前运行的 RetrievalServiceIT 3 项通过，之后的生产代码增量仅修正超时分类，已由本地 HTTP Stub 和 Retrieval 定向测试重验。此前 P3Query02Tests 因实时门禁跳过 1 项。首轮测试修正了 pgvector 字段类型和规范文本断言。
+- Spec Compliance 自检覆盖 D2、F04、Delta「模型能力不可用」和 TASK 1.2。现行 Design 未定义 F06 标签，Proposal 的 G2 总括提到 F01～F08，未改写已确认 Artifact。Spotless、严格 OpenSpec Validate 和 git diff --check 通过。未触发独立审查。
+- SDK 会为缺失的原始 index 回填响应位置，共享服务能核对的是 SDK 交付的 index。OkHttp 连接恢复仍启用，SDK 零重试和单次 call 不保证所有网络故障下仅一次物理 HTTP 交换。未验证真实供应商、其他兼容端点的限制及计费，也未执行全量回归。未提交、推送或合并。1.2 完成，下一步 MEM-02C 待独立授权后接入提交后生成和代次写回。
+
+### MEM-02C 实施与验证记录
+
+- 2026-12-14，`enhance-memory-recall`，G3 规划已确认，本轮授权限 TASK 1.3 及定向 Maven、Docker、PostgreSQL/pgvector Testcontainers 验证。分支 `feature/memory-v2`，HEAD `40d1f0afa124166fc50748221c2e09153bef1d8a`。起始 20 个 `src/` 文件与 MEM-02B 候选哈希一致。最终 24 个 `src/` 文件按 1.1 所述算法计算 SHA-256 为 `83d483c1421c8f2283b363ccf6ce24c9926911da96868a050468873e7b232320`。
+- 创建和更新使用 TransactionTemplate 短事务，入口拒绝外层事务或线程绑定资源。创建保留账号行锁与 50 条容量约束，更新锁定条目并按最终输入及范围原子分配 revision、清除失效向量。提交后核对调用资格，复用共享 Embedding，独立短事务按 owner、条目、revision 和 PENDING 写回成功或失败。管理响应承载语义状态及未确认警告。
+- 定向验证累计 17 项通过、0 跳过。覆盖 DatabaseIT 的四个 Memory CRUD 用例、三种离线配置及 V19 升级，AuthBusinessHttpTests 的 Memory CRUD、归属和容量用例，MemoryRecallServiceTests 及 EmbeddingHttpStubTests。首轮修正 D3 新契约下的 HTTP 启用断言，第二轮 16 项通过，迟到结果用例因测试正文碰撞触发唯一约束，修正数据后单独重跑通过。生产代码与第二轮相同。Spotless、严格 OpenSpec Validate 与 git diff --check 通过。
+- Spec Compliance 自检覆盖 D2、D3、F01、F02、F04、F05。数据库验证确认调用时提交内容已独立可见且无线程绑定资源，外层事务入口被拒绝，50 条限制在竞争下生效。迟到成功和失败无法覆盖新代次，转换及删除有效，模型失败保留业务数据，语义写回失败返回未确认警告。
+- 资格检查以发请求前检查点为准，在途请求仍可按代次完成写回。未执行真实供应商、全量回归或独立代码审查。候选保留在工作区。TASK 1.3 完成，MEM-02D 可在核对候选并取得独立授权后开始。
+
+### MEM-02D 实施与验证记录
+
+- 2026-12-14，`enhance-memory-recall`，G3 规划已确认。本轮仅授权 TASK 1.4 及定向 Maven、Docker、PostgreSQL/pgvector Testcontainers 验证。分支 `feature/memory-v2`，HEAD `40d1f0afa124166fc50748221c2e09153bef1d8a`。起始 24 个 `src/` 文件匹配 MEM-02C 候选。最终工作区候选为 25 个 `src/` 文件，按 1.1 算法所得 SHA-256 为 `9ab8b8cd6cad35162469e340a1f401531bebdbbe3ca4e357100b739d79fbb355`。
+- 两条 POST 沿用 D7 路由，均无请求体，账号来自会话。单条复用 MemoryResponse，外账号或已删除返回 MEMORY_NOT_FOUND，无资格时返回已确认的条目状态。有效 READY 原样返回，不兼容 READY 可显式恢复。无法确认语义结果时按 F05 返回快照及警告。
+- 批量仅发送自有已启用 PENDING 主题，调用共享 Embedding 单批能力。独立代次及条件写回复用既有生命周期。attemptedCount 为实际送入模型请求的输入数，等于 readyCount、failedCount、skippedCount 和 unconfirmedCount 之和。remainingPendingCount 统计响应时仍启用且待生成的主题，可为空。条件写回无命中计为 skipped，写回事务结果无法确认计为 unconfirmed。
+- 定向验证最终累计 18 项通过，0 失败、0 错误、0 跳过。DatabaseIT 的 8 项覆盖三种离线模式、单条资格和幂等、模型不兼容恢复、批量上限、跨账号隔离、实际 pgvector 写回、并发删除、部分成功、非法响应和三个原有保存生命周期用例。EmbeddingHttpStubTests 3 项和 QueryEmbeddingTests 6 项覆盖一次调用、零 SDK 重试及响应结构校验。AuthBusinessHttpTests 的 Memory HTTP 用例通过独立重跑。先前运行分别暴露匿名请求 CSRF 测试前置条件、Long 计数序列化及测试数据清理问题，均已修正。Spotless、严格 OpenSpec Validate 与 git diff --check 通过。
+- Spec Compliance 自检覆盖 D3、D6、D7、F01、F02、F04、F05 及 Delta 对应管理场景。资格以发送前检查点为准，在途请求仍可按代次独立写回。剩余条目数是读取时快照。沿用 MEM-02B 的 SDK index 补齐及连接恢复限制。未执行真实供应商、全量回归或独立审查。TASK 1.4 完成，进度 4/15。MEM-02E 须取得独立实施授权。候选保留在工作区。
+
+
+### MEM-02E 实施与验证记录
+
+- 2026-12-15，`enhance-memory-recall`，G3 规划已确认，本轮授权限 TASK 1.5 及定向 npm、Maven、Docker 和 Testcontainers 验证。分支 `feature/memory-v2`，HEAD `40d1f0afa124166fc50748221c2e09153bef1d8a`。起始及最终 25 个 `src/` 文件均匹配 MEM-02D SHA-256 `9ab8b8cd6cad35162469e340a1f401531bebdbbe3ca4e357100b739d79fbb355`。按 1.1 同一算法对 `src/`、`frontend/`、`docs/` 的 29 个已修改和未跟踪文件计算候选 SHA-256 `960a0c58ff62511e803707e18f98c6efb3fbb0e5fb3a21dd11c54c13c36c41bd`。
+- Memory 页面接入无请求体的单条恢复及单批补齐，按账号开关、条目启用和实际产品状态展示资格。显示主题状态、汇总和真实批量计数，停用创建直接提交 enabled=false。正文提交成功时分别提示语义失败和状态未确认。更新管理、V20 升级以及 Chat 和 Embedding 外发说明。Conversation 仍使用 V1 关键词召回。
+- Fetch 和 Vite 本地代理配置未设置前端同步请求截止时间，沿用后端默认 30 秒模型配置。同步请求显示 loading 并防重复，结果返回后刷新列表。连接中断、取消或无法确认响应时提示刷新核对，自动操作只读取列表。实际部署的代理超时仍需用目标环境配置核对。在途模型请求可能继续写回，剩余条数为服务端读取时快照。
+- 前端 `node --test tests/memory.test.mjs` 通过 1 项，覆盖启停资格、停用创建、单批 loading 和防重复、结果计数、生成失败与未确认提示、断网时仅刷新与无 POST 重发。 `npm run typecheck`、`npm run build` 通过。后端定向 Maven 21 项通过，0 失败、0 错误、0 跳过。DatabaseIT 11 项覆盖 V20 新装及升级、pgvector、离线模式、CRUD 提交与代次、容量、单条和批量恢复。另有 Memory HTTP 1 项、Embedding 本地 HTTP Stub 3 项、Query Embedding 6 项。Spotless、严格 OpenSpec Validate 和 git diff --check 通过。
+- MEM-02 范围自检核对 D1–D3、D7、F01、F02、F04、F05 及 Delta 的开关、手动管理与向量生命周期场景。迁移、持久化、模型桩、HTTP 契约与页面逻辑已有定向证据。浏览器人工验收待确认，TASK 1.5 保持未勾选，进度 4/15。未执行真实供应商、无关全量回归或独立 FULL 审查。
+- 浏览器验收使用隔离账号和本地 Stub。确认账号开关关闭时仅可管理条目，新建停用主题只发一次 POST 并携带 enabled=false。开启账号和条目后，分别检查单条恢复与单批补齐的 loading、重复点击、统计及刷新。令 Stub 返回失败或令状态无法确认，核对正文保留与两种提示。模拟连接中断，核对提示、手动刷新和 Network 中无 POST 重发。确认全局条目不显示语义状态，页面明确当前问答按关键词匹配。人工结果通过并完成阶段评审后，MEM-03 仍需独立实施授权。
+
+- 2026-12-15 人工浏览器验收 12/15 项通过。其余 3 项为生成失败、状态未确认及连接中断的浏览器异常处理场景，未验证。人工接受此限制，延后至 MEM-04D 补充浏览器验证。前端自动化与后端定向证据仍按上文记录。TASK 1.5 关闭。
+- MEM-02 阶段 STANDARD 审查以 `40d1f0a` 为基线，覆盖 MEM-02A–E 的未暂存及未跟踪候选（审查开始时无暂存差异）。源码 25 文件及全候选业务文件 29 文件的原始字节哈希均与 MEM-02E 一致。核对账号隔离、迁移与历史保留、提交后生成、代次条件写回、恢复 API、页面状态及 V1 召回兼容。复用上述定向证据，无阻塞 Finding。阶段关闭通过。浏览器异常场景及目标代理超时留待后续验证。
 
 ## 2. MEM-03 语义召回与 Conversation 集成
 
