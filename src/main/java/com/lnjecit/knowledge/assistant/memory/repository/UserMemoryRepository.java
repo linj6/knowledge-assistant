@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lnjecit.knowledge.assistant.infrastructure.persistence.VectorSchema;
+import com.lnjecit.knowledge.assistant.memory.dto.SemanticMemoryCandidate;
 import com.lnjecit.knowledge.assistant.memory.entity.MemoryEmbeddingStatus;
 import com.lnjecit.knowledge.assistant.memory.entity.MemoryType;
 import com.lnjecit.knowledge.assistant.memory.entity.UserMemory;
@@ -121,8 +122,9 @@ public class UserMemoryRepository {
         return embeddings.listEligibleIds(userId, model);
     }
 
-    public List<Long> searchEligibleEmbeddingIds(long userId, String model, float[] vector, double threshold) {
-        return embeddings.searchEligibleIds(userId, model, Arrays.toString(vector), threshold);
+    public List<SemanticMemoryCandidate> searchEligibleEmbeddingCandidates(
+            long userId, String model, float[] vector, double threshold) {
+        return embeddings.searchEligibleCandidates(userId, model, Arrays.toString(vector), threshold);
     }
 
     public List<UserMemory> checkRecallCandidates(long userId, List<Long> ids, List<Long> semanticIds, String model) {

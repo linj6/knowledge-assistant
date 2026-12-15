@@ -29,14 +29,20 @@
         SELECT id FROM user_memory WHERE <include refid="eligibleTopic"/>
     </select>
 
-    <select id="searchEligibleIds" resultType="long">
-        SELECT id
+    <resultMap id="semanticCandidate" type="com.lnjecit.knowledge.assistant.memory.dto.SemanticMemoryCandidate">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="matched" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <select id="searchEligibleCandidates" resultMap="semanticCandidate">
+        SELECT id, COALESCE(similarity &gt;= #{threshold}, false) AS matched
         FROM (
             SELECT id, updated_at,
                 1 - (embedding &lt;=&gt; #{embedding,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.VectorTypeHandler}) AS similarity
             FROM user_memory WHERE <include refid="eligibleTopic"/>
         ) candidates
-        WHERE similarity &gt;= #{threshold}
         ORDER BY similarity DESC, updated_at DESC, id DESC
     </select>
 

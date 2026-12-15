@@ -67,8 +67,8 @@
 - [x] 2.1 MEM-03A 依赖 MEM-02。实现 MemoryRecallRequest 及旧入口委托、确定性 Query Builder 和全局排序。验证原问题、近两条去重历史、指代、省略、话题切换及 800 码点边界，维持明确的输入数据边界。
 - [x] 2.2 MEM-03B 依赖 03A。实现账号内精确 pgvector 查询、阈值、有效 READY 与关键词降级。用真实 PostgreSQL/pgvector 验证隔离、参数绑定、候选过滤和排序，用模型桩验证无有效向量跳过、最多一次调用、正常未命中和可降级故障。
 - [x] 2.3 MEM-03C 依赖 03B。实现单向共享预算和注入顺序，预算后一次核对当前开关、owner、字段和语义可用性。验证边界、完整 JSON 转义、超额后继续、禁止回填及并发编辑、停用、删除和关闭。
-- [ ] 2.4 MEM-03D 依赖 03C。接入原 TurnExecutor 位置并验证异步身份、原问题、RAG 证据边界、调用前后取消和在途取消能力。尝试最小 RAG Trace 增强，必要时记录回退原因。验证裁剪后的实际注入、历史快照及单轮行为。
-- [ ] 2.5 MEM-03E 依赖 03D。更新召回与诊断说明并执行定向链路集成验证，覆盖模型关闭、开启、阈值无命中、关键词/空记忆降级、权限及程序失败和取消。分别验证初始账号或总开关读取失败进入轮次失败路径、已启用记忆条目查询故障以空记忆继续、最终核对故障丢弃全部候选并以空记忆继续。确认正式链路完整并保留可复查的确定性证据，真实质量结论由 MEM-04 验证。
+- [x] 2.4 MEM-03D 依赖 03C。接入原 TurnExecutor 位置并验证异步身份、原问题、RAG 证据边界、调用前后取消和在途取消能力。尝试最小 RAG Trace 增强，必要时记录回退原因。验证裁剪后的实际注入、历史快照及单轮行为。
+- [x] 2.5 MEM-03E 依赖 03D。更新召回与诊断说明并执行定向链路集成验证，覆盖模型关闭、开启、阈值无命中、关键词/空记忆降级、权限及程序失败和取消。分别验证初始账号或总开关读取失败进入轮次失败路径、已启用记忆条目查询故障以空记忆继续、最终核对故障丢弃全部候选并以空记忆继续。确认正式链路完整并保留可复查的确定性证据，真实质量结论由 MEM-04 验证。
 
 ### MEM-03A 实施与验证记录
 
@@ -83,6 +83,8 @@
 - 定向 Maven 测试通过 13 项，0 失败、0 错误、0 跳过，含 Spotless 检查。覆盖 `MemoryRecallServiceTests`、`MemoryRecallEvaluationTests`、`MemoryAbPreflightTests` 和 `DatabaseIT#recallsExactMemoryVectorsWithinAccountAndFallsBackOnlyForUnavailableTopics`。PostgreSQL 17.6 / pgvector 0.8.0 通过实际参数绑定、账号隔离、启停和类型资格、模型兼容性、0.60 边界及相似度／业务更新时间／ID 排序。Mock 验证调用次数、正常未命中、原问题匹配、超时及资源故障降级、认证失败、取消和程序缺陷传播。严格 OpenSpec Validate 与 diff 空白检查通过。TASK 2.2 完成，进度 7/15。
 - 资格预查、向量搜索和业务快照之间仍存在并发窗口，预算后最终核对由 TASK 2.3 实现。Conversation 接线、在途取消和用户可见链路由 TASK 2.4/2.5 验证。真实模型质量、阈值校准和全量回归留待 MEM-04。本轮调用仅使用 Mock。
 
+- 2026-12-15 阶段审查发现 P2：预查后在途写回的兼容 READY 可在低于语义阈值时误走关键词。获授权后修复。预查只判断是否调用模型，后置语义 SQL 按同一 PostgreSQL 语句快照返回所有有效向量的 ID 和阈值判定，分别形成关键词排除集合和有序语义命中。故障仍按原规则降级。保留账号、主题、启停、兼容模型过滤及最终核对。未增加往返次数或持有跨模型事务。
+
 ### MEM-03C 实施与验证记录
 
 - 2026-12-15，`enhance-memory-recall` G3 规划已确认，本轮授权限 TASK 2.3 及定向 Maven、Docker、PostgreSQL/pgvector Testcontainers 验证。分支 `feature/memory-v2`，HEAD `35764896b3941271a621ebc694b989b3b00bd913`。起始 11 个 `src/` 文件与 MEM-03B 候选一致；最终 11 个文件按 1.1 算法所得 SHA-256 为 `9e1fe5c446cf9fbe7bd8de40e299e08f529e252e4edab15c204471be263b1c69`。
@@ -90,6 +92,31 @@
 - 专用 Mapper 和 Repository 通过一次仅针对入选 ID 的查询核对当前账号开关、归属、存在性、启停及语义向量资格。服务比较类型、正文、关键词和 revision，剔除失效条目且无回填。最终查询可识别存储故障降级为空，身份、权限、取消和缺陷沿原路径传播。
 - 定向 Maven 26 项通过，0 失败、0 错误、0 跳过。MemoryRecallServiceTests 13 项覆盖配置、两个预算、单向共享、超限跳过、JSON 转义、注入顺序、字段与代次变更、无回填和异常传播。DatabaseIT 1 项用 PostgreSQL 17.6／pgvector 0.8.0 核对 SQL、账号隔离和预算后写入的编辑、停用、删除、向量模型不兼容与账号关停。AnswerGeneratorTests 10 项、MemoryRecallEvaluationTests 和 MemoryAbPreflightTests 各 1 项通过。模型使用 Mock。Spotless、严格 OpenSpec Validate 和 git diff --check 通过。
 - Spec Compliance 自检通过，覆盖 D5、D6、F03 与 Delta 的优先级、预算、返回前核对和故障路径。TASK 2.3 已完成，进度 8/15。最终有效性以 SQL 读取时的快照为准，查询结束后仍可能发生并发变更。Token 采用本地估算，实际模型用量及质量留待 MEM-04。未执行真实供应商请求、全量回归及独立审查。MEM-03D 接线和 Trace 增强须取得独立授权。
+
+### MEM-03D 实施与验证记录
+
+- 2026-12-15，G3 规划已确认。本轮授权为 MEM-03A～C 本地提交及 TASK 2.4 实施与定向验证。分支 `feature/memory-v2`，基线及本地提交为 `f3033a0e064df036d9fcd3ba28b65e7a1a2ea75e`。提交前 11 个源码及测试文件匹配 MEM-03C 哈希，复用 TASK 2.1～2.3 已记录的 Maven 和 PostgreSQL/pgvector 证据。严格 OpenSpec Validate 和暂存内容空白检查通过。
+- TASK 2.4 未提交候选含 `src/`、`frontend/` 和 `docs/` 下 10 个文件，按 1.1 算法所得 SHA-256 为 `78667804f1666af5d70fcbbeba12bbbad282b3dc2763eb152790f3ead1ddef86`。TurnExecutor 在原位置用提交时校验的账号、原问题及现有生成历史中的用户问题构建请求。Memory 页面和使用文档更新语义召回、关键词降级及可能的数据外发说明。
+- 复用 Conversation 取消令牌，检查发请求前、模型返回后及降级边界。可降级故障遇到取消时优先走取消路径，身份、权限及程序错误沿轮次失败路径传播。仅在显式模型调用范围注册 Embedding 的 OkHttp 调用。本地 HTTP 桩收到请求后保持响应挂起，客户端在取消后 2 秒内结束，早于 15 秒配置超时。供应商是否中止执行及计费未验证。
+- 核对最小 RAG Trace 汇总路径后采用 F07 的日志及 Evaluation 方案。召回发生在 RAG Trace 创建之前，完整汇总需在召回服务、RAG 采集及终态持久化间传递数据，并处理提前退出及取消重建。沿用现有召回和生成日志及离线 Evaluation，补充轮次召回量和交付快照注入量日志。MemoryTrace 维持实际交付快照及历史 JSON 兼容，trace-context 保持原行为。
+- Maven 首轮定向 87 项通过。覆盖 TurnTraceTests、ModelCancellationTests、MemoryRecallServiceTests、RagTraceTests、AnswerGeneratorTests、ConversationApiTests、EmbeddingHttpStubTests、QueryEmbeddingTests、MemoryRecallEvaluationTests 和 MemoryAbPreflightTests。新增取消优先断言后复跑 MemoryRecallServiceTests 并补跑 RagApiTests，共 24 项通过。两轮均 0 失败、0 错误、0 跳过。Memory 页面 Node 测试 1 项和 npm typecheck 通过。Spotless、严格 OpenSpec Validate 和 Git diff 空白检查通过。
+- Spec Compliance 自检覆盖 D4～D7 和 F07 在 TASK 2.4 的接线、取消、证据及快照边界。沿用 MEM-03B/C 数据库证据，本轮未重跑 Docker/Testcontainers、全量回归、真实供应商或浏览器验收。TASK 2.4 完成，进度 9/15。下一阶段 MEM-03E 需独立实施授权，验证完整链路故障矩阵。
+
+### MEM-03E 实施与验证记录
+
+- 2026-12-15，G3 规划已确认。本轮授权限 TASK 2.5 及必要的定向验证和小范围整改。分支 `feature/memory-v2`，HEAD `f3033a0e064df036d9fcd3ba28b65e7a1a2ea75e`。起始 10 个业务文件匹配 MEM-03D 哈希 `78667804f1666af5d70fcbbeba12bbbad282b3dc2763eb152790f3ead1ddef86`。最终候选按 1.1 算法对 `src/`、`frontend/`、`docs/` 下 12 个变更文件计算 SHA-256 为 `6744eca44d9f83a6cc478332af51cc61807a59a07034e92e003493ee5204c1bc`，任务记录另行审阅。
+- 修正 DatabaseIT 的既有轮次用例仍模拟旧召回重载的问题，复用正式 TurnService、异步 TurnExecutor、MemoryRecallService、PostgreSQL/pgvector、RagService 和 AnswerGenerator。用 Mock Chat、Embedding 和定向故障注入验证原问题、历史取样、切换话题不拼接历史、阈值未命中时不走有效向量条目的关键词补偿、部分向量不可用时混合召回、账号开关和跨账号隔离。验证初始账号读取故障、账号不存在和程序缺陷进入 FAILED，条目读取和最终核对故障继续交付空记忆。确认实际注入节选、引用对应该轮 Evidence、历史 Trace 在记忆编辑、停用、删除后保持快照，取消无交付。更新 Evaluation 召回及诊断说明，沿用 F07 日志与 Evaluation 方案。
+- Maven 首轮定向 140 项中 139 项通过，1 项因上述旧重载桩断言失败。修正并格式化后单独复跑该轮次用例通过。合并有效结果为 140 项通过，0 错误、0 跳过。DatabaseIT 七项覆盖离线三种模式、单条恢复、语义资格及并发核对、V19 升级与历史 Trace、异步多轮交付。RetrievalServiceIT 的混合检索轮次通过，另覆盖 AnswerGeneratorTests、ConversationApiTests、TurnTraceTests、ModelCancellationTests、MemoryRecallServiceTests、MemoryAbPreflightTests、MemoryRecallEvaluationTests、CitationValidationTests、RagApiTests 和 RagTraceTests。Spotless、严格 OpenSpec Validate 及 Git diff 空白检查通过。复用 MEM-02 的向量管理、前端与提交代次证据，以及 MEM-03D 的本地 HTTP 取消与页面证据。
+- MEM-03 Spec Compliance 自检通过。D4/Delta 查询与语义资格对应 Query Builder、轮次输入及 pgvector 验证。D5/Delta 预算、注入顺序和 Prompt 裁剪分别由共享预算、AnswerGenerator 及轮次快照证据覆盖。D6/F03 的并发失效、无回填、故障分类和取消分别由候选复核、轮次终态及本地 HTTP 桩证据覆盖。D7/F07 的原 Evidence、单轮行为、历史及实际 MemoryTrace 兼容由 RAG、迁移和轮次回归验证。向量管理沿用 D1–D3 及 MEM-02 的证据。TASK 2.5 完成，进度 10/15，待 MEM-03 人工阶段评审。
+- 真实召回质量与 V1/V2 对照、实际 Token、性能、模型计费、供应商侧取消、MEM-02E 的三个浏览器异常场景、目标部署代理超时、全量工程回归和最终 FULL Code Review 均待后续验证。最终有效性以核对时的数据库快照为准。模型交互仅使用 Mock 或本地 HTTP Stub。候选保留在工作区。
+
+- P2 定向复测在 PostgreSQL/pgvector 用 latch 暂停 Query Embedding，提交两条 PENDING→READY 写回后释放。当关键词匹配时，低相似度条目被排除，高相似度条目参与语义召回。另核对由 READY 转为不兼容的主题恢复关键词资格，剩余 PENDING 可召回，每轮只调用一次模型。复跑精确召回、最终并发核对与多轮交付两个数据库用例，以及 MemoryRecallServiceTests 14 项。定向共 17 项通过，0 失败、0 错误、0 跳过。首次编译发现共用数据库读包装器仍固定返回 ID 列表，改为保留元素类型后通过。
+
+### MEM-03 阶段审查与收尾
+
+- 2026-12-15，按项目 Code Review Skill 执行 STANDARD 审查及整改增量复核。范围为 `enhance-memory-recall` TASK 2.1～2.5，比较基线 `35764896b3941271a621ebc694b989b3b00bd913`，分支 `feature/memory-v2`，提交前 HEAD `f3033a0e064df036d9fcd3ba28b65e7a1a2ea75e`。起始工作区与 MEM-03E 候选一致。提交候选按 1.1 算法对 `src/`、`frontend/`、`docs/` 下 16 个变更文件计算 SHA-256 为 `f035fc51145d803dd2e2ec13177ba680d09f71b2f953fcad95ce340cfd2b9796`。阶段记录随候选提交。
+- P2 已关闭，无新增 Finding。复核 D4 的正常未命中、D5 的排序和预算、D6/F03 的故障降级与最终有效性核对、D7/F07 的输入及 Trace 边界。阈值判定和关键词排除共用搜索时快照，资格预查仅决定是否调用 Embedding，最终核对继续按原规则剔除变化候选。TASK 2.1～2.5 的适用场景及证据通过 Spec Compliance 复核。复用 MEM-03A～E 其余有效证据。Spotless、严格 OpenSpec Validate、阶段及提交差异空白检查通过，提交文件中未发现凭据、本地配置或实验产物。
+- MEM-03 阶段关闭，OpenSpec 进度 10/15。真实 V1/V2 召回质量、实际 Token／性能／计费、供应商侧取消、MEM-02E 三个浏览器异常场景、目标代理超时、全量工程回归和最终 FULL Code Review 留待 MEM-04。MEM-04 仍须独立实施授权。
 
 ## 3. MEM-04 Evaluation 与最终工程验收
 

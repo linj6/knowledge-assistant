@@ -9,10 +9,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelConfiguration;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.SharedEmbeddingService;
 import com.lnjecit.knowledge.assistant.infrastructure.config.ModelProperties;
+import com.sun.net.httpserver.HttpServer;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
@@ -55,6 +58,46 @@ class ModelCancellationTests {
             {"id":"local","object":"chat.completion","created":1,"model":"local",
              "choices":[{"index":0,"message":{"role":"assistant","content":"local ok"},"finish_reason":"stop"}]}
             """;
+
+    @Test
+    void cancelsInFlightSharedEmbeddingBeforeClientTimeout() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        CountDownLatch received = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        server.createContext("/v1/embeddings", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                received.countDown();
+                release.await(WAIT_SECONDS, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        server.start();
+        try {
+            ModelProperties properties = new ModelProperties();
+            properties.setEnabled(true);
+            properties.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
+            properties.setApiKey("local-test-key");
+            properties.setEmbeddingModel(SharedEmbeddingService.MODEL_ID);
+            properties.setDimensions(1024);
+            properties.setTimeoutSeconds(15);
+            SharedEmbeddingService embedding =
+                    new SharedEmbeddingService(new ModelConfiguration().embeddingModel(properties));
+            ModelCallCancellation cancellation = new ModelCallCancellation();
+            FutureTask<float[]> task = new FutureTask<>(() ->
+                    cancellation.run(() -> ModelCallCancellation.duringModelCall(() -> embedding.embed("local test"))));
+            Thread worker = startWorker(task);
+            assertTrue(received.await(WAIT_SECONDS, TimeUnit.SECONDS));
+            assertFalse(task.isDone());
+            cancellation.cancel();
+            assertThrows(ExecutionException.class, () -> task.get(CANCEL_WAIT_MS, TimeUnit.MILLISECONDS));
+            join(worker);
+        } finally {
+            release.countDown();
+            server.stop(0);
+        }
+    }
 
     @Test
     void normalCompletion() throws Exception {

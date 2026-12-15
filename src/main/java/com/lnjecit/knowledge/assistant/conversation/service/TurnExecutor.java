@@ -7,6 +7,7 @@ import com.lnjecit.knowledge.assistant.conversation.entity.Message;
 import com.lnjecit.knowledge.assistant.conversation.entity.MessageStatus;
 import com.lnjecit.knowledge.assistant.conversation.repository.ConversationRepository;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
+import com.lnjecit.knowledge.assistant.memory.dto.MemoryRecallRequest;
 import com.lnjecit.knowledge.assistant.memory.dto.MemoryTrace;
 import com.lnjecit.knowledge.assistant.memory.dto.RecalledMemory;
 import com.lnjecit.knowledge.assistant.memory.service.MemoryRecallService;
@@ -327,10 +328,17 @@ public class TurnExecutor {
                     : List.of();
             ModelCallCancellation.checkpoint();
             // 使用提交事务中已校验会话归属的用户 ID，工作线程无需安全上下文。
+            MemoryRecallRequest recallRequest = new MemoryRecallRequest(
+                    task.userId,
+                    turn.question(),
+                    generationHistory.reversed().stream()
+                            .map(HistoryTurn::question)
+                            .toList());
             List<RecalledMemory> memory;
             try {
-                memory = memoryRecall.recall(task.userId, turn.question());
+                memory = memoryRecall.recall(recallRequest);
             } catch (MemoryRecallService.StorageUnavailableException failure) {
+                ModelCallCancellation.checkpoint();
                 log.warn(
                         "event=TURN_MEMORY_RECALL_DEGRADED assistantMessageId={} failureType={}",
                         turn.assistantMessageId(),
@@ -347,6 +355,12 @@ public class TurnExecutor {
                     memory,
                     task.mode,
                     task::deliverTrace);
+            ModelCallCancellation.checkpoint();
+            log.debug(
+                    "event=TURN_MEMORY_INJECTION assistantMessageId={} recalled={} injected={}",
+                    turn.assistantMessageId(),
+                    memory.size(),
+                    answer.memoryTrace() == null ? 0 : answer.memoryTrace().injectedCount());
             result = new Message();
             result.setStatus(MessageStatus.valueOf(answer.status().name()));
             result.setContent(answer.answer());
@@ -360,6 +374,7 @@ public class TurnExecutor {
         } catch (CancellationException cancelled) {
             throw cancelled;
         } catch (RuntimeException failure) {
+            ModelCallCancellation.checkpoint();
             task.finishWithoutRag(failure);
             log.error(
                     "event=TURN_EXECUTION_FAILED assistantMessageId={} failureType={}",

@@ -5,13 +5,16 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.lnjecit.knowledge.assistant.conversation.dto.HistoryTurn;
 import com.lnjecit.knowledge.assistant.conversation.dto.TurnResponse;
 import com.lnjecit.knowledge.assistant.conversation.entity.MessageStatus;
 import com.lnjecit.knowledge.assistant.conversation.repository.ConversationRepository;
 import com.lnjecit.knowledge.assistant.conversation.service.TurnExecutor;
 import com.lnjecit.knowledge.assistant.conversation.service.TurnHistoryService;
+import com.lnjecit.knowledge.assistant.memory.dto.MemoryRecallRequest;
 import com.lnjecit.knowledge.assistant.memory.service.MemoryRecallService;
 import com.lnjecit.knowledge.assistant.rag.RagService;
 import com.lnjecit.knowledge.assistant.rag.trace.RagTrace;
@@ -69,6 +72,47 @@ class TurnTraceTests {
         } finally {
             for (long id = 1; id <= 4; id++) executor.cancel(id);
             release.countDown();
+            executor.shutdown();
+        }
+    }
+
+    @Test
+    void recallUsesDispatchIdentityAndNewestGenerationQuestionsBeforeRag() throws InterruptedException {
+        ConversationRepository repository = mock(ConversationRepository.class);
+        TurnHistoryService history = mock(TurnHistoryService.class);
+        RagService rag = mock(RagService.class);
+        MemoryRecallService recall = mock(MemoryRecallService.class);
+        TurnResponse turn = turn(7L);
+        when(repository.turnStatus(7L)).thenReturn(MessageStatus.PROCESSING);
+        when(history.select(3L, turn.turnId()))
+                .thenReturn(List.of(new HistoryTurn("older", "answer 1"), new HistoryTurn("newer", "answer 2")));
+        when(rag.resolveTurnConfiguration(null, null))
+                .thenReturn(new RagTrace.Configuration(
+                        RetrievalStrategy.VECTOR,
+                        RagTrace.ConfigurationSource.SYSTEM_DEFAULT,
+                        false,
+                        RagTrace.ConfigurationSource.SYSTEM_DEFAULT));
+        MemoryRecallRequest request = new MemoryRecallRequest(31L, "q", List.of("newer", "older"));
+        when(recall.recall(any(MemoryRecallRequest.class))).thenThrow(new IllegalStateException());
+        CountDownLatch completed = new CountDownLatch(1);
+        when(repository.completeTurn(anyLong(), any())).thenAnswer(call -> {
+            completed.countDown();
+            return true;
+        });
+        TurnExecutor executor =
+                new TurnExecutor(rag, repository, history, JsonMapper.builder().build(), recall);
+        try {
+            executor.dispatch(31L, 2L, 3L, turn);
+            assertThat(completed.await(5, TimeUnit.SECONDS)).isTrue();
+            verify(recall).recall(request);
+            verify(repository)
+                    .completeTurn(
+                            org.mockito.ArgumentMatchers.eq(7L),
+                            org.mockito.ArgumentMatchers.argThat(
+                                    message -> message.getStatus() == MessageStatus.FAILED));
+            verify(rag).resolveTurnConfiguration(null, null);
+            verifyNoMoreInteractions(rag);
+        } finally {
             executor.shutdown();
         }
     }

@@ -220,7 +220,7 @@ async function remove(item: Memory) {
                 <div>
                     <h2>账号记忆开关</h2>
                     <p class="muted">启用后，问答实际注入的记忆类型和正文可能发送给 Chat 模型。生成主题向量时，正文和关键词可能发送给 Embedding 模型。向量生成输入不含内部 ID 和状态。</p>
-                    <p class="muted">当前多轮问答仍按关键词匹配主题。后续接入语义召回后，当前问题及必要的近期用户问题也可能发送给 Embedding 模型。</p>
+                    <p class="muted">多轮问答优先使用语义召回主题，在语义不可用等情况下按当前问题匹配关键词。语义召回可能向 Embedding 模型发送当前问题及必要的近期用户问题，输入不含内部 ID。</p>
                     <p class="muted">升级后账号开关关闭，请阅读说明后按需开启。关闭后停止发起新的记忆模型调用。</p>
                 </div>
             </div>
@@ -274,7 +274,7 @@ async function remove(item: Memory) {
                 ><span v-if="!item.keywords" class="muted">未设置</span>
             </div>
             <div v-if="!isGlobal(item.type)" class="toolbar">
-                <small class="muted">语义状态：{{ semanticLabel(item) }}。主题仍可按关键词参与问答。</small>
+                <small class="muted">语义状态：{{ semanticLabel(item) }}。语义不可用时可按关键词参与问答。</small>
                 <el-button v-if="item.embeddingStatus !== 'READY'" size="small"
                     :disabled="busy || !canRecover(item)" :loading="recovering === item.id"
                     @click="recover(item)">恢复向量</el-button>

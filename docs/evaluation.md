@@ -70,6 +70,14 @@ mvn -o '-Dtest=LiveEvaluationRunnerTests#historicalArtifactsRetainScoresAndProto
 - RET-01／02／03／05 的 `summarize.py` 与 CTX-03 的 `replay.py` 从新归档目录读入原始文件。需要比对冻结结果时，在隔离副本运行，脚本会写出共享结果。CTX-03 首次运行可从现有数据库只读导出已发布 Chunk，此后使用同目录下的缓存。
 - M4 LIVE Runner 默认写入 `.local/evaluation/m4-c02-live-v1`。沿用历史命令时，将 `--output` 指向该根目录下独立的 `m4-c02-live-*` 子目录。历史评分复算使用其中的 `m4-c02-live-bm25-v1` 和 `m4-c02-live-vector-rrf-v1`。
 
+## Memory V2 召回诊断
+
+多轮问答按账号开关召回。语义查询在需要上下文时追加近期用户问题，关键词始终匹配原问题。有效向量低于阈值属于正常未命中。语义模型或向量查询出现可降级故障时，可对全部启用的主题使用关键词。已启用条目读取或最终有效性核对发生可识别存储故障时，问答以空记忆继续。初始账号或开关读取失败会使轮次失败，取消沿轮次取消路径处理。
+
+按请求关联 `MEMORY_RECALL` 的选择数量和耗时、`MEMORY_VECTOR_QUERY` 与 `MEMORY_QUERY_EMBEDDING` 的降级日志、`TURN_MEMORY_RECALL_DEGRADED` 的条目读取故障及 `TURN_MEMORY_INJECTION` 的召回和实际注入数量。需要查看候选来源、Embedding 调用耗时或最终核对前后数量时，可在受控环境查看对应阶段的 DEBUG 日志。已交付轮次的 MemoryTrace 记录 Prompt 裁剪后实际注入的记忆快照。RAG Trace 及 trace-context 保持原诊断口径。
+
+确定性召回及故障复查见 [MEM-03 验证记录](../openspec/changes/enhance-memory-recall/tasks.md#mem-03e-实施与验证记录)。真实语义质量和 V1/V2 对照由 MEM-04 的独立集评估提供证据。
+
 ## P2 长期记忆
 
 MEM-05A 在六道固定样本上得到 Macro Precision 54.17% 和 Macro Recall 90.00%。全局规则和子串匹配会引入无关记忆，关键词未覆盖同义表达时也会漏召回。[离线召回样本与报告](../evaluation/mem-05a/README.md)

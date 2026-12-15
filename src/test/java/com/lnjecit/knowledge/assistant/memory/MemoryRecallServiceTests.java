@@ -13,11 +13,13 @@ import static org.mockito.Mockito.when;
 import com.lnjecit.knowledge.assistant.auth.entity.User;
 import com.lnjecit.knowledge.assistant.auth.repository.UserRepository;
 import com.lnjecit.knowledge.assistant.common.error.BusinessException;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.SharedEmbeddingService;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
 import com.lnjecit.knowledge.assistant.memory.dto.MemoryRecallRequest;
 import com.lnjecit.knowledge.assistant.memory.dto.RecalledMemory;
+import com.lnjecit.knowledge.assistant.memory.dto.SemanticMemoryCandidate;
 import com.lnjecit.knowledge.assistant.memory.entity.MemoryType;
 import com.lnjecit.knowledge.assistant.memory.entity.UserMemory;
 import com.lnjecit.knowledge.assistant.memory.repository.UserMemoryRepository;
@@ -28,6 +30,8 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 import tools.jackson.databind.json.JsonMapper;
@@ -37,6 +41,37 @@ class MemoryRecallServiceTests {
     private final UserMemoryRepository memories = mock(UserMemoryRepository.class);
     private final MemoryRecallProperties properties = new MemoryRecallProperties();
     private final MemoryRecallService service = new MemoryRecallService(memories, users, properties, Optional.empty());
+
+    @Test
+    void cancellationBeforeOrDuringEmbeddingPreventsKeywordFallback() {
+        enableUser();
+        SharedEmbeddingService embedding = mock(SharedEmbeddingService.class);
+        MemoryRecallService semantic = new MemoryRecallService(memories, users, properties, Optional.of(embedding));
+        when(memories.listEnabledOwned(1L)).thenReturn(List.of(memory(1, MemoryType.OTHER, "match", "java")));
+        when(memories.listEligibleEmbeddingIds(1L, SharedEmbeddingService.MODEL_ID))
+                .thenReturn(List.of(1L));
+
+        ModelCallCancellation beforeCall = new ModelCallCancellation();
+        when(users.find(1L)).thenAnswer(call -> {
+            beforeCall.cancel();
+            User user = new User();
+            user.setMemoryEnabled(true);
+            return user;
+        });
+        assertThatThrownBy(() -> beforeCall.run(() -> semantic.recall(1L, "Java")))
+                .isInstanceOf(CancellationException.class);
+        verifyNoInteractions(embedding);
+
+        enableUser();
+        ModelCallCancellation duringCall = new ModelCallCancellation();
+        when(embedding.embed("Java")).thenAnswer(call -> {
+            duringCall.cancel();
+            throw ModelFailures.safe("EMBEDDING_SINGLE", new TimeoutException());
+        });
+        assertThatThrownBy(() -> duringCall.run(() -> semantic.recall(1L, "Java")))
+                .isInstanceOf(CancellationException.class);
+        verify(embedding).embed("Java");
+    }
 
     @Test
     void semanticHitsPrecedeFallbackAndEligibleMissDoesNotMatchKeywords() {
@@ -56,15 +91,17 @@ class MemoryRecallServiceTests {
         float[] vector = new float[1024];
         vector[0] = 1;
         when(embedding.embed("Java")).thenReturn(vector);
-        when(memories.searchEligibleEmbeddingIds(1L, model, vector, 0.60)).thenReturn(List.of(3L, 3L));
+        when(memories.searchEligibleEmbeddingCandidates(1L, model, vector, 0.60))
+                .thenReturn(List.of(new SemanticMemoryCandidate(3L, true), new SemanticMemoryCandidate(1L, false)));
 
         assertThat(semantic.recall(1L, "Java")).extracting(RecalledMemory::id).containsExactly(5L, 3L, 4L, 2L, 6L);
         org.mockito.Mockito.verify(embedding).embed("Java");
 
-        when(memories.searchEligibleEmbeddingIds(1L, model, vector, 0.60)).thenReturn(List.of());
+        when(memories.searchEligibleEmbeddingCandidates(1L, model, vector, 0.60))
+                .thenReturn(List.of(new SemanticMemoryCandidate(1L, false), new SemanticMemoryCandidate(3L, false)));
         assertThat(semantic.recall(1L, "Java")).extracting(RecalledMemory::id).containsExactly(5L, 4L, 2L, 6L);
 
-        when(memories.searchEligibleEmbeddingIds(1L, model, vector, 0.60))
+        when(memories.searchEligibleEmbeddingCandidates(1L, model, vector, 0.60))
                 .thenThrow(new DataAccessResourceFailureException("fixture"));
         assertThat(semantic.recall(1L, "Java")).extracting(RecalledMemory::id).containsExactly(5L, 4L, 3L, 2L, 1L, 6L);
     }
@@ -97,7 +134,7 @@ class MemoryRecallServiceTests {
         assertThatThrownBy(() -> semantic.recall(request)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> semantic.recall(request)).isInstanceOf(ModelFailures.SafeModelException.class);
         org.mockito.Mockito.verify(memories, org.mockito.Mockito.never())
-                .searchEligibleEmbeddingIds(
+                .searchEligibleEmbeddingCandidates(
                         org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyString(),
                         org.mockito.ArgumentMatchers.any(float[].class), org.mockito.ArgumentMatchers.anyDouble());
     }

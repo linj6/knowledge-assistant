@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.memory.mapper;
 
+import com.lnjecit.knowledge.assistant.memory.dto.SemanticMemoryCandidate;
 import com.lnjecit.knowledge.assistant.memory.entity.UserMemory;
 import java.time.Instant;
 import java.util.List;
@@ -12,7 +13,7 @@ public interface UserMemoryEmbeddingMapper {
 
     List<Long> listEligibleIds(@Param("userId") long userId, @Param("model") String model);
 
-    List<Long> searchEligibleIds(
+    List<SemanticMemoryCandidate> searchEligibleCandidates(
             @Param("userId") long userId,
             @Param("model") String model,
             @Param("embedding") String embedding,

@@ -5,11 +5,13 @@ import com.lnjecit.knowledge.assistant.auth.repository.UserRepository;
 import com.lnjecit.knowledge.assistant.common.RequestIdContext;
 import com.lnjecit.knowledge.assistant.common.error.BusinessException;
 import com.lnjecit.knowledge.assistant.common.error.CommonErrorCode;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.SharedEmbeddingService;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.TokenEstimator;
 import com.lnjecit.knowledge.assistant.memory.dto.MemoryRecallRequest;
 import com.lnjecit.knowledge.assistant.memory.dto.RecalledMemory;
+import com.lnjecit.knowledge.assistant.memory.dto.SemanticMemoryCandidate;
 import com.lnjecit.knowledge.assistant.memory.entity.MemoryType;
 import com.lnjecit.knowledge.assistant.memory.entity.UserMemory;
 import com.lnjecit.knowledge.assistant.memory.repository.UserMemoryRepository;
@@ -154,34 +156,37 @@ public class MemoryRecallService {
             }
         }
 
-        Set<Long> eligible = Set.of();
-        List<Long> hits = List.of();
+        List<SemanticMemoryCandidate> semantic = List.of();
         if (embedding.isPresent() && !topics.isEmpty() && !request.query().isBlank()) {
             long userId = request.userId();
             String model = SharedEmbeddingService.MODEL_ID;
             try {
-                eligible = Set.copyOf(vectorRead(() -> memories.listEligibleEmbeddingIds(userId, model)));
-                if (eligible.stream().anyMatch(topics::containsKey)) {
+                List<Long> readyBeforeEmbedding = vectorRead(() -> memories.listEligibleEmbeddingIds(userId, model));
+                if (readyBeforeEmbedding.stream().anyMatch(topics::containsKey)) {
                     User current = users.find(userId);
                     if (current == null) throw new BusinessException(CommonErrorCode.NOT_FOUND);
                     if (!current.getMemoryEnabled()) return List.of();
                     float[] queryVector = embedQuery(request);
-                    hits = vectorRead(() -> memories.searchEligibleEmbeddingIds(
+                    semantic = vectorRead(() -> memories.searchEligibleEmbeddingCandidates(
                             userId, model, queryVector, properties.getSimilarityThreshold()));
                 }
             } catch (SemanticUnavailable failure) {
-                eligible = Set.of();
+                checkCancellation(failure);
             }
         }
 
         // 语义结果优先。有效向量即使未达到阈值，也不参加关键词补偿。
         Map<Long, Candidate> merged = new LinkedHashMap<>();
-        hits.forEach(id -> {
-            UserMemory memory = topics.get(id);
-            if (memory != null) merged.putIfAbsent(id, new Candidate(memory, Source.SEMANTIC));
-        });
+        for (SemanticMemoryCandidate result : semantic) {
+            UserMemory memory = topics.get(result.id());
+            if (result.matched() && memory != null) {
+                merged.putIfAbsent(result.id(), new Candidate(memory, Source.SEMANTIC));
+            }
+        }
         String question = request.query().toLowerCase(Locale.ROOT);
-        Set<Long> semanticEligible = eligible;
+        // 预查只决定是否发请求。关键词排除与语义命中使用本次 SQL 的同一快照。
+        Set<Long> semanticEligible =
+                semantic.stream().map(SemanticMemoryCandidate::id).collect(Collectors.toSet());
         topics.values().stream()
                 .filter(memory -> !semanticEligible.contains(memory.getId()) && matches(memory.getKeywords(), question))
                 .sorted(RECENCY)
@@ -194,7 +199,7 @@ public class MemoryRecallService {
         global.forEach(memory -> merged.putIfAbsent(memory.getId(), new Candidate(memory, Source.GLOBAL_RULE)));
         LOG.debug(
                 "stage=MEMORY_CANDIDATES eligible={} sources={}",
-                eligible.size(),
+                semanticEligible.size(),
                 merged.values().stream().collect(Collectors.groupingBy(Candidate::source, Collectors.counting())));
         return List.copyOf(merged.values());
     }
@@ -284,7 +289,7 @@ public class MemoryRecallService {
         return valid;
     }
 
-    private static List<Long> vectorRead(Supplier<List<Long>> query) {
+    private static <T> List<T> vectorRead(Supplier<List<T>> query) {
         try {
             return query.get();
         } catch (DataAccessResourceFailureException
@@ -303,7 +308,9 @@ public class MemoryRecallService {
         checkCancellation(null);
         long start = System.nanoTime();
         try {
-            float[] vector = embedding.orElseThrow().embed(MemoryQueryBuilder.build(request));
+            String query = MemoryQueryBuilder.build(request);
+            float[] vector = ModelCallCancellation.duringModelCall(
+                    () -> embedding.orElseThrow().embed(query));
             checkCancellation(null);
             return vector;
         } catch (ModelFailures.SafeModelException | RejectedExecutionException failure) {
@@ -328,6 +335,7 @@ public class MemoryRecallService {
 
     private static void checkCancellation(Throwable failure) {
         ModelFailures.restoreInterrupt(failure);
+        ModelCallCancellation.checkpoint();
         for (int depth = 0; failure != null && depth < 16; depth++, failure = failure.getCause()) {
             if (failure instanceof CancellationException cancelled) throw cancelled;
         }

@@ -33,7 +33,10 @@ import com.lnjecit.knowledge.assistant.conversation.service.TurnService;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.SharedEmbeddingService;
 import com.lnjecit.knowledge.assistant.memory.dto.MemoryBackfillResponse;
+import com.lnjecit.knowledge.assistant.memory.dto.MemoryRecallRequest;
 import com.lnjecit.knowledge.assistant.memory.dto.MemoryResponse;
+import com.lnjecit.knowledge.assistant.memory.dto.RecalledMemory;
+import com.lnjecit.knowledge.assistant.memory.dto.SemanticMemoryCandidate;
 import com.lnjecit.knowledge.assistant.memory.entity.MemoryEmbeddingStatus;
 import com.lnjecit.knowledge.assistant.memory.entity.MemoryType;
 import com.lnjecit.knowledge.assistant.memory.entity.UserMemory;
@@ -553,9 +556,16 @@ class DatabaseIT {
             assertThat(memories.writeReadyEmbedding(2L, 18L, 0, query, model, time))
                     .isOne();
             assertThat(memories.listEligibleEmbeddingIds(1L, model)).containsExactlyInAnyOrder(11L, 12L, 13L, 14L, 15L);
-            assertThat(memories.searchEligibleEmbeddingIds(1L, model, query, 0.60))
-                    .containsExactly(15L, 13L, 12L, 11L);
-            assertThat(memories.searchEligibleEmbeddingIds(1L, model, query, Math.nextUp(0.60)))
+            assertThat(memories.searchEligibleEmbeddingCandidates(1L, model, query, 0.60))
+                    .containsExactly(
+                            new SemanticMemoryCandidate(15L, true),
+                            new SemanticMemoryCandidate(13L, true),
+                            new SemanticMemoryCandidate(12L, true),
+                            new SemanticMemoryCandidate(11L, true),
+                            new SemanticMemoryCandidate(14L, false));
+            assertThat(memories.searchEligibleEmbeddingCandidates(1L, model, query, Math.nextUp(0.60)))
+                    .filteredOn(SemanticMemoryCandidate::matched)
+                    .extracting(SemanticMemoryCandidate::id)
                     .containsExactly(15L);
 
             SharedEmbeddingService embedding = mock(SharedEmbeddingService.class);
@@ -604,6 +614,64 @@ class DatabaseIT {
 
             assertThat(memories.findOwnedEmbedding(1L, 19L).getEmbeddingStatus())
                     .isEqualTo(MemoryEmbeddingStatus.PENDING);
+        }
+    }
+
+    @Test
+    void usesVectorSearchSnapshotWhenTopicEligibilityChangesDuringEmbedding() throws Exception {
+        try (ConfigurableApplicationContext context = start();
+                ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+            jdbc.execute(
+                    """
+                    INSERT INTO app_user (id, username, password_hash, status, memory_enabled)
+                    VALUES (1, 'concurrent-recall', 'test-only', 'ACTIVE', true);
+                    INSERT INTO user_memory (id, user_id, type, content, keywords, source_type, embedding_status)
+                    SELECT id, 1, 'OTHER', 'item ' || id, 'java', 'MANUAL', 'PENDING'
+                    FROM generate_series(11, 15) AS ids(id)
+                    ORDER BY id
+                    """);
+            UserMemoryRepository memories = context.getBean(UserMemoryRepository.class);
+            String model = SharedEmbeddingService.MODEL_ID;
+            Instant now = Instant.now();
+            float[] query = recallVector(1, 0);
+            assertThat(memories.writeReadyEmbedding(1L, 11L, 0, query, model, now))
+                    .isOne();
+            assertThat(memories.writeReadyEmbedding(1L, 14L, 0, query, model, now))
+                    .isOne();
+
+            SharedEmbeddingService embedding = mock(SharedEmbeddingService.class);
+            CountDownLatch requested = new CountDownLatch(1);
+            CountDownLatch committed = new CountDownLatch(1);
+            when(embedding.embed("java")).thenAnswer(call -> {
+                requested.countDown();
+                assertThat(committed.await(10, TimeUnit.SECONDS)).isTrue();
+                return query;
+            });
+            MemoryRecallService recall = new MemoryRecallService(
+                    memories,
+                    context.getBean(UserRepository.class),
+                    new MemoryRecallProperties(),
+                    Optional.of(embedding));
+            Future<List<RecalledMemory>> result = executor.submit(() -> recall.recall(1L, "java"));
+            try {
+                // 模型桩已进入，资格预查结束。用另一线程的数据库写入改变两种资格。
+                assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
+                assertThat(memories.listEligibleEmbeddingIds(1L, model)).containsExactlyInAnyOrder(11L, 14L);
+                assertThat(memories.writeReadyEmbedding(1L, 12L, 0, recallVector(0, 1), model, now))
+                        .isOne();
+                assertThat(memories.writeReadyEmbedding(1L, 13L, 0, query, model, now))
+                        .isOne();
+                jdbc.update("UPDATE user_memory SET embedding_model = 'incompatible' WHERE id = 14");
+            } finally {
+                committed.countDown();
+            }
+            assertThat(result.get(10, TimeUnit.SECONDS))
+                    .extracting(RecalledMemory::id)
+                    .startsWith(13L, 11L)
+                    .containsExactlyInAnyOrder(11L, 13L, 14L, 15L);
+            verify(embedding).embed("java");
+            verifyNoMoreInteractions(embedding);
         }
     }
 
@@ -1053,34 +1121,72 @@ class DatabaseIT {
             when(storedMemories.listEnabledOwned(1L))
                     .thenThrow(new DataAccessResourceFailureException("storage unavailable"))
                     .thenThrow(new IllegalStateException("defect"));
-            MemoryRecallService realRecall =
+            UserMemory candidate = new UserMemory();
+            candidate.setId(999L);
+            candidate.setUserId(2L);
+            candidate.setType(MemoryType.BACKGROUND);
+            candidate.setContent("discarded profile");
+            when(users.find(2L)).thenReturn(enabled);
+            when(storedMemories.listEnabledOwned(2L)).thenReturn(List.of(candidate));
+            when(storedMemories.checkRecallCandidates(eq(2L), any(), any(), any()))
+                    .thenThrow(new DataAccessResourceFailureException("final check unavailable"));
+            when(users.find(3L)).thenThrow(new DataAccessResourceFailureException("account unavailable"));
+            MemoryRecallService faultRecall =
                     new MemoryRecallService(storedMemories, users, new MemoryRecallProperties(), Optional.empty());
-            MemoryRecallService memory = mock(MemoryRecallService.class);
-            when(memory.recall(1L, "原始问题 1")).thenAnswer(call -> realRecall.recall(1L, call.getArgument(1)));
-            when(memory.recall(1L, "记忆程序缺陷")).thenAnswer(call -> realRecall.recall(1L, call.getArgument(1)));
-            when(memory.recall(1L, "用户不存在")).thenAnswer(call -> realRecall.recall(2L, call.getArgument(1)));
+
             long memoryId = 2125000000000000001L;
-            jdbc.update("UPDATE app_user SET memory_enabled = true WHERE id = 1");
             jdbc.update(
                     """
-                    INSERT INTO user_memory (id, user_id, type, content, source_type, embedding_status)
-                    VALUES (?, 1, 'BACKGROUND', 'private profile', 'MANUAL', 'NOT_REQUIRED'),
-                           (?, 2, 'BACKGROUND', 'foreign profile', 'MANUAL', 'NOT_REQUIRED')
+                    INSERT INTO user_memory (id, user_id, type, content, keywords, source_type, embedding_status)
+                    VALUES (?, 1, 'OTHER', 'private profile', '话题', 'MANUAL', 'PENDING'),
+                           (?, 2, 'OTHER', 'foreign profile', '话题', 'MANUAL', 'PENDING'),
+                           (?, 1, 'OTHER', 'keyword profile', '继续', 'MANUAL', 'PENDING')
                     """,
                     memoryId,
-                    memoryId + 1);
-            MemoryRecallService storedRecall = context.getBean(MemoryRecallService.class);
-            MemoryService memoryService = context.getBean(MemoryService.class);
-            when(memory.recall(1L, "原始问题 5")).thenAnswer(call -> {
+                    memoryId + 1,
+                    memoryId + 2);
+            UserMemoryRepository realMemories = context.getBean(UserMemoryRepository.class);
+            float[] vector = recallVector(1, 0);
+            assertThat(realMemories.writeReadyEmbedding(
+                            1L, memoryId, 0, vector, SharedEmbeddingService.MODEL_ID, Instant.now()))
+                    .isOne();
+            assertThat(realMemories.writeReadyEmbedding(
+                            2L, memoryId + 1, 0, vector, SharedEmbeddingService.MODEL_ID, Instant.now()))
+                    .isOne();
+            SharedEmbeddingService embedding = mock(SharedEmbeddingService.class);
+            when(embedding.embed("换个话题")).thenReturn(recallVector(0, 1));
+            when(embedding.embed("继续\n换个话题\n原始问题 3")).thenReturn(vector);
+            MemoryRecallService storedRecall = new MemoryRecallService(
+                    realMemories,
+                    context.getBean(UserRepository.class),
+                    new MemoryRecallProperties(),
+                    Optional.of(embedding));
+            MemoryRecallService memory = mock(MemoryRecallService.class);
+            when(memory.recall(any(MemoryRecallRequest.class))).thenAnswer(call -> {
+                MemoryRecallRequest request = call.getArgument(0);
+                assertThat(request.userId()).isEqualTo(1L);
                 assertThat(Thread.currentThread().getName()).startsWith("conversation-turn-");
-                return storedRecall.recall(1L, call.getArgument(1));
+                return switch (request.query()) {
+                    case "原始问题 1", "记忆程序缺陷" -> faultRecall.recall(request);
+                    case "原始问题 2" -> faultRecall.recall(2L, request.query());
+                    case "账号读取失败" -> faultRecall.recall(3L, request.query());
+                    case "用户不存在" -> faultRecall.recall(4L, request.query());
+                    default -> storedRecall.recall(request);
+                };
             });
+            MemoryService memoryService = context.getBean(MemoryService.class);
             TurnExecutor executor = new TurnExecutor(rag, repository, observedHistory, json, memory);
             TurnService turns = new TurnService(
                     conversations, repository, executor, context.getBean(PlatformTransactionManager.class));
             try {
                 for (int round = 1; round <= 5; round++) {
-                    String question = "原始问题 " + round;
+                    String question =
+                            switch (round) {
+                                case 4 -> "换个话题";
+                                case 5 -> "继续";
+                                default -> "原始问题 " + round;
+                            };
+                    if (round == 4) jdbc.update("UPDATE app_user SET memory_enabled = true WHERE id = 1");
                     long chunkId = 200L + round;
                     RankedChunk evidence =
                             new RankedChunk(chunkId, 2L, 3L, 3L, "当前证据", 0, 4, null, 1, .1, null, null, null, null, 1);
@@ -1099,7 +1205,7 @@ class DatabaseIT {
                     assertThat(persisted.answer()).isEqualTo("模型回答");
                     String ragTrace = awaitTrace(repository, conversation, persisted.assistantMessageId());
                     if (round == 5) {
-                        assertThat(ragTrace).contains("DETAILED", "模型回答", "当前证据", "原始问题 5");
+                        assertThat(ragTrace).contains("DETAILED", "模型回答", "当前证据", "继续");
                     } else {
                         assertThat(ragTrace).contains("BASIC").doesNotContain("模型回答", "当前证据");
                     }
@@ -1111,14 +1217,15 @@ class DatabaseIT {
                     } else {
                         verify(retrieval).search(3L, question, List.of(strategy), parameters);
                     }
-                    verify(memory).recall(1L, question);
                     JsonNode trace = json.readTree(persisted.memoryTrace());
-                    assertThat(trace.path("injectedCount").asInt()).isEqualTo(round == 5 ? 1 : 0);
+                    assertThat(trace.path("injectedCount").asInt()).isEqualTo(round == 5 ? 2 : 0);
                     if (round == 5) {
                         assertThat(trace.path("memories").get(0).path("id").asString())
                                 .isEqualTo("2125000000000000001");
                         assertThat(trace.path("memories").get(0).path("content").asString())
                                 .isEqualTo("private profile");
+                        assertThat(trace.path("memories").get(1).path("content").asString())
+                                .isEqualTo("keyword profile");
                         memoryService.update(1L, memoryId, MemoryType.BACKGROUND, "edited profile", null, true);
                         assertThat(turns.get(1L, conversation, turnId).memoryTrace())
                                 .isEqualTo(persisted.memoryTrace());
@@ -1147,8 +1254,8 @@ class DatabaseIT {
                             .startsWith("Prompt-Version: rag-answer-v" + (round == 5 ? 3 : 2));
                     if (round == 5) {
                         assertThat(request.getInstructions().getLast().getText())
-                                .contains("private profile")
-                                .doesNotContain("foreign profile", "edited profile");
+                                .contains("private profile", "keyword profile")
+                                .doesNotContain("foreign profile", "edited profile", "discarded profile");
                     }
                     JsonNode history = json.readTree(
                                     request.getInstructions().getLast().getText())
@@ -1158,11 +1265,16 @@ class DatabaseIT {
                     for (int previous = first; previous < round; previous++) {
                         JsonNode entry = history.get(previous - first);
                         assertThat(entry.size()).isEqualTo(2);
-                        assertThat(entry.get("question").asString()).isEqualTo("原始问题 " + previous);
+                        assertThat(entry.get("question").asString())
+                                .isEqualTo(previous == 4 ? "换个话题" : "原始问题 " + previous);
                         assertThat(entry.get("answer").asString()).isEqualTo("模型回答");
                     }
                 }
-                for (String question : List.of("记忆程序缺陷", "用户不存在")) {
+                verify(embedding).embed("换个话题");
+                verify(embedding).embed("继续\n换个话题\n原始问题 3");
+                verifyNoMoreInteractions(embedding);
+                verify(storedMemories).checkRecallCandidates(eq(2L), eq(List.of(999L)), eq(List.of()), any());
+                for (String question : List.of("记忆程序缺陷", "用户不存在", "账号读取失败")) {
                     UUID failedId = UUID.randomUUID();
                     turns.submit(1L, conversation, failedId, question);
                     TurnResponse failed = awaitTurn(turns, conversation, failedId);

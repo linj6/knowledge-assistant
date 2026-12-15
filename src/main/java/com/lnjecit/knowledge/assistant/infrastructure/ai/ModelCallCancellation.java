@@ -10,6 +10,7 @@ public final class ModelCallCancellation {
 
     private volatile boolean cancelled;
     private Call call;
+    private boolean modelCallActive;
 
     public <T> T run(Supplier<T> action) {
         CURRENT.set(this);
@@ -38,19 +39,29 @@ public final class ModelCallCancellation {
     public static <T> T duringModelCall(Supplier<T> action) {
         ModelCallCancellation current = CURRENT.get();
         checkpoint();
+        if (current != null) current.modelCallActive = true;
         try {
             return action.get();
         } finally {
             if (current != null) {
+                current.modelCallActive = false;
                 current.clearCall();
             }
         }
     }
 
     public static OpenAiHttpClientBuilderCustomizer customizer() {
+        return customizer(false);
+    }
+
+    public static OpenAiHttpClientBuilderCustomizer scopedCustomizer() {
+        return customizer(true);
+    }
+
+    private static OpenAiHttpClientBuilderCustomizer customizer(boolean requireModelCallScope) {
         return builder -> builder.interceptor(chain -> {
             ModelCallCancellation current = CURRENT.get();
-            if (current != null) {
+            if (current != null && (!requireModelCallScope || current.modelCallActive)) {
                 current.register(chain.call());
             }
             return chain.proceed(chain.request());

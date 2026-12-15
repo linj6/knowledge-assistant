@@ -80,7 +80,9 @@ public class ModelConfiguration {
         validateEmbedding(p);
         FailureLog.registerCredential(p.getApiKey());
         return OpenAiEmbeddingModel.builder()
-                .httpClientBuilderCustomizer(ModelCallLog.openAi("EMBEDDING", p.getEmbeddingModel()))
+                .httpClientBuilderCustomizers(List.of(
+                        ModelCallCancellation.scopedCustomizer(),
+                        ModelCallLog.openAi("EMBEDDING", p.getEmbeddingModel())))
                 .options(OpenAiEmbeddingOptions.builder()
                         .apiKey(p.getApiKey())
                         .baseUrl(p.getBaseUrl())
