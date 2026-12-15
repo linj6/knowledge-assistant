@@ -1,5 +1,7 @@
 # 研发文档归档
 
+[Memory V2 最终交付](memory-v2-delivery.md)记录 G4 人工裁决、D8 质量评估结论、V20 迁移与回退要求，以及 OpenSpec 归档与工程验收证据。
+
 [SDD-06 试点整改与最终工程验收](sdd-06.md)记录交接规则、归档门禁、完整分支审查及验收结论。
 
 [SDD-05 存量 Trace 规范驱动开发试点](sdd-05.md)记录 Baseline、分轮验收、OpenSpec 归档和跨会话证据交接。

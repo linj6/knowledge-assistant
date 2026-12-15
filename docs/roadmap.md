@@ -38,7 +38,7 @@ flowchart LR
 
 - 知识库管理、Markdown/TXT 文档导入、切分与索引构建，以及本地 Git 仓库知识接入。
 - 向量检索、BM25、混合检索与重排，支持基于证据的问答、引用回查和拒答。
-- 多轮会话、用户主动管理的长期记忆，以及账号级数据隔离。
+- 多轮会话、账号级数据隔离与 Memory V2。已交付主题语义召回、关键词降级及向量恢复。D8 召回与回答质量门禁均为 FAILED，G4 已接受交付限制。[Memory V2 最终交付](archive/memory-v2-delivery.md)
 - Web 界面、容器化部署与可复现的 RAG 评估机制。
 - 专题学习助手已提供异步任务、取消、历史报告、引用回查和执行 Trace。支持 FIXED 检索与 DYNAMIC 受控探索。[P4 最终工程验收](archive/p4.4/p4-final-acceptance.md)
 

@@ -76,7 +76,7 @@ mvn -o '-Dtest=LiveEvaluationRunnerTests#historicalArtifactsRetainScoresAndProto
 
 按请求关联 `MEMORY_RECALL` 的选择数量和耗时、`MEMORY_VECTOR_QUERY` 与 `MEMORY_QUERY_EMBEDDING` 的降级日志、`TURN_MEMORY_RECALL_DEGRADED` 的条目读取故障及 `TURN_MEMORY_INJECTION` 的召回和实际注入数量。需要查看候选来源、Embedding 调用耗时或最终核对前后数量时，可在受控环境查看对应阶段的 DEBUG 日志。已交付轮次的 MemoryTrace 记录 Prompt 裁剪后实际注入的记忆快照。RAG Trace 及 trace-context 保持原诊断口径。
 
-确定性召回及故障复查见 [MEM-03 验证记录](../openspec/changes/enhance-memory-recall/tasks.md#mem-03e-实施与验证记录)。真实语义质量和 V1/V2 对照由 MEM-04 的独立集评估提供证据。
+确定性召回及故障复查见 [MEM-03 验证记录](../openspec/changes/archive/2026-12-15-enhance-memory-recall/tasks.md#mem-03e-实施与验证记录)。MEM-04 独立集评估中，D8 召回和回答质量门禁均为 FAILED。G4 已接受交付限制。[Memory V2 最终交付](archive/memory-v2-delivery.md)
 
 ## P2 长期记忆
 
