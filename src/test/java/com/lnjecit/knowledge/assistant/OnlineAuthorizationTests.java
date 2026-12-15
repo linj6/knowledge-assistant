@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelConfiguration;
 import com.lnjecit.knowledge.assistant.infrastructure.config.ModelProperties;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -61,12 +63,51 @@ class OnlineAuthorizationTests {
         assertThat(properties.getDimensions()).isEqualTo(1024);
         values.remove("assistant.model.api-key");
         assertThatThrownBy(() -> OnlineConfiguration.model(environment(values)))
-                .hasMessage("assistant.model.api-key is required when enabled");
+                .hasMessage("assistant.model.api-key is required when enabled")
+                .hasNoCause();
+        ModelConfiguration clients = new ModelConfiguration();
+        for (String key : new String[] {null, " "}) {
+            properties.setApiKey(key);
+            assertThatThrownBy(() -> clients.chatModel(properties))
+                    .hasMessage("assistant.model.api-key is required when enabled")
+                    .hasNoCause();
+            assertThatThrownBy(() -> clients.embeddingModel(properties))
+                    .hasMessage("assistant.model.api-key is required when enabled")
+                    .hasNoCause();
+        }
         values.put("assistant.model.dimensions", "FAKE_LOCAL_SECRET");
         assertThatThrownBy(() -> OnlineConfiguration.model(environment(values)))
                 .hasMessage("Invalid assistant.model configuration")
                 .hasNoCause();
         assertThat(output.getAll()).doesNotContain("FAKE_LOCAL_SECRET");
+    }
+
+    @Test
+    void malformedModelUrlDoesNotExposeCredentials(CapturedOutput output) {
+        Map<String, Object> values = complete();
+        String secret = "FAKE_LOCAL_SECRET";
+        String invalidUrl = "https://example.invalid/v1?api-key=" + secret + " bad";
+        values.put("assistant.model.online-authorized", true);
+        values.put("assistant.model.base-url", invalidUrl);
+
+        ModelProperties properties = new ModelProperties();
+        properties.setEnabled(true);
+        properties.setApiKey(secret);
+        properties.setBaseUrl(invalidUrl);
+        String diagnostic = "assistant.model.base-url must be an HTTP endpoint without credentials";
+        assertThatThrownBy(() -> new ModelConfiguration().embeddingModel(properties))
+                .hasMessage(diagnostic)
+                .hasNoCause()
+                .satisfies(failure -> {
+                    StringWriter stack = new StringWriter();
+                    failure.printStackTrace(new PrintWriter(stack));
+                    assertThat(stack.toString()).doesNotContain(invalidUrl, secret);
+                });
+        assertThatThrownBy(() -> OnlineConfiguration.model(environment(values)))
+                .hasMessage(diagnostic)
+                .hasNoCause()
+                .hasNoSuppressedExceptions();
+        assertThat(output.getAll()).doesNotContain(invalidUrl, secret);
     }
 
     @Test

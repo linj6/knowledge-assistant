@@ -33,8 +33,7 @@ public class ModelConfiguration {
                 throw new IllegalArgumentException();
             }
         } catch (RuntimeException ex) {
-            throw new IllegalStateException(
-                    "assistant.model.base-url must be an HTTP endpoint without credentials", ex);
+            throw new IllegalStateException("assistant.model.base-url must be an HTTP endpoint without credentials");
         }
     }
 

@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant;
 
+import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelConfiguration;
 import com.lnjecit.knowledge.assistant.infrastructure.config.ModelProperties;
 import com.lnjecit.knowledge.assistant.retrieval.rerank.RerankProperties;
 import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
@@ -60,7 +61,7 @@ final class OnlineConfiguration {
         } catch (RuntimeException failure) {
             throw new IllegalStateException("Invalid assistant.model configuration");
         }
-        properties.afterPropertiesSet();
+        ModelConfiguration.validate(properties);
         return properties;
     }
 
