@@ -1,0 +1,6 @@
+# Keep approved bytes on checkout.
+.gitattributes text eol=lf
+cases.json text eol=lf
+corpus.json text eol=lf
+# The approved review ends with one blank line.
+review.md text eol=lf whitespace=-blank-at-eof

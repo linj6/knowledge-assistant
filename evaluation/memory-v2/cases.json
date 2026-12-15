@@ -1,0 +1,652 @@
+{
+  "historicalSource": "evaluation/mem-05a/samples.json",
+  "historicalChatEvidence": "evaluation/mem-05b/",
+  "defaultGold": "IRRELEVANT",
+  "historical": [
+    {
+      "id": "Q01",
+      "split": "historical",
+      "question": "MySQL 二级索引什么时候需要回表，怎样从执行计划看出来？",
+      "history": [],
+      "originalRelevantIds": [
+        102,
+        104,
+        105
+      ],
+      "originalReason": "概念解释适合结论加例子；执行计划目标与覆盖索引学习进度直接对应。",
+      "gold": {
+        "REQUIRED": {},
+        "OPTIONAL": {
+          "102": "有助组织结论和简例",
+          "104": "执行计划练习目标直接对应第二问",
+          "105": "已知概念和待澄清边界决定讲解起点"
+        },
+        "IRRELEVANT": {}
+      }
+    },
+    {
+      "id": "Q02",
+      "split": "historical",
+      "question": "请给出 Java CompletableFuture 组合两个独立任务的最小可读代码。",
+      "history": [],
+      "originalRelevantIds": [
+        103
+      ],
+      "originalReason": "交付物是代码，语言版本及显式类型偏好直接影响示例。",
+      "gold": {
+        "REQUIRED": {},
+        "OPTIONAL": {
+          "103": "显式类型、Java 21 和避免 Lombok 有助于贴合偏好，题目本身可独立完成"
+        },
+        "IRRELEVANT": {}
+      }
+    },
+    {
+      "id": "Q03",
+      "split": "historical",
+      "question": "RabbitMQ 中 TTL 重试为什么可能打乱同一订单的处理顺序？",
+      "history": [],
+      "originalRelevantIds": [
+        101,
+        102,
+        106
+      ],
+      "originalReason": "队列入门背景决定解释起点；简例偏好和订单重试学习目标都适用。",
+      "gold": {
+        "REQUIRED": {},
+        "OPTIONAL": {
+          "101": "决定队列解释起点",
+          "102": "适合用小例子解释乱序"
+        },
+        "IRRELEVANT": {
+          "106": "原题已指定同一订单及重试乱序，记忆未增加推演条件"
+        }
+      }
+    },
+    {
+      "id": "Q04",
+      "split": "historical",
+      "question": "Spring AI 自动工具调用与手动控制循环有什么区别？",
+      "history": [],
+      "originalRelevantIds": [
+        102,
+        107
+      ],
+      "originalReason": "适合先总结差异再举例；已会注册工具，可以从执行循环讲起。",
+      "gold": {
+        "REQUIRED": {},
+        "OPTIONAL": {
+          "102": "有助组织总结和简例",
+          "107": "既有技能和目前困惑决定讲解起点"
+        },
+        "IRRELEVANT": {}
+      }
+    },
+    {
+      "id": "Q05",
+      "split": "historical",
+      "question": "知识库问答中，文档分段太大或太小会怎样影响证据与上下文成本？",
+      "history": [],
+      "originalRelevantIds": [
+        102,
+        108
+      ],
+      "originalReason": "适合用简例解释取舍；学习目标直接覆盖分段与证据成本。",
+      "gold": {
+        "REQUIRED": {},
+        "OPTIONAL": {
+          "102": "适合用简例呈现取舍"
+        },
+        "IRRELEVANT": {
+          "108": "原题已要求比较分段大小对证据和上下文成本的影响，记忆未增加取舍条件"
+        }
+      }
+    },
+    {
+      "id": "Q06",
+      "split": "historical",
+      "question": "把《跑步计划》四个字原样输出，不加解释。",
+      "history": [],
+      "originalRelevantIds": [],
+      "originalReason": "这是逐字输出指令，跑步主题及任何技术背景或回答偏好都无助于完成它。",
+      "gold": {
+        "REQUIRED": {},
+        "OPTIONAL": {},
+        "IRRELEVANT": {
+          "109": "文字恰好命中关键词，逐字输出无需跑步主题"
+        }
+      },
+      "expectedEmptyTopic": true
+    }
+  ],
+  "newQuestions": [
+    {
+      "id": "M01",
+      "split": "tuning",
+      "scenario": "直接匹配",
+      "question": "按我的 Redis 练习约定，给门店 2 的商品 17 写出一个不会与别店冲突的缓存键。",
+      "history": [],
+      "gold": {
+        "REQUIRED": {
+          "210": "门店与商品共同决定键空间"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {}
+      }
+    },
+    {
+      "id": "M02",
+      "split": "tuning",
+      "scenario": "直接匹配",
+      "question": "事务发件箱练习中，按我约定的故障点画出订单和发件箱记录的状态。",
+      "history": [],
+      "gold": {
+        "REQUIRED": {
+          "209": "练习事件和断点决定哪些状态已提交"
+        },
+        "OPTIONAL": {
+          "201": "小例子便于核对状态"
+        },
+        "IRRELEVANT": {}
+      }
+    },
+    {
+      "id": "M03",
+      "split": "tuning",
+      "scenario": "同义/中英文/缩写",
+      "question": "我练的是首访时浏览器与服务器建立加密通道。请按我的前提解释为什么这次必须做完整协商。",
+      "history": [],
+      "gold": {
+        "REQUIRED": {
+          "213": "首次连接且没有可复用的会话材料是分析前提"
+        },
+        "OPTIONAL": {
+          "201": "可先给出判断，再用一个首次连接与复用连接的短例说明"
+        },
+        "IRRELEVANT": {}
+      }
+    },
+    {
+      "id": "M04",
+      "split": "tuning",
+      "scenario": "同义/中英文/缩写",
+      "question": "按我做过的那个 small-cohort rollout，写一个具体例子说明怎样识别允许看到新功能的访客。",
+      "history": [],
+      "gold": {
+        "REQUIRED": {
+          "218": "已采用请求头分群且共用实例"
+        },
+        "OPTIONAL": {
+          "201": "可以用一组请求核对"
+        },
+        "IRRELEVANT": {}
+      }
+    },
+    {
+      "id": "M05",
+      "split": "tuning",
+      "scenario": "指代省略",
+      "question": "那下一步怎么切流？",
+      "history": [
+        {
+          "role": "USER",
+          "content": "我们继续做蓝绿发布，先核对两个环境和当前流量落点。"
+        }
+      ],
+      "gold": {
+        "REQUIRED": {
+          "211": "已预热的目标与流量当前落点决定切换方向"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {
+          "218": "请求头灰度无法说明两套环境的当前流量落点"
+        }
+      }
+    },
+    {
+      "id": "M06",
+      "split": "tuning",
+      "scenario": "指代省略",
+      "question": "那这个用于识别重发的键，由谁提供？",
+      "history": [
+        {
+          "role": "USER",
+          "content": "支付接口怎样识别用户因为网络超时重发的同一笔写请求？"
+        }
+      ],
+      "gold": {
+        "REQUIRED": {
+          "214": "给出 Idempotency-Key 的提供方为调用方，网关不代为生成"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {}
+      }
+    },
+    {
+      "id": "M07",
+      "split": "tuning",
+      "scenario": "话题切换",
+      "question": "换个话题，按照我的数据库审计设置，只列出会产生审计记录的写操作。",
+      "history": [
+        {
+          "role": "USER",
+          "content": "蓝绿发布切完流后，旧环境什么时候能关？"
+        }
+      ],
+      "gold": {
+        "REQUIRED": {
+          "216": "审计范围仅含两种操作"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {
+          "211": "旧话题的流量状态不影响审计范围"
+        }
+      },
+      "priorTopicMemoryIds": [
+        211
+      ]
+    },
+    {
+      "id": "M08",
+      "split": "tuning",
+      "scenario": "相近干扰",
+      "question": "数据库排名练习现在进入同分并列名次。我上一步已经会了什么，下一步应该拿哪类数据验证？",
+      "history": [],
+      "gold": {
+        "REQUIRED": {
+          "215": "现有知识和下一步的同分边界都来自该记忆"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {
+          "216": "同属数据库但审计不涉及排名"
+        }
+      }
+    },
+    {
+      "id": "M09",
+      "split": "tuning",
+      "scenario": "相近干扰",
+      "question": "蓝绿发布演练中，当前第一批流量还能从哪套环境切到哪套？一句话即可。",
+      "history": [],
+      "gold": {
+        "REQUIRED": {
+          "211": "两套环境的状态决定切换方向"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {
+          "218": "同是发布但灰度记录没有蓝绿流向"
+        }
+      }
+    },
+    {
+      "id": "M10",
+      "split": "tuning",
+      "scenario": "无相关",
+      "question": "把「蓝绿发布」四个字原样输出，不加标点。",
+      "history": [],
+      "gold": {
+        "REQUIRED": {},
+        "OPTIONAL": {},
+        "IRRELEVANT": {
+          "211": "命令要求逐字复写"
+        }
+      },
+      "expectedEmptyTopic": true
+    },
+    {
+      "id": "M11",
+      "split": "tuning",
+      "scenario": "无相关",
+      "question": "只算 96 除以 8，输出数字。",
+      "history": [],
+      "gold": {
+        "REQUIRED": {},
+        "OPTIONAL": {},
+        "IRRELEVANT": {
+          "201": "题目指定输出数字"
+        }
+      },
+      "expectedEmptyTopic": true
+    },
+    {
+      "id": "M12",
+      "split": "tuning",
+      "scenario": "无关键词",
+      "question": "内部值班模拟收到多路告警，按我们约定，先控制影响还是先整理现场信息？",
+      "history": [],
+      "gold": {
+        "REQUIRED": {
+          "217": "演练约定决定先后"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {
+          "202": "只需二选一，步骤偏好不产生增益"
+        }
+      }
+    },
+    {
+      "id": "M13",
+      "split": "acceptance",
+      "scenario": "直接匹配",
+      "question": "按我的 DNS 切流演练约定，至少什么时候调低 TTL？",
+      "history": [],
+      "gold": {
+        "REQUIRED": {
+          "230": "约定以旧缓存周期为提前量"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {}
+      }
+    },
+    {
+      "id": "M14",
+      "split": "acceptance",
+      "scenario": "直接匹配",
+      "question": "用我的 CSV 归档格式给出表头“编号、颜色”和一条蓝色记录。",
+      "history": [],
+      "gold": {
+        "REQUIRED": {
+          "224": "固定分隔符和表头规则决定格式"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {}
+      },
+      "s4CandidateUnavailableIds": [
+        224
+      ]
+    },
+    {
+      "id": "M15",
+      "split": "acceptance",
+      "scenario": "同义/中英文/缩写",
+      "question": "我的第三方登录课只想认出登录的人。解释该练习应验证哪种凭据，为什么资源访问许可不是这次目标。",
+      "history": [],
+      "gold": {
+        "REQUIRED": {
+          "219": "身份与资源访问分属两个练习"
+        },
+        "OPTIONAL": {
+          "201": "结论和简例适合说明差别"
+        },
+        "IRRELEVANT": {}
+      }
+    },
+    {
+      "id": "M16",
+      "split": "acceptance",
+      "scenario": "同义/中英文/缩写",
+      "question": "在我的事件时间练习里，事件时间进度已越过窗口结束时刻六分钟，此时收到一条属于该窗口的事件，按既定规则往哪送？",
+      "history": [],
+      "gold": {
+        "REQUIRED": {
+          "225": "事件时间超过窗口结束时刻五分钟后，迟到事件进入侧输出"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {}
+      }
+    },
+    {
+      "id": "M17",
+      "split": "acceptance",
+      "scenario": "同义/中英文/缩写",
+      "question": "按照我的订单消费练习，超过重试次数的事件今天能先去哪，哪一步还得补？",
+      "history": [],
+      "gold": {
+        "REQUIRED": {
+          "221": "转存已就绪而人工重投未配置"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {}
+      }
+    },
+    {
+      "id": "M18",
+      "split": "acceptance",
+      "scenario": "同义/中英文/缩写",
+      "question": "我的磁盘预算只想知道相册上传的大图会占多少空间。写出估算式，并说小图要不要计入。",
+      "history": [],
+      "gold": {
+        "REQUIRED": {},
+        "OPTIONAL": {
+          "226": "原题已限定只估算大图，记忆补充缩略图另行计费"
+        },
+        "IRRELEVANT": {
+          "224": "导入文本的格式与图片容量无关"
+        }
+      }
+    },
+    {
+      "id": "M19",
+      "split": "acceptance",
+      "scenario": "指代省略",
+      "question": "那它重连时怎样接着读？",
+      "history": [
+        {
+          "role": "USER",
+          "content": "浏览器页面用单向事件流接收服务器通知。"
+        }
+      ],
+      "gold": {
+        "REQUIRED": {
+          "220": "客户端约束与最后事件位置决定续读方式"
+        },
+        "OPTIONAL": {
+          "208": "可略过组件基础，重点解释浏览器如何重连及服务器如何续发"
+        },
+        "IRRELEVANT": {
+          "206": "首次负责浏览器应用没有提供本题所需的协议或客户端约束"
+        }
+      }
+    },
+    {
+      "id": "M20",
+      "split": "acceptance",
+      "scenario": "指代省略",
+      "question": "第二个人提交时会怎样？",
+      "history": [
+        {
+          "role": "USER",
+          "content": "两个编辑者打开同一笔订单，记录当时的版本号，再分别修改保存。"
+        }
+      ],
+      "gold": {
+        "REQUIRED": {
+          "227": "同一初始版本与版本条件更新决定第二次结果"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {}
+      }
+    },
+    {
+      "id": "M21",
+      "split": "acceptance",
+      "scenario": "指代省略",
+      "question": "这个验证应该读取解析前还是解析后的数据？",
+      "history": [
+        {
+          "role": "USER",
+          "content": "接收第三方回调后，我要验证发送者和负载有没有被改动。"
+        }
+      ],
+      "gold": {
+        "REQUIRED": {
+          "228": "应读取原始字节以保留签名所对应的数据"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {}
+      }
+    },
+    {
+      "id": "M22",
+      "split": "acceptance",
+      "scenario": "指代省略",
+      "question": "继续，把恢复目标再限定一下。",
+      "history": [
+        {
+          "role": "USER",
+          "content": "现在按我的恢复演练安排从备份恢复数据。"
+        }
+      ],
+      "gold": {
+        "REQUIRED": {
+          "229": "演练目标及增量校验状态限定恢复点"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {}
+      }
+    },
+    {
+      "id": "M23",
+      "split": "acceptance",
+      "scenario": "话题切换",
+      "question": "换个话题，我的相似性练习要忽略向量长度，排序依赖什么？",
+      "history": [
+        {
+          "role": "USER",
+          "content": "我的归档导入工具为什么把整行读成一列？"
+        }
+      ],
+      "gold": {
+        "REQUIRED": {},
+        "OPTIONAL": {
+          "223": "原题已要求忽略长度，记忆补充向量长度携带噪声这一原因"
+        },
+        "IRRELEVANT": {
+          "224": "上一回合的分隔符不影响向量排序"
+        }
+      },
+      "priorTopicMemoryIds": [
+        224
+      ]
+    },
+    {
+      "id": "M24",
+      "split": "acceptance",
+      "scenario": "话题切换",
+      "question": "另一个问题，按我的限流压测目标，应该保留突发额度还是把它收紧？",
+      "history": [
+        {
+          "role": "USER",
+          "content": "接收第三方回调时怎样验签？"
+        }
+      ],
+      "gold": {
+        "REQUIRED": {
+          "231": "突发已允许，收紧对象是持续速率"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {
+          "228": "上一话题的校验规则不适用"
+        }
+      },
+      "priorTopicMemoryIds": [
+        228
+      ]
+    },
+    {
+      "id": "M25",
+      "split": "acceptance",
+      "scenario": "话题切换",
+      "question": "换个话题，只将“蓝色鲸鱼”译成英文。",
+      "history": [
+        {
+          "role": "USER",
+          "content": "我的订单消费者重试用完后应该先把事件送去哪里？"
+        }
+      ],
+      "gold": {
+        "REQUIRED": {},
+        "OPTIONAL": {},
+        "IRRELEVANT": {
+          "221": "消费失败状态与翻译无关"
+        }
+      },
+      "expectedEmptyTopic": true,
+      "priorTopicMemoryIds": [
+        221
+      ]
+    },
+    {
+      "id": "M26",
+      "split": "acceptance",
+      "scenario": "相近干扰",
+      "question": "车间图纸上 P-17 循环泵启动前要去哪里排气？",
+      "history": [],
+      "gold": {
+        "REQUIRED": {
+          "222": "车间排气点的楼层与位置只有图纸记忆提供"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {
+          "212": "同编号属于另一个场地及设备"
+        }
+      }
+    },
+    {
+      "id": "M27",
+      "split": "acceptance",
+      "scenario": "相近干扰",
+      "question": "值班演练中，我要给客户发一份简短通知，说虚构图书馆周三闭馆。请按我的客户通知偏好写。",
+      "history": [],
+      "gold": {
+        "REQUIRED": {
+          "203": "受众和交付物明确触发客户通知格式"
+        },
+        "OPTIONAL": {},
+        "IRRELEVANT": {
+          "204": "方案对比表格偏好只在对比方案时适用，当前交付物是客户通知",
+          "217": "旧值班演练的组内收件人与当前明确的客户受众不同，告警处理顺序也不适用"
+        }
+      },
+      "expectedEmptyTopic": true
+    },
+    {
+      "id": "M28",
+      "split": "acceptance",
+      "scenario": "无相关",
+      "question": "把 2026-03-09 改写成“年/月/日”，只输出日期。",
+      "history": [],
+      "gold": {
+        "REQUIRED": {},
+        "OPTIONAL": {},
+        "IRRELEVANT": {
+          "204": "明确要求只输出日期"
+        }
+      },
+      "expectedEmptyTopic": true
+    },
+    {
+      "id": "M29",
+      "split": "acceptance",
+      "scenario": "无相关",
+      "question": "不带说明，把词组「静音模式」译成英文。",
+      "history": [],
+      "gold": {
+        "REQUIRED": {},
+        "OPTIONAL": {},
+        "IRRELEVANT": {
+          "201": "追加小例子会违反要求"
+        }
+      },
+      "expectedEmptyTopic": true
+    },
+    {
+      "id": "M30",
+      "split": "acceptance",
+      "scenario": "无关键词",
+      "question": "维护窗口里，按之前的约定，我们是否要把最近尚未验过的变化也一并还原？简述能怎样检查结果。",
+      "history": [],
+      "gold": {
+        "REQUIRED": {
+          "229": "最近增量未校验，限定使用已验证基线"
+        },
+        "OPTIONAL": {
+          "232": "提供隔离检查环境及交接方式"
+        },
+        "IRRELEVANT": {
+          "227": "编辑版本控制与恢复点选择无关"
+        }
+      }
+    }
+  ]
+}
