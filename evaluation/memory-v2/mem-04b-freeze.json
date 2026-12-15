@@ -1,0 +1,6 @@
+{
+  "datasetSha256": "8fe6811f26d86a79326ccee0bab8c4c146ed5cd98135a9739e2229fdde59e1b5",
+  "tuningReportSha256": "daadc158d36daa2aa88ad4823fdddce5d701110efbb8aa2e10609aa1515c4888",
+  "strategy": "S3",
+  "threshold": 0.6
+}

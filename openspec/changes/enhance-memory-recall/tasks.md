@@ -121,7 +121,7 @@
 ## 3. MEM-04 Evaluation 与最终工程验收
 
 - [x] 3.1 MEM-04A 依赖 MEM-03。建立隔离虚构语料、三类 Gold、6 道历史和 30 道新增的 12/18 划分，按 D8 核对分布与独立集指标覆盖。经人工核对冻结数据、标签和划分，保护历史材料。
-- [ ] 3.2 MEM-04B 依赖 04A 和当次 LIVE 授权。按 D8 实际预算生成真实向量，本地校准并冻结阈值，执行独立集 S0/V2 对照及代表性 S4，用边界用例验证两项和大于 0、双零、任一项未定义（含有 REQUIRED 但无召回及无 REQUIRED）和 Macro 纳入规则，确认 V1/V2 使用相同口径。记录三阶段指标、逐题结果、有效和未定义样本数、必要记忆完全漏召回样本数、调用与成本，检查全部召回门槛和历史回归。
+- [x] 3.2 MEM-04B 依赖 04A 和当次 LIVE 授权。按 D8 实际预算生成真实向量，本地校准并冻结阈值，执行独立集 S0/V2 对照及代表性 S4，用边界用例验证两项和大于 0、双零、任一项未定义（含有 REQUIRED 但无召回及无 REQUIRED）和 Macro 纳入规则，确认 V1/V2 使用相同口径。记录三阶段指标、逐题结果、有效和未定义样本数、必要记忆完全漏召回样本数、调用与成本，检查全部召回门槛和历史回归。
 - [ ] 3.3 MEM-04C 依赖 04B 和 Chat LIVE 授权。按 8 题三组、共计划 24 次 Chat 执行并完成人工盲评和 Evidence/引用核对，记录性能、费用及所有质量门槛。未达标保留首次结果，最多一次有依据的有限整改。需要额外 LIVE 或预算变更时先授权，仍不达标交人工决定。
 - [ ] 3.4 MEM-04D 在 04B、04C 的最终候选上执行全量工程回归和本地浏览器核心功能验收。Docker 在授权范围内，浏览器 LIVE 单独授权及核算。核对迁移、模型关闭、保存与恢复、召回、取消、快照及实际交付，记录通过、失败、跳过和未验证项。
 - [ ] 3.5 MEM-04E 依赖 04D。对完整分支执行归档前 FULL Code Review、Spec Compliance、严格 OpenSpec Validate 及完整 diff 检查。整理相关文档、证据、候选标识和剩余风险，按实际结果报告交付准备状态。
@@ -160,6 +160,45 @@ d7c8e33da53e5e7b2fcf7b4d15d86a320ed5e8ef58aa3f9abccc49f78350f641  cases.json
 - 复用上两节语义审阅与离线校验证据，本轮重算冻结哈希并复核统计。MEM-05A/B 原始材料与规划基线及本轮 HEAD 均无差异。保留历史二元 Gold、历史报告、V1/V2 同口径对照，以及专项分布和 M05/M09、M22/M30 对逐题宏平均的重复权重说明。
 - TASK 3.1 验收通过，进度 11/15。严格 OpenSpec Validate、完整暂存差异审阅和空白检查通过。获批审阅材料的原始末尾空行按文件保留，其他空白检查照常执行。冻结范围限数据及审阅证据，D8 指标和门禁沿用已确认版本。模型调用为 0，相似度阈值待 TASK 3.2 在独立实施及当次 LIVE 授权下校准后冻结。
 
+### MEM-04B 离线准备
+
+- 2026-12-15，分支 `feature/memory-v2`，基线 `61bae1b6ecfa26d672997fb3784a7d137b869ea9`，起始工作区干净。当次授权仅覆盖 TASK 3.2 的离线评估器、定向验证和 LIVE 计划。冻结数据 SHA-256 原样核验通过，历史 MEM-05A/B 文件相对基线无差异。
+- 测试范围内新增五个 Java 文件，复用正式 Memory 查询构建、预算、最终核对及 Prompt 裁剪。S0 逐题复现历史关键词 ID 及顺序；S1/S2/S3 仅在调参集扫描七档阈值；独立集用冻结 S3 与 S0 对照，M14 单独验证 S4。LIVE 回放使用本地 pgvector 相似度与生产预算，注入阶段使用固定离线上下文和本地 Chat 桩。三阶段分别输出逐题及分场景结果、定义样本、完全漏召回、Macro/Micro、空主题准确率和含全局的无关注入比例。
+- [LIVE 实验计划](../../../evaluation/memory-v2/mem-04b-live-plan.md) 记录请求口径、命令、冻结与失败处理。预计调参 18 次、独立验收 18 次、历史 7 次、S4 新增 0 次，共 43 次和 70 个输入条目，预计 MEM-04 余 57 次。本轮真实调用为 0，实际仍余 100 次。
+- 离线候选 SHA-256 为 `0e9281870f7cee4a4cc7e3db080a4ca7edd544a6a8c6703bb9649e70465f4f31`。取本轮测试目录下 `MemoryEvaluation*.java`、`MemoryV2*Tests.java` 与 LIVE 计划共六个文件，按仓库相对路径字典序对 LF 规范化内容逐文件取 SHA-256，按「摘要、两个空格、相对路径、LF」拼接后再取 UTF-8 字节摘要。
+- D8 指标边界、冻结数据回放、真实本地 pgvector 打分及现有 Recall、Prompt 和历史预检共 30 项通过。生产 Mapper 的定向 DatabaseIT 另 1 项通过。Spotless、严格 OpenSpec Validate、Git 差异及空白检查通过。未取得真实供应商向量、费用或 D8 LIVE 质量结果，计划中的相似度阈值仍待调参。TASK 3.2 保持未勾选，进度 11/15。下一步仅在当次授权下执行调参阶段，冻结策略与阈值后再进入独立验收。
+
 ## Workflow follow-up
 
 Checklist 完成后按项目门禁申请 G4，再按授权执行 Main Spec 同步、Archive、归档后增量复核及 Git 合并。
+
+### MEM-04B LIVE 调参预检
+
+- 2026-12-15，授权范围限 TASK 3.2 第一阶段，DashScope `text-embedding-v4` 最多 18 次。分支 `feature/memory-v2`、HEAD `61bae1b6ecfa26d672997fb3784a7d137b869ea9`、六文件离线候选及三文件冻结数据摘要均与交接一致。
+- 核对 [LIVE 计划](../../../evaluation/memory-v2/mem-04b-live-plan.md) 所列命令和入口。计划为 3 次记忆批次和 15 次去重 Query，配置为 1024 维、FLOAT、30 秒超时、SDK 零重试。入口直接构造 Embedding 客户端，Chat 使用本地桩。项目 pgvector 镜像已在本地。
+- 当前执行环境的 `DASHSCOPE_API_KEY` 缺失或为空，预检停止。LIVE 命令未运行，`target/mem-04b-live` 未生成。实际请求、成功、失败和发送条目均为 0，调参阶段余 18 次，D8 总预算余 100 次。无用量、计费确认、向量缓存或实测指标。策略和阈值待审批，TASK 3.2 保持未勾选，进度 11/15。
+
+### MEM-04B LIVE 调参结果
+
+- 2026-12-15，复核分支、HEAD、离线候选和冻结数据摘要，与前述预检一致。按授权从本地配置读取凭据，在同一进程中传入 Maven 子进程环境变量。
+- 执行 `mvn '-Dtest=MemoryV2EmbeddingExperimentTests#runsExplicitlyAuthorizedPhase' '-Dmemory.eval.phase=tuning' '-Dmemory.eval.live-authorized=tuning' '-Dmemory.eval.output=target/mem-04b-live' test`。实际使用 DashScope Embedding 和本地 pgvector，1 项通过，0 失败、0 错误、0 跳过。运行日志在 `target/mem-04b-tuning.log`，账本在 `target/mem-04b-live/requests.jsonl`。
+- 18 次尝试全部成功，3 次记忆批次共 24 条，15 次 Query 共 15 条。Usage 合计 1035 Token，调用累计 5814 ms，中位 141 ms，最大 2505 ms。Maven 耗时 47.220 s。实际计费未确认。调参余额 0 次，D8 总预算余 82 次。真实 Chat、Rerank 和 LLM Judge 均为 0。
+- `target/mem-04b-live/tuning-report.json` 包含三阶段、七档阈值、逐题和分场景汇总，SHA-256 为 `daadc158d36daa2aa88ad4823fdddce5d701110efbb8aa2e10609aa1515c4888`。向量缓存 `tuning-vectors.json` SHA-256 为 `df3ca6b41acce1aef42215dcb7c7a49a1c4e6f2646db1a32c178bd351f5aea53`。
+- 推荐保留 S3 / 0.60，待人工审批。在三阶段的主题 Macro P/R/F1 均为 90%/90%/100%，S0 为 80%/40%/100%。必要主题完全漏召回从 6 题降至 1 题，离线无关注入从 94/101 降至 34/46。S3 的 0.55 与 0.60 在本集主题结果相同。S2 / 0.55 补回 M05，但 M07 引入旧主题 211。S3 / 0.60 的 M10 仍误召回 211，正确空主题仅 1/2。S3 / 0.75 虽达到 2/2，Required Recall 降至 30%。D8 的业务 Macro F1 提升和空主题表现是剩余风险，独立验收尚未执行。注入证据使用空 Evidence、助手占位历史和 Chat 桩。
+- TASK 3.2 保持未勾选，进度 11/15。未生成参数冻结文件。独立验收、历史组和 MEM-04C 待后续授权。
+
+### MEM-04B 参数冻结与首次独立验收
+
+- 2026-12-15，人工批准冻结 S3 条件式历史拼接与含边界阈值 0.60。调参 0.55 与 0.60 同表现，S2 / 0.55 在 M07 带入旧主题。已知调参风险为正式 Macro F1 增益 0 个百分点、正确空主题率 50%。在独立集调用前写入 `target/mem-04b-live/freeze.json`，SHA-256 为 `49f135d50968a23eb363c793de6d2ed3e233bbdcf186055d6719f89a0639f2c3`，并记录 `freeze-decision.md`。核对分支、HEAD、六文件候选、冻结数据、调参报告、向量缓存与原 18 次账本。
+- 按 [LIVE 计划](../../../evaluation/memory-v2/mem-04b-live-plan.md) 依次执行 acceptance 和 historical 两条 Maven 命令。同一进程从本地配置读取凭据并传给 Maven 子进程。两次定向测试各通过 1 项，均为 0 失败、0 错误、0 跳过。日志为 `target/mem-04b-acceptance.log` 和 `target/mem-04b-historical.log`。
+- 原始证据位于 `target/mem-04b-live`。独立集报告 SHA-256 `bf173a51cd22cc2376980fa4c299236608856fa085bc7261947313b071199fff`，向量缓存 `fd6f4bd571023560911e47844c82ae0c7d4b57cafe5c8e4d48af9c96e5bef838`。历史报告 SHA-256 `6b27a6f3c8ad4c0e8d862922455c7eec3203acfa7e0a0db71a6d25eb69782d07`，向量缓存 `c376e625fa1fc3c07c1be3ffc815409006af808b4a2a95389860197a303a378b`。逐题与分场景保留于两份报告。
+- 独立集主题候选 Macro P/R/F1 为 S0 80%/33.33%/100%、S3 81.82%/66.67%/91.67%。F1 有效／未定义为 4/14 和 8/10，Micro F1 为 47.06% 和 71.43%，必要主题完全漏召回 8 和 4 题。主题精确率、相对召回不退化、离线无关注入、正确空主题、同义与指代改善及切题均通过，召回绝对门槛和正式 Macro F1 增益失败。无关注入 S0 为 142/149（全局 141/144、主题 1/5），S3 为 55/67（全局 52/54、主题 3/13）。M16/M19/M20/M30 漏必要主题，M17/M22 附带无关主题，M27 两策略都误召回 217。S4 屏蔽 M14 的 224 向量后，关键词降级在三个阶段均保留 224，额外请求 0。
+- 历史六题单报，S0/S3 主题 Macro Precision 为 60%/50%，Micro Precision 为 66.67%/60%，均无主题 REQUIRED，正式 Recall 与 F1 未定义。正确空主题 0/1 到 1/1，实际无关注入 9/18 到 9/17。
+- `requests.jsonl` 记录独立 18/18 成功、18 条、392 Token、累计 5309 ms，历史 7/7 成功、13 条、256 Token、累计 3716 ms。含调参累计 43/43 成功、70 条、1683 Token、14839 ms，失败 0，D8 剩余 57 次，实际计费未确认。真实 Chat、Rerank、Judge 均为 0。
+- 严格 OpenSpec Validate、冻结摘要复核及 Git diff 检查通过。证据限冻结专项样本、固定离线上下文及本地 pgvector，保留 M05/M09 与 M22/M30 重复权重。建议先人工审查真实漏召回和全局注入来源，再决定是否单独授权有限整改。D8 首次质量门禁未通过，TASK 3.2 保持未勾选，11/15。无提交，未启动 MEM-04C。
+
+### MEM-04B 人工裁决与任务关闭
+
+- 2026-12-15，人工验收首次独立实验与有限离线诊断，批准保留 S3 / 0.60（含边界），接受已知质量限制并关闭 TASK 3.2。D8 首次召回质量门禁仍为 FAILED，因 Required Recall 66.67% 与业务 Macro F1 91.67%（较 V1 下降 8.33 个百分点）未达门槛。V1 Macro F1 为 100%，在此集上增加 5 个百分点数学不可达。裁决只适用于本任务关闭和继续后续任务，G4 最终交付验收仍待执行。
+- [正式报告](../../../evaluation/memory-v2/mem-04b-report.md)及逐题三阶段数据、请求账本、冻结文件和证据摘要随候选保存。原始资料已迁存至 Git 忽略的 .local/evaluation/mem-04b/。诊断未发现明确实现缺陷，历史识别、全局适用性及细粒度任务相关性留待后续 Change。本轮不整改、不调参，新增模型调用 0。累计 43 次全成功、1683 Token，Embedding 余 57 次，Chat 0/24。
+- TASK 3.2 已完成，OpenSpec 进度 12/15。MEM-04C 尚未启动，实施和 LIVE 调用须按其授权执行。

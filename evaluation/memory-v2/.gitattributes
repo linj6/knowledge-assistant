@@ -4,3 +4,6 @@ cases.json text eol=lf
 corpus.json text eol=lf
 # The approved review ends with one blank line.
 review.md text eol=lf whitespace=-blank-at-eof
+mem-04b-freeze.json text eol=lf
+mem-04b-requests.jsonl text eol=lf
+mem-04b-originals.sha256 text eol=lf
