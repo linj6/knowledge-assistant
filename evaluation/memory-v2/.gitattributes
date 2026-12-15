@@ -7,3 +7,4 @@ review.md text eol=lf whitespace=-blank-at-eof
 mem-04b-freeze.json text eol=lf
 mem-04b-requests.jsonl text eol=lf
 mem-04b-originals.sha256 text eol=lf
+mem-04c-evidence.json text eol=lf

@@ -122,7 +122,7 @@
 
 - [x] 3.1 MEM-04A 依赖 MEM-03。建立隔离虚构语料、三类 Gold、6 道历史和 30 道新增的 12/18 划分，按 D8 核对分布与独立集指标覆盖。经人工核对冻结数据、标签和划分，保护历史材料。
 - [x] 3.2 MEM-04B 依赖 04A 和当次 LIVE 授权。按 D8 实际预算生成真实向量，本地校准并冻结阈值，执行独立集 S0/V2 对照及代表性 S4，用边界用例验证两项和大于 0、双零、任一项未定义（含有 REQUIRED 但无召回及无 REQUIRED）和 Macro 纳入规则，确认 V1/V2 使用相同口径。记录三阶段指标、逐题结果、有效和未定义样本数、必要记忆完全漏召回样本数、调用与成本，检查全部召回门槛和历史回归。
-- [ ] 3.3 MEM-04C 依赖 04B 和 Chat LIVE 授权。按 8 题三组、共计划 24 次 Chat 执行并完成人工盲评和 Evidence/引用核对，记录性能、费用及所有质量门槛。未达标保留首次结果，最多一次有依据的有限整改。需要额外 LIVE 或预算变更时先授权，仍不达标交人工决定。
+- [x] 3.3 MEM-04C 依赖 04B 和 Chat LIVE 授权。按 8 题三组、共计划 24 次 Chat 执行并完成人工盲评和 Evidence/引用核对，记录性能、费用及所有质量门槛。未达标保留首次结果，最多一次有依据的有限整改。需要额外 LIVE 或预算变更时先授权，仍不达标交人工决定。
 - [ ] 3.4 MEM-04D 在 04B、04C 的最终候选上执行全量工程回归和本地浏览器核心功能验收。Docker 在授权范围内，浏览器 LIVE 单独授权及核算。核对迁移、模型关闭、保存与恢复、召回、取消、快照及实际交付，记录通过、失败、跳过和未验证项。
 - [ ] 3.5 MEM-04E 依赖 04D。对完整分支执行归档前 FULL Code Review、Spec Compliance、严格 OpenSpec Validate 及完整 diff 检查。整理相关文档、证据、候选标识和剩余风险，按实际结果报告交付准备状态。
 
@@ -202,3 +202,32 @@ Checklist 完成后按项目门禁申请 G4，再按授权执行 Main Spec 同�
 - 2026-12-15，人工验收首次独立实验与有限离线诊断，批准保留 S3 / 0.60（含边界），接受已知质量限制并关闭 TASK 3.2。D8 首次召回质量门禁仍为 FAILED，因 Required Recall 66.67% 与业务 Macro F1 91.67%（较 V1 下降 8.33 个百分点）未达门槛。V1 Macro F1 为 100%，在此集上增加 5 个百分点数学不可达。裁决只适用于本任务关闭和继续后续任务，G4 最终交付验收仍待执行。
 - [正式报告](../../../evaluation/memory-v2/mem-04b-report.md)及逐题三阶段数据、请求账本、冻结文件和证据摘要随候选保存。原始资料已迁存至 Git 忽略的 .local/evaluation/mem-04b/。诊断未发现明确实现缺陷，历史识别、全局适用性及细粒度任务相关性留待后续 Change。本轮不整改、不调参，新增模型调用 0。累计 43 次全成功、1683 Token，Embedding 余 57 次，Chat 0/24。
 - TASK 3.2 已完成，OpenSpec 进度 12/15。MEM-04C 尚未启动，实施和 LIVE 调用须按其授权执行。
+
+### MEM-04C 离线实施与验证
+
+- 2026-12-15，G3 规划已确认，本轮仅授权 TASK 3.3 离线准备和定向验证。分支 feature/memory-v2，起始工作区干净，HEAD 5597618170682f987e1dc9395addb7b5484af92b。候选按 1.1 算法对 src/ 和 evaluation/ 下四个变更文件计算 SHA-256，得 bc830d675c25912ba3bf3273d371f396e3f92b0beebd7327b2ad4958fee5f8ab。
+- 回放 MEM-04B 原始 S0 和 S3 / 0.60 候选与预算选择，冻结 8 道代表题各组共用的 Evidence 和历史，并复用 AnswerGenerator、结构化解析、引用校验及 MemoryTrace。选题、混杂因素、匿名评审、正式 D8 门禁、成本与授权后命令见 evaluation/memory-v2/mem-04c-plan.md。证据文件 SHA-256 为 6327afc6d9516d4732f1326f924e44180738cc3956bdb195eb424c066a4daeaf。离线 inputs-private.json SHA-256 为 1979b868b7f5670c5bb40ca26bacd9114abb453c204b47bd067153342d41e07e，review-example.json SHA-256 为 821cd1c6c19b121166c7e22e63758502bc6428780bb9bcb404cf5dbf02d41740。
+- MemoryChatExperimentTests 两个离线方法、MemoryV2EvaluationTests 和 AnswerGeneratorTests 共 14 项通过，0 失败、0 错误、0 跳过。验证 24 组请求、实际注入、引用正反例、匿名材料、账本预算及协议错误停止。Spotless、严格 OpenSpec Validate 和 Git 差异空白检查通过。本地凭据读取以禁用 Maven 启动的方式验证。实验回放无需数据库，无 Docker 或全量验收。
+- 真实 Chat 为 0/24，本轮真实 Embedding、Rerank、Judge 均为 0，累计 Embedding 43 次、1683 Token，余 57 次。首次 D8 召回质量门禁仍为 FAILED，G4 待验收，回答质量和真实账单待 LIVE 及人工评审。TASK 3.3 未勾选，进度 12/15，无提交。后续需先批准实验方案并明确授权最多 24 次真实 Chat。
+
+### MEM-04C LIVE Chat 实验与人工评审交接
+
+- 2026-12-15，人工验收 MEM-04C 离线准备并明确授权 DashScope qwen-plus 最多 24 次真实 Chat。分支 feature/memory-v2，HEAD 5597618170682f987e1dc9395addb7b5484af92b。启动前校验已验收候选、MEM-04A 数据、MEM-04B 归档与策略、Evidence 及冻结输入快照。目录无既有 LIVE 账本。
+- 已验收离线候选 SHA-256 bc830d675c25912ba3bf3273d371f396e3f92b0beebd7327b2ad4958fee5f8ab。执行前仅补充测试执行器保存模型原始文本的能力，实际候选 SHA-256 2ced4b8a8eb384baff045e17e734267e780f5b0472a6adaf0797ae6934d8eb48，仍按 1.1 算法取 src/ 与 evaluation/ 下四个变更文件。两个离线方法复验通过。实际输入快照 SHA-256 1979b868b7f5670c5bb40ca26bacd9114abb453c204b47bd067153342d41e07e，与授权输入一致。
+- 按已确认方案从本地配置临时载入凭据，在同一进程环境运行 Maven 命令：mvn '-Dtest=MemoryChatExperimentTests#live' '-Dmem04c.live=true' test。生产 AnswerGenerator、qwen-plus、温度 0.1、输出上限 1024、估算请求预算 12000、重试 0。Maven LIVE 用例 1 项通过，日志确认 24 个 HTTP 200，账本预约和完成各 24，失败、中断、重试及附加调用均为 0。
+- 24 份原始模型文本与结构化答案齐全，8 个三联组完整。协议和引用校验 24/24，通过当前请求的合成证据映射，拒答 0。供应商报告模型均为 qwen-plus，Usage 可得 24/24。输入 11977、输出 1395、合计 13372 Token。生成耗时 24 项，中位 1789 ms、最近秩 P95 2731 ms、最大 3487 ms。供应商响应未提供实际金额，账单待核实。
+- 本地实验归档 .local/evaluation/mem-04c/，包括原始模型文本、结构化答案、实际 MemoryTrace、用量、请求账本和复现汇总脚本。manifest.sha256 文件 SHA-256 为 a315cfe928a7ffb304f8a277e98137963d85919ca7c3f0a44b2a7aaec68832ff，已逐项校验。human-review.json SHA-256 为 34b2575041dc660305a3118c775c7b654ef83ed6a29b233f8fbb189ab584ff40。初评仅分发 human-review.json，策略映射另存 inputs-private.json。
+- D8 回答质量待人工评审，机器引用通过与人工证据忠实性评价分别记录。召回首次门禁仍为 FAILED，G4 待验收。额外真实 Embedding、Rerank 与 Judge 均为 0。TASK 3.3 未勾选，OpenSpec 12/15，无有限整改、提交或 MEM-04D 实施。
+
+### MEM-04C 回答质量辅助评审
+
+- 本轮授权仅限两阶段离线评审与 D8 判定。分支 feature/memory-v2，HEAD 5597618170682f987e1dc9395addb7b5484af92b，LIVE 候选 2ced4b8a8eb384baff045e17e734267e780f5b0472a6adaf0797ae6934d8eb48。先校验 LIVE 归档，依据 human-review.json 固定匿名初评，再揭盲核对 24 份原始文本、引用、MemoryTrace 和账本。材料位于 .local/evaluation/mem-04c-assisted-review/，初评 SHA-256 aa8ecec917b4c903dc8293eaf4c9fa10f8b0b7fd54395dc15cf5755102074a86，揭盲报告 SHA-256 e019f147889be28da1fdc3dd5fb348a7ed000c18cc6b1c58c8d102f4293c258d。
+- C 对 B 为 1/7/0，C 对 A 为 2/5/1（更好/相当/更差）。V1 对照改善数未达 3/8。机器引用契约 24/24 通过，内容忠实性存在 M17、M27 缺口。未发现 Memory 引入严重技术错误。D8 回答质量辅助判定 FAILED。M17 依实际注入的 221 从初评相当调整为更好，保留初评及理由。M27 的偏移归因与 M30 的极性歧义留待人工裁决。
+- 本轮新增真实 Embedding、Chat、Rerank、LLM Judge 均为 0。生产代码、冻结输入、归档原文和正式评估规则维持原样。未运行 Maven，验证范围为归档哈希、原始文本与结构化答案一致性、账本、聚合计算、严格 OpenSpec Validate 与差异空白检查。MEM-04B 首次门禁仍为 FAILED，G4 待验收，TASK 3.3 未勾选，OpenSpec 12/15。无提交，等待人工裁决。
+
+### MEM-04C 人工裁决与任务关闭
+
+- 2026-12-15，人工认可八题逐题结果、盲评调整和总体统计，接受当前回答质量限制并批准关闭 TASK 3.3、允许后续进入 MEM-04D。D8 召回与回答质量门禁均保留 FAILED，生产保留 S3 / 0.60（含边界）。本次例外只适用于任务关闭，G4 仍待验收。无有限整改及重复生成。
+- M17 认可实际注入的业务状态收益，具体转存队列仍缺直接证据。M27 认可 V2 对无 Memory 更差、对 V1 相当，保留两组各自缺陷及归因不确定性。M30 认可 V2 对无 Memory 更好、对 V1 相当，收益来自表达一致性。V2 对 V1 为 1/7/0，对无 Memory 为 2/5/1（更好/相当/更差）。未发现由 Memory 引入的严重技术错误。结构化协议和引用映射 24/24 通过，内容 Evidence 支持存在缺口。
+- 正式报告位于 evaluation/memory-v2/mem-04c-report.md。原始资料保留于 .local/evaluation/mem-04c/，盲评和揭盲保留于 .local/evaluation/mem-04c-assisted-review/，两处均独立于 Maven target。复核了 MEM-04A 冻结数据、04B 归档及策略、04C LIVE 候选与输入、归档清单及评审哈希。复用既有工程验证，本轮检查严格 OpenSpec Validate、完整差异和空白。
+- 基线 HEAD 5597618170682f987e1dc9395addb7b5484af92b，分支 feature/memory-v2。OpenSpec 13/15。累计 Embedding 43 次、1683 Token，Chat 24 次、13372 Token，Chat 授权预算已耗尽。新增真实模型调用为 0。实付费用待核实，MEM-04D 待启动。
