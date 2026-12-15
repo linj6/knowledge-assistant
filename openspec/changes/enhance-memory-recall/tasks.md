@@ -124,7 +124,7 @@
 - [x] 3.2 MEM-04B 依赖 04A 和当次 LIVE 授权。按 D8 实际预算生成真实向量，本地校准并冻结阈值，执行独立集 S0/V2 对照及代表性 S4，用边界用例验证两项和大于 0、双零、任一项未定义（含有 REQUIRED 但无召回及无 REQUIRED）和 Macro 纳入规则，确认 V1/V2 使用相同口径。记录三阶段指标、逐题结果、有效和未定义样本数、必要记忆完全漏召回样本数、调用与成本，检查全部召回门槛和历史回归。
 - [x] 3.3 MEM-04C 依赖 04B 和 Chat LIVE 授权。按 8 题三组、共计划 24 次 Chat 执行并完成人工盲评和 Evidence/引用核对，记录性能、费用及所有质量门槛。未达标保留首次结果，最多一次有依据的有限整改。需要额外 LIVE 或预算变更时先授权，仍不达标交人工决定。
 - [x] 3.4 MEM-04D 在 04B、04C 的最终候选上执行全量工程回归和本地浏览器核心功能验收。Docker 在授权范围内，浏览器 LIVE 单独授权及核算。核对迁移、模型关闭、保存与恢复、召回、取消、快照及实际交付，记录通过、失败、跳过和未验证项。
-- [ ] 3.5 MEM-04E 依赖 04D。对完整分支执行归档前 FULL Code Review、Spec Compliance、严格 OpenSpec Validate 及完整 diff 检查。整理相关文档、证据、候选标识和剩余风险，按实际结果报告交付准备状态。
+- [x] 3.5 MEM-04E 依赖 04D。对完整分支执行归档前 FULL Code Review、Spec Compliance、严格 OpenSpec Validate 及完整 diff 检查。整理相关文档、证据、候选标识和剩余风险，按实际结果报告交付准备状态。
 
 ### MEM-04A 人工审阅候选
 
@@ -252,3 +252,8 @@ Checklist 完成后按项目门禁申请 G4，再按授权执行 Main Spec 同�
 
 - 按收尾授权复用完整回归及增量审查。通过 npm dev 代理对现有 IDEA local 后端执行主题与全局 CRUD、启停、总开关、单条生成及批量补齐。临时记录已清理。Conversation 与 MemoryTrace 复用 MEM-03 和 MEM-04C 证据。详见 [工程验收记录](../../../docs/archive/mem-04d-engineering.md)。
 - 原库 V20 已成功应用，升级前备份未核实。本轮无迁移重放。接受剩余浏览器和性能限制，关闭 TASK 3.4，OpenSpec 14/15。
+
+### MEM-04E 最终工程验收
+
+- P2 规范完整性 Finding 已关闭。补回两项原有场景并逐项复核全部 MODIFIED Requirement。沿用 FULL 审查和 MEM-04D 工程证据，严格 Validate、冻结证据复核及 Git 空白检查通过。
+- TASK 3.5 完成，OpenSpec 15/15。S3 / 0.60 及 D8 两项 FAILED 保留。最终交付限制和待人工裁决事项见 [MEM-04E 最终工程验收](../../../docs/archive/mem-04e-final-review.md)。
