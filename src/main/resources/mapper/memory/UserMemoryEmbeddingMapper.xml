@@ -18,6 +18,53 @@
         WHERE user_id = #{userId} AND id = #{id}
     </select>
 
+    <sql id="eligibleTopic">
+        user_id = #{userId} AND enabled
+        AND type IN ('LEARNING_GOAL', 'TECH_PREFERENCE', 'LEARNING_STATUS', 'OTHER')
+        AND embedding_status = 'READY' AND embedding IS NOT NULL AND vector_norm(embedding) > 0
+        AND embedding_model = #{model} AND embedding_updated_at IS NOT NULL
+    </sql>
+
+    <select id="listEligibleIds" resultType="long">
+        SELECT id FROM user_memory WHERE <include refid="eligibleTopic"/>
+    </select>
+
+    <select id="searchEligibleIds" resultType="long">
+        SELECT id
+        FROM (
+            SELECT id, updated_at,
+                1 - (embedding &lt;=&gt; #{embedding,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.VectorTypeHandler}) AS similarity
+            FROM user_memory WHERE <include refid="eligibleTopic"/>
+        ) candidates
+        WHERE similarity &gt;= #{threshold}
+        ORDER BY similarity DESC, updated_at DESC, id DESC
+    </select>
+
+    <!-- 账号存在但开关关闭或条目失效时，保留一行空条目以区分账号不存在。 -->
+    <resultMap id="recallResult" type="com.lnjecit.knowledge.assistant.memory.entity.UserMemory">
+        <id column="id" property="id"/>
+        <result column="user_id" property="userId"/>
+        <result column="type" property="type"/>
+        <result column="content" property="content"/>
+        <result column="keywords" property="keywords"/>
+        <result column="enabled" property="enabled"/>
+        <result column="embedding_revision" property="embeddingRevision"/>
+    </resultMap>
+
+    <select id="checkRecallCandidates" resultMap="recallResult">
+        SELECT m.id, u.id AS user_id, m.type, m.content, m.keywords, m.enabled, m.embedding_revision
+        FROM app_user u
+        LEFT JOIN user_memory m ON u.memory_enabled AND m.user_id = u.id AND m.enabled
+            AND m.id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            <if test="!semanticIds.isEmpty()">
+                AND (m.id NOT IN
+                <foreach collection="semanticIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+                OR (<include refid="eligibleTopic"/>))
+            </if>
+        WHERE u.id = #{userId}
+    </select>
+
     <update id="writeReady">
         UPDATE user_memory
         SET embedding = #{embedding,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.VectorTypeHandler},

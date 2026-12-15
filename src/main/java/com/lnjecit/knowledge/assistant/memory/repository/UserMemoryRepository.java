@@ -117,6 +117,18 @@ public class UserMemoryRepository {
                 .set(UserMemory::getEmbeddingStatus, MemoryEmbeddingStatus.FAILED.name()));
     }
 
+    public List<Long> listEligibleEmbeddingIds(long userId, String model) {
+        return embeddings.listEligibleIds(userId, model);
+    }
+
+    public List<Long> searchEligibleEmbeddingIds(long userId, String model, float[] vector, double threshold) {
+        return embeddings.searchEligibleIds(userId, model, Arrays.toString(vector), threshold);
+    }
+
+    public List<UserMemory> checkRecallCandidates(long userId, List<Long> ids, List<Long> semanticIds, String model) {
+        return embeddings.checkRecallCandidates(userId, ids, semanticIds, model);
+    }
+
     public UserMemory findOwnedEmbedding(long userId, long id) {
         return embeddings.findOwned(userId, id);
     }

@@ -1,5 +1,7 @@
 package com.lnjecit.knowledge.assistant.memory;
 
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -15,6 +17,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -34,6 +37,19 @@ class MemoryRecallEvaluationTests {
         user.setMemoryEnabled(true);
         when(users.find(1L)).thenReturn(user);
         // 模拟仓储返回同一虚构账户的启用记录，沿用生产查询的排序契约。
+        samples.memories().forEach(memory -> memory.setUserId(1L));
+        when(memories.checkRecallCandidates(
+                        eq(1L),
+                        anyList(),
+                        anyList(),
+                        eq(com.lnjecit.knowledge.assistant.infrastructure.ai.SharedEmbeddingService.MODEL_ID)))
+                .thenAnswer(call -> {
+                    List<Long> ids = call.getArgument(1);
+                    return samples.memories().stream()
+                            .filter(UserMemory::getEnabled)
+                            .filter(memory -> ids.contains(memory.getId()))
+                            .toList();
+                });
         when(memories.listEnabledOwned(1L))
                 .thenReturn(samples.memories().stream()
                         .filter(UserMemory::getEnabled)
@@ -41,7 +57,8 @@ class MemoryRecallEvaluationTests {
                                 .thenComparing(UserMemory::getId)
                                 .reversed())
                         .toList());
-        MemoryRecallService service = new MemoryRecallService(memories, users, new MemoryRecallProperties());
+        MemoryRecallService service =
+                new MemoryRecallService(memories, users, new MemoryRecallProperties(), Optional.empty());
         TokenEstimator estimator = new TokenEstimator(0);
         double precisionSum = 0;
         double recallSum = 0;

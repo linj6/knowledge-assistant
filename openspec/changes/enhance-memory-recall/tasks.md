@@ -64,11 +64,32 @@
 
 ## 2. MEM-03 语义召回与 Conversation 集成
 
-- [ ] 2.1 MEM-03A 依赖 MEM-02。实现 MemoryRecallRequest 及旧入口委托、确定性 Query Builder 和全局排序。验证原问题、近两条去重历史、指代、省略、话题切换及 800 码点边界，维持明确的输入数据边界。
-- [ ] 2.2 MEM-03B 依赖 03A。实现账号内精确 pgvector 查询、阈值、有效 READY 与关键词降级。用真实 PostgreSQL/pgvector 验证隔离、参数绑定、候选过滤和排序，用模型桩验证无有效向量跳过、最多一次调用、正常未命中和可降级故障。
-- [ ] 2.3 MEM-03C 依赖 03B。实现单向共享预算和注入顺序，预算后一次核对当前开关、owner、字段和语义可用性。验证边界、完整 JSON 转义、超额后继续、禁止回填及并发编辑、停用、删除和关闭。
+- [x] 2.1 MEM-03A 依赖 MEM-02。实现 MemoryRecallRequest 及旧入口委托、确定性 Query Builder 和全局排序。验证原问题、近两条去重历史、指代、省略、话题切换及 800 码点边界，维持明确的输入数据边界。
+- [x] 2.2 MEM-03B 依赖 03A。实现账号内精确 pgvector 查询、阈值、有效 READY 与关键词降级。用真实 PostgreSQL/pgvector 验证隔离、参数绑定、候选过滤和排序，用模型桩验证无有效向量跳过、最多一次调用、正常未命中和可降级故障。
+- [x] 2.3 MEM-03C 依赖 03B。实现单向共享预算和注入顺序，预算后一次核对当前开关、owner、字段和语义可用性。验证边界、完整 JSON 转义、超额后继续、禁止回填及并发编辑、停用、删除和关闭。
 - [ ] 2.4 MEM-03D 依赖 03C。接入原 TurnExecutor 位置并验证异步身份、原问题、RAG 证据边界、调用前后取消和在途取消能力。尝试最小 RAG Trace 增强，必要时记录回退原因。验证裁剪后的实际注入、历史快照及单轮行为。
 - [ ] 2.5 MEM-03E 依赖 03D。更新召回与诊断说明并执行定向链路集成验证，覆盖模型关闭、开启、阈值无命中、关键词/空记忆降级、权限及程序失败和取消。分别验证初始账号或总开关读取失败进入轮次失败路径、已启用记忆条目查询故障以空记忆继续、最终核对故障丢弃全部候选并以空记忆继续。确认正式链路完整并保留可复查的确定性证据，真实质量结论由 MEM-04 验证。
+
+### MEM-03A 实施与验证记录
+
+- 2026-12-15，G3 规划已确认，本轮实施授权限 TASK 2.1 及定向验证。分支 `feature/memory-v2`，基线 `35764896b3941271a621ebc694b989b3b00bd913`。未提交候选含 4 个源码和测试文件，按 1.1 算法所得 SHA-256 为 `c8ce5cb5cd2e66ac4733468575458a7d70c55b50594599ebe56e4fe7500537c0`。
+- 对照 D4、D5 和 Delta 的构建语义查询及全局规则场景。旧入口委托 MemoryRecallRequest，关键词仍匹配原问题。Query Builder 识别明确话题切换、指代、省略和连续学习，最多拼接两条去重的近期用户问题，合计限 800 Unicode 码点。全局候选回答偏好优先，同类型按更新时间和 ID 降序，维持本阶段主题优先和现有预算。
+- `mvn -Dtest=MemoryRecallServiceTests test` 通过 8 项，0 失败、0 错误、0 跳过，包含 Spotless 检查。覆盖新旧入口一致性、历史隔离、条件拼接、去重、Unicode 边界、全局排序、原预算和故障路径。严格 OpenSpec Validate 和 diff 空白检查通过。无数据库、前端或 Conversation 接线改动，本阶段未重跑相应集成回归。规则的真实语义效果留待 MEM-04 验证。TASK 2.1 完成，进度 6/15。
+
+### MEM-03B 实施与验证记录
+
+- 2026-12-15，G3 规划已确认。本轮授权限 TASK 2.2 及定向 Maven、Docker、PostgreSQL/pgvector Testcontainers 验证。分支 `feature/memory-v2`，HEAD `35764896b3941271a621ebc694b989b3b00bd913`。起始四个 `src/` 文件的 SHA-256 与 MEM-03A 交接一致。当前工作区候选含 11 个 `src/` 文件，按 1.1 算法所得 SHA-256 为 `0db783ee94a343490710b128eabe772482a0895116d6f29ccbbe86c917fa3378`。
+- 对照 D4、D6 和 Delta 的语义命中、正常未命中、模型不可用、存储故障及取消场景。专用 Mapper 在 SQL 中限定账号和有效主题向量资格，精确余弦相似度按阈值（默认 0.60，含边界）、业务更新时间和 ID 排定语义候选。无有效主题向量时跳过 Embedding。共享服务每轮最多调用一次，召回只读。正常路径仅对语义不可用主题匹配原问题，已识别模型或向量存储故障允许全部启用主题降级。内部保留候选来源，按 ID 去重并维持阶段预算和公共返回契约。
+- 定向 Maven 测试通过 13 项，0 失败、0 错误、0 跳过，含 Spotless 检查。覆盖 `MemoryRecallServiceTests`、`MemoryRecallEvaluationTests`、`MemoryAbPreflightTests` 和 `DatabaseIT#recallsExactMemoryVectorsWithinAccountAndFallsBackOnlyForUnavailableTopics`。PostgreSQL 17.6 / pgvector 0.8.0 通过实际参数绑定、账号隔离、启停和类型资格、模型兼容性、0.60 边界及相似度／业务更新时间／ID 排序。Mock 验证调用次数、正常未命中、原问题匹配、超时及资源故障降级、认证失败、取消和程序缺陷传播。严格 OpenSpec Validate 与 diff 空白检查通过。TASK 2.2 完成，进度 7/15。
+- 资格预查、向量搜索和业务快照之间仍存在并发窗口，预算后最终核对由 TASK 2.3 实现。Conversation 接线、在途取消和用户可见链路由 TASK 2.4/2.5 验证。真实模型质量、阈值校准和全量回归留待 MEM-04。本轮调用仅使用 Mock。
+
+### MEM-03C 实施与验证记录
+
+- 2026-12-15，`enhance-memory-recall` G3 规划已确认，本轮授权限 TASK 2.3 及定向 Maven、Docker、PostgreSQL/pgvector Testcontainers 验证。分支 `feature/memory-v2`，HEAD `35764896b3941271a621ebc694b989b3b00bd913`。起始 11 个 `src/` 文件与 MEM-03B 候选一致；最终 11 个文件按 1.1 算法所得 SHA-256 为 `9e1fe5c446cf9fbe7bd8de40e299e08f529e252e4edab15c204471be263b1c69`。
+- MemoryRecallProperties 校验总量及全局上限。MemoryRecallService 复用现有候选构建和 TokenEstimator，对全局子集及合并候选的完整模型 JSON 数组估算。总上限 10 条／1000 Token，默认全局 3 条／300 Token。主题可使用全局剩余额度。超限逐条跳过，按回答偏好、语义、关键词、背景返回。公共召回契约及 AnswerGenerator 完整 Prompt 裁剪沿用现有实现。
+- 专用 Mapper 和 Repository 通过一次仅针对入选 ID 的查询核对当前账号开关、归属、存在性、启停及语义向量资格。服务比较类型、正文、关键词和 revision，剔除失效条目且无回填。最终查询可识别存储故障降级为空，身份、权限、取消和缺陷沿原路径传播。
+- 定向 Maven 26 项通过，0 失败、0 错误、0 跳过。MemoryRecallServiceTests 13 项覆盖配置、两个预算、单向共享、超限跳过、JSON 转义、注入顺序、字段与代次变更、无回填和异常传播。DatabaseIT 1 项用 PostgreSQL 17.6／pgvector 0.8.0 核对 SQL、账号隔离和预算后写入的编辑、停用、删除、向量模型不兼容与账号关停。AnswerGeneratorTests 10 项、MemoryRecallEvaluationTests 和 MemoryAbPreflightTests 各 1 项通过。模型使用 Mock。Spotless、严格 OpenSpec Validate 和 git diff --check 通过。
+- Spec Compliance 自检通过，覆盖 D5、D6、F03 与 Delta 的优先级、预算、返回前核对和故障路径。TASK 2.3 已完成，进度 8/15。最终有效性以 SQL 读取时的快照为准，查询结束后仍可能发生并发变更。Token 采用本地估算，实际模型用量及质量留待 MEM-04。未执行真实供应商请求、全量回归及独立审查。MEM-03D 接线和 Trace 增强须取得独立授权。
 
 ## 3. MEM-04 Evaluation 与最终工程验收
 

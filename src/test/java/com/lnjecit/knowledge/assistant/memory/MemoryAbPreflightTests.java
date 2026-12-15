@@ -2,6 +2,8 @@ package com.lnjecit.knowledge.assistant.memory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -38,6 +40,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -230,6 +233,19 @@ class MemoryAbPreflightTests {
         User user = new User();
         user.setMemoryEnabled(true);
         when(users.find(1L)).thenReturn(user);
+        fixture.forEach(memory -> memory.setUserId(1L));
+        when(memories.checkRecallCandidates(
+                        eq(1L),
+                        anyList(),
+                        anyList(),
+                        eq(com.lnjecit.knowledge.assistant.infrastructure.ai.SharedEmbeddingService.MODEL_ID)))
+                .thenAnswer(call -> {
+                    List<Long> ids = call.getArgument(1);
+                    return fixture.stream()
+                            .filter(UserMemory::getEnabled)
+                            .filter(memory -> ids.contains(memory.getId()))
+                            .toList();
+                });
         when(memories.listEnabledOwned(1L))
                 .thenReturn(fixture.stream()
                         .filter(UserMemory::getEnabled)
@@ -237,7 +253,8 @@ class MemoryAbPreflightTests {
                                 .thenComparing(UserMemory::getId)
                                 .reversed())
                         .toList());
-        return new MemoryRecallService(memories, users, new MemoryRecallProperties()).recall(1L, item.question());
+        return new MemoryRecallService(memories, users, new MemoryRecallProperties(), Optional.empty())
+                .recall(1L, item.question());
     }
 
     private static String sha256(String content) throws Exception {

@@ -65,6 +65,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -507,6 +508,113 @@ class DatabaseIT {
     }
 
     @Test
+    void recallsExactMemoryVectorsWithinAccountAndFallsBackOnlyForUnavailableTopics() {
+        try (ConfigurableApplicationContext context = start()) {
+            JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+            jdbc.execute(
+                    """
+                    INSERT INTO app_user (id, username, password_hash, status, memory_enabled)
+                    VALUES (1, 'recall-owner', 'test-only', 'ACTIVE', true),
+                           (2, 'recall-other', 'test-only', 'ACTIVE', true);
+                    INSERT INTO user_memory
+                        (id, user_id, type, content, keywords, source_type, enabled, created_at, updated_at, embedding_status)
+                    SELECT id, owner_id, memory_type, 'item ' || id, 'java', 'MANUAL', enabled,
+                        '2025-01-01'::timestamptz, updated_at::timestamptz, status
+                    FROM (VALUES
+                        (11, 1, 'OTHER', true,  '2025-01-01', 'PENDING'),
+                        (12, 1, 'OTHER', true,  '2025-01-02', 'PENDING'),
+                        (13, 1, 'OTHER', true,  '2025-01-02', 'PENDING'),
+                        (14, 1, 'OTHER', true,  '2025-02-01', 'PENDING'),
+                        (15, 1, 'OTHER', true,  '2025-01-01', 'PENDING'),
+                        (16, 1, 'OTHER', true,  '2025-01-02', 'PENDING'),
+                        (17, 1, 'OTHER', false, '2025-01-02', 'PENDING'),
+                        (18, 2, 'OTHER', true,  '2025-01-02', 'PENDING'),
+                        (19, 1, 'OTHER', true,  '2025-01-02', 'PENDING'),
+                        (20, 1, 'BACKGROUND', true, '2025-01-02', 'NOT_REQUIRED')
+                    ) v(id, owner_id, memory_type, enabled, updated_at, status)
+                    """);
+            UserMemoryRepository memories = context.getBean(UserMemoryRepository.class);
+            String model = SharedEmbeddingService.MODEL_ID;
+            Instant time = Instant.parse("2025-03-01T00:00:00Z");
+            float[] query = recallVector(1, 0);
+            float[] boundary = recallVector(3, 4);
+            for (long id : List.of(11L, 12L, 13L)) {
+                assertThat(memories.writeReadyEmbedding(1L, id, 0, boundary, model, time))
+                        .isOne();
+            }
+            assertThat(memories.writeReadyEmbedding(1L, 14L, 0, recallVector(2, 4), model, time))
+                    .isOne();
+            assertThat(memories.writeReadyEmbedding(1L, 15L, 0, query, model, time))
+                    .isOne();
+            assertThat(memories.writeReadyEmbedding(1L, 16L, 0, query, "incompatible", time))
+                    .isOne();
+            assertThat(memories.writeReadyEmbedding(1L, 17L, 0, query, model, time))
+                    .isOne();
+            assertThat(memories.writeReadyEmbedding(2L, 18L, 0, query, model, time))
+                    .isOne();
+            assertThat(memories.listEligibleEmbeddingIds(1L, model)).containsExactlyInAnyOrder(11L, 12L, 13L, 14L, 15L);
+            assertThat(memories.searchEligibleEmbeddingIds(1L, model, query, 0.60))
+                    .containsExactly(15L, 13L, 12L, 11L);
+            assertThat(memories.searchEligibleEmbeddingIds(1L, model, query, Math.nextUp(0.60)))
+                    .containsExactly(15L);
+
+            SharedEmbeddingService embedding = mock(SharedEmbeddingService.class);
+            when(embedding.embed("java")).thenReturn(query);
+            MemoryRecallService recall = new MemoryRecallService(
+                    memories,
+                    context.getBean(UserRepository.class),
+                    new MemoryRecallProperties(),
+                    Optional.of(embedding));
+            assertThat(recall.recall(1L, "java"))
+                    .extracting(item -> item.id())
+                    .containsExactly(15L, 13L, 12L, 11L, 19L, 16L, 20L);
+            verify(embedding).embed("java");
+
+            // 选中后写入的变化在最终核对的同一 SQL 快照中可见。
+            UserMemoryRepository checked = org.mockito.Mockito.spy(
+                    org.springframework.test.util.AopTestUtils.<UserMemoryRepository>getUltimateTargetObject(memories));
+            org.mockito.Mockito.doAnswer(call -> {
+                        jdbc.update("UPDATE user_memory SET embedding_model = 'incompatible' WHERE id = 15");
+                        jdbc.update("UPDATE user_memory SET content = 'edited' WHERE id = 13");
+                        jdbc.update("UPDATE user_memory SET enabled = false WHERE id = 12");
+                        jdbc.update("DELETE FROM user_memory WHERE id = 11");
+                        return call.callRealMethod();
+                    })
+                    .when(checked)
+                    .checkRecallCandidates(
+                            1L, List.of(15L, 13L, 12L, 11L, 19L, 16L, 20L), List.of(15L, 13L, 12L, 11L), model);
+            MemoryRecallService concurrent = new MemoryRecallService(
+                    checked,
+                    context.getBean(UserRepository.class),
+                    new MemoryRecallProperties(),
+                    Optional.of(embedding));
+            assertThat(concurrent.recall(1L, "java"))
+                    .extracting(item -> item.id())
+                    .containsExactly(19L, 16L, 20L);
+            assertThat(memories.checkRecallCandidates(1L, List.of(18L, 19L), List.of(), model))
+                    .extracting(memory -> memory.getId())
+                    .containsExactly(19L);
+            org.mockito.Mockito.doAnswer(call -> {
+                        jdbc.update("UPDATE app_user SET memory_enabled = false WHERE id = 1");
+                        return call.callRealMethod();
+                    })
+                    .when(checked)
+                    .checkRecallCandidates(1L, List.of(13L, 19L, 16L, 15L, 20L), List.of(13L), model);
+            assertThat(concurrent.recall(1L, "java")).isEmpty();
+
+            assertThat(memories.findOwnedEmbedding(1L, 19L).getEmbeddingStatus())
+                    .isEqualTo(MemoryEmbeddingStatus.PENDING);
+        }
+    }
+
+    private static float[] recallVector(float first, float second) {
+        float[] vector = new float[1024];
+        vector[0] = first;
+        vector[1] = second;
+        return vector;
+    }
+
+    @Test
     void upgradesMemoryFromV19AndMapsEmbeddingSeparately() {
         org.springframework.jdbc.datasource.DriverManagerDataSource source =
                 new org.springframework.jdbc.datasource.DriverManagerDataSource(
@@ -946,7 +1054,7 @@ class DatabaseIT {
                     .thenThrow(new DataAccessResourceFailureException("storage unavailable"))
                     .thenThrow(new IllegalStateException("defect"));
             MemoryRecallService realRecall =
-                    new MemoryRecallService(storedMemories, users, new MemoryRecallProperties());
+                    new MemoryRecallService(storedMemories, users, new MemoryRecallProperties(), Optional.empty());
             MemoryRecallService memory = mock(MemoryRecallService.class);
             when(memory.recall(1L, "原始问题 1")).thenAnswer(call -> realRecall.recall(1L, call.getArgument(1)));
             when(memory.recall(1L, "记忆程序缺陷")).thenAnswer(call -> realRecall.recall(1L, call.getArgument(1)));
