@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lnjecit.knowledge.assistant.training.mapper.TrainingReportMapper">
+    <resultMap id="report" type="com.lnjecit.knowledge.assistant.training.entity.TrainingReport">
+        <constructor>
+            <arg column="task_id" javaType="Long"/>
+            <arg column="schema_version" javaType="Integer"/>
+            <arg column="plan_version" javaType="Integer"/>
+            <arg column="source_outcome_version" javaType="Long"/>
+            <arg column="completion_reason" javaType="String"/>
+            <arg column="report_quality" javaType="String"/>
+            <arg column="statistics" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="content" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="degradation_reason" javaType="String"/>
+            <arg column="generated_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findReport" resultMap="report">
+        SELECT r.* FROM training_report r
+        WHERE r.task_id = #{taskId}
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = r.task_id AND t.owner_user_id = #{owner})
+    </select>
+
+    <insert id="insertReport">
+        INSERT INTO training_report (
+            task_id,
+            schema_version,
+            plan_version,
+            source_outcome_version,
+            completion_reason,
+            report_quality,
+            statistics,
+            content,
+            degradation_reason,
+            generated_at
+        ) VALUES (
+            #{row.taskId},
+            COALESCE(#{row.schemaVersion}, 1),
+            #{row.planVersion},
+            #{row.sourceOutcomeVersion},
+            #{row.completionReason},
+            #{row.reportQuality},
+            #{row.statistics,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.content,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.degradationReason},
+            #{row.generatedAt}
+        )
+    </insert>
+</mapper>

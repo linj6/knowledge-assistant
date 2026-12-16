@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lnjecit.knowledge.assistant.training.mapper.TrainingKnowledgePointMapper">
+    <resultMap id="knowledge_point" type="com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint">
+        <constructor>
+            <arg column="id" javaType="Long"/>
+            <arg column="task_id" javaType="Long"/>
+            <arg column="plan_version" javaType="Integer"/>
+            <arg column="module_id" javaType="Long"/>
+            <arg column="point_key" javaType="java.util.UUID" typeHandler="com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler"/>
+            <arg column="title" javaType="String"/>
+            <arg column="objective" javaType="String"/>
+            <arg column="recommended_difficulty" javaType="String"/>
+            <arg column="sort_order" javaType="Integer"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findKnowledgePoint" resultMap="knowledge_point">
+        SELECT r.* FROM training_knowledge_point r
+        WHERE r.id = #{id}
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = r.task_id AND t.owner_user_id = #{owner})
+    </select>
+
+    <insert id="insertKnowledgePoint">
+        INSERT INTO training_knowledge_point (
+            id,
+            task_id,
+            plan_version,
+            module_id,
+            point_key,
+            title,
+            objective,
+            recommended_difficulty,
+            sort_order
+        ) VALUES (
+            #{row.id},
+            #{row.taskId},
+            #{row.planVersion},
+            #{row.moduleId},
+            #{row.pointKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler},
+            #{row.title},
+            #{row.objective},
+            #{row.recommendedDifficulty},
+            #{row.sortOrder}
+        )
+    </insert>
+</mapper>

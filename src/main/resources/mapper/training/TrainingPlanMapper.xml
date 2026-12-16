@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lnjecit.knowledge.assistant.training.mapper.TrainingPlanMapper">
+    <resultMap id="plan" type="com.lnjecit.knowledge.assistant.training.entity.TrainingPlan">
+        <constructor>
+            <arg column="task_id" javaType="Long"/>
+            <arg column="version" javaType="Integer"/>
+            <arg column="schema_version" javaType="Integer"/>
+            <arg column="status" javaType="com.lnjecit.knowledge.assistant.training.entity.TrainingPlanStatus"/>
+            <arg column="draft_revision" javaType="Long"/>
+            <arg column="objective" javaType="String"/>
+            <arg column="change_reason" javaType="String"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="confirmed_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findPlan" resultMap="plan">
+        SELECT r.* FROM training_plan r
+        WHERE r.task_id = #{taskId} AND r.version = #{version}
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = r.task_id AND t.owner_user_id = #{owner})
+    </select>
+
+    <insert id="insertPlan">
+        INSERT INTO training_plan (
+            task_id,
+            version,
+            schema_version,
+            status,
+            draft_revision,
+            objective,
+            change_reason,
+            created_at,
+            confirmed_at
+        ) VALUES (
+            #{row.taskId},
+            #{row.version},
+            COALESCE(#{row.schemaVersion}, 1),
+            #{row.status},
+            COALESCE(#{row.draftRevision}, 0),
+            #{row.objective},
+            #{row.changeReason},
+            COALESCE(#{row.createdAt}, CURRENT_TIMESTAMP),
+            #{row.confirmedAt}
+        )
+    </insert>
+
+    <update id="editDraft">
+        UPDATE training_plan SET objective = #{objective}, draft_revision = draft_revision + 1
+        WHERE task_id = #{taskId} AND version = #{version} AND status = 'DRAFT'
+          AND draft_revision = #{revision} AND <include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper.ownedTask"/>
+    </update>
+</mapper>

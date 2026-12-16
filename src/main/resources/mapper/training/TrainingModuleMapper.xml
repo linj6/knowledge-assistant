@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lnjecit.knowledge.assistant.training.mapper.TrainingModuleMapper">
+    <resultMap id="module" type="com.lnjecit.knowledge.assistant.training.entity.TrainingModule">
+        <constructor>
+            <arg column="id" javaType="Long"/>
+            <arg column="task_id" javaType="Long"/>
+            <arg column="plan_version" javaType="Integer"/>
+            <arg column="module_key" javaType="java.util.UUID" typeHandler="com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler"/>
+            <arg column="title" javaType="String"/>
+            <arg column="description" javaType="String"/>
+            <arg column="priority" javaType="String"/>
+            <arg column="target_depth" javaType="String"/>
+            <arg column="sort_order" javaType="Integer"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findModule" resultMap="module">
+        SELECT r.* FROM training_module r
+        WHERE r.id = #{id}
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = r.task_id AND t.owner_user_id = #{owner})
+    </select>
+
+    <insert id="insertModule">
+        INSERT INTO training_module (
+            id,
+            task_id,
+            plan_version,
+            module_key,
+            title,
+            description,
+            priority,
+            target_depth,
+            sort_order
+        ) VALUES (
+            #{row.id},
+            #{row.taskId},
+            #{row.planVersion},
+            #{row.moduleKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler},
+            #{row.title},
+            #{row.description},
+            #{row.priority},
+            #{row.targetDepth},
+            #{row.sortOrder}
+        )
+    </insert>
+</mapper>

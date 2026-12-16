@@ -3,11 +3,24 @@ package com.lnjecit.knowledge.assistant.training;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.lnjecit.knowledge.assistant.knowledge.repository.KnowledgeBaseRepository;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingMastery;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTaskStatus;
-import com.lnjecit.knowledge.assistant.training.mapper.TrainingMapper;
-import com.lnjecit.knowledge.assistant.training.repository.TrainingRepository;
+import com.lnjecit.knowledge.assistant.training.mapper.TrainingExecutionMapper;
+import com.lnjecit.knowledge.assistant.training.mapper.TrainingKnowledgePointMapper;
+import com.lnjecit.knowledge.assistant.training.mapper.TrainingMasteryMapper;
+import com.lnjecit.knowledge.assistant.training.mapper.TrainingModuleMapper;
+import com.lnjecit.knowledge.assistant.training.mapper.TrainingPlanMapper;
+import com.lnjecit.knowledge.assistant.training.mapper.TrainingReportMapper;
+import com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper;
+import com.lnjecit.knowledge.assistant.training.mapper.TrainingTurnMapper;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingExecutionRepository;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingMasteryRepository;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingPlanRepository;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingReportRepository;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingTurnRepository;
 import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
@@ -125,10 +138,13 @@ class TrainingPersistenceTests {
                 .isInstanceOf(DataIntegrityViolationException.class);
         jdbc.update("UPDATE training_execution SET run_deadline_at = deadline_at WHERE id = 41");
         try (SqlSession session = factory().openSession(true)) {
-            TrainingMapper mapper = session.getMapper(TrainingMapper.class);
+            TrainingTaskMapper taskMapper = session.getMapper(TrainingTaskMapper.class);
+            TrainingModuleMapper moduleMapper = session.getMapper(TrainingModuleMapper.class);
+            TrainingKnowledgePointMapper knowledgePointMapper = session.getMapper(TrainingKnowledgePointMapper.class);
+            TrainingExecutionMapper executionMapper = session.getMapper(TrainingExecutionMapper.class);
             long snowflake = 9_007_199_254_740_993L;
             UUID createRequest = UUID.randomUUID();
-            assertThat(mapper.insertTask(new TrainingTask(
+            assertThat(taskMapper.insertTask(new TrainingTask(
                             snowflake,
                             1L,
                             "created",
@@ -157,13 +173,13 @@ class TrainingPersistenceTests {
                             null,
                             null)))
                     .isOne();
-            var created = mapper.findTask(1, snowflake);
+            var created = taskMapper.findTask(1, snowflake);
             assertThat(created.id()).isEqualTo(snowflake);
             assertThat(created.createRequestId()).isEqualTo(createRequest);
             assertThat(created.initialKnowledgeLevel()).isEqualTo("AUTO");
             assertThat(created.initialDifficulty()).isEqualTo("initial");
-            var task = mapper.findTask(1, 11L);
-            assertThat(mapper.findTask(2, 11L)).isNull();
+            var task = taskMapper.findTask(1, 11L);
+            assertThat(taskMapper.findTask(2, 11L)).isNull();
             assertThat(task.createRequestId()).isNotNull();
             assertThat(task.initialDifficulty()).isEqualTo("candidate");
             assertThat(task.initialKnowledgeLevel()).isEqualTo("INTERMEDIATE");
@@ -171,17 +187,17 @@ class TrainingPersistenceTests {
             assertThat(task.targetMasteryLevel()).isEqualTo("GOOD");
             assertThat(task.budget()).contains("schemaVersion");
             assertThat(task.createdAt()).isNotNull();
-            assertThat(mapper.findTask(1, 12L).initialDifficulty()).isNull();
-            assertThat(mapper.findModule(1, 21L).targetDepth()).isEqualTo("depth");
-            assertThat(mapper.findModule(1, 21L).priority()).isEqualTo("priority");
-            assertThat(mapper.findKnowledgePoint(1, 31L).recommendedDifficulty())
+            assertThat(taskMapper.findTask(1, 12L).initialDifficulty()).isNull();
+            assertThat(moduleMapper.findModule(1, 21L).targetDepth()).isEqualTo("depth");
+            assertThat(moduleMapper.findModule(1, 21L).priority()).isEqualTo("priority");
+            assertThat(knowledgePointMapper.findKnowledgePoint(1, 31L).recommendedDifficulty())
                     .isEqualTo("recommended");
-            var initial = mapper.findRequest(1, 11, request);
+            var initial = executionMapper.findRequest(1, 11, request);
             assertThat(initial.runDeadlineAt()).isEqualTo(initial.deadlineAt());
-            assertThat(mapper.findRequest(2, 11, request)).isNull();
-            assertThat(mapper.saveCheckpoint(1, 11, 41, 0, 2, "NEXT", "{\"schemaVersion\":1}"))
+            assertThat(executionMapper.findRequest(2, 11, request)).isNull();
+            assertThat(executionMapper.saveCheckpoint(1, 11, 41, 0, 2, "NEXT", "{\"schemaVersion\":1}"))
                     .isOne();
-            var saved = mapper.findRequest(1, 11, request);
+            var saved = executionMapper.findRequest(1, 11, request);
             assertThat(saved.input()).isEqualTo(initial.input());
             assertThat(saved.requestFingerprint()).isEqualTo(initial.requestFingerprint());
             assertThat(saved.expectedStateVersion()).isEqualTo(2);
@@ -197,7 +213,7 @@ class TrainingPersistenceTests {
         SqlSessionFactory factory = factory();
         Callable<Integer> edit = () -> {
             try (SqlSession session = factory.openSession()) {
-                int result = session.getMapper(TrainingMapper.class).editDraft(1, 11, 1, 0, "edited");
+                int result = session.getMapper(TrainingPlanMapper.class).editDraft(1, 11, 1, 0, "edited");
                 session.commit();
                 return result;
             }
@@ -212,14 +228,19 @@ class TrainingPersistenceTests {
         }
         jdbc.update("UPDATE training_task SET last_interaction_sequence = 2 WHERE id = 11");
         try (SqlSession session = factory.openSession(true)) {
-            TrainingMapper mapper = session.getMapper(TrainingMapper.class);
-            UUID key = mapper.findKnowledgePoint(1, 31L).pointKey();
-            assertThat(mapper.countFormalAssessments(1, 11, key)).isOne();
-            assertThat(mapper.countFormalAssessments(2, 11, key)).isZero();
-            assertThat(mapper.findTurn(1, 51L).answerSnapshot()).contains("HINT");
-            long correctionSequence = mapper.allocateInteraction(1, 11);
+            TrainingTaskMapper taskMapper = session.getMapper(TrainingTaskMapper.class);
+            TrainingPlanMapper planMapper = session.getMapper(TrainingPlanMapper.class);
+            TrainingKnowledgePointMapper knowledgePointMapper = session.getMapper(TrainingKnowledgePointMapper.class);
+            TrainingTurnMapper turnMapper = session.getMapper(TrainingTurnMapper.class);
+            TrainingExecutionMapper executionMapper = session.getMapper(TrainingExecutionMapper.class);
+            TrainingReportMapper reportMapper = session.getMapper(TrainingReportMapper.class);
+            UUID key = knowledgePointMapper.findKnowledgePoint(1, 31L).pointKey();
+            assertThat(turnMapper.countFormalAssessments(1, 11, key)).isOne();
+            assertThat(turnMapper.countFormalAssessments(2, 11, key)).isZero();
+            assertThat(turnMapper.findTurn(1, 51L).answerSnapshot()).contains("HINT");
+            long correctionSequence = taskMapper.allocateInteraction(1, 11);
             assertThat(
-                            mapper.saveAssessment(
+                            turnMapper.saveAssessment(
                                     1,
                                     11,
                                     51,
@@ -229,14 +250,16 @@ class TrainingPersistenceTests {
                     {"schemaVersion":1,"revisions":[{"revisionId":"r1","valid":false,"result":"UNKNOWN"}]}
                     """))
                     .isOne();
-            assertThat(mapper.countFormalAssessments(1, 11, key)).isOne();
-            assertThat(mapper.findTurnCandidates(1, 11, 0, 2)).singleElement().satisfies(turn -> {
-                assertThat(turn.lastInteractionSequence()).isGreaterThan(2);
-                assertThat(turn.questionInteractionSequence()).isEqualTo(1);
-                assertThat(turn.assessment()).contains("UNKNOWN", "interactionSequence");
-            });
-            long eventSequence = mapper.allocateInteraction(1, 11);
-            assertThat(mapper.saveExecutionEvents(
+            assertThat(turnMapper.countFormalAssessments(1, 11, key)).isOne();
+            assertThat(turnMapper.findTurnCandidates(1, 11, 0, 2))
+                    .singleElement()
+                    .satisfies(turn -> {
+                        assertThat(turn.lastInteractionSequence()).isGreaterThan(2);
+                        assertThat(turn.questionInteractionSequence()).isEqualTo(1);
+                        assertThat(turn.assessment()).contains("UNKNOWN", "interactionSequence");
+                    });
+            long eventSequence = taskMapper.allocateInteraction(1, 11);
+            assertThat(executionMapper.saveExecutionEvents(
                             1,
                             11,
                             41,
@@ -249,7 +272,7 @@ class TrainingPersistenceTests {
                     """,
                             false))
                     .isOne();
-            assertThat(mapper.findExecutionCandidates(1, 11, 3, 4))
+            assertThat(executionMapper.findExecutionCandidates(1, 11, 3, 4))
                     .singleElement()
                     .satisfies(execution ->
                             assertThat(execution.result()).contains("sourceDependencies", "degradationAuthorization"));
@@ -271,7 +294,7 @@ class TrainingPersistenceTests {
                     VALUES (11,2,'CONFIRMED','new',now())
                     """);
             jdbc.update("UPDATE training_task SET active_plan_version=2 WHERE id=11");
-            assertThat(mapper.findTurn(1, 51L).planVersion()).isEqualTo(1);
+            assertThat(turnMapper.findTurn(1, 51L).planVersion()).isEqualTo(1);
             jdbc.update(
                     """
                     INSERT INTO training_report(task_id,plan_version,source_outcome_version,completion_reason,
@@ -279,9 +302,9 @@ class TrainingPersistenceTests {
                     VALUES (11,2,0,'NORMAL','FULL','{"schemaVersion":1}','{"schemaVersion":1}',now())
                     """);
             jdbc.update("UPDATE training_task SET outcome_version=1 WHERE id=11");
-            assertThat(mapper.findReport(1, 11L).sourceOutcomeVersion())
-                    .isNotEqualTo(mapper.findTask(1, 11L).outcomeVersion());
-            UUID pointKey = mapper.findTurn(1, 51L).pointKey();
+            assertThat(reportMapper.findReport(1, 11L).sourceOutcomeVersion())
+                    .isNotEqualTo(taskMapper.findTask(1, 11L).outcomeVersion());
+            UUID pointKey = turnMapper.findTurn(1, 51L).pointKey();
             jdbc.update(
                     """
                     INSERT INTO training_mastery(task_id, point_key, effective_basis, strengths, weaknesses)
@@ -290,9 +313,9 @@ class TrainingPersistenceTests {
                     pointKey);
             jdbc.update("INSERT INTO training_plan(task_id,version,status,objective) VALUES (12,1,'DRAFT','other')");
             addExecution(90, 12, "PENDING");
-            assertThat(mapper.deleteTask(2, 11)).isZero();
-            assertThat(mapper.deleteTask(1, 11)).isOne();
-            assertThat(mapper.findTurn(1, 51L)).isNull();
+            assertThat(taskMapper.deleteTask(2, 11)).isZero();
+            assertThat(taskMapper.deleteTask(1, 11)).isOne();
+            assertThat(turnMapper.findTurn(1, 51L)).isNull();
             for (String table : List.of(
                     "training_plan",
                     "training_module",
@@ -307,9 +330,9 @@ class TrainingPersistenceTests {
             }
             assertThat(jdbc.queryForObject("SELECT count(*) FROM app_user WHERE id IN (1,2)", Long.class))
                     .isEqualTo(2L);
-            assertThat(mapper.findTask(1, 12L)).isNotNull();
-            assertThat(mapper.findPlan(1, 12L, 1).objective()).isEqualTo("other");
-            assertThat(mapper.findExecution(1, 90L).taskId()).isEqualTo(12L);
+            assertThat(taskMapper.findTask(1, 12L)).isNotNull();
+            assertThat(planMapper.findPlan(1, 12L, 1).objective()).isEqualTo("other");
+            assertThat(executionMapper.findExecution(1, 90L).taskId()).isEqualTo(12L);
 
             assertThat(jdbc.queryForObject("SELECT count(*) FROM knowledge_base", Long.class))
                     .isOne();
@@ -338,14 +361,18 @@ class TrainingPersistenceTests {
                 .isInstanceOf(DataIntegrityViolationException.class);
 
         try (SqlSession session = factory().openSession(true)) {
-            TrainingMapper mapper = session.getMapper(TrainingMapper.class);
-            assertThat(mapper.acceptAnswer(
+            TrainingTaskMapper taskMapper = session.getMapper(TrainingTaskMapper.class);
+            TrainingKnowledgePointMapper knowledgePointMapper = session.getMapper(TrainingKnowledgePointMapper.class);
+            TrainingTurnMapper turnMapper = session.getMapper(TrainingTurnMapper.class);
+            TrainingExecutionMapper executionMapper = session.getMapper(TrainingExecutionMapper.class);
+            TrainingMasteryMapper masteryMapper = session.getMapper(TrainingMasteryMapper.class);
+            assertThat(turnMapper.acceptAnswer(
                             1, 11, 51, 41, "independent", "{\"schemaVersion\":1,\"mode\":\"INDEPENDENT\"}", 2))
                     .isOne();
-            assertThat(mapper.acceptAnswer(
+            assertThat(turnMapper.acceptAnswer(
                             1, 11, 52, 42, "I do not know", "{\"schemaVersion\":1,\"mode\":\"UNKNOWN\"}", 4))
                     .isOne();
-            assertThat(mapper.acceptAnswer(
+            assertThat(turnMapper.acceptAnswer(
                             1,
                             11,
                             53,
@@ -354,18 +381,18 @@ class TrainingPersistenceTests {
                             "{\"schemaVersion\":1,\"mode\":\"HINT\",\"auxiliaryEventSequences\":[1]}",
                             6))
                     .isOne();
-            UUID pointKey = mapper.findKnowledgePoint(1, 31L).pointKey();
-            assertThat(mapper.countFormalAssessments(1, 11, pointKey)).isEqualTo(3);
-            assertThat(mapper.findTurn(1, 53L).retryOfTurnId()).isEqualTo(51);
-            assertThat(mapper.findTurn(1, 54L).answerExecutionId()).isNull();
+            UUID pointKey = knowledgePointMapper.findKnowledgePoint(1, 31L).pointKey();
+            assertThat(turnMapper.countFormalAssessments(1, 11, pointKey)).isEqualTo(3);
+            assertThat(turnMapper.findTurn(1, 53L).retryOfTurnId()).isEqualTo(51);
+            assertThat(turnMapper.findTurn(1, 54L).answerExecutionId()).isNull();
 
             UUID revision = UUID.randomUUID();
-            assertThat(mapper.saveAssessment(
+            assertThat(turnMapper.saveAssessment(
                             1,
                             11,
                             52,
                             4,
-                            mapper.allocateInteraction(1, 11),
+                            taskMapper.allocateInteraction(1, 11),
                             """
                     {"schemaVersion":1,"effectiveRevisionId":"%s","revisions":[
                     {"revisionId":"%s","result":"UNKNOWN","valid":true,"evidenceQualification":"KNOWLEDGE_GAP"}]}
@@ -378,7 +405,7 @@ class TrainingPersistenceTests {
                     {"schemaVersion":1,"items":[{"turnId":"52","revisionId":"%s"}]}
                     """
                             .formatted(revision);
-            assertThat(mapper.insertMastery(new TrainingMastery(
+            assertThat(masteryMapper.insertMastery(new TrainingMastery(
                             11L,
                             UUID.randomUUID(),
                             null,
@@ -395,7 +422,7 @@ class TrainingPersistenceTests {
                             null,
                             null)))
                     .isZero();
-            assertThat(mapper.insertMastery(new TrainingMastery(
+            assertThat(masteryMapper.insertMastery(new TrainingMastery(
                             11L,
                             pointKey,
                             null,
@@ -412,14 +439,14 @@ class TrainingPersistenceTests {
                             null,
                             null)))
                     .isOne();
-            var mastery = mapper.findMastery(1, 11L, pointKey);
+            var mastery = masteryMapper.findMastery(1, 11L, pointKey);
             assertThat(mastery.assessmentCount()).isOne();
             assertThat(mastery.latestAssessmentRevisionId()).isEqualTo(revision);
             assertJsonEquals(mastery.effectiveBasis(), basis);
-            assertThat(mapper.countFormalAssessments(1, 11, pointKey)).isEqualTo(3);
+            assertThat(turnMapper.countFormalAssessments(1, 11, pointKey)).isEqualTo(3);
 
-            long first = mapper.allocateInteraction(1, 11);
-            assertThat(mapper.saveExecutionEvents(
+            long first = taskMapper.allocateInteraction(1, 11);
+            assertThat(executionMapper.saveExecutionEvents(
                             1,
                             11,
                             44,
@@ -430,8 +457,8 @@ class TrainingPersistenceTests {
                     """,
                             false))
                     .isOne();
-            long second = mapper.allocateInteraction(1, 11);
-            assertThat(mapper.saveExecutionEvents(
+            long second = taskMapper.allocateInteraction(1, 11);
+            assertThat(executionMapper.saveExecutionEvents(
                             1,
                             11,
                             44,
@@ -442,9 +469,9 @@ class TrainingPersistenceTests {
                     """,
                             false))
                     .isOne();
-            assertThat(mapper.saveCheckpoint(1, 11, 44, 0, 3, "DONE", "{\"schemaVersion\":1}"))
+            assertThat(executionMapper.saveCheckpoint(1, 11, 44, 0, 3, "DONE", "{\"schemaVersion\":1}"))
                     .isOne();
-            assertThat(mapper.findExecutionCandidates(1, 11, first - 1, first))
+            assertThat(executionMapper.findExecutionCandidates(1, 11, first - 1, first))
                     .singleElement()
                     .satisfies(execution -> {
                         assertThat(execution.firstInteractionSequence()).isEqualTo(first);
@@ -469,9 +496,9 @@ class TrainingPersistenceTests {
 
         SqlSessionFactory factory = factory();
         try (SqlSession session = factory.openSession()) {
-            var repository = new com.lnjecit.knowledge.assistant.training.repository.TrainingRepository(
-                    session.getMapper(TrainingMapper.class));
-            assertThatThrownBy(() -> repository.acceptAnswer(
+            TrainingTurnRepository turnRepository = new TrainingTurnRepository(
+                    session.getMapper(TrainingTurnMapper.class), session.getMapper(TrainingTaskMapper.class));
+            assertThatThrownBy(() -> turnRepository.acceptAnswer(
                             1,
                             11,
                             99,
@@ -492,8 +519,10 @@ class TrainingPersistenceTests {
         seedTraining();
         addExecution(41, 11, "SUCCESS");
         try (AnnotationConfigApplicationContext context = repositoryContext()) {
-            TrainingRepository repository = context.getBean(TrainingRepository.class);
-            assertThat(AopUtils.isAopProxy(repository)).isTrue();
+            TrainingTurnRepository turnRepository = context.getBean(TrainingTurnRepository.class);
+            TrainingExecutionRepository executionRepository = context.getBean(TrainingExecutionRepository.class);
+            assertThat(AopUtils.isAopProxy(turnRepository)).isTrue();
+            assertThat(AopUtils.isAopProxy(executionRepository)).isTrue();
             // 顺序为提问、提示、回答、首次评估、讲解，再追加历史纠正。
             addTurn(51, 1);
             jdbc.update(
@@ -502,7 +531,7 @@ class TrainingPersistenceTests {
                         context_summary='{"schemaVersion":1,"summaryVersion":2,"summaryThroughInteractionSequence":2,
                           "dependencies":[{"documentId":"9"}]}' WHERE id=11
                     """);
-            repository.saveExecutionEvent(
+            executionRepository.saveExecutionEvent(
                     1,
                     11,
                     41,
@@ -511,7 +540,7 @@ class TrainingPersistenceTests {
                     {"schemaVersion":1,"events":[{"type":"HINT","interactionSequence":999}]}
                     """,
                     false);
-            repository.acceptAnswer(
+            turnRepository.acceptAnswer(
                     1,
                     11,
                     51,
@@ -525,7 +554,7 @@ class TrainingPersistenceTests {
                     {"revisionId":"r1","valid":true,"result":"UNKNOWN","evaluatedAt":"2026-12-16T00:00:00Z",
                      "evidenceQualification":"KNOWLEDGE_GAP","evidence":[{"chunkId":"c1"}],"body":"original"}
                     """;
-            repository.saveAssessment(
+            turnRepository.saveAssessment(
                     1,
                     11,
                     51,
@@ -534,9 +563,9 @@ class TrainingPersistenceTests {
                     {"schemaVersion":1,"effectiveRevisionId":"r1","revisions":[%s]}
                     """
                             .formatted(first));
-            assertThat(repository.findTurn(1, 51L).orElseThrow().lastInteractionSequence())
+            assertThat(turnRepository.findTurn(1, 51L).orElseThrow().lastInteractionSequence())
                     .isEqualTo(4L);
-            repository.saveExecutionEvent(
+            executionRepository.saveExecutionEvent(
                     1,
                     11,
                     41,
@@ -561,29 +590,33 @@ class TrainingPersistenceTests {
                     invalidated.replace("c1", "c2"),
                     invalidated.replace("KNOWLEDGE_GAP", "INDEPENDENT"),
                     invalidated.replace("original", "rewritten"))) {
-                rejectAssessment(repository, 4, assessment(changed + "," + replacement), before, 5);
+                rejectAssessment(turnRepository, 4, assessment(changed + "," + replacement), before, 5);
             }
-            rejectAssessment(repository, 4, assessment(replacement), before, 5);
-            rejectAssessment(repository, 4, assessment(replacement + "," + invalidated), before, 5);
+            rejectAssessment(turnRepository, 4, assessment(replacement), before, 5);
+            rejectAssessment(turnRepository, 4, assessment(replacement + "," + invalidated), before, 5);
             rejectAssessment(
-                    repository, 4, assessment(invalidated + "," + replacement.replace("\"r2\"", "\"r1\"")), before, 5);
+                    turnRepository,
+                    4,
+                    assessment(invalidated + "," + replacement.replace("\"r2\"", "\"r1\"")),
+                    before,
+                    5);
             rejectAssessment(
-                    repository,
+                    turnRepository,
                     4,
                     assessment(invalidated + "," + replacement.replace("source correction", "")),
                     before,
                     5);
             rejectAssessment(
-                    repository,
+                    turnRepository,
                     4,
                     assessment(invalidated + "," + replacement)
                             .replace("\"effectiveRevisionId\":\"r2\"", "\"effectiveRevisionId\":\"r1\""),
                     before,
                     5);
 
-            repository.saveAssessment(1, 11, 51, 4, assessment(invalidated + "," + replacement));
+            turnRepository.saveAssessment(1, 11, 51, 4, assessment(invalidated + "," + replacement));
             Map<String, Object> committed = turnHistory();
-            rejectAssessment(repository, 4, assessment(invalidated + "," + replacement), committed, 6);
+            rejectAssessment(turnRepository, 4, assessment(invalidated + "," + replacement), committed, 6);
             assertThat(jdbc.queryForObject(
                             "SELECT (assessment->'revisions'->0)::text FROM training_turn WHERE id=51", String.class))
                     .isEqualTo(invalidated);
@@ -600,8 +633,8 @@ class TrainingPersistenceTests {
                             String.class))
                     .isEqualTo("r2");
 
-            var turns = repository.findTurnCandidates(1, 11, 0, 5);
-            var executions = repository.findExecutionCandidates(1, 11, 0, 5);
+            var turns = turnRepository.findTurnCandidates(1, 11, 0, 5);
+            var executions = executionRepository.findExecutionCandidates(1, 11, 0, 5);
             assertThat(turns).singleElement().satisfies(turn -> {
                 assertThat(turn.lastInteractionSequence()).isEqualTo(6L);
                 assertThat(turn.userAnswer()).isEqualTo("original");
@@ -647,9 +680,9 @@ class TrainingPersistenceTests {
         seedTraining();
         addExecution(41, 11, "SUCCESS");
         try (AnnotationConfigApplicationContext context = repositoryContext()) {
-            TrainingRepository repository = context.getBean(TrainingRepository.class);
-            assertThat(AopUtils.isAopProxy(repository)).isTrue();
-            repository.saveExecutionEvent(
+            TrainingExecutionRepository executionRepository = context.getBean(TrainingExecutionRepository.class);
+            assertThat(AopUtils.isAopProxy(executionRepository)).isTrue();
+            executionRepository.saveExecutionEvent(
                     1,
                     11,
                     41,
@@ -679,11 +712,11 @@ class TrainingPersistenceTests {
                     "true",
                     "2",
                     "\"text\"")) {
-                rejectEvent(repository, "{\"schemaVersion\":1,\"events\":" + invalid + "}", before);
+                rejectEvent(executionRepository, "{\"schemaVersion\":1,\"events\":" + invalid + "}", before);
             }
-            rejectEvent(repository, "{\"schemaVersion\":1}", before);
-            rejectEvent(repository, "null", before);
-            rejectEvent(repository, null, before);
+            rejectEvent(executionRepository, "{\"schemaVersion\":1}", before);
+            rejectEvent(executionRepository, "null", before);
+            rejectEvent(executionRepository, null, before);
         }
     }
 
@@ -747,11 +780,13 @@ class TrainingPersistenceTests {
                 """,
                 report);
         try (AnnotationConfigApplicationContext context = repositoryContext()) {
-            TrainingRepository repository = context.getBean(TrainingRepository.class);
-            var before = repository.findExecution(1, 41L).orElseThrow();
+            TrainingTaskRepository taskRepository = context.getBean(TrainingTaskRepository.class);
+            TrainingExecutionRepository executionRepository = context.getBean(TrainingExecutionRepository.class);
+            TrainingReportRepository reportRepository = context.getBean(TrainingReportRepository.class);
+            var before = executionRepository.findExecution(1, 41L).orElseThrow();
             assertJsonEquals(before.result(), result);
             assertThat(
-                            repository.saveCheckpoint(
+                            executionRepository.saveCheckpoint(
                                     1,
                                     11,
                                     41,
@@ -762,7 +797,7 @@ class TrainingPersistenceTests {
                     {"schemaVersion":1,"checkpoint":{"committedStep":"ASSESS","pendingContinuation":"NEXT"}}
                     """))
                     .isOne();
-            var after = repository.findExecution(1, 41L).orElseThrow();
+            var after = executionRepository.findExecution(1, 41L).orElseThrow();
             assertThat(after.currentStep()).isEqualTo("NEXT");
             assertThat(after.expectedStateVersion()).isEqualTo(8L);
             assertThat(after.requestFingerprint()).isEqualTo(before.requestFingerprint());
@@ -779,10 +814,10 @@ class TrainingPersistenceTests {
                             after.result(),
                             result))
                     .isTrue();
-            var task = repository.findTask(1, 11L).orElseThrow();
+            var task = taskRepository.findTask(1, 11L).orElseThrow();
             assertJsonEquals(task.budget(), budget);
             assertJsonEquals(task.contextSummary(), summary);
-            var savedReport = repository.findReport(1, 11L).orElseThrow();
+            var savedReport = reportRepository.findReport(1, 11L).orElseThrow();
             assertThat(savedReport.sourceOutcomeVersion()).isEqualTo(3L);
             assertJsonEquals(savedReport.content(), report);
         }
@@ -808,12 +843,12 @@ class TrainingPersistenceTests {
     }
 
     private void rejectAssessment(
-            TrainingRepository repository,
+            TrainingTurnRepository turnRepository,
             long previous,
             String assessment,
             Map<String, Object> before,
             long taskSequence) {
-        assertThatThrownBy(() -> repository.saveAssessment(1, 11, 51, previous, assessment))
+        assertThatThrownBy(() -> turnRepository.saveAssessment(1, 11, 51, previous, assessment))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(turnHistory()).isEqualTo(before);
         assertTaskSequence(taskSequence);
@@ -827,8 +862,9 @@ class TrainingPersistenceTests {
                 """);
     }
 
-    private void rejectEvent(TrainingRepository repository, String result, Map<String, Object> before) {
-        assertThatThrownBy(() -> repository.saveExecutionEvent(1, 11, 41, 0, result, false))
+    private void rejectEvent(
+            TrainingExecutionRepository executionRepository, String result, Map<String, Object> before) {
+        assertThatThrownBy(() -> executionRepository.saveExecutionEvent(1, 11, 41, 0, result, false))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(executionHistory()).isEqualTo(before);
         assertTaskSequence(1);
@@ -844,11 +880,26 @@ class TrainingPersistenceTests {
         AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
         context.register(TransactionConfiguration.class);
         context.registerBean(DataSourceTransactionManager.class, () -> new DataSourceTransactionManager(source));
-        context.registerBean(
-                TrainingMapper.class, () -> new SqlSessionTemplate(factory).getMapper(TrainingMapper.class));
-        context.registerBean(TrainingRepository.class);
+        SqlSessionTemplate template = new SqlSessionTemplate(factory);
+        for (Class<?> mapperType :
+                factory.getConfiguration().getMapperRegistry().getMappers()) {
+            registerMapper(context, template, mapperType);
+        }
+        context.register(
+                KnowledgeBaseRepository.class,
+                TrainingTaskRepository.class,
+                TrainingPlanRepository.class,
+                TrainingTurnRepository.class,
+                TrainingExecutionRepository.class,
+                TrainingMasteryRepository.class,
+                TrainingReportRepository.class);
         context.refresh();
         return context;
+    }
+
+    private <T> void registerMapper(
+            AnnotationConfigApplicationContext context, SqlSessionTemplate template, Class<T> type) {
+        context.registerBean(type, () -> template.getMapper(type));
     }
 
     @EnableTransactionManagement
@@ -866,7 +917,7 @@ class TrainingPersistenceTests {
 
     private int answer(SqlSessionFactory factory, long execution, String answer) {
         try (SqlSession session = factory.openSession()) {
-            int result = session.getMapper(TrainingMapper.class)
+            int result = session.getMapper(TrainingTurnMapper.class)
                     .acceptAnswer(1, 11, 51, execution, answer, "{\"schemaVersion\":1,\"mode\":\"HINT\"}", 2);
             session.commit();
             return result;
@@ -944,9 +995,19 @@ class TrainingPersistenceTests {
 
     private SqlSessionFactory factory(org.apache.ibatis.transaction.TransactionFactory transactions) throws Exception {
         Configuration configuration = new Configuration(new Environment("training", transactions, source));
-        String resource = "mapper/training/TrainingMapper.xml";
-        try (InputStream stream = getClass().getClassLoader().getResourceAsStream(resource)) {
-            new XMLMapperBuilder(stream, configuration, resource, configuration.getSqlFragments()).parse();
+        for (String resource : List.of(
+                "mapper/training/TrainingTaskMapper.xml",
+                "mapper/training/TrainingPlanMapper.xml",
+                "mapper/training/TrainingModuleMapper.xml",
+                "mapper/training/TrainingKnowledgePointMapper.xml",
+                "mapper/training/TrainingTurnMapper.xml",
+                "mapper/training/TrainingExecutionMapper.xml",
+                "mapper/training/TrainingMasteryMapper.xml",
+                "mapper/training/TrainingReportMapper.xml",
+                "mapper/knowledge/KnowledgeBaseMapper.xml")) {
+            try (InputStream stream = getClass().getClassLoader().getResourceAsStream(resource)) {
+                new XMLMapperBuilder(stream, configuration, resource, configuration.getSqlFragments()).parse();
+            }
         }
         return new SqlSessionFactoryBuilder().build(configuration);
     }

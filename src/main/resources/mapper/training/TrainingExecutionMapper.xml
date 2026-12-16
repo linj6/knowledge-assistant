@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lnjecit.knowledge.assistant.training.mapper.TrainingExecutionMapper">
+    <resultMap id="execution" type="com.lnjecit.knowledge.assistant.training.entity.TrainingExecution">
+        <constructor>
+            <arg column="id" javaType="Long"/>
+            <arg column="task_id" javaType="Long"/>
+            <arg column="owner_user_id" javaType="Long"/>
+            <arg column="turn_id" javaType="Long"/>
+            <arg column="request_id" javaType="java.util.UUID" typeHandler="com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler"/>
+            <arg column="request_fingerprint" javaType="String"/>
+            <arg column="action" javaType="String"/>
+            <arg column="status" javaType="com.lnjecit.knowledge.assistant.training.entity.TrainingExecutionStatus"/>
+            <arg column="expected_state_version" javaType="Long"/>
+            <arg column="current_step" javaType="String"/>
+            <arg column="run_version" javaType="Long"/>
+            <arg column="retry_of_execution_id" javaType="Long"/>
+            <arg column="actual_source_mode" javaType="String"/>
+            <arg column="input" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="result" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="model_usage" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="budget" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="attempt_count" javaType="Integer"/>
+            <arg column="recovery_count" javaType="Integer"/>
+            <arg column="deadline_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="run_deadline_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="cancel_requested_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="error_code" javaType="String"/>
+            <arg column="error_message" javaType="String"/>
+            <arg column="input_interaction_sequence" javaType="Long"/>
+            <arg column="first_interaction_sequence" javaType="Long"/>
+            <arg column="last_interaction_sequence" javaType="Long"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="started_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="finished_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findExecution" resultMap="execution">
+        SELECT r.* FROM training_execution r
+        WHERE r.id = #{id}
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = r.task_id AND t.owner_user_id = #{owner})
+    </select>
+
+    <insert id="insertExecution">
+        INSERT INTO training_execution (
+            id,
+            task_id,
+            owner_user_id,
+            turn_id,
+            request_id,
+            request_fingerprint,
+            action,
+            status,
+            expected_state_version,
+            current_step,
+            run_version,
+            retry_of_execution_id,
+            actual_source_mode,
+            input,
+            result,
+            model_usage,
+            budget,
+            attempt_count,
+            recovery_count,
+            deadline_at,
+            run_deadline_at,
+            cancel_requested_at,
+            error_code,
+            error_message,
+            input_interaction_sequence,
+            first_interaction_sequence,
+            last_interaction_sequence,
+            created_at,
+            updated_at,
+            started_at,
+            finished_at
+        ) VALUES (
+            #{row.id},
+            #{row.taskId},
+            #{row.ownerUserId},
+            #{row.turnId},
+            #{row.requestId,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler},
+            #{row.requestFingerprint},
+            #{row.action},
+            #{row.status},
+            #{row.expectedStateVersion},
+            #{row.currentStep},
+            COALESCE(#{row.runVersion}, 0),
+            #{row.retryOfExecutionId},
+            #{row.actualSourceMode},
+            #{row.input,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.result,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.modelUsage,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.budget,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            COALESCE(#{row.attemptCount}, 0),
+            COALESCE(#{row.recoveryCount}, 0),
+            #{row.deadlineAt},
+            #{row.runDeadlineAt},
+            #{row.cancelRequestedAt},
+            #{row.errorCode},
+            #{row.errorMessage},
+            #{row.inputInteractionSequence},
+            #{row.firstInteractionSequence},
+            #{row.lastInteractionSequence},
+            COALESCE(#{row.createdAt}, CURRENT_TIMESTAMP),
+            COALESCE(#{row.updatedAt}, CURRENT_TIMESTAMP),
+            #{row.startedAt},
+            #{row.finishedAt}
+        )
+    </insert>
+
+    <update id="saveCheckpoint">
+        UPDATE training_execution
+        SET current_step = #{step}, expected_state_version = #{expectedStateVersion},
+            result = CASE WHEN result IS NULL THEN CAST(#{result} AS jsonb) - 'events'
+                          ELSE result || COALESCE(CAST(#{result} AS jsonb) - 'events', '{}'::jsonb) END,
+            updated_at = clock_timestamp()
+        WHERE task_id = #{taskId} AND id = #{executionId} AND owner_user_id = #{owner}
+          AND run_version = #{runVersion}
+    </update>
+
+    <update id="saveExecutionEvents">
+        UPDATE training_execution
+        SET result = COALESCE(result, '{}'::jsonb)
+                || CASE WHEN jsonb_typeof(CAST(#{result} AS jsonb)) = 'object'
+                        THEN CAST(#{result} AS jsonb) - 'events' ELSE '{}'::jsonb END
+                || jsonb_build_object('events', COALESCE(result->'events', '[]'::jsonb)
+                    || jsonb_build_array((CAST(#{result} AS jsonb)->'events'->0)
+                        || jsonb_build_object('interactionSequence', CAST(#{sequence} AS bigint)))),
+            first_interaction_sequence = COALESCE(first_interaction_sequence, #{sequence}),
+            last_interaction_sequence = #{sequence},
+            input_interaction_sequence = CASE WHEN #{inputEvent} THEN #{sequence} ELSE input_interaction_sequence END
+        WHERE task_id = #{taskId} AND id = #{executionId} AND owner_user_id = #{owner}
+          AND run_version = #{runVersion}
+          AND CASE WHEN jsonb_typeof(CAST(#{result} AS jsonb)->'events') = 'array'
+              THEN jsonb_array_length(CAST(#{result} AS jsonb)->'events') = 1
+                   AND jsonb_typeof(CAST(#{result} AS jsonb)->'events'->0) = 'object'
+              ELSE false END
+          AND (NOT #{inputEvent} OR input_interaction_sequence IS NULL)
+    </update>
+
+    <select id="findRequest" resultMap="execution">
+        SELECT * FROM training_execution WHERE task_id = #{taskId} AND owner_user_id = #{owner}
+          AND request_id = #{requestId,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler}
+    </select>
+
+    <select id="findExecutionCandidates" resultMap="execution">
+        SELECT * FROM training_execution WHERE task_id = #{taskId} AND owner_user_id = #{owner}
+          AND last_interaction_sequence &gt; #{after} AND first_interaction_sequence &lt;= #{upper}
+    </select>
+</mapper>

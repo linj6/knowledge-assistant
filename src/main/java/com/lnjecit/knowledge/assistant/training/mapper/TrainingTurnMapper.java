@@ -1,0 +1,40 @@
+package com.lnjecit.knowledge.assistant.training.mapper;
+
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
+import java.util.List;
+import java.util.UUID;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+@Mapper
+public interface TrainingTurnMapper {
+    TrainingTurn findTurn(@Param("owner") long owner, @Param("id") Long id);
+
+    int insertTurn(@Param("row") TrainingTurn row, @Param("sequence") long sequence);
+
+    int acceptAnswer(
+            @Param("owner") long owner,
+            @Param("taskId") long taskId,
+            @Param("turnId") long turnId,
+            @Param("executionId") long executionId,
+            @Param("answer") String answer,
+            @Param("snapshot") String snapshot,
+            @Param("sequence") long sequence);
+
+    int saveAssessment(
+            @Param("owner") long owner,
+            @Param("taskId") long taskId,
+            @Param("turnId") long turnId,
+            @Param("previous") long previous,
+            @Param("sequence") long sequence,
+            @Param("assessment") String assessment);
+
+    long countFormalAssessments(
+            @Param("owner") long owner, @Param("taskId") long taskId, @Param("pointKey") UUID pointKey);
+
+    List<TrainingTurn> findTurnCandidates(
+            @Param("owner") long owner,
+            @Param("taskId") long taskId,
+            @Param("after") long after,
+            @Param("upper") long upper);
+}
