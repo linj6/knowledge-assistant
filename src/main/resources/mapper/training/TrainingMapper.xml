@@ -1,0 +1,696 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lnjecit.knowledge.assistant.training.mapper.TrainingMapper">
+    <resultMap id="task" type="com.lnjecit.knowledge.assistant.training.entity.TrainingTask">
+        <constructor>
+            <arg column="id" javaType="Long"/>
+            <arg column="owner_user_id" javaType="Long"/>
+            <arg column="topic" javaType="String"/>
+            <arg column="training_goal" javaType="String"/>
+            <arg column="initial_knowledge_level" javaType="String"/>
+            <arg column="supplemental_requirements" javaType="String"/>
+            <arg column="initial_difficulty" javaType="String"/>
+            <arg column="source_mode" javaType="String"/>
+            <arg column="knowledge_base_id" javaType="Long"/>
+            <arg column="knowledge_base_name" javaType="String"/>
+            <arg column="status" javaType="com.lnjecit.knowledge.assistant.training.entity.TrainingTaskStatus"/>
+            <arg column="active_plan_version" javaType="Integer"/>
+            <arg column="current_module_id" javaType="Long"/>
+            <arg column="current_point_id" javaType="Long"/>
+            <arg column="current_turn_id" javaType="Long"/>
+            <arg column="state_version" javaType="Long"/>
+            <arg column="create_request_id" javaType="java.util.UUID" typeHandler="com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler"/>
+            <arg column="create_request_fingerprint" javaType="String"/>
+            <arg column="target_mastery_level" javaType="String"/>
+            <arg column="completion_reason" javaType="String"/>
+            <arg column="outcome_version" javaType="Long"/>
+            <arg column="last_interaction_sequence" javaType="Long"/>
+            <arg column="context_summary" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="budget" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="completed_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findTask" resultMap="task">
+        SELECT r.* FROM training_task r
+        WHERE r.id = #{id}
+          AND r.owner_user_id = #{owner}
+    </select>
+
+    <insert id="insertTask">
+        INSERT INTO training_task (
+            id,
+            owner_user_id,
+            topic,
+            training_goal,
+            initial_knowledge_level,
+            supplemental_requirements,
+            initial_difficulty,
+            source_mode,
+            knowledge_base_id,
+            knowledge_base_name,
+            status,
+            active_plan_version,
+            current_module_id,
+            current_point_id,
+            current_turn_id,
+            state_version,
+            create_request_id,
+            create_request_fingerprint,
+            target_mastery_level,
+            completion_reason,
+            outcome_version,
+            last_interaction_sequence,
+            context_summary,
+            budget,
+            created_at,
+            updated_at,
+            completed_at
+        ) VALUES (
+            #{row.id},
+            #{row.ownerUserId},
+            #{row.topic},
+            #{row.trainingGoal},
+            COALESCE(#{row.initialKnowledgeLevel}, 'AUTO'),
+            #{row.supplementalRequirements},
+            #{row.initialDifficulty},
+            #{row.sourceMode},
+            #{row.knowledgeBaseId},
+            #{row.knowledgeBaseName},
+            #{row.status},
+            #{row.activePlanVersion},
+            #{row.currentModuleId},
+            #{row.currentPointId},
+            #{row.currentTurnId},
+            COALESCE(#{row.stateVersion}, 0),
+            #{row.createRequestId,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler},
+            #{row.createRequestFingerprint},
+            COALESCE(#{row.targetMasteryLevel}, 'GOOD'),
+            #{row.completionReason},
+            COALESCE(#{row.outcomeVersion}, 0),
+            COALESCE(#{row.lastInteractionSequence}, 0),
+            #{row.contextSummary,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.budget,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            COALESCE(#{row.createdAt}, CURRENT_TIMESTAMP),
+            COALESCE(#{row.updatedAt}, CURRENT_TIMESTAMP),
+            #{row.completedAt}
+        )
+    </insert>
+
+    <resultMap id="plan" type="com.lnjecit.knowledge.assistant.training.entity.TrainingPlan">
+        <constructor>
+            <arg column="task_id" javaType="Long"/>
+            <arg column="version" javaType="Integer"/>
+            <arg column="schema_version" javaType="Integer"/>
+            <arg column="status" javaType="com.lnjecit.knowledge.assistant.training.entity.TrainingPlanStatus"/>
+            <arg column="draft_revision" javaType="Long"/>
+            <arg column="objective" javaType="String"/>
+            <arg column="change_reason" javaType="String"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="confirmed_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findPlan" resultMap="plan">
+        SELECT r.* FROM training_plan r
+        WHERE r.task_id = #{taskId} AND r.version = #{version}
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = r.task_id AND t.owner_user_id = #{owner})
+    </select>
+
+    <insert id="insertPlan">
+        INSERT INTO training_plan (
+            task_id,
+            version,
+            schema_version,
+            status,
+            draft_revision,
+            objective,
+            change_reason,
+            created_at,
+            confirmed_at
+        ) VALUES (
+            #{row.taskId},
+            #{row.version},
+            COALESCE(#{row.schemaVersion}, 1),
+            #{row.status},
+            COALESCE(#{row.draftRevision}, 0),
+            #{row.objective},
+            #{row.changeReason},
+            COALESCE(#{row.createdAt}, CURRENT_TIMESTAMP),
+            #{row.confirmedAt}
+        )
+    </insert>
+
+    <resultMap id="module" type="com.lnjecit.knowledge.assistant.training.entity.TrainingModule">
+        <constructor>
+            <arg column="id" javaType="Long"/>
+            <arg column="task_id" javaType="Long"/>
+            <arg column="plan_version" javaType="Integer"/>
+            <arg column="module_key" javaType="java.util.UUID" typeHandler="com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler"/>
+            <arg column="title" javaType="String"/>
+            <arg column="description" javaType="String"/>
+            <arg column="priority" javaType="String"/>
+            <arg column="target_depth" javaType="String"/>
+            <arg column="sort_order" javaType="Integer"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findModule" resultMap="module">
+        SELECT r.* FROM training_module r
+        WHERE r.id = #{id}
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = r.task_id AND t.owner_user_id = #{owner})
+    </select>
+
+    <insert id="insertModule">
+        INSERT INTO training_module (
+            id,
+            task_id,
+            plan_version,
+            module_key,
+            title,
+            description,
+            priority,
+            target_depth,
+            sort_order
+        ) VALUES (
+            #{row.id},
+            #{row.taskId},
+            #{row.planVersion},
+            #{row.moduleKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler},
+            #{row.title},
+            #{row.description},
+            #{row.priority},
+            #{row.targetDepth},
+            #{row.sortOrder}
+        )
+    </insert>
+
+    <resultMap id="knowledge_point" type="com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint">
+        <constructor>
+            <arg column="id" javaType="Long"/>
+            <arg column="task_id" javaType="Long"/>
+            <arg column="plan_version" javaType="Integer"/>
+            <arg column="module_id" javaType="Long"/>
+            <arg column="point_key" javaType="java.util.UUID" typeHandler="com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler"/>
+            <arg column="title" javaType="String"/>
+            <arg column="objective" javaType="String"/>
+            <arg column="recommended_difficulty" javaType="String"/>
+            <arg column="sort_order" javaType="Integer"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findKnowledgePoint" resultMap="knowledge_point">
+        SELECT r.* FROM training_knowledge_point r
+        WHERE r.id = #{id}
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = r.task_id AND t.owner_user_id = #{owner})
+    </select>
+
+    <insert id="insertKnowledgePoint">
+        INSERT INTO training_knowledge_point (
+            id,
+            task_id,
+            plan_version,
+            module_id,
+            point_key,
+            title,
+            objective,
+            recommended_difficulty,
+            sort_order
+        ) VALUES (
+            #{row.id},
+            #{row.taskId},
+            #{row.planVersion},
+            #{row.moduleId},
+            #{row.pointKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler},
+            #{row.title},
+            #{row.objective},
+            #{row.recommendedDifficulty},
+            #{row.sortOrder}
+        )
+    </insert>
+
+    <resultMap id="turn" type="com.lnjecit.knowledge.assistant.training.entity.TrainingTurn">
+        <constructor>
+            <arg column="id" javaType="Long"/>
+            <arg column="task_id" javaType="Long"/>
+            <arg column="sequence" javaType="Long"/>
+            <arg column="plan_version" javaType="Integer"/>
+            <arg column="module_id" javaType="Long"/>
+            <arg column="point_id" javaType="Long"/>
+            <arg column="point_key" javaType="java.util.UUID" typeHandler="com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler"/>
+            <arg column="parent_turn_id" javaType="Long"/>
+            <arg column="retry_of_turn_id" javaType="Long"/>
+            <arg column="status" javaType="com.lnjecit.knowledge.assistant.training.entity.TrainingTurnStatus"/>
+            <arg column="schema_version" javaType="Integer"/>
+            <arg column="actual_source_mode" javaType="String"/>
+            <arg column="question" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="user_answer" javaType="String"/>
+            <arg column="answer_execution_id" javaType="Long"/>
+            <arg column="answer_snapshot" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="assessment" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="feedback" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="evidence" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="question_interaction_sequence" javaType="Long"/>
+            <arg column="answer_interaction_sequence" javaType="Long"/>
+            <arg column="last_interaction_sequence" javaType="Long"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="answered_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="completed_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findTurn" resultMap="turn">
+        SELECT r.* FROM training_turn r
+        WHERE r.id = #{id}
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = r.task_id AND t.owner_user_id = #{owner})
+    </select>
+
+    <insert id="insertTurn">
+        INSERT INTO training_turn (
+            id,
+            task_id,
+            sequence,
+            plan_version,
+            module_id,
+            point_id,
+            point_key,
+            parent_turn_id,
+            retry_of_turn_id,
+            status,
+            schema_version,
+            actual_source_mode,
+            question,
+            user_answer,
+            answer_execution_id,
+            answer_snapshot,
+            assessment,
+            feedback,
+            evidence,
+            question_interaction_sequence,
+            answer_interaction_sequence,
+            last_interaction_sequence,
+            created_at,
+            answered_at,
+            completed_at
+        ) VALUES (
+            #{row.id},
+            #{row.taskId},
+            #{row.sequence},
+            #{row.planVersion},
+            #{row.moduleId},
+            #{row.pointId},
+            #{row.pointKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler},
+            #{row.parentTurnId},
+            #{row.retryOfTurnId},
+            #{row.status},
+            COALESCE(#{row.schemaVersion}, 1),
+            #{row.actualSourceMode},
+            #{row.question,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.userAnswer},
+            #{row.answerExecutionId},
+            #{row.answerSnapshot,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.assessment,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.feedback,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.evidence,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{sequence},
+            #{row.answerInteractionSequence},
+            #{sequence},
+            COALESCE(#{row.createdAt}, CURRENT_TIMESTAMP),
+            #{row.answeredAt},
+            #{row.completedAt}
+        )
+    </insert>
+
+    <resultMap id="execution" type="com.lnjecit.knowledge.assistant.training.entity.TrainingExecution">
+        <constructor>
+            <arg column="id" javaType="Long"/>
+            <arg column="task_id" javaType="Long"/>
+            <arg column="owner_user_id" javaType="Long"/>
+            <arg column="turn_id" javaType="Long"/>
+            <arg column="request_id" javaType="java.util.UUID" typeHandler="com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler"/>
+            <arg column="request_fingerprint" javaType="String"/>
+            <arg column="action" javaType="String"/>
+            <arg column="status" javaType="com.lnjecit.knowledge.assistant.training.entity.TrainingExecutionStatus"/>
+            <arg column="expected_state_version" javaType="Long"/>
+            <arg column="current_step" javaType="String"/>
+            <arg column="run_version" javaType="Long"/>
+            <arg column="retry_of_execution_id" javaType="Long"/>
+            <arg column="actual_source_mode" javaType="String"/>
+            <arg column="input" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="result" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="model_usage" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="budget" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="attempt_count" javaType="Integer"/>
+            <arg column="recovery_count" javaType="Integer"/>
+            <arg column="deadline_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="run_deadline_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="cancel_requested_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="error_code" javaType="String"/>
+            <arg column="error_message" javaType="String"/>
+            <arg column="input_interaction_sequence" javaType="Long"/>
+            <arg column="first_interaction_sequence" javaType="Long"/>
+            <arg column="last_interaction_sequence" javaType="Long"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="started_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="finished_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findExecution" resultMap="execution">
+        SELECT r.* FROM training_execution r
+        WHERE r.id = #{id}
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = r.task_id AND t.owner_user_id = #{owner})
+    </select>
+
+    <insert id="insertExecution">
+        INSERT INTO training_execution (
+            id,
+            task_id,
+            owner_user_id,
+            turn_id,
+            request_id,
+            request_fingerprint,
+            action,
+            status,
+            expected_state_version,
+            current_step,
+            run_version,
+            retry_of_execution_id,
+            actual_source_mode,
+            input,
+            result,
+            model_usage,
+            budget,
+            attempt_count,
+            recovery_count,
+            deadline_at,
+            run_deadline_at,
+            cancel_requested_at,
+            error_code,
+            error_message,
+            input_interaction_sequence,
+            first_interaction_sequence,
+            last_interaction_sequence,
+            created_at,
+            updated_at,
+            started_at,
+            finished_at
+        ) VALUES (
+            #{row.id},
+            #{row.taskId},
+            #{row.ownerUserId},
+            #{row.turnId},
+            #{row.requestId,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler},
+            #{row.requestFingerprint},
+            #{row.action},
+            #{row.status},
+            #{row.expectedStateVersion},
+            #{row.currentStep},
+            COALESCE(#{row.runVersion}, 0),
+            #{row.retryOfExecutionId},
+            #{row.actualSourceMode},
+            #{row.input,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.result,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.modelUsage,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.budget,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            COALESCE(#{row.attemptCount}, 0),
+            COALESCE(#{row.recoveryCount}, 0),
+            #{row.deadlineAt},
+            #{row.runDeadlineAt},
+            #{row.cancelRequestedAt},
+            #{row.errorCode},
+            #{row.errorMessage},
+            #{row.inputInteractionSequence},
+            #{row.firstInteractionSequence},
+            #{row.lastInteractionSequence},
+            COALESCE(#{row.createdAt}, CURRENT_TIMESTAMP),
+            COALESCE(#{row.updatedAt}, CURRENT_TIMESTAMP),
+            #{row.startedAt},
+            #{row.finishedAt}
+        )
+    </insert>
+
+    <resultMap id="mastery" type="com.lnjecit.knowledge.assistant.training.entity.TrainingMastery">
+        <constructor>
+            <arg column="task_id" javaType="Long"/>
+            <arg column="point_key" javaType="java.util.UUID" typeHandler="com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler"/>
+            <arg column="training_status" javaType="String"/>
+            <arg column="mastery_level" javaType="String"/>
+            <arg column="assessment_count" javaType="Long"/>
+            <arg column="additional_assessment_allowance" javaType="Long"/>
+            <arg column="latest_assessment_turn_id" javaType="Long"/>
+            <arg column="latest_assessment_revision_id" javaType="java.util.UUID" typeHandler="com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler"/>
+            <arg column="effective_basis" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="strengths" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="weaknesses" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="assessment_summary" javaType="String"/>
+            <arg column="first_trained_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="last_assessed_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findMastery" resultMap="mastery">
+        SELECT r.* FROM training_mastery r
+        WHERE r.task_id = #{taskId} AND r.point_key = #{pointKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler}
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = r.task_id AND t.owner_user_id = #{owner})
+    </select>
+
+    <insert id="insertMastery">
+        INSERT INTO training_mastery (
+            task_id,
+            point_key,
+            training_status,
+            mastery_level,
+            assessment_count,
+            additional_assessment_allowance,
+            latest_assessment_turn_id,
+            latest_assessment_revision_id,
+            effective_basis,
+            strengths,
+            weaknesses,
+            assessment_summary,
+            first_trained_at,
+            last_assessed_at,
+            updated_at
+        )
+        SELECT
+            #{row.taskId},
+            #{row.pointKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler},
+            COALESCE(#{row.trainingStatus}, 'NOT_STARTED'),
+            COALESCE(#{row.masteryLevel}, 'UNASSESSED'),
+            COALESCE(#{row.assessmentCount}, 0),
+            COALESCE(#{row.additionalAssessmentAllowance}, 0),
+            #{row.latestAssessmentTurnId},
+            #{row.latestAssessmentRevisionId,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler},
+            #{row.effectiveBasis,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.strengths,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.weaknesses,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.assessmentSummary},
+            #{row.firstTrainedAt},
+            #{row.lastAssessedAt},
+            COALESCE(#{row.updatedAt}, CURRENT_TIMESTAMP)
+        WHERE EXISTS (SELECT 1 FROM training_knowledge_point
+                      WHERE task_id = #{row.taskId} AND point_key = #{row.pointKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler})
+    </insert>
+
+    <resultMap id="report" type="com.lnjecit.knowledge.assistant.training.entity.TrainingReport">
+        <constructor>
+            <arg column="task_id" javaType="Long"/>
+            <arg column="schema_version" javaType="Integer"/>
+            <arg column="plan_version" javaType="Integer"/>
+            <arg column="source_outcome_version" javaType="Long"/>
+            <arg column="completion_reason" javaType="String"/>
+            <arg column="report_quality" javaType="String"/>
+            <arg column="statistics" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="content" javaType="String" typeHandler="com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler"/>
+            <arg column="degradation_reason" javaType="String"/>
+            <arg column="generated_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findReport" resultMap="report">
+        SELECT r.* FROM training_report r
+        WHERE r.task_id = #{taskId}
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = r.task_id AND t.owner_user_id = #{owner})
+    </select>
+
+    <insert id="insertReport">
+        INSERT INTO training_report (
+            task_id,
+            schema_version,
+            plan_version,
+            source_outcome_version,
+            completion_reason,
+            report_quality,
+            statistics,
+            content,
+            degradation_reason,
+            generated_at
+        ) VALUES (
+            #{row.taskId},
+            COALESCE(#{row.schemaVersion}, 1),
+            #{row.planVersion},
+            #{row.sourceOutcomeVersion},
+            #{row.completionReason},
+            #{row.reportQuality},
+            #{row.statistics,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.content,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.infrastructure.persistence.JsonbTypeHandler},
+            #{row.degradationReason},
+            #{row.generatedAt}
+        )
+    </insert>
+
+    <sql id="ownedTask">
+        EXISTS (SELECT 1 FROM training_task t WHERE t.id = #{taskId} AND t.owner_user_id = #{owner})
+    </sql>
+
+    <select id="allocateInteraction" resultType="Long" affectData="true" flushCache="true">
+        UPDATE training_task SET last_interaction_sequence = last_interaction_sequence + 1
+        WHERE id = #{taskId} AND owner_user_id = #{owner}
+        RETURNING last_interaction_sequence
+    </select>
+
+    <select id="lockOwnedKnowledgeBase" resultType="Long">
+        SELECT id FROM knowledge_base
+        WHERE id = #{knowledgeBaseId} AND owner_user_id = #{owner} AND deleted_at IS NULL
+        FOR UPDATE
+    </select>
+
+    <update id="editDraft">
+        UPDATE training_plan SET objective = #{objective}, draft_revision = draft_revision + 1
+        WHERE task_id = #{taskId} AND version = #{version} AND status = 'DRAFT'
+          AND draft_revision = #{revision} AND <include refid="ownedTask"/>
+    </update>
+
+    <update id="acceptAnswer">
+        UPDATE training_turn
+        SET status = 'ANSWERED', user_answer = #{answer}, answer_execution_id = #{executionId},
+            answer_snapshot = CAST(#{snapshot} AS jsonb), answer_interaction_sequence = #{sequence},
+            last_interaction_sequence = #{sequence}, answered_at = clock_timestamp()
+        WHERE task_id = #{taskId} AND id = #{turnId} AND status = 'WAITING_ANSWER'
+          AND answer_execution_id IS NULL AND last_interaction_sequence &lt; #{sequence}
+          AND <include refid="ownedTask"/>
+    </update>
+
+    <update id="saveAssessment">
+        WITH payload AS (
+            SELECT CAST(#{assessment} AS jsonb) AS document
+        ), incoming AS (
+            SELECT document,
+                CASE WHEN jsonb_typeof(document->'revisions') = 'array'
+                    THEN document->'revisions' ELSE '[]'::jsonb END AS revisions
+            FROM payload
+        )
+        UPDATE training_turn
+        SET status = 'ASSESSED', assessment = jsonb_set(incoming.document,
+                ARRAY['revisions', (jsonb_array_length(incoming.revisions) - 1)::text, 'interactionSequence'],
+                to_jsonb(CAST(#{sequence} AS bigint))),
+            last_interaction_sequence = #{sequence}, completed_at = COALESCE(completed_at, clock_timestamp())
+        FROM incoming
+        WHERE task_id = #{taskId} AND id = #{turnId} AND status IN ('ANSWERED', 'ASSESSED')
+          AND last_interaction_sequence = #{previous} AND last_interaction_sequence &lt; #{sequence}
+          AND answer_execution_id IS NOT NULL
+          AND jsonb_array_length(incoming.revisions) = COALESCE(jsonb_array_length(assessment->'revisions'), 0) + 1
+          AND jsonb_typeof(incoming.revisions->-1->'revisionId') = 'string'
+          AND btrim(incoming.revisions->-1->>'revisionId') &lt;&gt; ''
+          AND jsonb_typeof(incoming.revisions->-1->'valid') = 'boolean'
+          AND (
+              NOT jsonb_exists(incoming.revisions->-1, 'replacesRevisionId')
+              OR (
+                  jsonb_typeof(incoming.revisions->-1->'replacesRevisionId') = 'string'
+                  AND incoming.revisions->-1->>'replacesRevisionId' = assessment->>'effectiveRevisionId'
+                  AND jsonb_typeof(incoming.revisions->-1->'correctionReason') = 'string'
+                  AND btrim(incoming.revisions->-1->>'correctionReason') &lt;&gt; ''
+                  AND EXISTS (
+                      SELECT 1 FROM jsonb_array_elements(incoming.revisions) AS next(revision)
+                      WHERE next.revision->>'revisionId' = assessment->>'effectiveRevisionId'
+                        AND next.revision->'valid' = 'false'::jsonb
+                  )
+              )
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM jsonb_array_elements(assessment->'revisions') WITH ORDINALITY AS old(revision, position)
+              CROSS JOIN LATERAL (
+                  SELECT incoming.revisions->(CAST(old.position AS integer) - 1) AS revision
+              ) AS next
+              WHERE old.revision->>'revisionId' = incoming.revisions->-1->>'revisionId'
+                 OR (old.revision - 'valid') IS DISTINCT FROM (next.revision - 'valid')
+                 OR (
+                     old.revision->'valid' IS DISTINCT FROM next.revision->'valid'
+                     AND (
+                         old.revision->'valid' = 'true'::jsonb AND next.revision->'valid' = 'false'::jsonb
+                         AND old.revision->>'revisionId' = incoming.revisions->-1->>'replacesRevisionId'
+                     ) IS NOT TRUE
+                 )
+          )
+          AND (
+              SELECT CASE WHEN count(*) = 0 THEN incoming.document->>'effectiveRevisionId' IS NULL
+                  WHEN count(*) = 1 THEN
+                      max(revision->>'revisionId') = incoming.document->>'effectiveRevisionId'
+                  ELSE false END
+              FROM jsonb_array_elements(incoming.revisions) AS next(revision)
+              WHERE revision->'valid' = 'true'::jsonb
+          ) IS TRUE
+          AND <include refid="ownedTask"/>
+    </update>
+
+    <update id="saveCheckpoint">
+        UPDATE training_execution
+        SET current_step = #{step}, expected_state_version = #{expectedStateVersion},
+            result = CASE WHEN result IS NULL THEN CAST(#{result} AS jsonb) - 'events'
+                          ELSE result || COALESCE(CAST(#{result} AS jsonb) - 'events', '{}'::jsonb) END,
+            updated_at = clock_timestamp()
+        WHERE task_id = #{taskId} AND id = #{executionId} AND owner_user_id = #{owner}
+          AND run_version = #{runVersion}
+    </update>
+
+    <update id="saveExecutionEvents">
+        UPDATE training_execution
+        SET result = COALESCE(result, '{}'::jsonb)
+                || CASE WHEN jsonb_typeof(CAST(#{result} AS jsonb)) = 'object'
+                        THEN CAST(#{result} AS jsonb) - 'events' ELSE '{}'::jsonb END
+                || jsonb_build_object('events', COALESCE(result->'events', '[]'::jsonb)
+                    || jsonb_build_array((CAST(#{result} AS jsonb)->'events'->0)
+                        || jsonb_build_object('interactionSequence', CAST(#{sequence} AS bigint)))),
+            first_interaction_sequence = COALESCE(first_interaction_sequence, #{sequence}),
+            last_interaction_sequence = #{sequence},
+            input_interaction_sequence = CASE WHEN #{inputEvent} THEN #{sequence} ELSE input_interaction_sequence END
+        WHERE task_id = #{taskId} AND id = #{executionId} AND owner_user_id = #{owner}
+          AND run_version = #{runVersion}
+          AND CASE WHEN jsonb_typeof(CAST(#{result} AS jsonb)->'events') = 'array'
+              THEN jsonb_array_length(CAST(#{result} AS jsonb)->'events') = 1
+                   AND jsonb_typeof(CAST(#{result} AS jsonb)->'events'->0) = 'object'
+              ELSE false END
+          AND (NOT #{inputEvent} OR input_interaction_sequence IS NULL)
+    </update>
+
+    <select id="countFormalAssessments" resultType="long">
+        SELECT count(*) FROM training_turn
+        WHERE task_id = #{taskId} AND point_key = #{pointKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler}
+          AND answer_execution_id IS NOT NULL AND <include refid="ownedTask"/>
+    </select>
+
+    <select id="findRequest" resultMap="execution">
+        SELECT * FROM training_execution WHERE task_id = #{taskId} AND owner_user_id = #{owner}
+          AND request_id = #{requestId,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler}
+    </select>
+
+    <select id="findTurnCandidates" resultMap="turn">
+        SELECT * FROM training_turn WHERE task_id = #{taskId}
+          AND last_interaction_sequence &gt; #{after} AND question_interaction_sequence &lt;= #{upper}
+          AND <include refid="ownedTask"/>
+    </select>
+
+    <select id="findExecutionCandidates" resultMap="execution">
+        SELECT * FROM training_execution WHERE task_id = #{taskId} AND owner_user_id = #{owner}
+          AND last_interaction_sequence &gt; #{after} AND first_interaction_sequence &lt;= #{upper}
+    </select>
+
+    <delete id="deleteTask">
+        DELETE FROM training_task WHERE id = #{taskId} AND owner_user_id = #{owner}
+    </delete>
+</mapper>
