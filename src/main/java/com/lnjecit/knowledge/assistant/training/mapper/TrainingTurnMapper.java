@@ -1,6 +1,7 @@
 package com.lnjecit.knowledge.assistant.training.mapper;
 
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTurnStatus;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -8,6 +9,15 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface TrainingTurnMapper {
+
+    int finishUnanswered(
+            @Param("owner") long owner,
+            @Param("taskId") long taskId,
+            @Param("turnId") long turnId,
+            @Param("next") TrainingTurnStatus next);
+
+    TrainingTurn lockOwned(@Param("owner") long owner, @Param("taskId") long taskId, @Param("id") long id);
+
     TrainingTurn findTurn(@Param("owner") long owner, @Param("id") Long id);
 
     int insertTurn(@Param("row") TrainingTurn row, @Param("sequence") long sequence);

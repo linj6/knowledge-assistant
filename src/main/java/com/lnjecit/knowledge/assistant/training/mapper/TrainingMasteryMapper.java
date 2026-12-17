@@ -7,8 +7,16 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface TrainingMasteryMapper {
+    int addAllowance(
+            @Param("owner") long owner,
+            @Param("taskId") long taskId,
+            @Param("pointKey") UUID pointKey,
+            @Param("delta") long delta);
+
     TrainingMastery findMastery(
             @Param("owner") long owner, @Param("taskId") Long taskId, @Param("pointKey") UUID pointKey);
+
+    int updateAssessment(@Param("row") TrainingMastery row, @Param("previousCount") long previousCount);
 
     int insertMastery(@Param("row") TrainingMastery row);
 }

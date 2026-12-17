@@ -24,6 +24,12 @@ public class TrainingPlanRepository {
         this.knowledgePointMapper = knowledgePointMapper;
     }
 
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void confirm(long owner, long taskId, int version, long revision) {
+        TrainingWrites.requireWrite(planMapper.confirm(owner, taskId, version, revision));
+    }
+
     public Optional<TrainingPlan> findPlan(long owner, Long taskId, Integer version) {
         return Optional.ofNullable(planMapper.findPlan(owner, taskId, version));
     }

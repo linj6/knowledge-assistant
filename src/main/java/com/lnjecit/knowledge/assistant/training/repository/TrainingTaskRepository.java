@@ -3,19 +3,61 @@ package com.lnjecit.knowledge.assistant.training.repository;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.lnjecit.knowledge.assistant.knowledge.repository.KnowledgeBaseRepository;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTaskStatus;
 import com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper;
+import com.lnjecit.knowledge.assistant.training.service.TrainingStateRules;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class TrainingTaskRepository {
+
+    public void writeBudget(TrainingTask row, String budget) {
+        TrainingWrites.requireWrite(taskMapper.writeBudget(row, budget));
+    }
+
     private final TrainingTaskMapper taskMapper;
     private final KnowledgeBaseRepository knowledgeBaseRepository;
 
     public TrainingTaskRepository(TrainingTaskMapper taskMapper, KnowledgeBaseRepository knowledgeBaseRepository) {
         this.taskMapper = taskMapper;
         this.knowledgeBaseRepository = knowledgeBaseRepository;
+    }
+
+    public TrainingTask findCreateRequest(long owner, java.util.UUID key) {
+        return taskMapper.findCreateRequest(owner, key);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void advanceStateVersion(TrainingTask locked) {
+        TrainingWrites.requireWrite(taskMapper.advanceStateVersion(locked));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void activateFirstPlan(TrainingTask locked, int version, long module, long point) {
+        TrainingWrites.requireWrite(taskMapper.activateFirstPlan(locked, version, module, point));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void advanceOutcome(TrainingTask locked) {
+        TrainingWrites.requireWrite(taskMapper.advanceOutcome(locked));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void moveToQuestion(TrainingTask locked, long turnId) {
+        TrainingWrites.requireWrite(taskMapper.moveToQuestion(locked, turnId));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void beginReport(TrainingTask locked, String reason) {
+        TrainingWrites.requireWrite(taskMapper.beginReport(locked, reason));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void completeReport(TrainingTask locked, long executionId) {
+        TrainingWrites.requireWrite(taskMapper.completeReport(locked, executionId));
     }
 
     public long nextId() {
@@ -38,5 +80,18 @@ public class TrainingTaskRepository {
             throw new IllegalStateException("知识库不可用于创建训练任务");
         }
         TrainingWrites.requireWrite(taskMapper.insertTask(task));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<TrainingTask> lockOwned(long owner, long id) {
+        return Optional.ofNullable(taskMapper.lockOwned(owner, id));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void transition(TrainingTask locked, TrainingTaskStatus next) {
+        if (!TrainingStateRules.canTransitionTask(locked.status(), next)) {
+            throw new IllegalStateException("Illegal training task transition");
+        }
+        TrainingWrites.requireWrite(taskMapper.compareAndSetStatus(locked, next));
     }
 }

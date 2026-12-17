@@ -6,6 +6,12 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface TrainingPlanMapper {
+    int confirm(
+            @Param("owner") long owner,
+            @Param("taskId") long taskId,
+            @Param("version") int version,
+            @Param("revision") long revision);
+
     TrainingPlan findPlan(@Param("owner") long owner, @Param("taskId") Long taskId, @Param("version") Integer version);
 
     int insertPlan(@Param("row") TrainingPlan row);

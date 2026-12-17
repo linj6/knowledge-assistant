@@ -14,6 +14,19 @@ public class TrainingMasteryRepository {
         this.masteryMapper = masteryMapper;
     }
 
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void saveAssessment(TrainingMastery row, TrainingMastery previous) {
+        TrainingWrites.requireWrite(
+                previous == null
+                        ? masteryMapper.insertMastery(row)
+                        : masteryMapper.updateAssessment(row, previous.assessmentCount()));
+    }
+
+    public void addAllowance(long owner, long taskId, UUID key, long delta) {
+        TrainingWrites.requireWrite(masteryMapper.addAllowance(owner, taskId, key, delta));
+    }
+
     public Optional<TrainingMastery> findMastery(long owner, Long taskId, UUID pointKey) {
         return Optional.ofNullable(masteryMapper.findMastery(owner, taskId, pointKey));
     }

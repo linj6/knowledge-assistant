@@ -1,22 +1,109 @@
 package com.lnjecit.knowledge.assistant.training.repository;
 
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingExecutionStatus;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
 import com.lnjecit.knowledge.assistant.training.mapper.TrainingExecutionMapper;
 import com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper;
+import com.lnjecit.knowledge.assistant.training.service.TrainingStateRules;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class TrainingExecutionRepository {
+
+    public void writeBudget(TrainingExecution row, String budget) {
+        TrainingWrites.requireWrite(executionMapper.writeBudget(row, budget));
+    }
+
     private final TrainingExecutionMapper executionMapper;
     private final TrainingTaskMapper taskMapper;
 
     public TrainingExecutionRepository(TrainingExecutionMapper executionMapper, TrainingTaskMapper taskMapper) {
         this.executionMapper = executionMapper;
         this.taskMapper = taskMapper;
+    }
+
+    public OffsetDateTime databaseTime() {
+        return executionMapper.databaseTime();
+    }
+
+    public Optional<TrainingExecution> findLatest(long owner, long taskId) {
+        return Optional.ofNullable(executionMapper.findLatest(owner, taskId));
+    }
+
+    public boolean continuesAnswer(TrainingExecution row, Long answerId) {
+        return answerId != null && (row.id().equals(answerId) || executionMapper.continuesAnswer(row, answerId));
+    }
+
+    public boolean hasRetry(TrainingExecution row) {
+        return executionMapper.hasRetry(row);
+    }
+
+    public List<Long> maintenanceIds() {
+        return executionMapper.maintenanceIds(32);
+    }
+
+    public List<TrainingExecution> scanCandidates(boolean recovery, TrainingExecutionMapper.ScanPosition after) {
+        return executionMapper.scanCandidates(recovery, after, 32);
+    }
+
+    public TrainingExecution findMaintenanceCandidate(long id) {
+        return executionMapper.findMaintenanceCandidate(id);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void fail(TrainingExecution row, String reason) {
+        TrainingWrites.requireWrite(executionMapper.fail(row, reason));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void commitStep(TrainingExecution row, long version, String step, String patch, boolean finished) {
+        TrainingWrites.requireWrite(executionMapper.commitStep(row, version, step, patch, finished));
+    }
+
+    public List<Long> pendingIds(boolean expiredOnly, int limit) {
+        return executionMapper.pendingIds(expiredOnly, limit);
+    }
+
+    public TrainingExecution findPending(long id) {
+        return executionMapper.findPending(id);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void insertSynchronousResult(TrainingExecution row) {
+        if (row.status() != TrainingExecutionStatus.SUCCESS || !"ADD_ALLOWANCE".equals(row.action())) {
+            throw new IllegalArgumentException("Invalid synchronous training result");
+        }
+        TrainingWrites.requireWrite(executionMapper.insertExecution(row));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void insertPending(TrainingExecution row) {
+        if (row.status() != TrainingExecutionStatus.PENDING) {
+            throw new IllegalArgumentException("Expected PENDING training execution");
+        }
+        TrainingWrites.requireWrite(executionMapper.insertExecution(row));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean expirePending(TrainingExecution locked) {
+        return executionMapper.expirePending(locked) == 1;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean tryClaimPending(TrainingExecution locked) {
+        return locked.status() == TrainingExecutionStatus.PENDING && executionMapper.claim(locked) == 1;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void writeLocalDependency(TrainingExecution row, boolean required, long revision) {
+        TrainingWrites.requireWrite(executionMapper.writeLocalDependency(row, required, revision));
     }
 
     public Optional<TrainingExecution> findExecution(long owner, Long id) {
@@ -49,5 +136,44 @@ public class TrainingExecutionRepository {
 
     public List<TrainingExecution> findExecutionCandidates(long owner, long taskId, long after, long upper) {
         return executionMapper.findExecutionCandidates(owner, taskId, after, upper);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<TrainingExecution> lockOwned(long owner, long taskId, long id) {
+        return Optional.ofNullable(executionMapper.lockOwned(owner, taskId, id));
+    }
+
+    public Optional<TrainingExecution> findActive(long owner, long taskId) {
+        return Optional.ofNullable(executionMapper.findActive(owner, taskId));
+    }
+
+    // 按统一顺序持有任务及执行行锁后，读取数据库当前时间校验写回资格。
+    @Transactional(propagation = Propagation.MANDATORY)
+    public TrainingExecution requireWorkerWrite(
+            long owner, long taskId, long executionId, long runVersion, long stateVersion, String step) {
+        TrainingTask task = taskMapper.lockOwned(owner, taskId);
+        TrainingExecution execution = executionMapper.lockOwned(owner, taskId, executionId);
+        if (task == null
+                || execution == null
+                || !TrainingStateRules.canWriteWorkerResult(
+                        task, execution, runVersion, stateVersion, step, executionMapper.databaseTime())) {
+            throw new IllegalStateException("Training execution cannot write");
+        }
+        return execution;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void transition(TrainingExecution locked, TrainingExecutionStatus next) {
+        if (next == TrainingExecutionStatus.RUNNING
+                || !TrainingStateRules.canTransitionExecution(locked.status(), next)) {
+            throw new IllegalStateException("Illegal training execution transition");
+        }
+        TrainingWrites.requireWrite(executionMapper.compareAndSetStatus(locked, next));
+    }
+
+    // 调用方先锁任务及执行，并验证对应动作和来源资格。
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void claim(TrainingExecution locked) {
+        TrainingWrites.requireWrite(executionMapper.claim(locked));
     }
 }

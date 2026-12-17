@@ -157,7 +157,7 @@ erDiagram
 | created_at, started_at, finished_at 等 | 队列、运行、完成时间 |
 | 展示事件序号/时间 | L2.10：非答题用户输入和可展示结果的稳定顺序 |
 
-约束与索引：唯一 (task_id, request_id)；同任务活跃状态 PENDING/RUNNING/CANCEL_REQUESTED 部分唯一索引；单用户一个活跃执行为确认的候选默认限制，可用 owner 及部分唯一约束保障（具体 SQL 待核对）；(task_id, created_at) 及扫描所需索引。L2.4 原始扫描索引列顺序、部分谓词、owner FK 原文缺失。相同请求不同内容冲突；主动重试新 ID 关联旧执行。不能通过重新创建执行绕过已消耗预算。
+约束与索引：唯一 (task_id, request_id)；同任务、同用户活跃状态 PENDING/RUNNING/CANCEL_REQUESTED 各由部分唯一索引保障，实际定义见 V21、V22 和 4.1；(task_id, created_at) 及扫描所需索引。L2.4 原始扫描索引列顺序、部分谓词、owner FK 原文缺失。相同请求不同内容冲突；主动重试新 ID 关联旧执行。不能通过重新创建执行绕过已消耗预算。
 
 ### 2.8 `training_mastery` — 知识点处理及掌握成果
 
@@ -220,7 +220,7 @@ erDiagram
 | COMPLETED | 正常/提前结束且报告已提交 |
 | CANCELLED | 首次计划确认前取消的终态 |
 
-可恢复主路径：PLANNING→PLAN_REVIEW→TRAINING；TRAINING↔PAUSED；合法结束→FINISHING→COMPLETED；合法取消→CANCELLED。训练期间调整计划保持 TRAINING，旧生效版本保持有效，直到用户确认；不以计划调整把任务退回初始 PLANNING。无 Task FAILED，错误由 Execution 体现。首次确认前取消进入 CANCELLED。训练开始后，PAUSED 可恢复或提前结束，禁止取消 Task。初始拒绝保持无生效计划，可重生成或取消。细粒度守卫在 TR-02 前核定。
+可恢复主路径：PLANNING→PLAN_REVIEW→TRAINING；TRAINING↔PAUSED；合法结束→FINISHING→COMPLETED；合法取消→CANCELLED。训练期间调整计划保持 TRAINING，旧生效版本保持有效，直到用户确认；不以计划调整把任务退回初始 PLANNING。无 Task FAILED，错误由 Execution 体现。首次确认前取消进入 CANCELLED。训练开始后，PAUSED 可恢复或提前结束，禁止取消 Task。初始拒绝保持无生效计划，可重生成或取消。任务 2.1 的已确认守卫见第 4 节。
 
 ### 3.2 Turn 状态
 
@@ -245,7 +245,7 @@ erDiagram
 | FAILED | 本次操作失败，保留已提交结果 |
 | CANCELLED | 本次执行取消 |
 
-主路径 PENDING→RUNNING→SUCCESS/FAILED；PENDING 可直接 CANCELLED；RUNNING→CANCEL_REQUESTED→CANCELLED。遗留执行通过有界恢复重领同一逻辑执行（具体重置状态原文缺失）。内部重试同 Execution；用户主动重试新 Execution、retry_of_execution_id 关联旧执行。活跃状态包括前三种。
+主路径 PENDING→RUNNING→SUCCESS/FAILED。PENDING 可直接 CANCELLED，排队过期、累计期限届满或领取时确认来源失效可受控写入 FAILED。RUNNING 的取消经 CANCEL_REQUESTED→CANCELLED，CANCEL_REQUESTED 不参与自动恢复。遗留 RUNNING 可有界换代重领同一逻辑执行（资格见 4.4）。内部调用重试留在原 Execution，用户主动重试通过 retry_of_execution_id 关联新 Execution。活跃状态为 PENDING、RUNNING、CANCEL_REQUESTED。
 
 ### 3.4 跨状态组合及裁决
 
@@ -284,13 +284,16 @@ Assessing 一次 Chat 合并语义评估、掌握建议、后续动作；必要�
 
 - 采用 PostgreSQL 持久化 PENDING 队列、提交后即时投递 + 定时扫描；本地独立有界线程池，与现有 Study/Conversation 隔离。队列拒绝 AbortPolicy，保持 PENDING，直到再次扫描或排队超时，不在请求线程执行模型任务。
 - 事务内创建任务/执行/接受原始答案及必要业务状态；提交后投递，不能在未提交状态发起 Worker。扫描补偿漏投递。领取通过数据库行锁/CAS/唯一约束取得资格，更新 run_version；不依赖 Redis 锁作为正确性基础。
-- 同任务单活跃执行，单用户活跃上限候选默认 1。状态版本检查与并发限制同时在服务端和数据库实现。采用上文统一锁序。短事务，不持锁跨 Chat/Embedding/Retrieval 调用。
+- 同任务、同用户各最多一个活跃执行。V21 的 `training_execution_active_task_uq` 和 V22 的 `training_execution_active_owner_uq` 都覆盖 PENDING、RUNNING、CANCEL_REQUESTED。服务端同时检查状态版本及动作资格。采用 KnowledgeBase → Task → Execution → Plan/Turn → Mastery/Report 锁序，锁仅覆盖短事务。
+- 正式容器装配 Worker、Dispatch、PENDING 扫描、遗留维护和取消订阅。后续训练实现须提供明确声明 action/current_step 支持范围的服务端 Node。没有 Node 时不领取待执行或可恢复任务，已过期 PENDING、不可恢复 RUNNING 和超时取消仍由维护扫描收敛。领取和换代事务均重验步骤支持。已提交 Checkpoint 揭示未实现的后继时，保留提交事实，停止本次执行。真实节点经 Worker 执行上下文调用预算网关或受保护依赖更新，使用更新后的快照写回。确定性 Stub 仅在测试上下文显式注册。
 
 ### 4.2 请求幂等
 
 - 创建使用 owner + create_request_id；操作使用 task + request_id。相同 ID 相同规范化内容返回已有结果，优先于过期版本判断；相同 ID 不同内容拒绝。不能因 HTTP 超时认为操作未提交。
+- 身份协议 v1 将动作种类和原始请求封装为版本化 JSON，递归按对象键排序。保留数组顺序、字符串和原始业务前置条件，以 UTF-8 序列化内容计算 SHA-256 指纹。原始 expectedStateVersion 保存在请求 JSON，执行行的 expected_state_version 随合法 Checkpoint 更新。唯一冲突只按对应数据库约束分类，已提交结果在失败事务回滚后重查。
 - 显式提交答案持久化后进入 ANSWERED；自由文本先保存 execution.input，识别为 ANSWER 才成为 Turn 答案。非答题输入不计掌握成果。
 - 用户重试采用新 ID 并关联旧 Execution，继承已提交步骤和应继承的预算；内部瞬时异常重试同一 Execution。未知提交结果先查询数据库，不盲目再次写入。
+- 同步额度追加在 Task 锁内保存终态 SUCCESS 回执和资源或知识点额度增量。同键同请求复用该回执，前置条件或增量不同则冲突。追加回执不投递 Worker，不占活跃名额，也不能成为续步重试源。
 
 ### 4.3 Checkpoint / Resume
 
@@ -315,38 +318,65 @@ L2.10 收敛：当前步骤在 execution.current_step；后续动作在 executio
 ### 4.4 遗留执行、取消和重试
 
 - 遗留 RUNNING 采用固定 deadline + run_version fencing，而非新增 lease/heartbeat 机制。应用启动不能直接假设所有 RUNNING Worker 死亡，只有满足过期资格才恢复。最多自动恢复一次，同一逻辑 Execution 从未完成步骤重领，旧代次不得写回。
+- 受理通过数据库时钟固定 `deadline_at`。领取时校验排队窗口及累计期限，仅当 Runnable 运行且领取提交时才分配新 `run_version` 和 `run_deadline_at = min(deadline_at, 数据库当前时间 + 300 秒)`。换代仅在 RUNNING 的单代次期限届满、累计期限还有余量且恢复次数可用时进行。扫描发现候选及线程池拒绝均不消耗恢复次数。期限判断采用严格边界，抵达截止时刻即丧失资格。
+- 主动重试在锁内确认原执行已失败或取消、续步仍适用、累计期限未过且该前驱尚无后继。同任务仅允许一个合法后继，已提交事实留在原业务表，续步保留原期限和链预算。已受理原答不可被后继覆盖。仅未答 Turn 可按动作资格跳过或关闭，已受理答案和已提交评估在暂停、失败及换代后继续保留。
 - 暂停：持久化 PAUSED 和活跃执行取消请求，提交后通知；恢复等待取消终态，保留已提交评估、题目、讲解和位置，按 Checkpoint 决定是否创建新执行。执行取消、任务取消、结束训练语义不同。
-- PENDING 可直接取消；RUNNING 先 CANCEL_REQUESTED，再收敛。Redis `knowledge-assistant:training:cancel` 候选主题，通知携带 executionId + runVersion；数据库状态是事实，广播丢失也不得提交被取消结果。复用 ModelCallCancellation/OkHttp Chat 取消能力，不保证供应商停止或零费用；Embedding/Rerank 取消能力需按实际适配器核查。
-- 瞬时 429/5xx/网络错误有限重试；超时保守处理，400/401/403 不盲目重试；结构非法最多一次修复；非法动作使用合法回退。每次尝试先检查剩余时间、次数、Token。供应商 SDK maxRetries(0) 的既有配置避免隐式叠加重试（实施前核对）。单节点具体重试次数及完整分类原文缺失，恢复摘要支持瞬时重试、结构修复各候选最多 1 次，不能突破总限额。
+- PENDING 可直接取消；RUNNING 先 CANCEL_REQUESTED，再收敛。Redis `knowledge-assistant:training:cancel` 主题，通知携带 executionId + runVersion；数据库状态是事实，广播丢失也不得提交被取消结果。复用 ModelCallCancellation/OkHttp Chat 取消能力，不保证供应商停止或零费用；Embedding/Rerank 取消能力需按实际适配器核查。
+- 瞬时 429/5xx/网络错误有限重试；超时保守处理，400/401/403 不盲目重试；结构非法最多一次修复；非法动作使用合法回退。每次尝试先检查剩余时间、次数、Token。供应商 SDK maxRetries(0) 的既有配置避免隐式叠加重试（实施前核对）。已确认适用节点的瞬时重试、结构修复各最多 1 次，均计入累计限制。更细的原始错误分类仍缺乏证据。
 
-### 4.5 累计预算及候选配置
+首次报告未交付且 Task 仍为 FINISHING 时，原续步在固定期限和逻辑报告调用额度允许的情况下继续采用主动重试。原报告执行已失败或取消、固定期限或逻辑报告调用额度已耗尽、且没有活跃执行时，用户可用新请求显式发起 `RESTART_FIRST_REPORT`。受理事务校验 Task 状态版本、固定的计划与位置、成果版本、来源资格及 Task 剩余 Chat / Token 额度。新执行接续相同报告范围，拥有独立的固定逻辑期限及 Execution 预算，原执行和 Task 累计预算保留。真正发送调用前仍按实际请求预占双层预算。Task 继续为 FINISHING，首次报告与 COMPLETED、SUCCESS 原子提交。Task 额度不足时可明确追加，DEGRADED 报告由 TR-07 交付。
 
-正式考察按一次受理的正式答题独立计数，包括新题、追问、重答同题和明确不会。跳过、提示、讲解、质疑及普通疑问不消耗正式轮次，仍计相应资源。用 Execution 身份及已提交 Turn 关联事实幂等记录，重答按同题关联的新正式考察 Turn 保存独立原答与评估，保留原 Turn；使用同题内容并明确标记重答，评估失败、失效或替代不撤销正式考察。计数及已批准追加绑定任务内稳定 point_key，避免换版、重试或恢复重置。原始待验证建议为普通点目标 1～3 轮、重点点 2～5 轮、默认硬上限 8 轮。达到目标按掌握决定是否推进，用户可提前推进。达到点上限停止自动出题，等待显式追加或结束当前点。Execution 用尽停止该逻辑执行新增消耗，重试继承额度；任务累计用尽暂停新增消耗，允许用户明确追加任务额度或暂停、结束。各层独立检查，追加轮次不解除其他限制。
+### 4.5 累计预算及实施配置
 
-| 配置 | 已确认候选初值 |
-|---|---:|
-| 独立 Worker | 2 |
-| 本地队列 | 8 |
-| 单任务活跃执行 | 1（业务硬约束） |
-| 单用户活跃执行 | 1 |
-| PENDING 扫描 | 5 秒 |
-| RUNNING 遗留扫描 | 30 秒 |
-| 排队超时 | 120 秒 |
-| 单次执行窗口 | 300 秒 |
-| Chat 超时 | 120 秒 |
-| Retrieval/Embedding 超时 | 30 秒 |
-| 取消清理 | 60 秒 |
-| 遗留自动恢复 | 最多 1 次 |
-| 单 Execution Chat | 最多 4 次（含意图、压缩、重试、修复） |
-| 单 Execution 逻辑检索 | 初始最多 3 次 |
-| 节点补充检索 | 最多 1 轮 |
-| 前端正常轮询 | L2.8 收敛 1.5 秒，异常 3～10 秒 |
+#### TR-02 已确认的执行初值及持久化约束
 
-任务级、逻辑 Execution 级、单请求级预算分离。调用前预占并持久化；实际 Usage 可核实则记录；已发送但未知消耗不当成零、不无依据退款。恢复可获新的有限 Worker 窗口，但累计时间及恢复次数受限，继承已消耗资源及预占；不能每次恢复重置四次 Chat 额度。用户主动重试不能用于逃逸任务累计约束。实际底层 Chat/Embedding/Rerank 请求分别统计，逻辑检索次数不等于供应商次数。
+以下是任务 2.1 的实施依据。真实性能与成本仍由 TR-09 验证。
 
-【证据缺失】累计执行时间具体上限、任务级总 Token/费用硬限额、deadline 重领及排队时间戳精确 SQL、完整 ASYNC-01～24 逐条原文。保留 FINAL-07 约束，不新增数值。
+| 配置 | 初值 |
+| --- | --- |
+| Worker、队列容量 | 2、8 |
+| 单 Task、单用户活跃执行 | 各 1 |
+| PENDING、遗留执行扫描 | 5 秒、30 秒 |
+| 排队、单代次运行、逻辑续步累计窗口 | 120 秒、300 秒、900 秒 |
+| Chat、Retrieval / Embedding / Rerank 超时 | 120 秒、各 30 秒 |
+| 取消清理窗口、自动恢复次数 | 60 秒、最多 1 次 |
+| Task 累计 Chat / Token / 逻辑检索 / Embedding / Rerank | 300 / 3,000,000 / 300 / 1,000 / 1,000 |
+| 逻辑 Execution 累计 Chat / Token / 逻辑检索 / Embedding / Rerank | 4 / 64,000 / 3 / 12 / 6 |
+| 单节点补充检索、适用瞬时异常重试、适用结构修复 | 各最多 1 次 |
 
+单 Chat 请求以估算输入加允许输出校验总 Token。Planning 12,000/4,096，Replanning 16,000/4,096，Intent Recognition 4,000/512，Questioning 8,000/1,536，Assessing 12,000/2,048，Explaining 12,000/3,072，Compaction 16,000/2,048，Reporting 24,000/4,096。意图、压缩、重试和修复均计入累计额度。
 
+复用 V21 版本化 JSONB。持久化区分配置、明确追加、已结算、未决预占及未知占额，剩余额度按这些事实计算。严格校验协议、非负数值及溢出。费用区分实际、估算和未知，暂不设费用硬门禁。
+
+调用身份关联 Task、逻辑续步链、Execution、run_version、当前步骤、调用序号和资源类型。短事务校验当前执行资格、剩余时间及各层额度，原子预占 Task 与 Execution。只有新建预占成功并提交后可在事务外发送请求，超时同时受请求配置和剩余运行期限约束。对同一身份只允许一次有效结算或释放。已知 Usage 完整入账，含失败、取消和超预占用量。明确未发送可释放，其余未知状态保留保守占额。旧 Worker 禁止迟到结算或提交成果，遗留预占由有效执行或维护事务收敛。
+
+自动换代和主动重试保留逻辑累计期限、Checkpoint、已结算、未决及未知消耗，以及节点已用的补充、重试和修复额度。主动重试仅允许一个有效后继，沿用逻辑链调用身份，Task 不重复记账。节点、Execution 或 Task 额度耗尽后，新增调用仍须通过对应守卫。Task 保留查询、明确追加、暂停和合法推进或结束路径。
+
+普通点目标 1～3，重点点目标 2～5，默认硬上限 8。正式答案受理事务按稳定 point_key 检查并计量，原始自由文本须先持久化，在合法识别并受理为正式答案时计量。按显式请求身份幂等追加正数轮次或 Task 资源，校验归属、状态和业务版本。达到点上限停止自动出题，用户可明确追加或合法结束该点。报告生成仍受预算守卫，确定性 DEGRADED 报告由 TR-07 交付。
+
+LOCAL 运行依赖使用服务端维护的 Execution.result.requiresLocalAccess 布尔值，历史 sourceDependencies 独立保存。潜在 LOCAL 活跃执行仅可信的布尔 false 可解除依赖，缺失或异常值保守视为依赖。消费受限资料时，即使实际生成模式为 GENERAL 也仍需保护。依赖判定及变更遵循 KnowledgeBase → Task → Execution → Plan/Turn → Mastery/Report 锁序。受理、领取、恢复、重试及依赖增加须先锁有效所属知识库并重验资格。普通 Checkpoint 和事件不能写入该布尔值。删除检查只计 PENDING、RUNNING、CANCEL_REQUESTED 的实际运行依赖，并保留 Ingestion、Conversation、Study 检查。删除先提交时，后续受限访问及依赖该来源的成果写入须失败。
+
+依赖变更推进服务端修订号，运行资格和写回同时检查当前修订。依赖先解除后重新增加时，旧快照仍无法写回。普通补丁同样不能覆盖依赖修订号。当前仍有未决预占时不得声明独立于 LOCAL。
+
+受理的新题作答、追问作答、重答和明确表示不会都形成正式考察事实。重答以合法关联的新 Turn 保留独立原答和评估。跳过、提示、讲解、质疑和普通疑问不计考察，仍按实际调用计量资源。评估失败、失效、替代或计划换版均不撤销已受理的考察。目标次数供后续动态决策使用，用户可在合法条件下提前推进。
+
+#### TR-02 确认条款索引
+
+这里的 D1～D4、E1～E3 属于 TR-02 实施细则。上文计划、纠正及报告事务的决策编号保留原义。
+
+| 条款 | 实施约束 |
+| --- | --- |
+| D1 | Task 和用户各一个活跃 Execution，部分唯一索引与受理守卫共同保障，见 4.1。 |
+| D2 | 固定时间窗口、分层资源上限和单请求限制按 4.4～4.5 执行。费用分别记录实际、估算或未知，暂不设费用硬门禁。 |
+| D3 | 未答 Turn 只按合法动作关闭。主动重试仅一个有效后继并继承累计限制。预算耗尽保留查询、明确追加、暂停和合法推进、结束路径，需要新调用的步骤仍受预算守卫。 |
+| D4 | 运行期 LOCAL 依赖与历史来源独立。前置行锁按当前真实依赖裁决访问与删除，见本节。 |
+| E1 | 原始请求及原始前置条件不可变，幂等优先于当前业务版本检查，见 4.2。 |
+| E2 | 持久预占提交后才发送。已知用量完整结算，明确未发送才释放，状态不明保守占额，见本节。 |
+| E3 | 首次报告、Task COMPLETED 和 Execution SUCCESS 同事务。COMPLETED 下的合法报告更新保持该状态，并按来源成果版本校验写回资格。详细报告算法仍由 TR-07 交付。 |
+
+前端轮询沿用 L2.8 约定，正常 1.5 秒，异常 3～10 秒。前端接入属于后续任务。
+
+【证据缺失】完整 ASYNC-01～24 条款原文未恢复。上文时间、预算和时间戳语义为人工确认的 TR-02 实施细则。真实性能、成本及 LIVE 预算仍待对应评估与授权。
 
 ### 5.1 节点组织与调用参数
 
@@ -363,7 +393,7 @@ L2.10 收敛：当前步骤在 execution.current_step；后续动作在 executio
 | Compaction | training-compaction-v1.txt | 0.1 | 16000 | 2048 |
 | Reporting | training-report-v1.txt | 0.2 | 24000 | 4096 |
 
-参数均为候选初值，单位 Tokens，预算含 System、序列化业务输入及输出预留，不等同于供应商窗口。普通核心链路 1～2 次 Chat，独立意图可能达到 3 次；整个 Execution 硬限 4 次（含压缩、重试、修复）。预算耗尽保留已提交成果。
+请求总 Token 和输出额度采用 4.5 的确认初值，涵盖 System、序列化业务输入及输出预留。Prompt 文件及 Temperature 仍是节点实现候选，供应商实际窗口另行验证。普通核心链路 1～2 次 Chat，独立意图可能达到 3 次；整个 Execution 硬限 4 次（含压缩、重试、修复）。预算耗尽保留已提交成果。
 
 ### 5.2 各节点输入输出职责
 
@@ -820,7 +850,7 @@ Context 专项：选择少量代表性固定场景，比较最近 N vs 知识点
 
 ### 9.9 性能、成本与真实使用验收
 
-测量：API 受理、排队、首个有效 Checkpoint、Execution 总耗时、Chat/Embedding 实际次数（含重试）、检索耗时、输入输出实际 Usage/估算、取消收敛、上下文长期增长。样本数、中位数、P95、最大值、失败/重试/超时比例、各节点次数。候选硬限制见 L2.4～6，不等于体验目标；保留 tasks.md 所列的 L1 性能目标，具体累计预算在 TR-02 前核定。先保障个人长期训练和少量并发，不提前上 JMeter/Gatling。
+测量：API 受理、排队、首个有效 Checkpoint、Execution 总耗时、Chat/Embedding 实际次数（含重试）、检索耗时、输入输出实际 Usage/估算、取消收敛、上下文长期增长。样本数、中位数、P95、最大值、失败/重试/超时比例、各节点次数。候选硬限制见 L2.4～6，不等于体验目标；保留 tasks.md 所列的 L1 性能目标，具体累计预算见 4.5。先保障个人长期训练和少量并发，不提前上 JMeter/Gatling。
 
 费用估算 = 输入 Tokens/1e6 × 输入单价 + 输出 Tokens/1e6 × 输出单价；Embedding/Rerank 等另外计算，价格以执行时真实供应商计费为准。区分实际 Usage、估算费用、实际账单；成功/错误有 Usage 均记录，已发送无结果记未知，取消不等于零费用，恢复后新调用另计。L2 示例价格仅演示，不纳入验收标准。
 
@@ -850,4 +880,4 @@ TR-01 在当前 Flyway 序列后新增迁移，验证新库及既有库升级。
 
 ## Open Questions
 
-历史 ARCH、DATA、AGENT、ASYNC、AI 逐项原文缺失。精确 DDL 留到 TR-01，预算候选及执行守卫在 TR-02 前核定。节点任务落实结构化协议及 Gold；真实验收准备时确定 TCP 来源及 LIVE 预算。
+历史 ARCH、DATA、AGENT、ASYNC、AI 逐项原文缺失。精确 DDL 以 V21、V22 为准。已确认的 TR-02 初值和执行守卫见第 4 节。节点任务落实结构化协议及 Gold；真实验收准备时确定 TCP 来源及 LIVE 预算。

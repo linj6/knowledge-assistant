@@ -8,5 +8,7 @@ import org.apache.ibatis.annotations.Param;
 public interface TrainingReportMapper {
     TrainingReport findReport(@Param("owner") long owner, @Param("taskId") Long taskId);
 
+    int replaceReport(@Param("row") TrainingReport row, @Param("previous") TrainingReport previous);
+
     int insertReport(@Param("row") TrainingReport row);
 }

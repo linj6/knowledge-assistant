@@ -91,12 +91,12 @@ class StudyTaskPersistenceTests {
     final GenericContainer<?> redisServer = new GenericContainer<>("redis:7.4").withExposedPorts(6379);
 
     @Test
-    void migratesEmptyDatabaseThroughV21InOneRun() {
+    void migratesEmptyDatabaseThroughV22InOneRun() {
         Flyway flyway = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(21);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("21");
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(22);
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("22");
         flyway.validate();
     }
 

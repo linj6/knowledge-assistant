@@ -34,6 +34,13 @@
             SELECT 1 FROM study_task t
             WHERE t.knowledge_base_id = #{kbId}
               AND t.status IN ('PENDING', 'RUNNING', 'CANCEL_REQUESTED')
+        ) OR EXISTS (
+            SELECT 1 FROM training_task t
+            JOIN training_execution e ON e.task_id = t.id
+            WHERE t.knowledge_base_id = #{kbId}
+              AND t.source_mode = 'LOCAL'
+              AND e.status IN ('PENDING', 'RUNNING', 'CANCEL_REQUESTED')
+              AND (e.result->'requiresLocalAccess') IS DISTINCT FROM 'false'::jsonb
         )
     </select>
 </mapper>

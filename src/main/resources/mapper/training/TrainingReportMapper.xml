@@ -47,4 +47,13 @@
             #{row.generatedAt}
         )
     </insert>
+    <update id="replaceReport">
+        UPDATE training_report SET schema_version = #{row.schemaVersion},
+            plan_version = #{row.planVersion}, source_outcome_version = #{row.sourceOutcomeVersion},
+            completion_reason = #{row.completionReason}, report_quality = #{row.reportQuality},
+            statistics = CAST(#{row.statistics} AS jsonb), content = CAST(#{row.content} AS jsonb),
+            degradation_reason = #{row.degradationReason}, generated_at = clock_timestamp()
+        WHERE task_id = #{row.taskId} AND source_outcome_version = #{previous.sourceOutcomeVersion}
+          AND generated_at = #{previous.generatedAt}
+    </update>
 </mapper>

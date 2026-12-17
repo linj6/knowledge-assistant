@@ -1,6 +1,8 @@
 package com.lnjecit.knowledge.assistant.training.mapper;
 
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingExecutionStatus;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -8,6 +10,51 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface TrainingExecutionMapper {
+    int writeLocalDependency(
+            @Param("row") TrainingExecution row, @Param("required") boolean required, @Param("revision") long revision);
+
+    int writeBudget(@Param("row") TrainingExecution row, @Param("budget") String budget);
+
+    TrainingExecution findLatest(@Param("owner") long owner, @Param("taskId") long taskId);
+
+    boolean continuesAnswer(@Param("row") TrainingExecution row, @Param("answerId") long answerId);
+
+    boolean hasRetry(@Param("row") TrainingExecution row);
+
+    record ScanPosition(long id, OffsetDateTime createdAt) {}
+
+    List<Long> maintenanceIds(@Param("limit") int limit);
+
+    List<TrainingExecution> scanCandidates(
+            @Param("recovery") boolean recovery, @Param("after") ScanPosition after, @Param("limit") int limit);
+
+    TrainingExecution findMaintenanceCandidate(@Param("id") long id);
+
+    int fail(@Param("row") TrainingExecution row, @Param("reason") String reason);
+
+    int commitStep(
+            @Param("row") TrainingExecution row,
+            @Param("version") long version,
+            @Param("step") String step,
+            @Param("patch") String patch,
+            @Param("finished") boolean finished);
+
+    List<Long> pendingIds(@Param("expiredOnly") boolean expiredOnly, @Param("limit") int limit);
+
+    TrainingExecution findPending(@Param("id") long id);
+
+    int expirePending(@Param("row") TrainingExecution row);
+
+    TrainingExecution lockOwned(@Param("owner") long owner, @Param("taskId") long taskId, @Param("id") long id);
+
+    TrainingExecution findActive(@Param("owner") long owner, @Param("taskId") long taskId);
+
+    OffsetDateTime databaseTime();
+
+    int compareAndSetStatus(@Param("row") TrainingExecution row, @Param("next") TrainingExecutionStatus next);
+
+    int claim(@Param("row") TrainingExecution row);
+
     TrainingExecution findExecution(@Param("owner") long owner, @Param("id") Long id);
 
     int insertExecution(@Param("row") TrainingExecution row);

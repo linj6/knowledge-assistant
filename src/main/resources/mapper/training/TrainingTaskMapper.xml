@@ -112,4 +112,90 @@
     <delete id="deleteTask">
         DELETE FROM training_task WHERE id = #{taskId} AND owner_user_id = #{owner}
     </delete>
+
+    <select id="lockOwned" resultMap="task" useCache="false" flushCache="true">
+        SELECT * FROM training_task WHERE id = #{id} AND owner_user_id = #{owner} FOR UPDATE
+    </select>
+
+    <update id="compareAndSetStatus">
+        UPDATE training_task
+        SET status = #{next}, state_version = state_version + 1, updated_at = clock_timestamp(),
+            completed_at = CASE WHEN #{next} = 'COMPLETED' THEN clock_timestamp() ELSE completed_at END
+        WHERE id = #{row.id} AND owner_user_id = #{row.ownerUserId}
+          AND status = #{row.status} AND state_version = #{row.stateVersion}
+        <if test="next.name() == 'TRAINING'">
+          AND active_plan_version IS NOT NULL AND current_module_id IS NOT NULL AND current_point_id IS NOT NULL
+          AND EXISTS (
+              SELECT 1 FROM training_plan p
+              WHERE p.task_id = #{row.id} AND p.version = training_task.active_plan_version AND p.status = 'CONFIRMED'
+          )
+        </if>
+        <if test="next.name() == 'CANCELLED'">
+          AND active_plan_version IS NULL
+        </if>
+          AND NOT EXISTS (
+              SELECT 1 FROM training_execution e WHERE e.task_id = #{row.id}
+                AND e.status IN ('PENDING', 'RUNNING', 'CANCEL_REQUESTED')
+              <if test="next.name() == 'PAUSED' or next.name() == 'CANCELLED'">
+                AND e.status != 'CANCEL_REQUESTED'
+              </if>
+          )
+    </update>
+    <select id="findCreateRequest" resultMap="task">
+        SELECT * FROM training_task WHERE owner_user_id = #{owner}
+          AND create_request_id = #{key,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler}
+    </select>
+
+    <update id="advanceStateVersion">
+        UPDATE training_task SET state_version = state_version + 1, updated_at = clock_timestamp()
+        WHERE id = #{row.id} AND owner_user_id = #{row.ownerUserId}
+          AND status = #{row.status} AND state_version = #{row.stateVersion}
+    </update>
+    <update id="completeReport">
+        UPDATE training_task SET status = 'COMPLETED', state_version = state_version + 1,
+            completed_at = clock_timestamp(), updated_at = clock_timestamp()
+        WHERE id = #{row.id} AND owner_user_id = #{row.ownerUserId}
+          AND status = 'FINISHING' AND state_version = #{row.stateVersion}
+          AND outcome_version = #{row.outcomeVersion}
+          AND EXISTS (SELECT 1 FROM training_execution e
+              WHERE e.id = #{executionId} AND e.task_id = #{row.id} AND e.owner_user_id = #{row.ownerUserId}
+                AND e.status = 'RUNNING' AND e.current_step = 'REPORTING')
+    </update>
+    <update id="activateFirstPlan">
+        UPDATE training_task SET status = 'TRAINING', active_plan_version = #{version},
+            current_module_id = #{module}, current_point_id = #{point},
+            state_version = state_version + 1, updated_at = clock_timestamp()
+        WHERE id = #{row.id} AND owner_user_id = #{row.ownerUserId}
+          AND status = 'PLAN_REVIEW' AND active_plan_version IS NULL
+          AND state_version = #{row.stateVersion}
+          AND NOT EXISTS (SELECT 1 FROM training_execution e WHERE e.task_id = #{row.id}
+              AND e.status IN ('PENDING', 'RUNNING', 'CANCEL_REQUESTED'))
+    </update>
+
+    <update id="moveToQuestion">
+        UPDATE training_task SET current_turn_id = #{turnId}, state_version = state_version + 1,
+            updated_at = clock_timestamp()
+        WHERE id = #{row.id} AND owner_user_id = #{row.ownerUserId}
+          AND status = 'TRAINING' AND state_version = #{row.stateVersion}
+    </update>
+    <update id="advanceOutcome">
+        UPDATE training_task SET state_version = state_version + 1, outcome_version = outcome_version + 1,
+            updated_at = clock_timestamp()
+        WHERE id = #{row.id} AND owner_user_id = #{row.ownerUserId}
+          AND status = 'TRAINING' AND state_version = #{row.stateVersion}
+          AND outcome_version = #{row.outcomeVersion}
+    </update>
+    <update id="beginReport">
+        UPDATE training_task SET status = 'FINISHING', completion_reason = #{reason},
+            state_version = state_version + 1, updated_at = clock_timestamp()
+        WHERE id = #{row.id} AND owner_user_id = #{row.ownerUserId}
+          AND status IN ('TRAINING', 'PAUSED') AND state_version = #{row.stateVersion}
+          AND active_plan_version IS NOT NULL AND current_point_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM training_execution e WHERE e.task_id = #{row.id}
+              AND e.status IN ('PENDING', 'RUNNING', 'CANCEL_REQUESTED'))
+    </update>
+    <update id="writeBudget">
+        UPDATE training_task SET budget = CAST(#{budget} AS jsonb)
+        WHERE id = #{row.id} AND owner_user_id = #{row.ownerUserId}
+    </update>
 </mapper>

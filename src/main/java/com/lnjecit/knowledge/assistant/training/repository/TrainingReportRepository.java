@@ -13,6 +13,13 @@ public class TrainingReportRepository {
         this.reportMapper = reportMapper;
     }
 
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void save(TrainingReport row, TrainingReport previous) {
+        TrainingWrites.requireWrite(
+                previous == null ? reportMapper.insertReport(row) : reportMapper.replaceReport(row, previous));
+    }
+
     public Optional<TrainingReport> findReport(long owner, Long taskId) {
         return Optional.ofNullable(reportMapper.findReport(owner, taskId));
     }

@@ -176,4 +176,15 @@
           AND last_interaction_sequence &gt; #{after} AND question_interaction_sequence &lt;= #{upper}
           AND <include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper.ownedTask"/>
     </select>
+
+    <update id="finishUnanswered">
+        UPDATE training_turn SET status = #{next}, completed_at = clock_timestamp()
+        WHERE id = #{turnId} AND task_id = #{taskId} AND status = 'WAITING_ANSWER'
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = #{taskId} AND t.owner_user_id = #{owner})
+    </update>
+    <select id="lockOwned" resultMap="turn" useCache="false" flushCache="true">
+        SELECT r.* FROM training_turn r WHERE r.id = #{id} AND r.task_id = #{taskId}
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = r.task_id AND t.owner_user_id = #{owner})
+        FOR UPDATE
+    </select>
 </mapper>

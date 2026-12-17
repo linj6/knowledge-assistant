@@ -114,8 +114,8 @@
     <update id="saveCheckpoint">
         UPDATE training_execution
         SET current_step = #{step}, expected_state_version = #{expectedStateVersion},
-            result = CASE WHEN result IS NULL THEN CAST(#{result} AS jsonb) - 'events'
-                          ELSE result || COALESCE(CAST(#{result} AS jsonb) - 'events', '{}'::jsonb) END,
+            result = CASE WHEN result IS NULL THEN CAST(#{result} AS jsonb) - 'events' - 'requiresLocalAccess' - 'localDependencyRevision'
+                          ELSE result || COALESCE(CAST(#{result} AS jsonb) - 'events' - 'requiresLocalAccess' - 'localDependencyRevision', '{}'::jsonb) END,
             updated_at = clock_timestamp()
         WHERE task_id = #{taskId} AND id = #{executionId} AND owner_user_id = #{owner}
           AND run_version = #{runVersion}
@@ -125,7 +125,7 @@
         UPDATE training_execution
         SET result = COALESCE(result, '{}'::jsonb)
                 || CASE WHEN jsonb_typeof(CAST(#{result} AS jsonb)) = 'object'
-                        THEN CAST(#{result} AS jsonb) - 'events' ELSE '{}'::jsonb END
+                        THEN CAST(#{result} AS jsonb) - 'events' - 'requiresLocalAccess' - 'localDependencyRevision' ELSE '{}'::jsonb END
                 || jsonb_build_object('events', COALESCE(result->'events', '[]'::jsonb)
                     || jsonb_build_array((CAST(#{result} AS jsonb)->'events'->0)
                         || jsonb_build_object('interactionSequence', CAST(#{sequence} AS bigint)))),
@@ -150,4 +150,166 @@
         SELECT * FROM training_execution WHERE task_id = #{taskId} AND owner_user_id = #{owner}
           AND last_interaction_sequence &gt; #{after} AND first_interaction_sequence &lt;= #{upper}
     </select>
+
+    <select id="lockOwned" resultMap="execution" useCache="false" flushCache="true">
+        SELECT * FROM training_execution
+        WHERE id = #{id} AND task_id = #{taskId} AND owner_user_id = #{owner} FOR UPDATE
+    </select>
+
+    <select id="findActive" resultMap="execution" useCache="false" flushCache="true">
+        SELECT * FROM training_execution WHERE task_id = #{taskId} AND owner_user_id = #{owner}
+          AND status IN ('PENDING', 'RUNNING', 'CANCEL_REQUESTED')
+    </select>
+
+    <select id="databaseTime" resultType="java.time.OffsetDateTime" useCache="false" flushCache="true">
+        SELECT clock_timestamp()
+    </select>
+
+    <sql id="executionSnapshot">
+        id = #{row.id} AND task_id = #{row.taskId} AND owner_user_id = #{row.ownerUserId}
+        AND status = #{row.status} AND run_version = #{row.runVersion}
+        AND expected_state_version = #{row.expectedStateVersion} AND current_step = #{row.currentStep}
+    </sql>
+
+    <update id="compareAndSetStatus">
+        UPDATE training_execution
+        SET status = #{next}, updated_at = clock_timestamp(),
+            cancel_requested_at = CASE WHEN #{next} = 'CANCEL_REQUESTED'
+                THEN clock_timestamp() ELSE cancel_requested_at END,
+            finished_at = CASE WHEN #{next} IN ('SUCCESS', 'FAILED', 'CANCELLED')
+                THEN clock_timestamp() ELSE finished_at END
+        WHERE <include refid="executionSnapshot"/>
+        <if test="next.name() == 'SUCCESS'">
+          AND clock_timestamp() &lt; LEAST(deadline_at, run_deadline_at)
+          AND run_deadline_at IS NOT NULL
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = #{row.taskId}
+                      AND t.state_version = #{row.expectedStateVersion}
+                      AND t.status NOT IN ('PAUSED', 'CANCELLED'))
+        </if>
+    </update>
+
+    <update id="claim">
+        WITH current_time_sample AS (SELECT clock_timestamp() AS now)
+        UPDATE training_execution
+        SET status = 'RUNNING', run_version = run_version + 1,
+            started_at = COALESCE(started_at, current_time_sample.now), updated_at = current_time_sample.now,
+            run_deadline_at = LEAST(deadline_at, current_time_sample.now + interval '300 seconds'),
+            recovery_count = recovery_count + CASE WHEN status = 'RUNNING' THEN 1 ELSE 0 END
+        FROM current_time_sample
+        WHERE <include refid="executionSnapshot"/>
+          AND current_time_sample.now &lt; deadline_at
+          AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = #{row.taskId}
+                      AND t.state_version = #{row.expectedStateVersion}
+                      AND t.status NOT IN ('PAUSED', 'CANCELLED'))
+          AND ((status = 'PENDING' AND current_time_sample.now &lt; created_at + interval '120 seconds')
+              OR (status = 'RUNNING' AND run_deadline_at &lt;= current_time_sample.now AND recovery_count &lt; 1))
+    </update>
+    <sql id="pendingExpired">
+        (deadline_at &lt;= clock_timestamp() OR created_at + interval '120 seconds' &lt;= clock_timestamp())
+    </sql>
+
+    <select id="pendingIds" resultType="long">
+        SELECT id FROM training_execution WHERE status = 'PENDING'
+        <if test="expiredOnly">AND <include refid="pendingExpired"/></if>
+        ORDER BY created_at, id LIMIT #{limit}
+    </select>
+
+    <select id="findPending" resultMap="execution">
+        SELECT * FROM training_execution WHERE id = #{id} AND status = 'PENDING'
+    </select>
+
+    <update id="expirePending">
+        UPDATE training_execution
+        SET status = 'FAILED', finished_at = clock_timestamp(), updated_at = clock_timestamp(),
+            error_code = CASE WHEN deadline_at &lt;= clock_timestamp() THEN 'DEADLINE_EXCEEDED'
+                              ELSE 'QUEUE_TIMEOUT' END
+        WHERE <include refid="executionSnapshot"/> AND status = 'PENDING'
+          AND <include refid="pendingExpired"/>
+    </update>
+    <sql id="maintenanceDue">
+        (status = 'RUNNING' AND run_deadline_at &lt;= clock_timestamp())
+        OR (status = 'CANCEL_REQUESTED' AND cancel_requested_at + interval '60 seconds' &lt;= clock_timestamp())
+    </sql>
+
+    <select id="maintenanceIds" resultType="long">
+        SELECT id FROM training_execution WHERE (<include refid="maintenanceDue"/>)
+          AND (status = 'CANCEL_REQUESTED' OR deadline_at &lt;= clock_timestamp() OR recovery_count &gt;= 1)
+        ORDER BY (status = 'CANCEL_REQUESTED') DESC, updated_at, id
+        LIMIT #{limit}
+    </select>
+
+    <select id="scanCandidates" resultMap="execution">
+        SELECT * FROM training_execution
+        <choose>
+            <when test="recovery">
+                WHERE status = 'RUNNING' AND run_deadline_at &lt;= clock_timestamp()
+                  AND deadline_at &gt; clock_timestamp() AND recovery_count &lt; 1
+            </when>
+            <otherwise>
+                WHERE status = 'PENDING' AND NOT <include refid="pendingExpired"/>
+            </otherwise>
+        </choose>
+        <if test="after != null">
+            AND (created_at, id) &gt; (#{after.createdAt}, #{after.id})
+        </if>
+        ORDER BY created_at, id LIMIT #{limit}
+    </select>
+
+    <select id="findMaintenanceCandidate" resultMap="execution">
+        SELECT * FROM training_execution WHERE id = #{id} AND (<include refid="maintenanceDue"/>)
+    </select>
+
+    <update id="fail">
+        UPDATE training_execution SET status = 'FAILED', error_code = #{reason},
+            finished_at = clock_timestamp(), updated_at = clock_timestamp()
+        WHERE <include refid="executionSnapshot"/> AND status IN ('PENDING', 'RUNNING')
+    </update>
+
+    <update id="commitStep">
+        UPDATE training_execution
+        SET current_step = #{step}, expected_state_version = #{version},
+            result = COALESCE(result, jsonb_build_object('schemaVersion', 1)) || (CAST(#{patch} AS jsonb)
+                - 'schemaVersion' - 'events' - 'requiresLocalAccess' - 'localDependencyRevision' - 'sourceDependencies'),
+            updated_at = clock_timestamp()
+            <if test="finished">, status = 'SUCCESS', finished_at = clock_timestamp()</if>
+        WHERE <include refid="executionSnapshot"/> AND status = 'RUNNING'
+          AND clock_timestamp() &lt; LEAST(deadline_at, run_deadline_at)
+          AND run_deadline_at IS NOT NULL
+          AND jsonb_typeof(CAST(#{patch} AS jsonb)) = 'object'
+          AND EXISTS (SELECT 1 FROM training_task WHERE id = #{row.taskId} AND state_version = #{version})
+    </update>
+    <select id="hasRetry" resultType="boolean" flushCache="true" useCache="false">
+        SELECT EXISTS (SELECT 1 FROM training_execution
+            WHERE task_id = #{row.taskId} AND owner_user_id = #{row.ownerUserId}
+              AND retry_of_execution_id = #{row.id})
+    </select>
+    <select id="continuesAnswer" resultType="boolean">
+        WITH RECURSIVE predecessors(id, retry_of_execution_id) AS (
+            SELECT id, retry_of_execution_id FROM training_execution
+            WHERE id = #{row.id} AND task_id = #{row.taskId} AND owner_user_id = #{row.ownerUserId}
+            UNION
+            SELECT e.id, e.retry_of_execution_id FROM predecessors p
+            JOIN training_execution e ON e.id = p.retry_of_execution_id
+              AND e.task_id = #{row.taskId} AND e.owner_user_id = #{row.ownerUserId}
+        )
+        SELECT EXISTS (SELECT 1 FROM predecessors WHERE id = #{answerId})
+    </select>
+    <select id="findLatest" resultMap="execution" useCache="false" flushCache="true">
+        SELECT * FROM training_execution WHERE task_id = #{taskId} AND owner_user_id = #{owner}
+          AND action != 'ADD_ALLOWANCE'
+        ORDER BY created_at DESC, id DESC LIMIT 1
+    </select>
+    <update id="writeBudget">
+        UPDATE training_execution SET budget = CAST(#{budget} AS jsonb)
+        WHERE id = #{row.id} AND owner_user_id = #{row.ownerUserId} AND task_id = #{row.taskId}
+          AND run_version = #{row.runVersion}
+    </update>
+    <update id="writeLocalDependency">
+        UPDATE training_execution
+        SET result = COALESCE(result, '{"schemaVersion":1}'::jsonb)
+            || jsonb_build_object('requiresLocalAccess', CAST(#{required} AS boolean), 'localDependencyRevision', CAST(#{revision} AS bigint)),
+            updated_at = clock_timestamp()
+        WHERE <include refid="executionSnapshot"/> AND status = 'RUNNING'
+          AND clock_timestamp() &lt; LEAST(deadline_at, run_deadline_at)
+    </update>
 </mapper>

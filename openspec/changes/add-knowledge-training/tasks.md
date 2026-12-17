@@ -6,7 +6,84 @@
 
 ## 2. M1 · TR-02 状态机与可靠执行
 
-- [ ] 2.1 依赖 TR-01。核定预算和守卫，完成三层状态机、持久队列、提交后投递、扫描、取消、固定 deadline + run_version + 有限恢复、Checkpoint。验证幂等、并发、重启、各层预算和轮次追加、确认提交后故障、队列拒绝及迟到写回。承接 REL-01～06、08～13、16，INV-01、04、07～09、11。
+- [x] 2.1 依赖 TR-01。核定预算和守卫，完成三层状态机、持久队列、提交后投递、扫描、取消、固定 deadline + run_version + 有限恢复、Checkpoint。验证幂等、并发、重启、各层预算和轮次追加、确认提交后故障、队列拒绝及迟到写回。承接 REL-01～06、08～13、16，INV-01、04、07～09、11。
+
+### TR-02B.3 实施交接（2026-12-16）
+
+- 授权仅覆盖 2.1 的 TR-02B.3。基线分支 `feature/p6-knowledge-training`，HEAD `cd68a9df3845ef6e84d333fa93b0b6e0393f648e`。保留已验收的 B.1/B.2 未提交候选。G1/G2/G3 APPROVED，G4 NOT STARTED。
+- B.3 落实独立 Worker、受保护的 Checkpoint 事务、三类确定性成果提交、固定代次恢复、Redis 取消通知、数据库取消收敛、暂停恢复和续步重试。继续使用八个 Mapper、八个 XML 和六个 Repository，沿用现有迁移和运行事实。
+- 候选由 HEAD 相对的 42 个变更及新增工程文件标识，排除 OpenSpec 交接。按 Git 路径排序，依次拼接 UTF-8 路径、NUL 与文件原始字节的 SHA-256 二进制值，汇总 SHA-256 为 `5804aa3721fa1c7ec343b76ba3261f1da1f6e49974841fe908764e84e34501ff`。
+- `mvn -DskipFrontend -Dtest=TrainingPersistenceTests,TrainingRequestIdentityTests test` 通过 31 项。最后的恢复差量用同一 Maven test 入口复跑 `pauseWaitsForCancellationAndResumesTheAcceptedAnswer`、`rejectedDispatchRemainsPendingAndScanReoffersIt` 和 `recoversExpiredGenerationOnceAndPreservesLogicalDeadline`，通过 3 项。两次通过运行均为 0 失败、0 错误、0 跳过。使用真实 PostgreSQL，完整定向运行还使用真实 Redis。Spotless、Git 空白检查、OpenSpec Strict Validate 通过。
+- 本轮仅做 Apply 自检及定向测试。此前 B.1/B.2 其他回归使用已验收证据。真实模型、全量 Maven verify、前端及 B.4 预算和 LOCAL 竞争联验待对应授权与阶段执行。
+- B.4 承接调用前预占与结算、未知消耗、逻辑链预算继承、正式考察位点限额与追加，以及 KnowledgeBase 行锁和来源资格。正式 Worker 装配仍以这些前置条件为门禁。
+- TR-02B.3 COMPLETE。READY FOR TR-02B.4 YES。TR-02B.4 APPLY AUTHORIZED NO。正式任务 2.1 未完成，进度 1/15。
+
+### TR-02B.4.1 实施交接（2026-12-16）
+
+- 本轮授权仅覆盖预算核心、预占结算、未知消耗及预算继承。分支 `feature/p6-knowledge-training`，HEAD `cd68a9df3845ef6e84d333fa93b0b6e0393f648e`。保留 B.1～B.3 未提交候选以及此前的 LOCAL 删除查询和 Design 增量。任务 2.1 待完成，进度 1/15，G4 NOT STARTED。
+- Task.budget 保存分资源累计额度和用量，Execution.budget 保存逻辑链额度、累计用量及调用状态。剩余值由持久化事实计算。调用记录保存实际输入输出 Token 及费用诊断状态，费用无硬门禁。旧占位预算不可用于调用预占。
+- 预占复用 B.3 的 Task → Execution 锁序和 Worker 资格校验，提交后才进入调用 Stub。自动恢复保留账本。旧代次未决调用在后继首次成功预占或维护收尾时保守转为未知。主动重试继承原链和期限，原调用保留原身份，Task 不重复计量。
+- HEAD 相对候选共 46 个工程文件，排除 OpenSpec。沿用 B.3 的排序与文件原始字节汇总规则，SHA-256 为 `ff19209b6ce65c14d336e78179f68a936456a6f4b5937e1c20b23c8a8ae916f7`。
+- `mvn.cmd -DskipFrontend "-Dtest=TrainingPersistenceTests,TrainingRequestIdentityTests" test` 最终通过 35 项，0 失败、0 错误、0 跳过，含 4 项新增预算用例。使用真实 PostgreSQL 17.6、Redis 7.4.11 及确定性 Stub。中间回归发现旧 Task 没有未决调用时被预算收尾阻挡，修正后通过同一命令复验。首轮 3 项预算验证包含在最终统计内。Spotless、Git 空白检查及 OpenSpec Strict Validate 通过。
+- B.4.2 承接正式考察、明确追加和 LOCAL 全路径行锁协调。B.4.3 承接正式 Worker 接线、Design 剩余同步与整体联验。当前生产 Worker 仍未启用。B.4.2 APPLY AUTHORIZED NO。
+- TR-02B.4.1 COMPLETE。READY FOR TR-02B.4.2 YES。
+
+### TR-02B.4.2 实施交接（2026-12-16）
+
+- 授权仅覆盖正式考察额度、明确追加及 LOCAL 行锁协调。分支 `feature/p6-knowledge-training`，HEAD `cd68a9df3845ef6e84d333fa93b0b6e0393f648e`。保留既有候选、删除侧查询和 Design 增量。任务 2.1 待完成，进度 1/15，G4 NOT STARTED。
+- 正式答题在 Task 锁内按稳定 point_key 检查历史答题事实与 8 次基础额度。自由文本保留原输入，确定性识别为正式答案后才在受保护的续步事务计量。出题准备和 Questioning 预占复用同一资格规则。
+- 追加复用 Task 资源账本与 Mastery 追加字段。同步受理复用 Execution 请求身份，在同一事务写入 SUCCESS 回执，不投递 Worker。资源追加只改 Task 的 added，考察追加不调整资源账本。
+- LOCAL 前置锁接入创建、受理、领取、恢复、重试、调用预占及成果提交。专用依赖更新保留历史来源、事件及预算事实。依赖更新返回新执行快照，后续受保护调用和写回应使用该快照。
+- HEAD 相对候选共 51 个工程文件，排除 OpenSpec，按 B.3 同一规则计算的 SHA-256 为 `17adc1e588f530216bd2566c1dfc3779980c265ca8651164adb910ac17eb10ec`。
+- `mvn.cmd -DskipFrontend "-Dtest=TrainingPersistenceTests,TrainingRequestIdentityTests,KnowledgeBasePersistenceTests,StudyTaskPersistenceTests,ImportPersistenceTests#manualRetryCompetesWithRetriesAndDeletes" test` 通过 45 项。本轮新增 6 项，使用真实 PostgreSQL 和独立连接锁竞争，取消回归使用真实 Redis。出题前守卫及稳定键追加 SQL 差量复验 `mvn.cmd -DskipFrontend "-Dtest=TrainingPersistenceTests#formalAssessmentLimit*+confirmationSurvives*+assessmentCheckpointSurvives*+pauseWaitsForCancellation*+budgetCommitsBeforeSend*" test` 通过 5 项，已包含在上述 45 个独立用例中。两个通过运行均为 0 失败、0 错误、0 跳过。Spotless、Git 空白检查及 OpenSpec Strict Validate 通过。
+- B.4.3 承接正式 Worker 装配、Design 剩余同步及整体联验。B.4.3 APPLY AUTHORIZED NO。
+- TR-02B.4.2 COMPLETE。READY FOR TR-02B.4.3 YES。
+
+### TR-02B.4.3 实施交接（2026-12-16）
+
+- 本轮授权仅覆盖任务 2.1 的正式执行装配、接线修复、Design 同步与定向联验。基线分支 `feature/p6-knowledge-training`，HEAD `cd68a9df3845ef6e84d333fa93b0b6e0393f648e`。开工前核对的 51 个工程文件及原始字节汇总 SHA-256 与 B.4.2 交接一致。
+- Worker 正式容器支持显式 Node 接入。没有合适的 action/current_step 处理器时不领取或换代，维护扫描仍处理过期与取消。正式节点通过受保护上下文执行预算调用、依赖更新及 Checkpoint。生产环境未注册真实训练节点或确定性 Stub。
+- LOCAL 依赖修订号隔离往返变化前的旧快照，普通结果与事件补丁不能覆盖。同步追加回执仍不参加续步。确认首题、报告及主动重试的新增执行按数据库约束区分 Task 和 owner 冲突。
+- Design 同步 TR-02 D1～D4、E1～E3、已批准配置、请求身份、状态与固定期限守卫，以及启用边界。保留原始 L1/L2 证据缺失项。Main Specs、V1～V22 和 G4 状态保持。
+- 最终候选包含 51 个工程文件，排除 OpenSpec，沿用 B.3 汇总规则的 SHA-256 为 `fb23bde6e0eb7e3fbbe27d8856a8d9c1ffab817c2dbcdf3ac11c0170e3741aab`。
+- `mvn.cmd -DskipFrontend "-Dtest=TrainingPersistenceTests,TrainingRequestIdentityTests,AuthMigrationTests,StudyTaskPersistenceTests,MybatisCompatibilityTests,KnowledgeBasePersistenceTests,ImportPersistenceTests#manualRetryCompetesWithRetriesAndDeletes" test` 在最终候选通过 52 项，0 失败、0 错误、0 跳过。各类依次为 42、1、3、2、2、1、1 项，含 2 项新的正式装配验证。使用真实 PostgreSQL 和 Redis，训练节点使用确定性 Stub。未复跑前端、真实模型、完整 Maven verify 或 M1 FULL Review。
+- Spotless、Git 空白检查、候选范围自检及 OpenSpec Strict Validate 通过。任务 2.1 实施和定向验收完成，进度 2/15。TR-02B.4.3 COMPLETE，TR-02B.4 COMPLETE，READY FOR TR-02C YES，TR-02C REVIEW AUTHORIZED NO。等待人工授权在新会话开始独立审查。
+
+### TR-02C-FIX 整改交接（2026-12-17）
+
+- 人工授权仅覆盖 TR-02C 的 F1、F2、F3 及定向验证。分支 `feature/p6-knowledge-training`，HEAD `cd68a9df3845ef6e84d333fa93b0b6e0393f648e`。整改前 51 个工程文件的原始字节汇总 SHA-256 与 B.4.3 交接一致，为 `fb23bde6e0eb7e3fbbe27d8856a8d9c1ffab817c2dbcdf3ac11c0170e3741aab`。任务 2.1 保留勾选，进度 2/15，G4 NOT STARTED。
+- F1 增加显式 `RESTART_FIRST_REPORT`。在 FINISHING 保留固定报告范围、成果版本、Task 累计消费和旧终态。已终止的首次报告链期限或逻辑报告调用额度耗尽后，校验来源、活跃限制和 Task 剩余额度，再受理独立链。报告、COMPLETED 和 SUCCESS 继续原子提交。已补充 Design 4.4 的实施细则，沿用 training-assessment 的固定统计及单独重试契约。
+- F2 在 Task 锁内给新重试统一校验最新真实续步，较新请求即使不可重试也会取代旧请求，额度追加回执不参加选取。原幂等重放优先。
+- F3 为 PENDING 和过期 RUNNING 恢复补扫增加按创建时间和 ID 推进的有界游标。扫描快照可跳过不支持的节点，领取仍在事务中复检。到期失败及取消清理由独立候选查询维持。
+- 修改 `TrainingReportCheckpoint.java`、`TrainingBudget.java`、`TrainingRetry.java`、`TrainingPendingScan.java`、`TrainingPendingQueue.java`、`TrainingMaintenanceScan.java`、`TrainingDispatch.java`、`TrainingExecutionRepository.java`、`TrainingExecutionMapper.java`、同名 XML、`TrainingPersistenceTests.java`、`design.md`、`tasks.md`。既有 Migration、Main Specs 和 Delta Specs 无整改差异。
+- 新增真实 PostgreSQL 回归，覆盖首次报告失败或取消后期限耗尽、报告链资源耗尽、同版本旧自由文本前驱、33 条不支持记录下的真实线程池拒绝和跨批次领取或恢复，以及零 Node 时的终态维护。保留既有报告、重试、取消、预算、LOCAL 源及 Worker 装配测试。
+- 整改后完整候选仍为 51 个工程文件，工作区包含 26 个已跟踪修改及 27 个未跟踪文件，暂存区为空。按 B.3 的原始字节规则计算，排除 Design 和 Tasks 后的候选 SHA-256 为 `609d275d5bc2646459d9509d62212d487f80b69b6f84b87e80432460f1bf2726`。
+- 定向用例首轮记录 4 通过、1 夹具错误。补齐 F3 夹具后，`mvn.cmd -DskipFrontend "-Dtest=TrainingPersistenceTests#expiredFirstReportCanBeExplicitlyRegenerated+retryNeverFallsBackToSupersededFreeText+pendingAndRecoveryScansCrossUnsupportedBatches+terminalMaintenanceConvergesWithoutRegisteredNode" test` 的 Surefire 结果为 6 通过、0 失败、0 错误、0 跳过。未在整改前候选执行失败复现。
+- 最终候选执行 `mvn.cmd -DskipFrontend "-Dtest=TrainingPersistenceTests,TrainingRequestIdentityTests,MybatisCompatibilityTests" test`，52 通过、0 失败、0 错误、0 跳过。依次为 49、1、2 项，使用真实 PostgreSQL、Redis 和确定性 Stub。Auth Migration、Study Persistence、Knowledge Base Persistence、Import 定向竞争共 7 项只沿用 B.4.3 历史证据。
+- Spotless Check、全部候选 Git 空白检查、OpenSpec Strict Validate 通过。跳过前端，未执行真实模型、Maven clean、全量 verify 或 M1 FULL Review。前端 EPERM、clean 文件占用仍为既知限制。完整 DEGRADED 报告由 TR-07 交付。
+- F1 FIXED。F2 FIXED。F3 FIXED。READY FOR TR-02C RE-REVIEW YES。独立复审待执行。GIT COMMIT AUTHORIZED NO。
+
+### TR-02C-FIX-02 整改交接（2026-12-17）
+
+- 人工授权仅覆盖 F3 的补扫投递拒绝活性及定向验证。F1、F2 沿用独立复审 CLOSED。分支 `feature/p6-knowledge-training`，HEAD `cd68a9df3845ef6e84d333fa93b0b6e0393f648e`。整改前 51 个工程文件，原始字节汇总 SHA-256 为 `609d275d5bc2646459d9509d62212d487f80b69b6f84b87e80432460f1bf2726`。任务 2.1 保留勾选，进度 2/15，G4 NOT STARTED。
+- `TrainingDispatch` 区分投递成功、已调度、不支持、不可用、线程池实际拒绝和其他投递异常。PENDING 和遗留恢复扫描遇到实际拒绝时保留排他游标的前一条位置并结束本轮补投，下一轮从数据库重查。受理后投递、事务内领取资格、代次及固定期限沿用既有路径。过期和取消维护在补投之前独立执行。
+- 修改 `TrainingDispatch.java`、`TrainingPendingScan.java`、`TrainingMaintenanceScan.java`、`TrainingPersistenceTests.java` 和本交接记录。
+- 在修改生产代码前执行 `mvn.cmd -DskipFrontend "-Dtest=TrainingPersistenceTests#scanRetriesItsOwnRejectedOfferBeforeWrapping" test`。真实 PostgreSQL 与有界线程池确认两次扫描投递均触发 `RejectedExecutionException`。2 项预期失败、0 错误、0 跳过。补扫下一轮 PENDING 的代次仍为 0，预期为 1。RUNNING 的代次仍为 1，预期为 2。日志为 `target/tr02c-fix-02-before.log`。
+- 定向复验执行 `mvn.cmd -DskipFrontend "-Dtest=TrainingPersistenceTests#scanRetriesItsOwnRejectedOfferBeforeWrapping+pendingAndRecoveryScansCrossUnsupportedBatches+terminalMaintenanceConvergesWithoutRegisteredNode+productionWorkerWithoutNodeLeavesPendingUnclaimedAndStillExpiresIt+productionWorkerUsesBudgetedCallsAndOnlyClaimsSupportedSteps+rejectedDispatchRemainsPendingAndScanReoffersIt" test`。7 通过、0 失败、0 错误、0 跳过。两条新用例在线程池满载时扫描并核对拒绝日志，释放容量后手动触发下一周期，在游标回绕前取得合法代次。用例也验证满载下的过期及取消维护、旧代次写回隔离和后续候选继续推进。日志为 `target/tr02c-fix-02-targeted.log`。
+- 整改后仍为 51 个工程文件，包含已跟踪修改及未跟踪工程文件。工作区共 26 个已跟踪修改及 27 个未跟踪文件，暂存区为空。排除 Design 和 Tasks 后的候选 SHA-256 为 `db54558119b519796887316e6000b18ae33e2c7a943db48321bf1e823087831a`。
+- 最终候选执行 `mvn.cmd -DskipFrontend "-Dtest=TrainingPersistenceTests,TrainingRequestIdentityTests" test`，52 通过、0 失败、0 错误、0 跳过，其中 Training Persistence 51 项、Request Identity 1 项。使用真实 PostgreSQL 和 Redis。定向结果不重复计入。MyBatis Compatibility 2 项及 B.4.3 的 7 项迁移、兼容性和删除竞争证据沿用。日志为 `target/tr02c-fix-02-regression.log`。
+- Spotless Check、Git 空白检查、OpenSpec Strict Validate 及候选复核通过。手动触发扫描周期验证重投，使用与默认 5 秒、30 秒节奏相容的剩余时间。跳过前端、真实模型、全量 verify 和 M1 FULL Review。
+- F1 CLOSED，F2 CLOSED，F3 FIXED。READY FOR TR-02C SECOND RE-REVIEW YES。独立复审待执行。GIT COMMIT AUTHORIZED NO。
+
+### TR-02D 阶段交付（2026-12-17）
+
+- 交付 V22 用户级活跃 Execution 唯一约束、Task／Turn／Execution 三层及跨层状态守卫、版本化请求指纹与幂等短事务受理。PostgreSQL 持久化 PENDING 队列由独立有界线程池和扫描补偿处理，提供 Worker、Checkpoint / Resume、固定累计期限与运行代次，以及自动恢复、主动重试、取消和暂停。
+- 交付 Task 与 Execution 分层预算预占、释放、结算、未知消耗及跨代次和重试继承。按稳定知识点计量正式考察次数，支持明确的幂等追加。LOCAL 运行依赖、知识库前置行锁和删除协调已接入。正式 Worker 基础装配仅领取或换代已注册节点支持的步骤。
+- 实施完成六个批次：B.1 状态机与数据库基础，B.2 幂等与异步调度，B.3 Worker 与可靠执行，B.4.1 预算核心，B.4.2 考察额度及 LOCAL，B.4.3 完整接线及整体联验。首次独立 STANDARD Review 确认 P1 一项、P2 两项、P0 和 P3 为零。两轮整改及独立复审后，F1、F2、F3 均 CLOSED，新增 Confirmed Findings 为零，最终 TR-02C PASS。
+- F1 允许原首次报告链的固定期限或适用调用额度耗尽后，用户显式发起 `RESTART_FIRST_REPORT`。保留固定报告范围、成果版本、Task 累计资源及未知占额，旧逻辑链期限和终态保持。F2 统一普通恢复、显式重试和显式恢复的最新真实续步守卫，排除同步额度回执，禁止回退到已被取代的旧交互。F3 通过有界游标跨过不支持的记录，线程池拒绝时保留被拒绝候选之前的游标，下轮重查。拒绝不消耗执行代次或恢复次数，过期及取消维护独立执行。
+- 最终候选执行 `mvn.cmd -DskipFrontend "-Dtest=TrainingPersistenceTests,TrainingRequestIdentityTests" test`，51 项持久化测试和 1 项请求身份测试通过，0 失败、0 错误、0 跳过。使用真实 PostgreSQL、Redis 和确定性 Stub。核验后沿用 MyBatis Compatibility 2、Auth Migration 3、Study Persistence 2、Knowledge Base Persistence 1、Import 定向竞争 1。有效证据共 61 项，其中最终候选运行 52 项、历史沿用 9 项。F3 修复前两项真实预期失败，修复后七项定向复验通过，定向结果不重复计入完整回归。第二次独立复审核验源码、日志、Surefire 和候选标识，未再次运行 Maven 测试。
+- 生产容器尚无真实 Training 业务 Node，未实现步骤不会被领取或换代。Training HTTP API 尚未开放，真实模型、性能成本及 TR-07 完整 DEGRADED 报告仍待后续交付。测试人工调用生产扫描方法，生产定时器运行时机尚未实测。持续满载或剩余期限不足时可合法超时。Windows 前端 EPERM 和 clean 文件占用仍为已知限制。本阶段跳过前端构建，全量 Maven verify、集中回归和 M1 FULL Review 留至任务 3.2。
+- 交付基线为 `cd68a9df3845ef6e84d333fa93b0b6e0393f648e`，功能分支为 `feature/p6-knowledge-training`。独立复审通过的 51 个工程文件按原算法计算的 SHA-256 为 `db54558119b519796887316e6000b18ae33e2c7a943db48321bf1e823087831a`，Design 和 Tasks 不计入工程指纹。TR-02 阶段关闭，任务 2.1 保留勾选，进度 2/15，Change in-progress，G4 NOT STARTED。TR-03 的实施等待单独授权。
 
 ## 3. M1 · TR-03 训练计划与首次出题
 
