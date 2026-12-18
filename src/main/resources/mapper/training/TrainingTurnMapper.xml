@@ -37,6 +37,16 @@
           AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = r.task_id AND t.owner_user_id = #{owner})
     </select>
 
+    <select id="nextSequence" resultType="long" useCache="false" flushCache="true">
+        SELECT COALESCE(MAX(sequence), 0) + 1 FROM training_turn
+        WHERE task_id = #{taskId} AND <include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper.ownedTask"/>
+    </select>
+
+    <select id="hasUnprocessedAnswer" resultType="boolean" useCache="false" flushCache="true">
+        SELECT EXISTS (SELECT 1 FROM training_turn WHERE task_id = #{taskId} AND status = 'ANSWERED'
+          AND <include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper.ownedTask"/>)
+    </select>
+
     <insert id="insertTurn">
         INSERT INTO training_turn (
             id,
@@ -186,5 +196,25 @@
         SELECT r.* FROM training_turn r WHERE r.id = #{id} AND r.task_id = #{taskId}
           AND EXISTS (SELECT 1 FROM training_task t WHERE t.id = r.task_id AND t.owner_user_id = #{owner})
         FOR UPDATE
+    </select>
+    <select id="findCurrentBinding" resultMap="com.lnjecit.knowledge.assistant.training.mapper.TrainingExecutionMapper.execution">
+        SELECT e.* FROM training_execution e
+        JOIN training_turn t ON t.task_id=e.task_id AND t.id=e.turn_id
+        JOIN training_knowledge_point p ON p.task_id=e.task_id AND p.plan_version=#{task.activePlanVersion}
+            AND p.module_id=#{task.currentModuleId} AND p.id=#{task.currentPointId}
+        WHERE e.owner_user_id=#{task.ownerUserId} AND e.task_id=#{task.id}
+          AND e.status='SUCCESS' AND e.action='CONFIRM_PLAN_REVISION'
+          AND e.result->'binding' @> jsonb_build_object('schemaVersion', 1,
+              'planVersion', CAST(#{task.activePlanVersion} AS integer),
+              'moduleId', CAST(#{task.currentModuleId} AS bigint),
+              'pointId', CAST(#{task.currentPointId} AS bigint), 'pointKey', p.point_key)
+          AND e.result->'binding'->'stateVersion' = to_jsonb(e.expected_state_version)
+          AND e.expected_state_version &lt;= #{task.stateVersion}
+          AND t.point_key=p.point_key AND t.status IN ('WAITING_ANSWER','ANSWERED','ASSESSED')
+          AND NOT EXISTS (SELECT 1 FROM training_execution f
+              WHERE f.owner_user_id=e.owner_user_id AND f.task_id=e.task_id
+              AND (f.result->'positionChange' @> jsonb_build_object('replacedBindingId', e.id)
+                   OR f.result->'questionPositionChange' @> jsonb_build_object('replacedBindingId', e.id)))
+        ORDER BY e.expected_state_version DESC, e.id DESC LIMIT 1
     </select>
 </mapper>

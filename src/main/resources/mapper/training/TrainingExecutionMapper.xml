@@ -294,6 +294,20 @@
         )
         SELECT EXISTS (SELECT 1 FROM predecessors WHERE id = #{answerId})
     </select>
+    <select id="findPlanSource" resultMap="execution">
+        SELECT * FROM training_execution WHERE owner_user_id=#{owner} AND task_id=#{taskId}
+          AND status='SUCCESS' AND action IN ('GENERATE_PLAN','REGENERATE_PLAN','REPLAN')
+          AND result->>'draftPlanVersion'=CAST(#{version} AS text)
+        ORDER BY id DESC LIMIT 1
+    </select>
+    <select id="findDraftIdentity" resultMap="execution">
+        SELECT * FROM training_execution WHERE owner_user_id=#{owner} AND task_id=#{taskId}
+          AND status='SUCCESS' AND ((action IN ('GENERATE_PLAN','REGENERATE_PLAN','REPLAN')
+            AND result->>'draftPlanVersion'=CAST(#{version} AS text))
+            OR (action='EDIT_PLAN_DRAFT' AND result->>'planVersion'=CAST(#{version} AS text)))
+          AND result->>'draftRevision'=CAST(#{revision} AS text)
+        ORDER BY id DESC LIMIT 1
+    </select>
     <select id="findLatest" resultMap="execution" useCache="false" flushCache="true">
         SELECT * FROM training_execution WHERE task_id = #{taskId} AND owner_user_id = #{owner}
           AND action != 'ADD_ALLOWANCE'

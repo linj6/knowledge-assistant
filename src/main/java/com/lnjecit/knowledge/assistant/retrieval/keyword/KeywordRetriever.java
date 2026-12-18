@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.retrieval.keyword;
 
+import com.lnjecit.knowledge.assistant.infrastructure.ai.AiCallControl;
 import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
 import com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk;
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalContext;
@@ -54,6 +55,7 @@ public class KeywordRetriever {
             return new Recall(
                     List.of(), List.of(stage(start, List.of())), RetrievalDiagnostics.Failure.TERMS_LIMIT_EXCEEDED);
         } catch (RuntimeException failure) {
+            AiCallControl.Scope.propagate(failure);
             FailureLog.error(LoggerFactory.getLogger(getClass()), "KeywordRetriever", failure);
             return new Recall(
                     List.of(),

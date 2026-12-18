@@ -8,6 +8,7 @@ import co.elastic.clients.elasticsearch.core.search.Hit;
 import co.elastic.clients.elasticsearch.indices.IndexSettings;
 import co.elastic.clients.elasticsearch.indices.IndexState;
 import co.elastic.clients.json.JsonData;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.AiCallControl;
 import com.lnjecit.knowledge.assistant.infrastructure.elasticsearch.EsChunkDocument;
 import com.lnjecit.knowledge.assistant.infrastructure.elasticsearch.EsIndexNames;
 import com.lnjecit.knowledge.assistant.infrastructure.elasticsearch.EsIndexRepository;
@@ -50,8 +51,9 @@ public class KeywordSearchRepository {
         if (versions.isEmpty()) return List.of();
         try {
             // 只读验证实际目标索引，禁止创建索引或修改设置迁就查询。
-            new EsIndexRepository(client).validateIndex(index);
-            if (Boolean.FALSE.equals(client.indices()
+            new EsIndexRepository(client).validateIndex(index, this::currentClient);
+            if (Boolean.FALSE.equals(currentClient()
+                    .indices()
                     .getMapping(r -> r.index(index))
                     .result()
                     .get(index)
@@ -60,7 +62,8 @@ public class KeywordSearchRepository {
                     .get("chunk_id")
                     .keyword()
                     .docValues())) throw new IllegalStateException();
-            IndexState settings = client.indices()
+            IndexState settings = currentClient()
+                    .indices()
                     .getSettings(r -> r.index(index).includeDefaults(true))
                     .result()
                     .get(index);
@@ -71,19 +74,21 @@ public class KeywordSearchRepository {
                 throw new TermsLimitExceededException();
             List<FieldValue> terms =
                     versions.stream().map(v -> FieldValue.of(v.toString())).toList();
-            SearchResponse<JsonData> response = client.search(
-                    r -> r.index(index)
-                            .size(topK)
-                            .allowPartialSearchResults(false)
-                            .query(q -> q.bool(b -> b.must(
-                                            m -> m.match(t -> t.field("content").query(query)))
-                                    .filter(f -> f.term(t -> t.field("knowledge_base_id")
-                                            .value(snapshot.knowledgeBaseId().toString())))
-                                    .filter(f -> f.terms(
-                                            t -> t.field("index_version_id").terms(v -> v.value(terms))))))
-                            .sort(s -> s.score(v -> v.order(SortOrder.Desc)))
-                            .sort(s -> s.field(v -> v.field("chunk_id").order(SortOrder.Asc))),
-                    JsonData.class);
+            SearchResponse<JsonData> response = currentClient()
+                    .search(
+                            r -> r.index(index)
+                                    .size(topK)
+                                    .allowPartialSearchResults(false)
+                                    .query(q -> q.bool(b -> b.must(m -> m.match(
+                                                    t -> t.field("content").query(query)))
+                                            .filter(f -> f.term(t -> t.field("knowledge_base_id")
+                                                    .value(snapshot.knowledgeBaseId()
+                                                            .toString())))
+                                            .filter(f -> f.terms(t ->
+                                                    t.field("index_version_id").terms(v -> v.value(terms))))))
+                                    .sort(s -> s.score(v -> v.order(SortOrder.Desc)))
+                                    .sort(s -> s.field(v -> v.field("chunk_id").order(SortOrder.Asc))),
+                            JsonData.class);
             if (response.timedOut()
                     || response.shards().failed().intValue() != 0
                     || response.hits().hits().size() > topK) throw new IllegalStateException();
@@ -115,8 +120,29 @@ public class KeywordSearchRepository {
         } catch (TermsLimitExceededException failure) {
             throw failure;
         } catch (Exception failure) {
+            if (failure instanceof RuntimeException runtime) AiCallControl.Scope.propagate(runtime);
             throw new IllegalStateException("BM25_FAILED", failure);
         }
+    }
+
+    private ElasticsearchClient currentClient() {
+        AiCallControl control = AiCallControl.Scope.current();
+        if (control == null) return client;
+        int millis = Math.toIntExact(control.remaining().toMillis());
+        org.elasticsearch.client.RequestOptions.Builder request =
+                client._transportOptions() instanceof co.elastic.clients.transport.rest_client.RestClientOptions options
+                        ? options.restClientRequestOptions().toBuilder()
+                        : org.elasticsearch.client.RequestOptions.DEFAULT.toBuilder();
+        request.setRequestConfig(org.apache.http.client.config.RequestConfig.custom()
+                .setConnectTimeout(millis)
+                .setConnectionRequestTimeout(millis)
+                .setSocketTimeout(millis)
+                .build());
+        return new ElasticsearchClient(
+                        new com.lnjecit.knowledge.assistant.infrastructure.elasticsearch.DeadlineElasticsearchTransport(
+                                client._transport(), control))
+                .withTransportOptions(
+                        new co.elastic.clients.transport.rest_client.RestClientOptions(request.build(), false));
     }
 
     // ES 设置响应通常将 index 包装为一层对象；缺失安全值时拒绝检索。

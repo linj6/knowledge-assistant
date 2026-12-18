@@ -3,6 +3,7 @@ package com.lnjecit.knowledge.assistant.retrieval;
 import com.lnjecit.knowledge.assistant.common.RequestIdContext;
 import com.lnjecit.knowledge.assistant.common.error.BusinessException;
 import com.lnjecit.knowledge.assistant.common.error.CommonErrorCode;
+import com.lnjecit.knowledge.assistant.infrastructure.ai.AiCallControl;
 import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
 import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog;
 import com.lnjecit.knowledge.assistant.retrieval.embedding.QueryEmbeddingService;
@@ -93,6 +94,7 @@ public class RetrievalService {
             FailureLog.error(LOG, "SNAPSHOT_INVALID", failure);
             return failedSnapshot(knowledgeBaseId, requested, parameters, Failure.SNAPSHOT_INVALID);
         } catch (RuntimeException failure) {
+            AiCallControl.Scope.propagate(failure);
             FailureLog.error(LoggerFactory.getLogger(RetrievalService.class), "RetrievalService", failure);
             return failedSnapshot(knowledgeBaseId, requested, parameters, Failure.SNAPSHOT_READ_FAILED);
         }
@@ -124,6 +126,7 @@ public class RetrievalService {
             RetrievalParameters parameters,
             PublishedVersionSnapshot snapshot,
             BiConsumer<Phase, List<RankedChunk>> candidateObserver) {
+        AiCallControl.Scope.checkpoint();
         Output empty = new Output(List.of(), List.of(), null);
         if (snapshot.documents().isEmpty())
             return results(
@@ -147,6 +150,7 @@ public class RetrievalService {
             keyword = keyword(query, parameters, snapshot, strategy);
             observe(candidateObserver, Phase.BM25, keyword);
         }
+        AiCallControl.Scope.checkpoint();
         Output fused = hybrid ? fuse(vector, keyword, parameters) : empty;
         if (hybrid) observe(candidateObserver, Phase.FUSION, fused);
         Output reranked =
@@ -166,6 +170,7 @@ public class RetrievalService {
         try {
             observer.accept(phase, output.chunks());
         } catch (RuntimeException failure) {
+            AiCallControl.Scope.propagate(failure);
             // 诊断消费者故障不影响排序和返回。
         }
     }
@@ -186,6 +191,7 @@ public class RetrievalService {
         try {
             for (RetrievalStrategy strategy : strategies) parameters.validate(strategy);
         } catch (RuntimeException failure) {
+            AiCallControl.Scope.propagate(failure);
             throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
         }
     }
@@ -202,6 +208,7 @@ public class RetrievalService {
         try {
             vector = embeddings.getObject().embed(query);
         } catch (RuntimeException failure) {
+            AiCallControl.Scope.propagate(failure);
             FailureLog.model(LoggerFactory.getLogger(RetrievalService.class), "EMBEDDING", failure);
             return new Output(
                     List.of(),
@@ -219,6 +226,7 @@ public class RetrievalService {
             stages.addAll(recall.stages());
             return new Output(recall.chunks(), stages, recall.failure());
         } catch (RuntimeException failure) {
+            AiCallControl.Scope.propagate(failure);
             FailureLog.error(LoggerFactory.getLogger(RetrievalService.class), "VECTOR", failure);
             stages.add(stage(Phase.VECTOR, start, List.of()));
             return new Output(List.of(), stages, Failure.classify(failure, Failure.INTERNAL_ERROR));
@@ -232,6 +240,7 @@ public class RetrievalService {
             RetrievalStrategy contextStrategy) {
         long start = System.nanoTime();
         try {
+            AiCallControl.Scope.checkpoint();
             KeywordRetriever retriever = keywords.getIfAvailable();
             if (retriever == null)
                 return new Output(List.of(), List.of(stage(Phase.BM25, start, List.of())), Failure.BM25_FAILED);
@@ -239,6 +248,7 @@ public class RetrievalService {
                     new RetrievalContext(RequestIdContext.current(), query, contextStrategy, parameters, snapshot));
             return new Output(recall.chunks(), recall.stages(), recall.failure());
         } catch (RuntimeException failure) {
+            AiCallControl.Scope.propagate(failure);
             FailureLog.error(LoggerFactory.getLogger(RetrievalService.class), "BM25", failure);
             return new Output(
                     List.of(),
@@ -259,6 +269,7 @@ public class RetrievalService {
             stages.add(stage(Phase.FUSION, start, candidates(chunks, false)));
             return new Output(chunks, stages, null);
         } catch (RuntimeException failure) {
+            AiCallControl.Scope.propagate(failure);
             FailureLog.error(LoggerFactory.getLogger(RetrievalService.class), "FUSION", failure);
             stages.add(stage(Phase.FUSION, start, List.of()));
             return new Output(List.of(), stages, Failure.classify(failure, Failure.FUSION_FAILED));
@@ -276,6 +287,7 @@ public class RetrievalService {
             stages.add(stage(Phase.RERANK, start, candidates(chunks, true)));
             return new Output(chunks, stages, null);
         } catch (RuntimeException failure) {
+            AiCallControl.Scope.propagate(failure);
             FailureLog.model(LoggerFactory.getLogger(RetrievalService.class), "RERANK", failure);
             stages.add(stage(Phase.RERANK, start, List.of()));
             return new Output(List.of(), stages, Failure.classify(failure, Failure.RERANK_FAILED));

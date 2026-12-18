@@ -5,6 +5,7 @@ import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
 import java.time.Duration;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
@@ -12,6 +13,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -27,6 +29,10 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
     /** 正式节点须声明可处理的动作和步骤。资格判定不执行外部调用或业务写入。 */
     public interface Node {
         boolean supports(String action, String step);
+
+        default boolean supports(TrainingExecution execution) {
+            return supports(execution.action(), execution.currentStep());
+        }
 
         StepResult execute(ExecutionContext context);
     }
@@ -71,7 +77,7 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
     private final TrainingCancellation cancellation;
     private final TrainingCancellationSignals signals;
     private final Step step;
-    private final Node node;
+    private final List<Node> nodes;
     private final TrainingBudgetedCall calls;
     private final TrainingLocalDependency dependencies;
 
@@ -80,13 +86,13 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
             TrainingCheckpoint checkpoint,
             TrainingCancellation cancellation,
             TrainingCancellationSignals signals,
-            Optional<Node> node,
+            ObjectProvider<Node> nodes,
             TrainingBudgetedCall calls,
             TrainingLocalDependency dependencies) {
         this.checkpoint = checkpoint;
         this.cancellation = cancellation;
         this.signals = signals;
-        this.node = node.orElse(null);
+        this.nodes = nodes.orderedStream().toList();
         this.calls = calls;
         this.dependencies = dependencies;
         this.step = null;
@@ -102,14 +108,14 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
         this.cancellation = cancellation;
         this.signals = signals;
         this.step = Objects.requireNonNull(step);
-        this.node = null;
+        this.nodes = List.of();
         this.calls = null;
         this.dependencies = null;
     }
 
     @Override
     public boolean available() {
-        return step != null || node != null;
+        return step != null || !nodes.isEmpty();
     }
 
     @Override
@@ -117,7 +123,7 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
         if (step != null) {
             return true;
         }
-        return node != null && node.supports(execution.action(), execution.currentStep());
+        return nodes.stream().anyMatch(node -> node.supports(execution));
     }
 
     @Override
@@ -151,6 +157,9 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
             } catch (TrainingAdmission.Rejected ex) {
                 checkpoint.fail(context.generation(), ex.reason().name());
                 return;
+            } catch (TrainingBudget.Exhausted exhausted) {
+                checkpoint.fail(context.generation(), "BUDGET_EXCEEDED");
+                return;
             } catch (RuntimeException ex) {
                 checkpoint.fail(context.generation(), "NODE_FAILED");
                 return;
@@ -160,7 +169,11 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
             try {
                 next = checkpoint.commit(current, result).orElse(null);
             } catch (RuntimeException ex) {
-                checkpoint.fail(current, "CHECKPOINT_WRITE_FAILED");
+                checkpoint.fail(
+                        current,
+                        ex instanceof TrainingAdmission.Rejected rejected
+                                ? rejected.reason().name()
+                                : "CHECKPOINT_WRITE_FAILED");
                 throw ex;
             }
             if (next == null) {
@@ -181,9 +194,10 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
                 throw new CancellationException();
             }
             ModelCallCancellation.checkpoint();
-            if (node == null || !node.supports(generation.action(), generation.currentStep())) {
-                throw new IllegalStateException("No training node for the next step");
-            }
+            Node node = nodes.stream()
+                    .filter(candidate -> candidate.supports(generation))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("No training node for the next step"));
             // 正式节点的重试或修复通过新的预算预占计数。
             return node.execute(context);
         }

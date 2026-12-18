@@ -61,8 +61,10 @@ public class ModelConfiguration {
         FailureLog.registerCredential(p.getApiKey());
         // 使用当前版本的客户端构建路径，禁用 SDK 自动重试以限制调用次数。
         return OpenAiChatModel.builder()
-                .httpClientBuilderCustomizers(
-                        List.of(ModelCallCancellation.customizer(), ModelCallLog.openAi("CHAT", p.getChatModel())))
+                .httpClientBuilderCustomizers(List.of(
+                        ModelCallCancellation.customizer(),
+                        ModelCallLog.openAi("CHAT", p.getChatModel()),
+                        ModelCallCancellation.singleRequestCustomizer()))
                 .options(OpenAiChatOptions.builder()
                         .apiKey(p.getApiKey())
                         .baseUrl(p.getBaseUrl())
@@ -81,7 +83,8 @@ public class ModelConfiguration {
         return OpenAiEmbeddingModel.builder()
                 .httpClientBuilderCustomizers(List.of(
                         ModelCallCancellation.scopedCustomizer(),
-                        ModelCallLog.openAi("EMBEDDING", p.getEmbeddingModel())))
+                        ModelCallLog.openAi("EMBEDDING", p.getEmbeddingModel()),
+                        ModelCallCancellation.singleRequestCustomizer()))
                 .options(OpenAiEmbeddingOptions.builder()
                         .apiKey(p.getApiKey())
                         .baseUrl(p.getBaseUrl())

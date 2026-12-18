@@ -17,6 +17,7 @@ public class VectorSearchRepository {
         if (topK < 1 || topK > 100) throw new IllegalArgumentException("VECTOR_TOP_K_INVALID");
         // 空快照不发 SQL，避免空 IN 或意外扩大可见范围。
         if (snapshot.documents().isEmpty()) return List.of();
-        return List.copyOf(mapper.search(snapshot, vector.binding(), topK));
+        return com.lnjecit.knowledge.assistant.infrastructure.ai.AiCallControl.Scope.storage(
+                () -> List.copyOf(mapper.search(snapshot, vector.binding(), topK)));
     }
 }

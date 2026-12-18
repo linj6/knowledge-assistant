@@ -881,3 +881,131 @@ TR-01 在当前 Flyway 序列后新增迁移，验证新库及既有库升级。
 ## Open Questions
 
 历史 ARCH、DATA、AGENT、ASYNC、AI 逐项原文缺失。精确 DDL 以 V21、V22 为准。已确认的 TR-02 初值和执行守卫见第 4 节。节点任务落实结构化协议及 Gold；真实验收准备时确定 TCP 来源及 LIVE 预算。
+
+## 10. TR-03A 最终批准实施细则
+
+本节适用于任务 3.1，是人工最终批准的实施细则。基线为 `feature/p6-knowledge-training`、`8b7234e2262b7e1ac84b8ed68bbc2ffaca17fc32`。字段及协议初值属于 TR-03 工程契约。原 L1/L2、AI-01～24 及其他证据缺失记录仍适用。§4 的 TR-02 可靠执行守卫继续生效。G4 NOT STARTED。TR-03C-R0 人工批准 D1～D5 推荐方案及补充约束，R1 同步至本节；本节更新后的条款优先于此前相关实施细则。
+
+### 10.1 D1 · 生效位置与跨版本当前题
+
+V21 将 Task 的 `(id, active_plan_version, current_module_id, current_point_id, current_turn_id)` 绑定到同一快照的 Turn。换版时将 Task 指向新计划的模块及点。需保留旧题时清空物理 `current_turn_id`，在同事务写成功的 `CONFIRM_PLAN_REVISION` 同步回执，使用 Execution 的 `turn_id` 引用原题，并在服务端版本化结果中绑定激活版本、当前模块和点、稳定 pointKey 及绑定建立时的 Task.state_version。历史 Turn 外键不改。Mastery 和正式考察继续按 taskId/pointKey 关联。
+
+- REPLAN、直接编辑、拒绝草稿及确认换版均拒绝活跃 Execution 或尚待处理的 ANSWERED。当前稳定点语义不变时，重排或跨模块移动保留 WAITING_ANSWER、考察和掌握成果。连续换版显式继承经验证的当前题，并在新回执建立新绑定。
+- 当前点被移除或语义替换时，原 WAITING_ANSWER 合法转 CLOSED，保留历史。按新计划顺序选首个合法待训练点，无目标则整笔拒绝，原计划保留。ASSESSED 与评估成果继续留在原历史快照。激活、定位、旧题处置和必要的 PENDING 出题续步在同一短事务提交。
+- 由共享业务解析入口处理读侧、正式答题、自由文本、领取、恢复、重试与出题。优先验证有效直接指针。无直接指针时只解析当前版本明确绑定的确认回执或后续合资格导航重新建立的绑定，检查 owner、Task、版本、位置、稳定点、Turn 和绑定有效性。禁止按最新 WAITING_ANSWER 猜测题目。答题绑定原 Turn，评估承接同一已受理答卷；仅处于 WAITING_ANSWER 的题可再受理正式回答，ANSWERED 用于评估及恢复，ASSESSED 只在合法评估后续步骤或读侧适用。记录正式考察的事务沿用 TR-02。
+- 绑定一经建立，关闭或跳过由 Turn 终态证明失效，后续真实新题以直接指针替代。对于位置离开或指针替换，使用现有 Execution 结果记录不可变、版本化的位置变更事实，含提交后的 state_version、原/新位置及被替代的绑定回执身份。位置写入与该事实在同一事务提交；同步位置操作使用成功回执，Worker 则通过相应业务 Checkpoint 保存。解析检查绑定建立后是否已有针对它的失效事实，历史确认回执无需修改。将位置变更持久化纳入所有适用位置写路径。缺少适用的持久绑定或结果格式未知时按资格失败。A → B → A 不能使旧绑定复活。后续导航如依法恢复该待答题，须原子保存显式的新绑定及依据，不能仅凭相同位置复活历史绑定。普通状态版本变化（含合法答题、暂停、恢复）本身不使绑定失效。此机制复用八表及其 JSONB，不新增表或迁移。
+- 沿 KnowledgeBase → Task → Execution → Plan/Turn → Mastery/Report 锁序。确认与答题、取消、恢复及显式重启竞争。新续步以明确版本区分，绑定当前生效位置和原始题两个事实；保留旧协议读取和旧代次守卫。确认回执须纳入最新真实业务事实选择。同步成功回执本身无可重试步骤；带出题步骤的确认执行须参与合法恢复及重试。保留全局最新事实守卫，不跳过真实业务事实回退历史失败链。失败首题期间允许 REPLAN、编辑和拒绝草稿；服务端在上述操作结果中持久保存当前合法原续步承接事实，绑定原链、稳定点、版本、位置与业务资格。草稿失败、取消和连续操作均继承仍有效承接；已失效承接不可复活。同一稳定点确认换版时，若原链仍可继续，须承接其唯一后继、固定期限、累计预算及恢复次数，不分配独立预算。实际新题交付、真实位置或目标替代等业务事实终止旧续步资格。保持幂等和版本校验。
+
+### 10.2 D2 · LOCAL 最小检索及计量
+
+Training 独立配置 `assistant.training.retrieval.strategy`，默认 HYBRID_RRF，只接受 HYBRID_RRF、HYBRID_RERANK，非法值明确拒绝。有效策略写入原链版本化 Execution 预算 JSONB，领取及换代在短事务确定，同链重试和恢复继承；旧记录无真实检索事实时可在首次合法领取确定，已有检索调用而策略不可核验时保守拒绝继续。策略供预算资格及实际调用统一使用。向量和 BM25 均为必需通道，真正空结果可参加融合，任一通道故障导致 Training 检索失败。HYBRID_RRF 不调用 Rerank；HYBRID_RERANK 按正式融合及适用重排契约执行，没有候选无需传输时不扣底层调用。保留既有 RAG、Study 及普通检索配置和回退行为。
+
+- Node → 最小 Training LOCAL 上下文 → 短事务复核来源及运行依赖 → 获取已授权发布快照 → `ExecutionContext.call(RETRIEVAL)` 包裹一次 `RetrievalService.searchWithSnapshot`。Planning 查询专题和目标，Replanning 查询专题和调整范围，Questioning 查询专题、当前点及考察目标。GENERAL 不使用知识库检索。每节点默认一轮，可经 Java 校验预算、范围及必要性后补查至多一轮。
+- 共用基础设施提供可选调用控制接口，收取调用种类 EMBEDDING/RERANK 和一次实际调用回调，向回调提供本次有效超时及取消检查。RetrievalService 将控制传给 QueryEmbeddingService → SharedEmbeddingService 的实际 EmbeddingModel 调用边界，以及 RerankService → Reranker 的实际 HTTP 边界。控制只计每次真实传输。旧入口默认使用直通和原超时配置，通用层无 Training 依赖。Training 适配器分别调用 TrainingBudgetedCall 持久预占。先做本地参数、配置和资格校验，再进入受控调用。
+- 底层实际超时取调用 permit、资源上限、外层检索剩余时间和固定逻辑期限的最小值，须传给 SDK 或 HTTP 传输及等待。检索执行也在阶段切换和存储查询处检查取消和剩余时间，存储查询使用受限超时。预算拒绝和取消穿过现有通用异常捕获及回退。外部调用在事务外。每个实际供应商请求有对应预占，明确未发送才释放，已知用量据实结算，未知消耗保守占额。
+- 权威快照来自 PublishedVersionSnapshotService。读取、注入和提交前重验 Task、知识库、文档访问权、适用版本及 TrainingLocalAccess/TrainingLocalDependency 资格，保留依赖修订守卫。区分成功且资料充分、成功但资料不足、检索故障、预算不足、取消、来源资格失败。只有策略完整成功且缺少适用资料时才记资料不足。失败保留合法业务状态，不自动降级 GENERAL。
+- 实际注入最多 8 个片段，每片最多 1,200 Unicode 码点，仍需满足完整请求 Token 预算。服务端分配当前调用短引用 ID，在既有 Plan 来源 Execution 结果或 Turn Evidence 版本化 JSONB 保存实际注入的知识库、文档、发布索引版本、Chunk、必要快照与历史派生依赖。按当前权限复核读取和再注入。TR-06 承接完整 ContextBuilder、Evidence 复用与回查、历史压缩、Memory V2 和派生内容治理。
+- 来源资格复核实际输入基准版本与修订，同时校验生效计划业务资格。按计划级保守来源依赖并集治理，区分本次实际 Evidence 与历史派生依赖。直接编辑保留依赖；仅使用原始创建输入的 A/C 路径不继承未使用资料。后续读取、注入、确认及 Checkpoint 适用同一来源资格。删除先于发送前资格事务时拒绝调用，调用期间失权拒绝成果提交。接受资格事务与实际 HTTP 发送之间的竞争窗口；外部模型调用期间不持有数据库事务或锁。
+
+### 10.3 D3 · v1 字段契约
+
+长度按去首尾空白及统一换行后的 Unicode 码点计。拒绝 NUL 和非法控制字符。可选自然语言文本空白归一为 null。枚举使用精确值。规范化结果同时用于幂等指纹和持久输入，非法输入整体拒绝。请求仍受节点完整 Token 限制。
+
+| 创建字段 | 类型、必填、默认与限制 | 持久化 |
+|---|---|---|
+| topic | 必填单行字符串，1～200 | training_task.topic |
+| trainingGoal | 可选字符串，1～1,000，允许多行，默认 null | training_goal |
+| initialKnowledgeLevel | 可选枚举 AUTO、BEGINNER、INTERMEDIATE、ADVANCED，默认 AUTO | initial_knowledge_level |
+| supplementalRequirements | 可选字符串，1～2,000，允许多行，默认 null | supplemental_requirements |
+| initialDifficulty | 可选枚举 D1～D4，null 表示自适应，空串拒绝 | initial_difficulty |
+| targetMasteryLevel | 可选枚举 WEAK、PARTIAL、GOOD、PROFICIENT，默认 GOOD | target_mastery_level |
+| sourceMode | 内部受理要求明确 GENERAL 或 LOCAL，不由 knowledgeBaseId 推断 | source_mode 非空 |
+| knowledgeBaseId | 正 long，LOCAL 必填且为当前 owner 的有效知识库，GENERAL 不允许绑定 | knowledge_base_id，名称由服务端读取并快照 |
+| clientRequestId | 必填 UUID，创建在 owner 幂等域 | create_request_id 及初始 Execution.request_id，保存规范指纹 |
+
+owner 来自可信服务端。正式 Delta 的任务创建场景和 AC-01 记录了 GENERAL/LOCAL，未规定省略 sourceMode 的产品默认。§8.2 的 GENERAL 是示例。TR-03 内部使用显式规范值，V21 的 NOT NULL 不定义产品默认；TR-08 映射已确认的产品默认行为，如需定义缺省行为，应先核对原产品证据或单独确认。F4 兼容历史创建请求：验证原始持久输入、初始 Execution 及 Task 旧指纹，再规范化 AUTO、GOOD 等默认字段后与 Task 快照比较；合法重放、重启及重新规划使用规范化结果，原始请求和指纹保留。初始计划成功前 Task 为 PLANNING，建 Task 和初始 PENDING 同事务，提交后投递。
+
+| Planning 输出路径 | 类型和范围 | 映射 |
+|---|---|---|
+| schemaVersion | 必填整数 1 | training_plan.schema_version |
+| objective | 必填字符串 1～1,000 | plan.objective，专题仍取 Task |
+| modules | 必填数组 1～12 | Java 按数组次序写 sort_order |
+| modules[].title | 必填单行字符串 1～160 | module.title |
+| modules[].description | 必填字符串 1～600 | module.description，承接模块目标和范围，§5.2 候选模块 objective 不另存 |
+| modules[].priority | 必填 HIGH、MEDIUM、LOW | module.priority，表达重要性，执行次序取 sort_order |
+| modules[].targetDepth | 必填 CONCEPT、MECHANISM、APPLICATION、SYNTHESIS | module.target_depth |
+| modules[].points | 必填数组每模块 1～10，全计划不超过 80 | Java 按数组次序写 sort_order |
+| points[].title | 必填单行字符串 1～160 | point.title |
+| points[].objective | 必填字符串 1～500 | point.objective |
+| points[].recommendedDifficulty | 必填 D1～D4 | point.recommended_difficulty |
+
+模块标题比较使用 Unicode NFC、合并连续空白及大小写无关比较，显示保留正常大小写。拒绝重复模块标题及全计划内标准化标题和目标均相同的点。语义相近但目标有实质区别时允许并列，按下述身份判定与人工裁决协议确认。初始模型输出无身份或动作字段。Java 生成模块和点的稳定 UUID、排序及快照行 ID。
+
+Replanning 使用同样的完整候选树。每个模块追加必有字段 existingModuleKey，每个点追加必有字段 existingPointKey，类型为 UUID 或 null。引用只可取本次允许复用的基准身份，各 key 最多使用一次。null 表示候选未指定延续身份，Java 按统一身份规则解析；旧项省略表示移出候选。根字段 changeReason 为必填字符串 1～600，写 plan.change_reason。Java 验证复用范围、版本、重复及实际映射，向用户呈现增删移改和是否继承成果。目标语义改变时分配新 key；UUID 合法本身不构成语义延续。直接编辑与 AI 候选遵循统一身份规则。确定性完全匹配强制延续旧身份，模型遗漏 key 时恢复唯一合法匹配；未知、重复、冲突和跨任务 key 拒绝。重排、移动、难度调整保留身份，实质性考察目标替换由 Java 分配新身份。检查历史确认快照，已移除历史点的确定性重复不得另建身份。语义不确定项须人工裁决，绑定最终草稿版本、draftRevision 和幂等指纹，未解决前禁止确认；裁决不可覆盖确定性保护。历史 Mastery、完成状态、考察计数及 Turn 均受保护。自然语言语义等价无法完全确定，接受该限制，不新增模型调用。TR-08 承接前端身份裁决交互。
+
+| Questioning 输出字段 | 类型和范围 | 使用边界 |
+|---|---|---|
+| schemaVersion | 必填整数 1 | 持久协议版本 |
+| question | 必填字符串 1～1,200，可多行 | 用户可见题干 |
+| expectedKeyPoints | 必填数组 1～8 项，每项非空且最多 240，拒绝明确重复 | 内部评估 |
+| commonMisconceptions | 必填数组 0～6 项，每项非空且最多 240，拒绝明确重复 | 内部评估 |
+| referenceExplanation | 必填字符串 1～1,600 | 内部参考 |
+| evidenceIds | 必填字符串数组 0～8 项，每项最多 64，禁止空项、重复和未知引用 | GENERAL 必须为空；LOCAL 至少引用一个本次实际注入 ID；用户只读授权来源投影 |
+
+模型字段除允许的 Replanning 引用外均禁止 null。Java 设置 questionType=OPEN_ENDED，确定 difficulty 和生成模式，绑定真实计划、模块、点、来源和交互序号。题目投影采用白名单，排除内部评估依据、参考答案、Prompt 和私有推理。拒绝未知字段、非法类型、重复 JSON 键、尾随内容。F6：Planning 与 Questioning 统一仅正常 stop 且无工具调用的响应进入结构解析，合法完成但结构错误可在原预算内修复一次。截断、过滤、意外工具调用、空及未知结束原因拒绝交付；真实 Usage 仍按原结算协议记录。身份、权限、来源及过期资格错误直接拒绝。
+
+用户水平、TargetDepth 与 TrainingDifficulty 使用不同语义和类型。目标深度为模块期望的内容深度；D1～D4 表示题目从基础概念、原理机制、场景应用至综合分析的挑战度，不机械映射。首题先用合法显式初始难度；自适应时用当前点合法推荐难度。§4.5 已确认普通点目标 1～3 次、重点点 2～5 次及默认硬上限 8；模块优先级仅为 TR-04 的分类输入之一，重点点精确分类由 TR-04 落实。本轮不增加点优先级字段，HIGH 不自动将全部模块点设为重点。
+
+### 10.4 D4 · 草稿聚合与确认事务
+
+按 owner/Task/版本在短只读一致性事务读取 Task 和完整计划树，返回有序内容、草稿修订、任务版本与生效版本，历史回读继续检查来源权限。只允许一个当前 DRAFT，多条时报持久状态错误。所有候选创建、编辑、替代及确认使用同一 Task 行锁，不新增 DRAFT 部分唯一索引。
+
+首次成功 Checkpoint 原子写 version=1、draft_revision=0 的计划树，置 PLAN_REVIEW 并结束执行。直接编辑保持版本，按当前 DRAFT 与预期 draft_revision CAS 增加修订，检查恰好写一行，子项变更同事务。可用无冲突的临时排序区间完成排序交换。AI 受理保存 Task 版本、生效版本与基准草稿版本/修订；期间旧草稿可读，冲突编辑拒绝。成功 Checkpoint 再核基准，在 Task 锁内分配 max(version)+1，旧草稿标 REJECTED，新草稿修订从 0 开始并完整提交。失败保留原草稿、生效计划和输入。
+
+确认重验候选完整结构、归属、版本、修订和业务资格。同键同输入重放同一结果，异内容冲突。已确认计划内容不可编辑。首次确认复用现有事务，初始位置取首个合法点，保存生效版本、位置、TRAINING 及 PENDING 首题续步，提交后投递，不创建占位 Turn。训练中确认按 §10.1。plan_version、draft_revision、Task.state_version 和 Execution.run_version 各有独立职责。
+
+### 10.5 D5 · 显式新逻辑操作及支持矩阵
+
+原逻辑链主动重试及恢复继续继承固定期限、预算和恢复次数。新逻辑操作使用显式请求、业务版本和来源资格，在短事务中以 sourceExecutionId 记录适用前驱，retry_of_execution_id 仍用于原逻辑链重试。新链可有新 Execution 预算和固定期限；保留 Task 累计已知/未知消耗、考察次数及旧 Execution 终态。新链不得代替仍可继续的原链，也不由后台无限创建。
+
+RESTART_FIRST_QUESTION 仅允许绑定当前计划和位置、尚未交付、最新且未被取代的出题续步。原执行已终止，原链固定期限或适用逻辑预算耗尽；无活跃执行、无可恢复实际当前题且无待处理 ANSWERED；Task、点额度、累计预算及来源仍合法。统一解析实际当前题，不以物理空指针代替资格校验。受理写 PENDING 后投递，无需再次确认计划。
+
+REGENERATE_PLAN 的 A 路径限定 PLANNING 无草稿、原首次生成逻辑链耗尽及当前合法，读取持久化原创建输入并执行 Planning。B 路径限定 PLAN_REVIEW 有当前草稿、用户明确请求及基准有效，按 Replanning 身份协议替代草稿。两者均经过统一预算资格、来源、版本和活跃执行守卫。训练中的 AI 候选使用 REPLAN，保持旧生效计划。
+
+REGENERATE_PLAN 的 C 路径限定 PLAN_REVIEW 无当前 DRAFT，且最新计划版本仍是显式拒绝的 REJECTED 版本。受理验证持久拒绝回执、版本、修订及当前 Task 业务版本。使用原始创建输入和 Planning v1，新草稿为 max(plan_version)+1、draft_revision=0，保留历史，Task 继续 PLAN_REVIEW，仍可合法取消。拒绝事实可跨后续生成失败或取消保持有效。若最近生成链仍能重试，沿用原链；已终止且期限或适用逻辑预算耗尽时才允许用户显式启动新链。GENERAL 和 LOCAL 沿用既有保护，Task 消耗及旧执行事实保留。人工裁决已批准。
+
+| Action | Step / 同步方式 | 生产职责 |
+|---|---|---|
+| GENERATE_PLAN | GENERATE_PLAN | Planning，建 Task 后生成首草稿 |
+| REGENERATE_PLAN | GENERATING_PLAN_CANDIDATE | 无基准走 Planning，有基准草稿走 Replanning |
+| REPLAN | GENERATING_PLAN_CANDIDATE | Replanning，只交付训练中候选 |
+| CONFIRM_PLAN | GENERATING_FIRST_QUESTION | Questioning，首次确认待出题 |
+| CONFIRM_PLAN_REVISION | 同步成功回执或 GENERATING_FIRST_QUESTION | 保留题等无需新题时同步；需要新题时由 Questioning 续步 |
+| RESTART_FIRST_QUESTION | GENERATING_FIRST_QUESTION | Questioning，显式新逻辑链 |
+| 直接编辑、读取、拒绝草稿 | 同步 | 聚合读取或草稿 CAS |
+| 既有其他业务 | 沿用原组合 | 接续后续正式任务，本阶段只补守卫兼容 |
+
+受理、Node.supports、领取、换代、恢复与 Checkpoint 共用动作及步骤资格。同步成功回执不进 Worker 和模型重试。正式容器只注册生产节点。Questioning 从生效快照和实际位置取得专题、目标、点、难度、深度、用户水平及实际来源；回写重验代次、状态、步骤、期限、版本、位置、点额度和来源。创建真实 WAITING_ANSWER Turn、分配交互序号、更新 Task 当前指针/版本、登记 deliveredTurnId 并完成 Execution 同事务。等待作答释放 Worker。出题检查额度，正式回答受理才计正式考察。
+
+### 10.6 调用预算、批次与验收
+
+复用现有 ChatModel、取消及诊断，SystemMessage 使用固定版本化 Prompt，UserMessage 使用结构化不可信数据。候选 Prompt 为 training-planning-v1.txt、training-replanning-v1.txt、training-questioning-v1.txt 及有限结构修复 Prompt。禁用工具与隐式多请求，检查完整 ChatResponse 的结束原因和 Usage。所有实际调用通过 ExecutionContext.call/TrainingBudgetedCall。Planning 12,000/4,096、Replanning 16,000/4,096、Questioning 8,000/1,536，分别表示完整请求总 Token 与输出预留。Chat 上限 120 秒，检索/Embedding/Rerank 各 30 秒。逻辑链累计 Chat 4 次、64,000 Token、检索 3 次、Embedding 12 次、Rerank 6 次。同时受 §4 的 Task 预算、固定窗口和取消约束。适用瞬时重试一次、结构修复一次、补查一轮，其身份和消耗持久记录并跨代次保留。D4：GENERATE_PLAN、REGENERATE_PLAN A/B/C 和 REPLAN 统一预算资格，区分 Task 累计额度、原链累计额度及节点硬上限。GENERAL 依据实际基础请求和输出预留估算；LOCAL 依据必需请求下界及适用检索资源判断，实际发送前按完整请求预占。判定原链耗尽必须使用原持久输入及基准，禁止用新输入制造耗尽资格。只有 Task 预算不足时追加额度后继续原链，保留固定期限、累计消耗及唯一后继。使用传输 Stub 验证一个 permit 最多对应一次请求和实际超时，禁止 SDK 隐式重试绕过累计限制。
+
+| 3.1 实施组 | 交付与定向门禁 |
+|---|---|
+| TR-03B.1 | 创建规范化、受保护模型接线、GENERAL Planning、初始 Checkpoint。验证输入回读、结构、失败、修复、预算与请求重放。 |
+| TR-03B.1 LOCAL | 通用控制、三层计量和 Planning 最小上下文。验证普通调用兼容、通道失败、空结果、取消、实际超时和源快照失效。 |
+| TR-03B.2 | 聚合、草稿 CAS、初始重生成和确认。真实 PostgreSQL 验证并发、排序交换、快照不可变以及激活和续步原子性。 |
+| TR-03B.3 | Replanning 与跨版本位置和当前题。数据库验证保留题、连续换版、A → B → A、答题及评估资格、关闭与重定位、旧续步截断及并发取消。 |
+| TR-03B.4 | Questioning、首题与显式重启。验证无占位 Turn、同链和新链区别、旧代次、额度、只交付一次、Worker 释放与读侧保护。 |
+| TR-03B.5 | 完整装配、Planning/Question 样本和整体定向联验，覆盖 GENERAL、LOCAL、重启、来源失权及预算。 |
+
+每组必要定向自检。TR-03C STANDARD Review 整体门禁 FAIL。R0 已批准整改，逐批授权，整改完成须独立复审关闭 Finding。R1 授权范围已明确；仓库中未找到单独的 R0 完整记录，R2/R3 分工及样本具体整改描述以本轮授权内容与现有样本推定，待下一批授权核对。
+
+| 整改组 | 实施边界 |
+|---|---|
+| TR-03C-R1 | 同步 D1～D5、F4 旧请求兼容、F6 模型结束状态、D5 独立策略事实及定向验证 |
+| TR-03C-R2 | F1（D1 续步活性）、F2（D2 稳定身份）、F3（D3 来源授权）及定向验证 |
+| TR-03C-R3 | F5（D4 预算资格）、Planning 样本 PL-05、PL-07 整改及必要联验 |
+
+PL-05 的 Gold 必需覆盖与 LOCAL 输入证据对齐（补齐回滚规则及异常传播的资料）；PL-07 按实际 Replanning 身份契约与 Prompt 组合校正样本并保护原考察目标。样本仅在 R3 实施，保留 8/12 数量及冻结流程。八表、既有预算数值及 Delta Specs 保持。TR-03D 按另行授权记录、提交与推送。任务 3.2 承接 M1 FULL Review、集中回归及完整 Maven verify。TR-04 承接正式评估、动态决策、导航及重点点规则，TR-05 承接掌握和薄弱点，TR-06 扩展上下文与来源，TR-07 报告，TR-08 正式 HTTP 和工作台，TR-09 完整 Evaluation、真实性能及成本。真实模型验证需另获授权。

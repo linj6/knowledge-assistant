@@ -83,9 +83,9 @@ public class TrainingReportCheckpoint {
                 throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE);
             }
             // 本入口处理显式提前结束。正常结束在后续节点确定完成资格后接入。
-            if (task.currentTurnId() != null) {
-                TrainingTurn turn =
-                        turns.lockOwned(owner, taskId, task.currentTurnId()).orElseThrow();
+            if (turns.currentTurnId(task) != null) {
+                TrainingTurn turn = turns.lockOwned(owner, taskId, turns.currentTurnId(task))
+                        .orElseThrow();
                 if (turn.status() == TrainingTurnStatus.WAITING_ANSWER) {
                     turns.finishUnanswered(owner, taskId, turn.id(), TrainingTurnStatus.CLOSED);
                 }
@@ -108,7 +108,7 @@ public class TrainingReportCheckpoint {
                                 task.activePlanVersion(),
                                 task.currentModuleId(),
                                 task.currentPointId(),
-                                task.currentTurnId(),
+                                turns.currentTurnId(task),
                                 task.outcomeVersion()))
                         : JSON.readTree(original.result()).path("continuation"));
         long executionId = tasks.nextId();
@@ -116,7 +116,7 @@ public class TrainingReportCheckpoint {
                 executionId,
                 taskId,
                 owner,
-                task.currentTurnId(),
+                turns.currentTurnId(task),
                 requestId,
                 identity.fingerprint(),
                 original == null ? request.action().name() : Action.FINISH_TRAINING.name(),
@@ -160,7 +160,7 @@ public class TrainingReportCheckpoint {
                 .filter(row -> row.status() == TrainingExecutionStatus.FAILED
                         || row.status() == TrainingExecutionStatus.CANCELLED)
                 .filter(row -> task.stateVersion().equals(row.expectedStateVersion()))
-                .filter(row -> TrainingContinuation.matches(task, row))
+                .filter(row -> TrainingContinuation.matches(task, row, turns.currentTurnId(task)))
                 .orElseThrow(() -> new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE));
 
         // 优先沿原续步恢复。只有固定期限或逻辑执行的报告调用额度已耗尽，才允许另行发起。

@@ -37,6 +37,14 @@ public class TrainingExecutionRepository {
         return Optional.ofNullable(executionMapper.findLatest(owner, taskId));
     }
 
+    public Optional<TrainingExecution> findDraftIdentity(long owner, long taskId, int version, long revision) {
+        return Optional.ofNullable(executionMapper.findDraftIdentity(owner, taskId, version, revision));
+    }
+
+    public Optional<TrainingExecution> findPlanSource(long owner, long taskId, int version) {
+        return Optional.ofNullable(executionMapper.findPlanSource(owner, taskId, version));
+    }
+
     public boolean continuesAnswer(TrainingExecution row, Long answerId) {
         return answerId != null && (row.id().equals(answerId) || executionMapper.continuesAnswer(row, answerId));
     }
@@ -77,7 +85,9 @@ public class TrainingExecutionRepository {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void insertSynchronousResult(TrainingExecution row) {
-        if (row.status() != TrainingExecutionStatus.SUCCESS || !"ADD_ALLOWANCE".equals(row.action())) {
+        if (row.status() != TrainingExecutionStatus.SUCCESS
+                || !java.util.Set.of("ADD_ALLOWANCE", "EDIT_PLAN_DRAFT", "REJECT_PLAN_DRAFT", "CONFIRM_PLAN_REVISION")
+                        .contains(row.action())) {
             throw new IllegalArgumentException("Invalid synchronous training result");
         }
         TrainingWrites.requireWrite(executionMapper.insertExecution(row));

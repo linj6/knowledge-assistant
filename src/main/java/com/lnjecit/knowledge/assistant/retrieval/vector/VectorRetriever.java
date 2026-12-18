@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.retrieval.vector;
 
+import com.lnjecit.knowledge.assistant.infrastructure.ai.AiCallControl;
 import com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog;
 import com.lnjecit.knowledge.assistant.infrastructure.logging.ModelCallLog;
 import com.lnjecit.knowledge.assistant.retrieval.embedding.QueryEmbeddingService;
@@ -45,6 +46,7 @@ public class VectorRetriever {
         try {
             vector = embedding.getObject().embed(context.query());
         } catch (RuntimeException failure) {
+            AiCallControl.Scope.propagate(failure);
             FailureLog.model(LoggerFactory.getLogger(getClass()), "EMBEDDING", failure);
             return new Recall(
                     List.of(),
@@ -96,6 +98,7 @@ public class VectorRetriever {
                             RetrievalDiagnostics.Phase.VECTOR, queryElapsedMillis, candidates.size(), candidates)),
                     null);
         } catch (RuntimeException failure) {
+            AiCallControl.Scope.propagate(failure);
             FailureLog.error(LoggerFactory.getLogger(getClass()), "VectorRetriever", failure);
             return new Recall(
                     List.of(),

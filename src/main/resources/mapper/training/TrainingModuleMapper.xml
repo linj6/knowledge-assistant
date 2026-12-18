@@ -44,4 +44,26 @@
             #{row.sortOrder}
         )
     </insert>
+
+    <select id="list" resultMap="module">
+        SELECT * FROM training_module
+        WHERE task_id=#{taskId} AND plan_version=#{version}
+        ORDER BY sort_order, id
+    </select>
+
+    <update id="shiftOrders">
+        UPDATE training_module
+        SET sort_order=sort_order+100
+        WHERE task_id=#{taskId} AND plan_version=#{version}
+    </update>
+
+    <update id="update">
+        UPDATE training_module SET title=#{row.title}, description=#{row.description}, priority=#{row.priority}, target_depth=#{row.targetDepth}, sort_order=#{row.sortOrder}
+        WHERE id=#{row.id} AND task_id=#{row.taskId} AND plan_version=#{row.planVersion}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM training_module
+        WHERE id=#{row.id} AND task_id=#{row.taskId} AND plan_version=#{row.planVersion}
+    </delete>
 </mapper>

@@ -26,7 +26,8 @@ public class KeywordChunkRepository {
                 .map(c -> Long.valueOf(c.source().chunk_id()))
                 .toList();
         Map<Long, KeywordChunkMapper.Row> rows = new HashMap<>();
-        for (KeywordChunkMapper.Row row : mapper.find(ids))
+        for (KeywordChunkMapper.Row row :
+                com.lnjecit.knowledge.assistant.infrastructure.ai.AiCallControl.Scope.storage(() -> mapper.find(ids)))
             if (rows.put(row.chunkId(), row) != null) throw new IllegalStateException("BM25_FAILED");
         if (rows.size() != ids.size()) throw new IllegalStateException("BM25_FAILED");
         List<RankedChunk> result = new ArrayList<>();

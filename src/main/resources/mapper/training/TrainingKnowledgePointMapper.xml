@@ -44,4 +44,27 @@
             #{row.sortOrder}
         )
     </insert>
+
+    <select id="list" resultMap="knowledge_point">
+        SELECT p.* FROM training_knowledge_point p
+        JOIN training_module m ON m.id=p.module_id
+        WHERE p.task_id=#{taskId} AND p.plan_version=#{version}
+        ORDER BY m.sort_order, p.sort_order, p.id
+    </select>
+
+    <update id="shiftOrders">
+        UPDATE training_knowledge_point
+        SET sort_order=sort_order+100
+        WHERE task_id=#{taskId} AND plan_version=#{version}
+    </update>
+
+    <update id="update">
+        UPDATE training_knowledge_point SET title=#{row.title}, objective=#{row.objective}, recommended_difficulty=#{row.recommendedDifficulty}, module_id=#{row.moduleId}, sort_order=#{row.sortOrder}
+        WHERE id=#{row.id} AND task_id=#{row.taskId} AND plan_version=#{row.planVersion}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM training_knowledge_point
+        WHERE id=#{row.id} AND task_id=#{row.taskId} AND plan_version=#{row.planVersion}
+    </delete>
 </mapper>

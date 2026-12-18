@@ -1,10 +1,13 @@
 package com.lnjecit.knowledge.assistant.training.repository;
 
+import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurnStatus;
 import com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper;
 import com.lnjecit.knowledge.assistant.training.mapper.TrainingTurnMapper;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
@@ -28,6 +31,38 @@ public class TrainingTurnRepository {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<TrainingTurn> lockOwned(long owner, long taskId, long id) {
         return Optional.ofNullable(turnMapper.lockOwned(owner, taskId, id));
+    }
+
+    public Optional<TrainingExecution> currentBinding(TrainingTask task) {
+        if (task.currentTurnId() != null
+                || task.activePlanVersion() == null
+                || task.currentModuleId() == null
+                || task.currentPointId() == null) return Optional.empty();
+        return Optional.ofNullable(turnMapper.findCurrentBinding(task));
+    }
+
+    public Long currentTurnId(TrainingTask task) {
+        return task.currentTurnId() != null
+                ? task.currentTurnId()
+                : currentBinding(task).map(TrainingExecution::turnId).orElse(null);
+    }
+
+    public boolean isCurrent(TrainingTask task, TrainingTurn turn, TrainingTurnStatus required) {
+        return turn.status() == required
+                && task.id().equals(turn.taskId())
+                && turn.id().equals(currentTurnId(task))
+                && (task.currentTurnId() == null
+                        || Objects.equals(task.activePlanVersion(), turn.planVersion())
+                                && Objects.equals(task.currentModuleId(), turn.moduleId())
+                                && Objects.equals(task.currentPointId(), turn.pointId()));
+    }
+
+    public long nextSequence(long owner, long taskId) {
+        return turnMapper.nextSequence(owner, taskId);
+    }
+
+    public boolean hasUnprocessedAnswer(long owner, long taskId) {
+        return turnMapper.hasUnprocessedAnswer(owner, taskId);
     }
 
     public long countFormalAssessments(long owner, long taskId, UUID pointKey) {

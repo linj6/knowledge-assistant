@@ -60,7 +60,8 @@ public class TrainingFreeTextAnswer {
         return Optional.of(new TrainingWorker.StepResult("ASSESSING_FORMAL_ANSWER", "{}", false, task -> {
             TrainingTurn turn = turns.lockOwned(task.ownerUserId(), task.id(), generation.turnId())
                     .orElseThrow();
-            if (!TrainingStateRules.canOperateOnCurrentTurn(task, null, turn, TrainingTurnStatus.WAITING_ANSWER)) {
+            if (!TrainingStateRules.canTrain(task, null)
+                    || !turns.isCurrent(task, turn, TrainingTurnStatus.WAITING_ANSWER)) {
                 throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE);
             }
             allowance.require(task, turn.pointKey());

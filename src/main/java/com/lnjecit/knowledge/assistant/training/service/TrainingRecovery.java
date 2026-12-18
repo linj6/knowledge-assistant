@@ -87,7 +87,8 @@ public class TrainingRecovery {
                 return Optional.empty();
             }
             executions.claim(row);
-            return executions.findExecution(owner, id);
+            return queue.pinRetrievalStrategy(
+                    task, executions.findExecution(owner, id).orElseThrow());
         } else {
             return Optional.of(row);
         }

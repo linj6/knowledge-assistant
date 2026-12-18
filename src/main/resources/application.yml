@@ -66,6 +66,9 @@ assistant:
     cancel-cleanup-timeout: 180s
     scan-interval: 60s
     chat-timeout: 180s
+  training:
+    retrieval:
+      strategy: HYBRID_RRF
   retrieval:
     default-strategy: HYBRID_RRF
   git:

@@ -17,6 +17,15 @@ public interface TrainingExecutionMapper {
 
     TrainingExecution findLatest(@Param("owner") long owner, @Param("taskId") long taskId);
 
+    TrainingExecution findPlanSource(
+            @Param("owner") long owner, @Param("taskId") long taskId, @Param("version") int version);
+
+    TrainingExecution findDraftIdentity(
+            @Param("owner") long owner,
+            @Param("taskId") long taskId,
+            @Param("version") int version,
+            @Param("revision") long revision);
+
     boolean continuesAnswer(@Param("row") TrainingExecution row, @Param("answerId") long answerId);
 
     boolean hasRetry(@Param("row") TrainingExecution row);

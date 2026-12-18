@@ -50,7 +50,11 @@ public class SharedEmbeddingService {
         validateConfiguration();
         try {
             // 单次调用，不覆盖客户端的超时、编码及零重试选项。
-            EmbeddingResponse response = model.call(new EmbeddingRequest(texts, null));
+            EmbeddingRequest request = new EmbeddingRequest(texts, null);
+            AiCallControl control = AiCallControl.Scope.current();
+            EmbeddingResponse response = control == null
+                    ? model.call(request)
+                    : control.call(AiCallControl.Resource.EMBEDDING, timeout -> model.call(request));
             ModelResponseChecks.embeddings(response, texts.size(), VectorSchema.DIMENSION);
             float[][] ordered = new float[texts.size()][];
             response.getResults().forEach(result -> {
@@ -61,6 +65,7 @@ public class SharedEmbeddingService {
         } catch (CancellationException cancelled) {
             throw cancelled;
         } catch (RuntimeException failure) {
+            AiCallControl.Scope.propagate(failure);
             ModelFailures.restoreInterrupt(failure);
             throw ModelFailures.safe(stage, failure);
         }

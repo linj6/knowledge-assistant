@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.training.service;
 
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecutionStatus;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,16 +24,19 @@ public class TrainingPendingQueue {
     private final TrainingLocalAccess localAccess;
     private final TrainingExecutionRepository executions;
     private final TrainingTurnRepository turns;
+    private final RetrievalStrategy strategy;
 
     public TrainingPendingQueue(
             TrainingTaskRepository tasks,
             TrainingLocalAccess localAccess,
             TrainingExecutionRepository executions,
-            TrainingTurnRepository turns) {
+            TrainingTurnRepository turns,
+            @Value("${assistant.training.retrieval.strategy:HYBRID_RRF}") RetrievalStrategy strategy) {
         this.tasks = tasks;
         this.localAccess = localAccess;
         this.executions = executions;
         this.turns = turns;
+        this.strategy = TrainingBudget.requireTrainingStrategy(strategy);
     }
 
     List<Long> expiredCandidates() {
@@ -77,11 +82,35 @@ public class TrainingPendingQueue {
                 && eligible(task, locked)
                 && supports.test(locked)
                 && executions.tryClaimPending(locked)) {
-            return executions.findExecution(locked.ownerUserId(), id);
+            TrainingExecution claimed =
+                    executions.findExecution(locked.ownerUserId(), id).orElseThrow();
+            return pinRetrievalStrategy(task, claimed);
         }
         // 领取 SQL 执行前可能刚好越过期限。
         executions.expirePending(locked);
         return Optional.empty();
+    }
+
+    // 领取和换代在同一事务固定策略，重试由原链预算 JSONB 继承。
+    Optional<TrainingExecution> pinRetrievalStrategy(TrainingTask task, TrainingExecution row) {
+        if (!"LOCAL".equals(row.actualSourceMode())
+                || !List.of("GENERATE_PLAN", "GENERATING_PLAN_CANDIDATE", "GENERATING_FIRST_QUESTION")
+                        .contains(row.currentStep())
+                || row.budget() == null
+                || !TrainingBudget.hasLedger(row.budget())) {
+            return Optional.of(row);
+        }
+        TrainingBudget chain = TrainingBudget.readExecution(row.budget());
+        try {
+            RetrievalStrategy effective = chain.effectiveRetrievalStrategy(strategy);
+            chain.data.put("retrievalStrategy", effective.name());
+            executions.writeBudget(row, chain.data.toString());
+            return executions.findExecution(row.ownerUserId(), row.id());
+        } catch (TrainingAdmission.Rejected invalid) {
+            TrainingCallBudget.retire(tasks, executions, task, row);
+            executions.fail(row, invalid.reason().name());
+            return Optional.empty();
+        }
     }
 
     private TrainingExecution lockPending(long id) {
@@ -98,17 +127,29 @@ public class TrainingPendingQueue {
 
     boolean eligible(TrainingTask task, TrainingExecution row) {
         return switch (row.currentStep()) {
-            case "GENERATING_FIRST_QUESTION" -> "CONFIRM_PLAN".equals(row.action())
+            case "GENERATING_PLAN_CANDIDATE" -> ("REPLAN".equals(row.action())
+                    ? task.status() == TrainingTaskStatus.TRAINING
+                            && task.activePlanVersion() != null
+                            && Objects.equals(
+                                    task.activePlanVersion(),
+                                    TrainingPlanService.basis(row).version())
+                    : "REGENERATE_PLAN".equals(row.action())
+                            && task.activePlanVersion() == null
+                            && (task.status() == TrainingTaskStatus.PLANNING
+                                    || task.status() == TrainingTaskStatus.PLAN_REVIEW));
+            case "GENERATING_FIRST_QUESTION" -> TrainingQuestionCheckpoint.isFirstQuestion(row)
                     && TrainingStateRules.canTrain(task, null)
-                    && task.currentTurnId() == null
-                    && TrainingContinuation.matches(task, row);
+                    && turns.currentTurnId(task) == null
+                    && !turns.hasUnprocessedAnswer(task.ownerUserId(), task.id())
+                    && task.sourceMode().equals(row.actualSourceMode())
+                    && TrainingContinuation.matches(task, row, null);
             case "ASSESSING_FORMAL_ANSWER" -> "FREE_TEXT".equals(row.action())
                     && currentAnswer(task, row, TrainingTurnStatus.ANSWERED);
             case "GENERATING_FOLLOW_UP" -> ("ANSWER".equals(row.action()) || "FREE_TEXT".equals(row.action()))
-                    && TrainingContinuation.matches(task, row)
+                    && TrainingContinuation.matches(task, row, turns.currentTurnId(task))
                     && currentAnswer(task, row, TrainingTurnStatus.ASSESSED);
             case "REPORTING" -> TrainingStateRules.canGenerateReport(task, null)
-                    && TrainingContinuation.matches(task, row);
+                    && TrainingContinuation.matches(task, row, turns.currentTurnId(task));
             default -> eligibleAdmission(task, row);
         };
     }
@@ -117,16 +158,17 @@ public class TrainingPendingQueue {
         return switch (row.action()) {
             case "GENERATE_PLAN" -> task.status() == TrainingTaskStatus.PLANNING;
             case "FREE_TEXT" -> TrainingStateRules.canTrain(task, null)
-                    && Objects.equals(task.currentTurnId(), row.turnId());
+                    && Objects.equals(turns.currentTurnId(task), row.turnId());
             case "ANSWER" -> currentAnswer(task, row, TrainingTurnStatus.ANSWERED);
             default -> false;
         };
     }
 
     private boolean currentAnswer(TrainingTask task, TrainingExecution row, TrainingTurnStatus required) {
-        return row.turnId() != null
+        return TrainingStateRules.canTrain(task, null)
+                && row.turnId() != null
                 && turns.lockOwned(task.ownerUserId(), task.id(), row.turnId())
-                        .filter(turn -> TrainingStateRules.canOperateOnCurrentTurn(task, null, turn, required))
+                        .filter(turn -> turns.isCurrent(task, turn, required))
                         .filter(turn -> executions.continuesAnswer(row, turn.answerExecutionId()))
                         .isPresent();
     }

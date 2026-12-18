@@ -6,6 +6,14 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface TrainingPlanMapper {
+    java.util.List<TrainingPlan> drafts(@Param("owner") long owner, @Param("taskId") long taskId);
+
+    java.util.List<TrainingPlan> confirmed(@Param("owner") long owner, @Param("taskId") long taskId);
+
+    int latestVersion(@Param("taskId") long taskId);
+
+    int reject(@Param("taskId") long taskId, @Param("version") int version, @Param("revision") long revision);
+
     int confirm(
             @Param("owner") long owner,
             @Param("taskId") long taskId,

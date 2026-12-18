@@ -36,6 +36,10 @@ public class TrainingTaskRepository {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
+    public void activateRevision(TrainingTask locked, int version, long module, long point) {
+        TrainingWrites.requireWrite(taskMapper.activateRevision(locked, version, module, point));
+    }
+
     public void activateFirstPlan(TrainingTask locked, int version, long module, long point) {
         TrainingWrites.requireWrite(taskMapper.activateFirstPlan(locked, version, module, point));
     }
@@ -85,6 +89,11 @@ public class TrainingTaskRepository {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<TrainingTask> lockOwned(long owner, long id) {
         return Optional.ofNullable(taskMapper.lockOwned(owner, id));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void completeInitialPlan(TrainingTask locked, long executionId, long runVersion) {
+        TrainingWrites.requireWrite(taskMapper.completeInitialPlan(locked, executionId, runVersion));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

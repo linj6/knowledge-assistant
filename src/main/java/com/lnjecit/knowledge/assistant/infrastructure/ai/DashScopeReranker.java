@@ -88,6 +88,11 @@ public final class DashScopeReranker implements Reranker {
             Map<String, Object> parameters = Map.of("top_n", count, "return_documents", false);
             Map<String, Object> requestBody = Map.of("model", model, "input", input, "parameters", parameters);
             String body = mapper.writeValueAsString(requestBody);
+            AiCallControl control = AiCallControl.Scope.current();
+            if (control != null) {
+                List<RerankCandidate> fixed = snapshot;
+                return control.call(AiCallControl.Resource.RERANK, ignored -> protectedRequest(body, fixed, count));
+            }
             HttpRequest request = HttpRequest.newBuilder(endpoint)
                     .timeout(timeout)
                     .header("Authorization", "Bearer " + apiKey)
@@ -122,9 +127,29 @@ public final class DashScopeReranker implements Reranker {
             throw ModelFailures.rerankFailure(ModelFailures.Kind.OTHER, ex);
 
         } catch (RuntimeException ex) {
+            AiCallControl.Scope.propagate(ex);
             if (ex instanceof ModelFailures.SafeModelException safe) throw safe;
             // 保留原始因果链，由最终日志边界记录异常类型和堆栈。
             throw ModelFailures.rerankFailure(ModelFailures.Kind.OTHER, ex);
+        }
+    }
+
+    private List<RerankResult> protectedRequest(String body, List<RerankCandidate> candidates, int count) {
+        okhttp3.Request request = new okhttp3.Request.Builder()
+                .url(endpoint.toString())
+                .header("Authorization", "Bearer " + apiKey)
+                .post(okhttp3.RequestBody.create(body, okhttp3.MediaType.get("application/json")))
+                .build();
+        ModelCallLog log = ModelCallLog.transport("RERANK");
+        log.input(model);
+        try (okhttp3.Response response = ModelCallCancellation.executeProtected(request)) {
+            log.output(response.code());
+            if (response.code() != 200) throw ModelFailures.rerankFailure(ModelFailures.httpStatus(response.code()));
+            byte[] bytes = response.body().byteStream().readNBytes(MAX_RESPONSE_BYTES + 1);
+            if (bytes.length > MAX_RESPONSE_BYTES) throw invalid();
+            return parse(bytes, candidates, count);
+        } catch (java.io.IOException failure) {
+            throw ModelFailures.rerankFailure(ModelFailures.classify(failure), failure);
         }
     }
 

@@ -18,6 +18,12 @@ public interface TrainingTaskMapper {
             @Param("module") long module,
             @Param("point") long point);
 
+    int activateRevision(
+            @Param("row") TrainingTask row,
+            @Param("version") int version,
+            @Param("module") long module,
+            @Param("point") long point);
+
     int advanceOutcome(@Param("row") TrainingTask row);
 
     int moveToQuestion(@Param("row") TrainingTask row, @Param("turnId") long turnId);
@@ -29,6 +35,11 @@ public interface TrainingTaskMapper {
     int advanceStateVersion(@Param("row") TrainingTask row);
 
     TrainingTask lockOwned(@Param("owner") long owner, @Param("id") long id);
+
+    int completeInitialPlan(
+            @Param("row") TrainingTask row,
+            @Param("executionId") long executionId,
+            @Param("runVersion") long runVersion);
 
     int compareAndSetStatus(@Param("row") TrainingTask row, @Param("next") TrainingTaskStatus next);
 

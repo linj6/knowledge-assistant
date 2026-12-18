@@ -27,6 +27,14 @@ public class TrainingAssessmentAllowance {
         return turns.countFormalAssessments(task.ownerUserId(), task.id(), pointKey) < limit(task, pointKey);
     }
 
+    boolean canSelectTrainingPoint(TrainingTask task, UUID pointKey) {
+        return mastery.findMastery(task.ownerUserId(), task.id(), pointKey)
+                        .map(row ->
+                                !"COMPLETED".equals(row.trainingStatus()) && !"SKIPPED".equals(row.trainingStatus()))
+                        .orElse(true)
+                && canAssess(task, pointKey);
+    }
+
     void require(TrainingTask task, UUID pointKey) {
         if (!canAssess(task, pointKey)) {
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.ASSESSMENT_LIMIT);

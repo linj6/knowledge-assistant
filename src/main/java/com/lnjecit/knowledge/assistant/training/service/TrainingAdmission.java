@@ -39,6 +39,19 @@ public class TrainingAdmission {
         OWNER_BUSY,
         STALE_STATE,
         ASSESSMENT_LIMIT,
+        INVALID_INPUT,
+        INVALID_PLAN,
+        INVALID_QUESTION,
+        INVALID_QUESTION_EVIDENCE,
+        LOCAL_SOURCE_UNAVAILABLE,
+        LOCAL_INSUFFICIENT_EVIDENCE,
+        LOCAL_RETRIEVAL_FAILED,
+        LOCAL_RETRIEVAL_TIMEOUT,
+        MODEL_UNAVAILABLE,
+        MODEL_TIMEOUT,
+        MODEL_RATE_LIMITED,
+        MODEL_FAILED,
+        BUDGET_EXCEEDED,
         INELIGIBLE
     }
 
@@ -108,14 +121,38 @@ public class TrainingAdmission {
     }
 
     /** owner 来自已经认证的调用方。 */
-    public Accepted create(long owner, UUID key, Create request) {
+    public Accepted createGeneral(long owner, UUID key, Create request) {
+        if (request == null || !"GENERAL".equals(request.sourceMode())) {
+            throw new Rejected(Rejection.INELIGIBLE);
+        }
+        return create(owner, key, request);
+    }
+
+    public Accepted createLocal(long owner, UUID key, Create request) {
+        if (request == null || !"LOCAL".equals(request.sourceMode())) {
+            throw new Rejected(Rejection.INELIGIBLE);
+        }
+        return create(owner, key, request);
+    }
+
+    public Accepted create(long owner, UUID key, Create input) {
         requireIdentity(owner, key);
+        Create request;
+        try {
+            request = TrainingInput.normalize(input);
+        } catch (IllegalArgumentException failure) {
+            throw new Rejected(Rejection.INVALID_INPUT);
+        }
         TrainingRequestIdentity.Canonical identity = TrainingRequestIdentity.canonical("create", request);
         try {
             return transaction.execute(status -> {
                 Accepted replay = replayCreate(owner, key, identity);
                 if (replay != null) {
                     return replay;
+                }
+                TrainingPlanningNode.Request planning = TrainingPlanningNode.initialRequest(request);
+                if (planning.minimumTokens() > planning.node().total) {
+                    throw new Rejected(Rejection.BUDGET_EXCEEDED);
                 }
                 String source = request.sourceMode();
                 Long kbId = request.knowledgeBaseId();
@@ -246,12 +283,12 @@ public class TrainingAdmission {
         if (request.action() == Action.ANSWER && request.turnId() != null) {
             TrainingTurn turn = turns.lockOwned(task.ownerUserId(), task.id(), request.turnId())
                     .orElseThrow(() -> new Rejected(Rejection.NOT_FOUND));
-            if (TrainingStateRules.canOperateOnCurrentTurn(task, null, turn, TrainingTurnStatus.WAITING_ANSWER)) {
+            if (turns.isCurrent(task, turn, TrainingTurnStatus.WAITING_ANSWER)) {
                 assessmentAllowance.require(task, turn.pointKey());
                 return;
             }
         }
-        if (request.action() == Action.FREE_TEXT && Objects.equals(task.currentTurnId(), request.turnId())) {
+        if (request.action() == Action.FREE_TEXT && Objects.equals(turns.currentTurnId(task), request.turnId())) {
             return;
         }
         throw new Rejected(Rejection.INELIGIBLE);
@@ -309,8 +346,14 @@ public class TrainingAdmission {
         if (task == null) {
             return null;
         }
-        verify(task.createRequestFingerprint(), identity);
-        return new Accepted(task, executions.findRequest(owner, task.id(), key));
+        TrainingExecution original = executions.findRequest(owner, task.id(), key);
+        try {
+            Create snapshot = TrainingInput.persisted(task, original);
+            verify(TrainingRequestIdentity.canonical("create", snapshot).fingerprint(), identity);
+        } catch (Rejected failure) {
+            throw new Rejected(Rejection.REQUEST_CONFLICT);
+        }
+        return new Accepted(task, original);
     }
 
     private Accepted replayExecution(TrainingTask task, UUID key, TrainingRequestIdentity.Canonical identity) {

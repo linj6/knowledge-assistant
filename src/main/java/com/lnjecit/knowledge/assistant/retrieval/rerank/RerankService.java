@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.retrieval.rerank;
 
+import com.lnjecit.knowledge.assistant.infrastructure.ai.AiCallControl;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelFailures;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.RerankCandidate;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.RerankResult;
@@ -79,6 +80,7 @@ public class RerankService {
                     .map(c -> copy(c, scores.get(c.chunkId().toString())))
                     .toList();
         } catch (RuntimeException ex) {
+            AiCallControl.Scope.propagate(ex);
             // 未来替换适配器也不能泄露底层消息或返回部分成功。
             throw ModelFailures.safe("RERANK", ex);
         }

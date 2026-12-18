@@ -1,5 +1,6 @@
 package com.lnjecit.knowledge.assistant.training.service;
 
+import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import java.util.Map;
 import java.util.Objects;
 import tools.jackson.databind.JsonNode;
@@ -223,6 +224,61 @@ public final class TrainingBudget {
         remaining(resource);
     }
 
+    boolean permitsPlanning(TrainingPlanningNode.Request request, RetrievalStrategy strategy) {
+        return hasPlanningResources(request, strategy) && remaining(Resource.TOKENS) >= request.minimumTokens();
+    }
+
+    boolean planningExhausted(TrainingPlanningNode.Request request, RetrievalStrategy strategy) {
+        long minimum = request.minimumTokens();
+        // 节点请求本身越过硬上限不能作为原逻辑链 Token 耗尽的依据。
+        return !hasPlanningResources(request, strategy)
+                || (minimum <= request.node().total && remaining(Resource.TOKENS) < minimum);
+    }
+
+    private boolean hasPlanningResources(TrainingPlanningNode.Request request, RetrievalStrategy strategy) {
+        return remaining(Resource.CHAT) > 0
+                && (!request.local()
+                        || (remaining(Resource.RETRIEVAL) > 0
+                                && remaining(Resource.EMBEDDING) > 0
+                                && (strategy != RetrievalStrategy.HYBRID_RERANK || remaining(Resource.RERANK) > 0)));
+    }
+
+    static RetrievalStrategy requireTrainingStrategy(RetrievalStrategy strategy) {
+        if (strategy != RetrievalStrategy.HYBRID_RRF && strategy != RetrievalStrategy.HYBRID_RERANK) {
+            throw new IllegalArgumentException("Invalid assistant.training.retrieval.strategy");
+        }
+        return strategy;
+    }
+
+    RetrievalStrategy effectiveRetrievalStrategy(RetrievalStrategy configured) {
+        JsonNode stored = data.get("retrievalStrategy");
+        if (stored != null) {
+            try {
+                return requireTrainingStrategy(RetrievalStrategy.valueOf(stored.asText()));
+            } catch (IllegalArgumentException invalid) {
+                throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE);
+            }
+        }
+        // 旧链已有检索事实但无法证明使用的策略时，禁止重新选策略继续调用。
+        if (calls != null) {
+            for (JsonNode call : calls) {
+                Resource resource = Resource.valueOf(call.get("resource").asText());
+                if ((resource == Resource.RETRIEVAL || resource == Resource.EMBEDDING || resource == Resource.RERANK)
+                        && !Outcome.RELEASED.name().equals(call.get("outcome").asText())) {
+                    throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE);
+                }
+            }
+        }
+        return configured;
+    }
+
+    boolean permitsQuestioning(boolean local, long minimumTokens) {
+        return remaining(Resource.CHAT) > 0
+                && minimumTokens <= Node.QUESTIONING.total
+                && remaining(Resource.TOKENS) >= minimumTokens
+                && (!local || (remaining(Resource.RETRIEVAL) > 0 && remaining(Resource.EMBEDDING) > 0));
+    }
+
     boolean hasReportCallBudget() {
         return remaining(Resource.CHAT) > 0 && remaining(Resource.TOKENS) > 0;
     }
@@ -243,9 +299,15 @@ public final class TrainingBudget {
         return limit - used;
     }
 
+    static final class Exhausted extends IllegalStateException {
+        Exhausted() {
+            super("Training budget exhausted");
+        }
+    }
+
     void require(Resource resource, long tokens) {
         if (remaining(resource) < 1 || (resource == Resource.CHAT && remaining(Resource.TOKENS) < tokens)) {
-            throw new IllegalStateException("Training budget exhausted");
+            throw new Exhausted();
         }
     }
 

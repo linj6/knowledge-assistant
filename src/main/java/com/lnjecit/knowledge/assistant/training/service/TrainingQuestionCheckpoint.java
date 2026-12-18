@@ -2,7 +2,12 @@ package com.lnjecit.knowledge.assistant.training.service;
 
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecutionStatus;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingModule;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingPlan;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingPlanStatus;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTaskStatus;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurnStatus;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingExecutionRepository;
@@ -10,40 +15,254 @@ import com.lnjecit.knowledge.assistant.training.repository.TrainingPlanRepositor
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTurnRepository;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 public class TrainingQuestionCheckpoint {
-    public record Confirmation(long stateVersion, int planVersion, long draftRevision, long moduleId, long pointId) {}
+    /** continuedKey 为空表示确认新的考察目标，否则声明延续对应旧身份。 */
+    public record IdentityDecision(UUID candidateKey, UUID continuedKey) {}
+
+    public record Confirmation(
+            long stateVersion,
+            int planVersion,
+            long draftRevision,
+            long moduleId,
+            long pointId,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                    List<IdentityDecision> identityDecisions) {
+        public Confirmation {
+            identityDecisions = normalizeDecisions(identityDecisions);
+        }
+
+        public Confirmation(long stateVersion, int planVersion, long draftRevision, long moduleId, long pointId) {
+            this(stateVersion, planVersion, draftRevision, moduleId, pointId, List.of());
+        }
+
+        public Confirmation(long stateVersion, int planVersion, long draftRevision) {
+            this(stateVersion, planVersion, draftRevision, 0, 0);
+        }
+    }
+
+    public record RevisionConfirmation(
+            long stateVersion,
+            int activePlanVersion,
+            int planVersion,
+            long draftRevision,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                    List<IdentityDecision> identityDecisions) {
+        public RevisionConfirmation {
+            identityDecisions = normalizeDecisions(identityDecisions);
+        }
+
+        public RevisionConfirmation(long stateVersion, int activePlanVersion, int planVersion, long draftRevision) {
+            this(stateVersion, activePlanVersion, planVersion, draftRevision, List.of());
+        }
+    }
+
+    private static List<IdentityDecision> normalizeDecisions(List<IdentityDecision> decisions) {
+        if (decisions == null) return List.of();
+        if (decisions.size() > 80
+                || decisions.stream().anyMatch(decision -> decision == null || decision.candidateKey() == null))
+            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INVALID_PLAN);
+        return List.copyOf(decisions);
+    }
+
+    public record Restart(long stateVersion, long sourceExecutionId) {}
+
+    record Position(TrainingPlan plan, TrainingModule module, TrainingKnowledgePoint point, String difficulty) {}
+
+    public record Source(String id, long knowledgeBaseId, long documentId, long indexVersionId, long chunkId) {}
+
+    public record QuestionView(
+            long turnId,
+            String question,
+            String questionType,
+            String difficulty,
+            String generationMode,
+            String actualSourceMode,
+            List<Source> sources) {}
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final TrainingTaskRepository tasks;
     private final TrainingLocalAccess localAccess;
+    private final TrainingPlanService planService;
     private final TrainingPlanRepository plans;
     private final TrainingTurnRepository turns;
     private final TrainingExecutionRepository executions;
     private final TrainingDispatch dispatch;
     private final TrainingAssessmentAllowance assessmentAllowance;
+    private final Optional<TrainingLocalContext> local;
 
     TrainingQuestionCheckpoint(
             TrainingTaskRepository tasks,
             TrainingLocalAccess localAccess,
             TrainingPlanRepository plans,
+            TrainingPlanService planService,
             TrainingTurnRepository turns,
             TrainingExecutionRepository executions,
             TrainingDispatch dispatch,
-            TrainingAssessmentAllowance assessmentAllowance) {
+            TrainingAssessmentAllowance assessmentAllowance,
+            Optional<TrainingLocalContext> local) {
         this.tasks = tasks;
         this.localAccess = localAccess;
         this.plans = plans;
+        this.planService = planService;
         this.turns = turns;
         this.executions = executions;
         this.dispatch = dispatch;
         this.assessmentAllowance = assessmentAllowance;
+        this.local = local;
+    }
+
+    static boolean isFirstQuestion(TrainingExecution row) {
+        return supportsFirstQuestion(row.action(), row.currentStep());
+    }
+
+    static boolean supportsFirstQuestion(String action, String step) {
+        return "GENERATING_FIRST_QUESTION".equals(step)
+                && ("CONFIRM_PLAN".equals(action)
+                        || "CONFIRM_PLAN_REVISION".equals(action)
+                        || "RESTART_FIRST_QUESTION".equals(action));
+    }
+
+    Position position(TrainingTask task) {
+        if (!TrainingStateRules.canTrain(task, null)) throw TrainingPlanService.ineligible();
+        TrainingPlan plan = plans.findPlan(task.ownerUserId(), task.id(), task.activePlanVersion())
+                .filter(row -> row.status() == TrainingPlanStatus.CONFIRMED)
+                .orElseThrow(TrainingPlanService::ineligible);
+        TrainingModule module = plans.findModule(task.ownerUserId(), task.currentModuleId())
+                .filter(row ->
+                        row.taskId().equals(task.id()) && row.planVersion().equals(plan.version()))
+                .orElseThrow(TrainingPlanService::ineligible);
+        TrainingKnowledgePoint point = plans.findKnowledgePoint(task.ownerUserId(), task.currentPointId())
+                .filter(row -> row.taskId().equals(task.id())
+                        && row.planVersion().equals(plan.version())
+                        && row.moduleId().equals(module.id()))
+                .orElseThrow(TrainingPlanService::ineligible);
+        if (!assessmentAllowance.canSelectTrainingPoint(task, point.pointKey()))
+            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.ASSESSMENT_LIMIT);
+        return position(task, plan, module, point);
+    }
+
+    private static Position position(
+            TrainingTask task, TrainingPlan plan, TrainingModule module, TrainingKnowledgePoint point) {
+        String difficulty = TrainingInput.difficulty(
+                task.initialDifficulty() == null ? point.recommendedDifficulty() : task.initialDifficulty());
+        return new Position(plan, module, point, difficulty);
+    }
+
+    @Transactional
+    public TrainingExecution restartFirstQuestion(long owner, long taskId, UUID requestId, Restart request) {
+        Objects.requireNonNull(requestId);
+        TrainingLocalAccess.Locked source =
+                localAccess.lock(owner, taskId).orElseThrow(TrainingPlanService::ineligible);
+        TrainingTask task = source.task();
+        String action = "RESTART_FIRST_QUESTION";
+        TrainingRequestIdentity.Canonical identity = TrainingRequestIdentity.canonical(action, request);
+        TrainingExecution replay = executions.findRequest(owner, taskId, requestId);
+        if (replay != null) {
+            if (!identity.fingerprint().equals(replay.requestFingerprint()))
+                throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.REQUEST_CONFLICT);
+            return replay;
+        }
+        if (!source.sourceAvailable()
+                || task.stateVersion() != request.stateVersion()
+                || !TrainingStateRules.canTrain(task, null)
+                || turns.currentTurnId(task) != null
+                || turns.hasUnprocessedAnswer(owner, taskId)
+                || executions.findActive(owner, taskId).isPresent()) throw TrainingPlanService.ineligible();
+        TrainingExecution prior = firstQuestionSource(task);
+        if (prior == null || prior.id() != request.sourceExecutionId()) throw TrainingPlanService.ineligible();
+        OffsetDateTime now = executions.databaseTime();
+        Position position = position(task);
+        long minimumTokens = TrainingQuestioningNode.minimumRequestTokens(task, position);
+        // 原链仍有固定期限及必要调用额度时，必须继续使用原链。
+        if (now.isBefore(prior.deadlineAt())
+                && permitsQuestionBudget(task, prior.budget(), false, minimumTokens, prior.budget()))
+            throw TrainingPlanService.ineligible();
+        assessmentAllowance.require(task, position.point().pointKey());
+        planService.requirePlanSource(task, task.activePlanVersion(), true);
+        requireQuestionBudget(task, minimumTokens);
+        TrainingCallBudget.retire(tasks, executions, task, prior);
+        long id = tasks.nextId();
+        ObjectNode result = (ObjectNode) JSON.readTree(TrainingLocalAccess.initial(task));
+        result.put("sourceExecutionId", prior.id()).put("continuationSchemaVersion", 2);
+        result.set(
+                "continuation",
+                JSON.valueToTree(new TrainingContinuation(
+                        task.activePlanVersion(), task.currentModuleId(), task.currentPointId(), null, null)));
+        TrainingExecution row = new TrainingExecution(
+                id,
+                taskId,
+                owner,
+                null,
+                requestId,
+                identity.fingerprint(),
+                action,
+                TrainingExecutionStatus.PENDING,
+                task.stateVersion(),
+                "GENERATING_FIRST_QUESTION",
+                0L,
+                null,
+                task.sourceMode(),
+                identity.input(),
+                result.toString(),
+                null,
+                TrainingBudget.initialExecution(id),
+                0,
+                0,
+                now.plusSeconds(900),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                now,
+                now,
+                null,
+                null);
+        TrainingAdmission.insertContinuation(executions, row);
+        dispatch.afterCommit(id);
+        return row;
+    }
+
+    TrainingExecution firstQuestionSource(TrainingTask task) {
+        return TrainingDraftContinuation.resolve(task, executions, plans, turns);
+    }
+
+    private boolean canContinueChain(TrainingTask task, TrainingExecution source) {
+        long minimumTokens = TrainingBudget.hasLedger(task.budget())
+                ? TrainingQuestioningNode.minimumRequestTokens(task, position(task))
+                : TrainingBudget.Node.QUESTIONING.output + 1L;
+        return executions.databaseTime().isBefore(source.deadlineAt())
+                && permitsQuestionBudget(task, source.budget(), false, minimumTokens, source.budget());
+    }
+
+    boolean canRetry(TrainingTask task, TrainingExecution source) {
+        try {
+            long minimumTokens = TrainingBudget.hasLedger(task.budget())
+                    ? TrainingQuestioningNode.minimumRequestTokens(task, position(task))
+                    : TrainingBudget.Node.QUESTIONING.output + 1L;
+            if (!permitsQuestionBudget(task, source.budget(), false, minimumTokens, source.budget())
+                    || !permitsQuestionBudget(task, task.budget(), true, minimumTokens, source.budget())) return false;
+            assessmentAllowance.requireCurrentPoint(task);
+            planService.requirePlanSource(task, task.activePlanVersion(), true);
+            return true;
+        } catch (TrainingAdmission.Rejected ineligible) {
+            return false;
+        }
     }
 
     @Transactional
@@ -64,37 +283,219 @@ public class TrainingQuestionCheckpoint {
                 || executions.findActive(owner, taskId).isPresent()) {
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE);
         }
+        TrainingPlanRepository.Aggregate draft = plans.currentDraft(owner, taskId)
+                .filter(candidate -> candidate.plan().version() == request.planVersion()
+                        && candidate.plan().draftRevision() == request.draftRevision())
+                .orElseThrow(TrainingPlanService::ineligible);
+        if (task.status() != TrainingTaskStatus.PLAN_REVIEW || task.activePlanVersion() != null)
+            throw TrainingPlanService.ineligible();
+        planService.requirePlanSource(task, request.planVersion(), true);
+        validate(draft);
+        draft = planService.adjudicate(task, draft, request.identityDecisions());
+        TrainingKnowledgePoint firstPoint = firstEligible(task, draft, false);
+        if ((request.moduleId() != 0 || request.pointId() != 0)
+                && (firstPoint.moduleId() != request.moduleId() || firstPoint.id() != request.pointId())) {
+            throw TrainingPlanService.ineligible();
+        }
+        requireQuestionBudget(task, draft, firstPoint, null);
         plans.confirm(owner, taskId, request.planVersion(), request.draftRevision());
-        tasks.activateFirstPlan(task, request.planVersion(), request.moduleId(), request.pointId());
+        tasks.activateFirstPlan(task, request.planVersion(), firstPoint.moduleId(), firstPoint.id());
+        return confirmation(task, requestId, identity, "CONFIRM_PLAN", firstPoint, null, null, null);
+    }
+
+    @Transactional
+    public TrainingExecution confirmRevision(long owner, long taskId, UUID requestId, RevisionConfirmation request) {
+        Objects.requireNonNull(requestId);
+        TrainingLocalAccess.Locked source =
+                localAccess.lock(owner, taskId).orElseThrow(TrainingPlanService::ineligible);
+        TrainingTask task = source.task();
+        String action = "CONFIRM_PLAN_REVISION";
+        TrainingRequestIdentity.Canonical identity = TrainingRequestIdentity.canonical(action, request);
+        TrainingExecution existing = executions.findRequest(owner, taskId, requestId);
+        if (existing != null) {
+            if (!identity.fingerprint().equals(existing.requestFingerprint())) {
+                throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.REQUEST_CONFLICT);
+            }
+            return existing;
+        }
+        if (!source.sourceAvailable()
+                || !TrainingStateRules.canTrain(task, null)
+                || task.stateVersion() != request.stateVersion()
+                || !Objects.equals(task.activePlanVersion(), request.activePlanVersion())
+                || executions.findActive(owner, taskId).isPresent()
+                || turns.hasUnprocessedAnswer(owner, taskId)) throw TrainingPlanService.ineligible();
+
+        TrainingPlanRepository.Aggregate draft = plans.currentDraft(owner, taskId)
+                .filter(candidate -> candidate.plan().version() == request.planVersion()
+                        && candidate.plan().draftRevision() == request.draftRevision())
+                .orElseThrow(TrainingPlanService::ineligible);
+        planService.requirePlanSource(task, request.planVersion(), true);
+        validate(draft);
+        draft = planService.adjudicate(task, draft, request.identityDecisions());
+
+        planService.requirePlanSource(task, task.activePlanVersion(), true);
+        TrainingKnowledgePoint current =
+                plans.findKnowledgePoint(owner, task.currentPointId()).orElseThrow(TrainingPlanService::ineligible);
+        Long currentId = turns.currentTurnId(task);
+        TrainingTurn turn = currentId == null
+                ? null
+                : turns.lockOwned(owner, taskId, currentId).orElseThrow(TrainingPlanService::ineligible);
+        if (turn != null && turn.status() == TrainingTurnStatus.ANSWERED) throw TrainingPlanService.ineligible();
+        TrainingKnowledgePoint target = draft.points().stream()
+                .filter(point -> point.pointKey().equals(current.pointKey()))
+                .findFirst()
+                .orElse(null);
+        boolean waiting = turn != null && turn.status() == TrainingTurnStatus.WAITING_ANSWER;
+        TrainingTurn retained = target != null && waiting ? turn : null;
+        if (target == null
+                || (retained == null && !assessmentAllowance.canSelectTrainingPoint(task, target.pointKey()))) {
+            target = firstEligible(task, draft, true);
+        }
+        TrainingExecution inherited = null;
+        if (retained == null) {
+            if (target.pointKey().equals(current.pointKey())) {
+                TrainingExecution prior = firstQuestionSource(task);
+                if (prior != null && canContinueChain(task, prior)) inherited = prior;
+            }
+            requireQuestionBudget(task, draft, target, inherited == null ? null : inherited.budget());
+        }
+        Long priorBinding =
+                turns.currentBinding(task).map(TrainingExecution::id).orElse(null);
+        if (retained != null && "LOCAL".equals(retained.actualSourceMode())) {
+            planService.requirePlanSource(task, retained.planVersion(), true);
+            local.orElseThrow(TrainingPlanService::ineligible).verifyQuestionSource(task, retained.evidence());
+        }
+        if (waiting && retained == null) turns.finishUnanswered(owner, taskId, turn.id(), TrainingTurnStatus.CLOSED);
+        plans.confirm(owner, taskId, request.planVersion(), request.draftRevision());
+        tasks.activateRevision(task, request.planVersion(), target.moduleId(), target.id());
+        return confirmation(task, requestId, identity, action, target, retained, priorBinding, inherited);
+    }
+
+    private static void validate(TrainingPlanRepository.Aggregate draft) {
+        TrainingPlanCandidate.validate(new TrainingPlanCandidate(
+                draft.plan().schemaVersion(),
+                draft.plan().objective(),
+                draft.modules().stream()
+                        .map(module -> new TrainingPlanCandidate.Module(
+                                module.title(),
+                                module.description(),
+                                module.priority(),
+                                module.targetDepth(),
+                                draft.points().stream()
+                                        .filter(point -> point.moduleId().equals(module.id()))
+                                        .map(point -> new TrainingPlanCandidate.Point(
+                                                point.title(), point.objective(), point.recommendedDifficulty()))
+                                        .toList()))
+                        .toList()));
+    }
+
+    private TrainingKnowledgePoint firstEligible(
+            TrainingTask task, TrainingPlanRepository.Aggregate draft, boolean revision) {
+        return draft.modules().stream()
+                .flatMap(module ->
+                        draft.points().stream().filter(point -> point.moduleId().equals(module.id())))
+                .filter(point -> revision
+                        ? assessmentAllowance.canSelectTrainingPoint(task, point.pointKey())
+                        : assessmentAllowance.canAssess(task, point.pointKey()))
+                .findFirst()
+                .orElseThrow(() -> new TrainingAdmission.Rejected(TrainingAdmission.Rejection.ASSESSMENT_LIMIT));
+    }
+
+    private boolean permitsQuestionBudget(
+            TrainingTask task, String stored, boolean taskLedger, long minimumTokens, String chainBudget) {
+        if (stored == null || !TrainingBudget.hasLedger(stored)) return true;
+        TrainingBudget budget = taskLedger ? TrainingBudget.readTask(stored) : TrainingBudget.readExecution(stored);
+        TrainingBudget chain = chainBudget == null || !TrainingBudget.hasLedger(chainBudget)
+                ? null
+                : TrainingBudget.readExecution(chainBudget);
+        return "LOCAL".equals(task.sourceMode())
+                ? local.map(context -> context.permitsQuestioning(budget, chain, minimumTokens))
+                        .orElseGet(() -> budget.permitsQuestioning(true, minimumTokens))
+                : budget.permitsQuestioning(false, minimumTokens);
+    }
+
+    private void requireQuestionBudget(
+            TrainingTask task,
+            TrainingPlanRepository.Aggregate draft,
+            TrainingKnowledgePoint point,
+            String inheritedBudget) {
+        if (!TrainingBudget.hasLedger(task.budget())) return;
+        TrainingModule module = draft.modules().stream()
+                .filter(item -> point.moduleId().equals(item.id()))
+                .findFirst()
+                .orElseThrow(TrainingPlanService::ineligible);
+        long minimum = TrainingQuestioningNode.minimumRequestTokens(task, position(task, draft.plan(), module, point));
+        // 换版不能借新请求重置仍可继续的原链，也沿用原链已固定的 LOCAL 检索策略。
+        if (!permitsQuestionBudget(task, task.budget(), true, minimum, inheritedBudget)
+                || (inheritedBudget != null
+                        && !permitsQuestionBudget(task, inheritedBudget, false, minimum, inheritedBudget)))
+            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.BUDGET_EXCEEDED);
+    }
+
+    private void requireQuestionBudget(TrainingTask task, long minimumTokens) {
+        if (!permitsQuestionBudget(task, task.budget(), true, minimumTokens, null))
+            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.BUDGET_EXCEEDED);
+    }
+
+    private TrainingExecution confirmation(
+            TrainingTask task,
+            UUID requestId,
+            TrainingRequestIdentity.Canonical identity,
+            String action,
+            TrainingKnowledgePoint point,
+            TrainingTurn retained,
+            Long priorBinding,
+            TrainingExecution inherited) {
         OffsetDateTime now = executions.databaseTime();
-        TrainingContinuation continuation =
-                new TrainingContinuation(request.planVersion(), request.moduleId(), request.pointId(), null, null);
+        long version = task.stateVersion() + 1;
+        boolean revision = "CONFIRM_PLAN_REVISION".equals(action);
         tools.jackson.databind.node.ObjectNode result = JSON.createObjectNode()
                 .put("schemaVersion", 1)
                 .put("requiresLocalAccess", "LOCAL".equals(task.sourceMode()));
-        result.set("continuation", JSON.valueToTree(continuation));
+        if (retained == null) {
+            TrainingContinuation continuation =
+                    new TrainingContinuation(point.planVersion(), point.moduleId(), point.id(), null, null);
+            result.set("continuation", JSON.valueToTree(continuation));
+            if (revision) result.put("continuationSchemaVersion", 2);
+        } else {
+            result.putObject("binding")
+                    .put("schemaVersion", 1)
+                    .put("planVersion", point.planVersion())
+                    .put("moduleId", point.moduleId())
+                    .put("pointId", point.id())
+                    .put("pointKey", point.pointKey().toString())
+                    .put("stateVersion", version);
+        }
+        if (revision || retained == null) {
+            TrainingPositionChange.record(
+                    result, task, point.planVersion(), point.moduleId(), point.id(), null, version, priorBinding);
+        }
         long executionId = tasks.nextId();
+        if (inherited != null) result.put("sourceExecutionId", inherited.id());
+        String budget = inherited == null
+                ? TrainingBudget.initialExecution(executionId)
+                : TrainingCallBudget.retire(tasks, executions, task, inherited);
         TrainingExecution row = new TrainingExecution(
                 executionId,
-                taskId,
-                owner,
-                null,
+                task.id(),
+                task.ownerUserId(),
+                retained == null ? null : retained.id(),
                 requestId,
                 identity.fingerprint(),
-                "CONFIRM_PLAN",
-                TrainingExecutionStatus.PENDING,
-                task.stateVersion() + 1,
-                "GENERATING_FIRST_QUESTION",
+                action,
+                retained == null ? TrainingExecutionStatus.PENDING : TrainingExecutionStatus.SUCCESS,
+                version,
+                retained == null ? "GENERATING_FIRST_QUESTION" : "FINISHED",
                 0L,
-                null,
+                inherited == null ? null : inherited.id(),
                 task.sourceMode(),
                 identity.input(),
                 result.toString(),
-                null,
-                TrainingBudget.initialExecution(executionId),
+                inherited == null ? null : inherited.modelUsage(),
+                budget,
                 0,
-                0,
-                now.plusSeconds(900),
+                inherited == null ? 0 : inherited.recoveryCount(),
+                inherited == null ? now.plusSeconds(900) : inherited.deadlineAt(),
                 null,
                 null,
                 null,
@@ -104,38 +505,178 @@ public class TrainingQuestionCheckpoint {
                 null,
                 now,
                 now,
-                null,
-                null);
-        TrainingAdmission.insertContinuation(executions, row);
-        dispatch.afterCommit(row.id());
-        return row;
+                retained == null ? null : now,
+                retained == null ? null : now);
+        if (retained == null) TrainingAdmission.insertContinuation(executions, row);
+        else executions.insertSynchronousResult(row);
+        tools.jackson.databind.node.ObjectNode event = JSON.createObjectNode();
+        event.putArray("events").addObject().put("type", "PLAN_CONFIRMED").put("planVersion", point.planVersion());
+        executions.saveExecutionEvent(task.ownerUserId(), task.id(), row.id(), 0, event.toString(), false);
+        if (retained == null) {
+            dispatch.afterCommit(row.id());
+            return row;
+        }
+        return executions.findExecution(task.ownerUserId(), row.id()).orElseThrow();
     }
 
     public TrainingWorker.StepResult result(TrainingExecution generation, TrainingTurn question) {
         String patch =
                 JSON.createObjectNode().put("deliveredTurnId", question.id()).toString();
+        return new TrainingWorker.StepResult(
+                "FINISHED", patch, true, task -> writeQuestion(generation, task, question));
+    }
+
+    TrainingWorker.StepResult result(
+            TrainingExecution generation,
+            Position expected,
+            TrainingQuestionCandidate candidate,
+            TrainingLocalContext.Context sources) {
+        long id = tasks.nextId();
+        String patch = JSON.createObjectNode().put("deliveredTurnId", id).toString();
         return new TrainingWorker.StepResult("FINISHED", patch, true, task -> {
-            boolean parentMatches =
-                    switch (generation.currentStep()) {
-                        case "GENERATING_FIRST_QUESTION" -> task.currentTurnId() == null
-                                && question.parentTurnId() == null;
-                        case "GENERATING_FOLLOW_UP" -> Objects.equals(task.currentTurnId(), question.parentTurnId())
-                                && question.parentTurnId() != null;
-                        default -> false;
-                    };
-            if (!parentMatches
-                    || !task.id().equals(question.taskId())
-                    || !Objects.equals(task.activePlanVersion(), question.planVersion())
-                    || !Objects.equals(task.currentModuleId(), question.moduleId())
-                    || !Objects.equals(task.currentPointId(), question.pointId())
-                    || question.status() != TrainingTurnStatus.WAITING_ANSWER
-                    || question.userAnswer() != null
-                    || question.assessment() != null) {
-                throw new IllegalStateException("Training question position has changed");
+            Position current = position(task);
+            if (!isFirstQuestion(generation)
+                    || !current.equals(expected)
+                    || !TrainingContinuation.matches(task, generation, turns.currentTurnId(task))
+                    || !task.sourceMode().equals(generation.actualSourceMode())
+                    || ("LOCAL".equals(task.sourceMode()) != (sources != null))) throw TrainingPlanService.ineligible();
+            List<TrainingLocalContext.Evidence> inherited =
+                    planService.requirePlanSource(task, task.activePlanVersion(), true);
+            candidate.requireEvidence(sources);
+            ObjectNode evidence = JSON.createObjectNode().put("schemaVersion", 1);
+            if (sources != null) {
+                local.orElseThrow().verifyEvidence(sources.snapshot(), sources.evidence());
+                evidence.put("snapshotHash", sources.snapshot().snapshotHash());
+                List<TrainingLocalContext.Evidence> actual =
+                        TrainingLocalContext.distinctDependencies(sources.evidence());
+                evidence.set(
+                        "derivedDependencies",
+                        JSON.valueToTree(inherited.stream()
+                                .filter(item -> !actual.contains(item))
+                                .toList()));
             }
-            assessmentAllowance.require(task, question.pointKey());
-            turns.insertQuestion(task.ownerUserId(), question);
-            tasks.moveToQuestion(task, question.id());
+            evidence.set("actualEvidence", JSON.valueToTree(sources == null ? List.of() : sources.evidence()));
+            ObjectNode question = JSON.createObjectNode()
+                    .put("schemaVersion", 1)
+                    .put("question", candidate.question())
+                    .put("questionType", "OPEN_ENDED")
+                    .put("difficulty", current.difficulty())
+                    .put("generationMode", "INITIAL")
+                    .put("referenceExplanation", candidate.referenceExplanation());
+            question.set("expectedKeyPoints", JSON.valueToTree(candidate.expectedKeyPoints()));
+            question.set("commonMisconceptions", JSON.valueToTree(candidate.commonMisconceptions()));
+            question.set("evidenceIds", JSON.valueToTree(candidate.evidenceIds()));
+            TrainingTurn turn = new TrainingTurn(
+                    id,
+                    task.id(),
+                    turns.nextSequence(task.ownerUserId(), task.id()),
+                    current.plan().version(),
+                    current.module().id(),
+                    current.point().id(),
+                    current.point().pointKey(),
+                    null,
+                    null,
+                    TrainingTurnStatus.WAITING_ANSWER,
+                    1,
+                    task.sourceMode(),
+                    question.toString(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    evidence.toString(),
+                    null,
+                    null,
+                    null,
+                    executions.databaseTime(),
+                    null,
+                    null);
+            writeQuestion(generation, task, turn);
         });
+    }
+
+    private void writeQuestion(TrainingExecution generation, TrainingTask task, TrainingTurn question) {
+        boolean parentMatches =
+                switch (generation.currentStep()) {
+                    case "GENERATING_FIRST_QUESTION" -> turns.currentTurnId(task) == null
+                            && question.parentTurnId() == null;
+                    case "GENERATING_FOLLOW_UP" -> Objects.equals(turns.currentTurnId(task), question.parentTurnId())
+                            && question.parentTurnId() != null;
+                    default -> false;
+                };
+        if (!parentMatches
+                || !task.id().equals(question.taskId())
+                || !Objects.equals(task.activePlanVersion(), question.planVersion())
+                || !Objects.equals(task.currentModuleId(), question.moduleId())
+                || !Objects.equals(task.currentPointId(), question.pointId())
+                || question.status() != TrainingTurnStatus.WAITING_ANSWER
+                || question.userAnswer() != null
+                || question.assessment() != null) {
+            throw new IllegalStateException("Training question position has changed");
+        }
+        assessmentAllowance.require(task, question.pointKey());
+        turns.insertQuestion(task.ownerUserId(), question);
+        tasks.moveToQuestion(task, question.id());
+    }
+
+    @Transactional
+    public Optional<QuestionView> currentQuestion(long owner, long taskId) {
+        TrainingLocalAccess.Locked locked =
+                localAccess.lock(owner, taskId).orElseThrow(TrainingPlanService::ineligible);
+        TrainingTask task = locked.task();
+        if (!locked.sourceAvailable()) throw TrainingPlanService.ineligible();
+        Long turnId = turns.currentTurnId(task);
+        if (turnId == null) return Optional.empty();
+        TrainingTurn turn = turns.lockOwned(owner, taskId, turnId).orElseThrow(TrainingPlanService::ineligible);
+        if (!turns.isCurrent(task, turn, turn.status())
+                || (turn.status() != TrainingTurnStatus.WAITING_ANSWER
+                        && turn.status() != TrainingTurnStatus.ANSWERED
+                        && turn.status() != TrainingTurnStatus.ASSESSED)) throw TrainingPlanService.ineligible();
+        JsonNode question = JSON.readTree(turn.question());
+        if (!question.path("schemaVersion").isIntegralNumber()
+                || question.path("schemaVersion").asInt(-1) != 1
+                || !question.path("question").isTextual()
+                || !question.path("questionType").isTextual()
+                || !question.path("difficulty").isTextual()
+                || !question.path("generationMode").isTextual()
+                || !question.path("evidenceIds").isArray()) throw TrainingPlanService.ineligible();
+        List<Source> sources = List.of();
+        if ("LOCAL".equals(turn.actualSourceMode())) {
+            planService.requirePlanSource(task, task.activePlanVersion(), true);
+            planService.requirePlanSource(task, turn.planVersion(), true);
+            sources =
+                    local
+                            .orElseThrow(TrainingPlanService::ineligible)
+                            .verifyQuestionSource(task, turn.evidence())
+                            .stream()
+                            .filter(item -> {
+                                for (JsonNode id : question.path("evidenceIds"))
+                                    if (item.id().equals(id.asText())) return true;
+                                return false;
+                            })
+                            .map(item -> new Source(
+                                    item.id(),
+                                    item.knowledgeBaseId(),
+                                    item.documentId(),
+                                    item.indexVersionId(),
+                                    item.chunkId()))
+                            .toList();
+            if (sources.isEmpty()
+                    || sources.size() != question.path("evidenceIds").size())
+                throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
+        } else if (!"GENERAL".equals(turn.actualSourceMode())
+                || !question.path("evidenceIds").isEmpty()) {
+            throw TrainingPlanService.ineligible();
+        }
+        // 用户题目只投影公开字段及经过复核的来源标识。
+        return Optional.of(new QuestionView(
+                turn.id(),
+                question.path("question").asText(),
+                question.path("questionType").asText(),
+                question.path("difficulty").asText(),
+                question.path("generationMode").asText(),
+                turn.actualSourceMode(),
+                sources));
     }
 }

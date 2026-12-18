@@ -56,4 +56,25 @@
           AND status = 'DRAFT'
           AND <include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper.ownedTask"/>
     </update>
+
+    <select id="confirmed" resultMap="plan">
+        SELECT p.* FROM training_plan p JOIN training_task t ON t.id=p.task_id
+        WHERE t.owner_user_id=#{owner} AND p.task_id=#{taskId} AND p.status='CONFIRMED'
+        ORDER BY p.version
+    </select>
+
+    <select id="latestVersion" resultType="int">
+        SELECT coalesce(max(version),0) FROM training_plan WHERE task_id=#{taskId}
+    </select>
+
+    <select id="drafts" resultMap="plan">
+        SELECT p.* FROM training_plan p JOIN training_task t ON t.id=p.task_id
+        WHERE t.owner_user_id=#{owner} AND p.task_id=#{taskId} AND p.status='DRAFT'
+        ORDER BY p.version
+    </select>
+
+    <update id="reject">
+        UPDATE training_plan SET status='REJECTED'
+        WHERE task_id=#{taskId} AND version=#{version} AND draft_revision=#{revision} AND status='DRAFT'
+    </update>
 </mapper>

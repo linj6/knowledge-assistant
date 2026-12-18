@@ -4,14 +4,20 @@ import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingExecutionRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingTurnRepository;
+import java.util.Objects;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 public class TrainingCheckpoint {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private final TrainingTaskRepository tasks;
+    private final TrainingTurnRepository turns;
     private final TrainingLocalAccess localAccess;
     private final TrainingExecutionRepository executions;
     private final TrainingPendingQueue queue;
@@ -22,8 +28,10 @@ public class TrainingCheckpoint {
             TrainingLocalAccess localAccess,
             TrainingExecutionRepository executions,
             TrainingPendingQueue queue,
-            TrainingAssessmentAllowance assessmentAllowance) {
+            TrainingAssessmentAllowance assessmentAllowance,
+            TrainingTurnRepository turns) {
         this.tasks = tasks;
+        this.turns = turns;
         this.localAccess = localAccess;
         this.executions = executions;
         this.queue = queue;
@@ -50,10 +58,34 @@ public class TrainingCheckpoint {
         TrainingTask task = locked.get().task();
         // 业务成果及其交互序号与续步 CAS 共用短事务。
         TrainingCallBudget.retire(tasks, executions, task, locked.get().execution());
+        Long priorBinding =
+                turns.currentBinding(task).map(TrainingExecution::id).orElse(null);
         result.write().accept(task);
-        long version =
-                tasks.findTask(task.ownerUserId(), task.id()).orElseThrow().stateVersion();
-        executions.commitStep(generation, version, result.nextStep(), result.patch(), result.finished());
+        TrainingTask updated = tasks.findTask(task.ownerUserId(), task.id()).orElseThrow();
+        String patch = result.patch();
+        if (!Objects.equals(task.activePlanVersion(), updated.activePlanVersion())
+                || !Objects.equals(task.currentModuleId(), updated.currentModuleId())
+                || !Objects.equals(task.currentPointId(), updated.currentPointId())
+                || !Objects.equals(task.currentTurnId(), updated.currentTurnId())) {
+            ObjectNode changed = patch == null ? JSON.createObjectNode() : (ObjectNode) JSON.readTree(patch);
+            TrainingPositionChange.record(
+                    changed,
+                    task,
+                    updated.activePlanVersion(),
+                    updated.currentModuleId(),
+                    updated.currentPointId(),
+                    updated.currentTurnId(),
+                    updated.stateVersion(),
+                    priorBinding);
+            if (TrainingQuestionCheckpoint.isFirstQuestion(generation)
+                    && locked.get().execution().result() != null
+                    && JSON.readTree(locked.get().execution().result()).has("positionChange")) {
+                // 保留确认事务原有的位置事实，真实题目提交时追加新的位置事实。
+                changed.set("questionPositionChange", changed.remove("positionChange"));
+            }
+            patch = changed.toString();
+        }
+        executions.commitStep(generation, updated.stateVersion(), result.nextStep(), patch, result.finished());
         return executions.findExecution(task.ownerUserId(), generation.id());
     }
 

@@ -2,6 +2,7 @@ package com.lnjecit.knowledge.assistant.training.service;
 
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingMastery;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurnStatus;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingMasteryRepository;
@@ -27,10 +28,14 @@ public class TrainingAssessmentCheckpoint {
 
     public TrainingWorker.StepResult result(
             TrainingExecution generation, TrainingTurn answer, String assessment, TrainingMastery outcome) {
-        TrainingContinuation continuation =
-                new TrainingContinuation(answer.planVersion(), answer.moduleId(), answer.pointId(), answer.id(), null);
+        TrainingTask position =
+                tasks.findTask(generation.ownerUserId(), generation.taskId()).orElseThrow();
+        TrainingContinuation continuation = new TrainingContinuation(
+                position.activePlanVersion(), position.currentModuleId(), position.currentPointId(), answer.id(), null);
         ObjectNode patch = JSON.createObjectNode();
         patch.set("continuation", JSON.valueToTree(continuation));
+        if (!java.util.Objects.equals(position.activePlanVersion(), answer.planVersion()))
+            patch.put("continuationSchemaVersion", 2);
         patch.put("assessedTurnId", answer.id());
         patch.put("assessmentRevisionId", String.valueOf(outcome.latestAssessmentRevisionId()));
         return new TrainingWorker.StepResult("GENERATING_FOLLOW_UP", patch.toString(), false, task -> {
@@ -38,7 +43,8 @@ public class TrainingAssessmentCheckpoint {
                             || ("FREE_TEXT".equals(generation.action())
                                     && "ASSESSING_FORMAL_ANSWER".equals(generation.currentStep())))
                     || !answer.id().equals(generation.turnId())
-                    || !TrainingStateRules.canOperateOnCurrentTurn(task, null, answer, TrainingTurnStatus.ANSWERED)
+                    || !TrainingStateRules.canTrain(task, null)
+                    || !turns.isCurrent(task, answer, TrainingTurnStatus.ANSWERED)
                     || !task.id().equals(outcome.taskId())
                     || !answer.pointKey().equals(outcome.pointKey())
                     || !answer.id().equals(outcome.latestAssessmentTurnId())

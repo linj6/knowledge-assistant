@@ -26,20 +26,25 @@ public class EsIndexRepository {
     }
 
     public void ensureIndex(String index) {
-        checkIndex(index, true);
+        checkIndex(index, true, () -> client);
     }
 
     /** 验证入口只检查已有索引，不创建或修复任何 ES 数据。 */
     public void validateIndex(String index) {
-        checkIndex(index, false);
+        validateIndex(index, () -> client);
     }
 
-    private void checkIndex(String index, boolean createIfMissing) {
+    public void validateIndex(String index, java.util.function.Supplier<ElasticsearchClient> requests) {
+        checkIndex(index, false, requests);
+    }
+
+    private void checkIndex(
+            String index, boolean createIfMissing, java.util.function.Supplier<ElasticsearchClient> requests) {
         try {
-            if (!client.indices().exists(r -> r.index(index)).value()) {
+            if (!requests.get().indices().exists(r -> r.index(index)).value()) {
                 if (!createIfMissing) throw failure("ES_INDEX_MISSING");
                 try {
-                    client.indices().create(r -> r.index(index)
+                    requests.get().indices().create(r -> r.index(index)
                             .settings(s -> s.numberOfReplicas("0"))
                             .mappings(m -> m.properties(EsChunkFields.CHUNK_ID, p -> p.keyword(k -> k))
                                     .properties(EsChunkFields.KNOWLEDGE_BASE_ID, p -> p.keyword(k -> k))
@@ -56,7 +61,8 @@ public class EsIndexRepository {
                     if (!"resource_already_exists_exception".equals(e.error().type())) throw e;
                 }
             }
-            Map<String, Property> fields = client.indices()
+            Map<String, Property> fields = requests.get()
+                    .indices()
                     .getMapping(r -> r.index(index))
                     .result()
                     .get(index)

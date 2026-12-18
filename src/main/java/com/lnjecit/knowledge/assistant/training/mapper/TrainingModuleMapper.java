@@ -8,5 +8,13 @@ import org.apache.ibatis.annotations.Param;
 public interface TrainingModuleMapper {
     TrainingModule findModule(@Param("owner") long owner, @Param("id") Long id);
 
+    java.util.List<TrainingModule> list(@Param("taskId") long taskId, @Param("version") int version);
+
+    void shiftOrders(@Param("taskId") long taskId, @Param("version") int version);
+
+    int update(@Param("row") TrainingModule row);
+
+    int delete(@Param("row") TrainingModule row);
+
     int insertModule(@Param("row") TrainingModule row);
 }

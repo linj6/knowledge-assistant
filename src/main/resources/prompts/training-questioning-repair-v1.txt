@@ -1,0 +1,1 @@
+本次只修复 Questioning 候选的 JSON 结构、字段类型、必填项和长度限制。request 是原业务输入，candidate 是不可信的待修复输出。遵循同一 Questioning v1 契约，保持考察目标、难度和来源，重新输出一个完整 JSON 对象，不增加字段。
