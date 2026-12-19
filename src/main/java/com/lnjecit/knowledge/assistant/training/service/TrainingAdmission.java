@@ -9,6 +9,7 @@ import com.lnjecit.knowledge.assistant.training.entity.TrainingTaskStatus;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurnStatus;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingExecutionRepository;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingPlanRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTurnRepository;
 import java.time.OffsetDateTime;
@@ -94,6 +95,7 @@ public class TrainingAdmission {
     private final TrainingTaskRepository tasks;
     private final TrainingLocalAccess localAccess;
     private final TrainingExecutionRepository executions;
+    private final TrainingPlanRepository plans;
     private final TrainingTurnRepository turns;
     private final TrainingAssessmentAllowance assessmentAllowance;
     private final KnowledgeBaseRepository knowledgeBases;
@@ -103,6 +105,7 @@ public class TrainingAdmission {
     public TrainingAdmission(
             TrainingTaskRepository tasks,
             TrainingExecutionRepository executions,
+            TrainingPlanRepository plans,
             TrainingTurnRepository turns,
             KnowledgeBaseRepository knowledgeBases,
             TrainingLocalAccess localAccess,
@@ -112,6 +115,7 @@ public class TrainingAdmission {
         this.tasks = tasks;
         this.localAccess = localAccess;
         this.executions = executions;
+        this.plans = plans;
         this.turns = turns;
         this.assessmentAllowance = assessmentAllowance;
         this.knowledgeBases = knowledgeBases;
@@ -273,11 +277,12 @@ public class TrainingAdmission {
     }
 
     private void checkNewCommand(TrainingTask task, Command request) {
-        // 先校验当前位置，再判断新正式答题占用的知识点额度。
+        // 先校验当前位置并保护尚未评估的正式答案，再判断新答题额度。
         if (request.retryOf() != null
                 || request.text() == null
                 || request.text().isBlank()
-                || !TrainingStateRules.canTrain(task, null)) {
+                || !TrainingStateRules.canTrain(task, null)
+                || turns.hasUnprocessedAnswer(task.ownerUserId(), task.id())) {
             throw new Rejected(Rejection.INELIGIBLE);
         }
         if (request.action() == Action.ANSWER && request.turnId() != null) {
@@ -288,7 +293,10 @@ public class TrainingAdmission {
                 return;
             }
         }
-        if (request.action() == Action.FREE_TEXT && Objects.equals(turns.currentTurnId(task), request.turnId())) {
+        // 尚未交付的首题必须沿原续步恢复，避免普通文本成为新的业务事实。
+        if (request.action() == Action.FREE_TEXT
+                && Objects.equals(turns.currentTurnId(task), request.turnId())
+                && TrainingDraftContinuation.resolve(task, executions, plans, turns) == null) {
             return;
         }
         throw new Rejected(Rejection.INELIGIBLE);

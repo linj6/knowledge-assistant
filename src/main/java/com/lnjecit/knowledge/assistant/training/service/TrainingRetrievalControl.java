@@ -72,12 +72,16 @@ final class TrainingRetrievalControl implements AiCallControl {
     }
 
     private <T> TrainingBudgetedCall.Result<Attempt<T>> execute(Duration permit, Function<Duration, T> send) {
+        long started = System.nanoTime();
         Duration effective;
         try {
             // 资料派生的检索查询也需在真实底层传输之前重新核验。
             verifyBasis.run();
             Duration outer = remaining();
-            effective = permit.compareTo(outer) < 0 ? permit : outer;
+            // 资格复核消耗的时间也属于原调用 permit，不能重新获得完整时限。
+            Duration available = permit.minusNanos(System.nanoTime() - started);
+            effective = available.compareTo(outer) < 0 ? available : outer;
+            if (effective.toMillis() < 1) throw new Stopped("RETRIEVAL_TIMEOUT");
         } catch (TrainingAdmission.Rejected failure) {
             return result(null, new Stopped("LOCAL_SOURCE_UNAVAILABLE"), TrainingBudget.Outcome.RELEASED);
         } catch (Stopped | CancellationException failure) {

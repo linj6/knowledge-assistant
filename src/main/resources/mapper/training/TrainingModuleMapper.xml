@@ -58,7 +58,7 @@
     </update>
 
     <update id="update">
-        UPDATE training_module SET title=#{row.title}, description=#{row.description}, priority=#{row.priority}, target_depth=#{row.targetDepth}, sort_order=#{row.sortOrder}
+        UPDATE training_module SET module_key=#{row.moduleKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler}, title=#{row.title}, description=#{row.description}, priority=#{row.priority}, target_depth=#{row.targetDepth}, sort_order=#{row.sortOrder}
         WHERE id=#{row.id} AND task_id=#{row.taskId} AND plan_version=#{row.planVersion}
     </update>
 

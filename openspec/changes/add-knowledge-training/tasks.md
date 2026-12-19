@@ -88,7 +88,7 @@
 ## 3. M1 · TR-03 训练计划与首次出题
 
 - [x] 3.1 依赖 TR-01/02。实现结构化计划、直接编辑、AI 调整、D1 确认、首次合法出题和取消资格。验证输入经创建、读取、重启、重新规划的 round-trip，以及草稿竞争、位置重定位、首题失败后恢复、免重新确认、无占位 Turn、重复恢复仅交付一道、换版后迟到写回和非法输出，准备 Planning/Question 样本。承接 AC-01～04、10、12。
-- [ ] 3.2 M1 FULL Review 与集中回归，确认首次交互和恢复一致性。
+- [x] 3.2 M1 FULL Review 与集中回归，确认首次交互和恢复一致性。
 
 ### TR-03B.1 · GENERAL Planning 交接
 
@@ -822,6 +822,155 @@ openspec validate add-knowledge-training --strict
 - 完整收尾提交范围为已验收的 71 个工程文件、此前已批准的 `design.md` 及本 `tasks.md`，共 73 个路径。当前轮收尾增量仅为任务 3.1 勾选及本验收记录，工程候选原始内容和批准 Design 保持开工状态。核对完整跟踪/未跟踪差异及凭据格式、测试占位值、配置范围，提交范围内无新增真实凭据、本地配置、实验产物及无关文件；Git 空白检查及 OpenSpec Strict Validate 通过。授权提交信息 `feat(p6): 完成知识训练计划管理与首题生成`，提交后核验父提交、完整路径、工作区并推送 `feature/p6-knowledge-training`，本地与远端最终提交指向由本轮 Git 核验结果记录。Main Specs、Delta Specs、Migration 保持。
 - 已知限制及后续验收：保留批准的来源资格事务至 HTTP 发送间竞争窗口、计划级保守派生依赖、自然语言身份由人工裁决及实际模型 Token 估算边界；后续导航与位置变更应沿已批准的最新业务事实守卫协议。真实供应商模型语义质量、线上 Elasticsearch、性能、成本及实际供应商消耗未验证，按 TR-09 与适用后续授权验收；正式交互评估、动态决策、历史、报告、HTTP/API 和浏览器产品化由后续任务实现与验收。任务 3.2 承接 M1 FULL Review、集中回归和完整 Maven verify，并验证首次交互和恢复一致性。本轮无真实模型调用、M1 FULL Review、Maven 回归、TR-04 实施、Main Spec 同步、归档或 main 合并授权。
 - 阶段验收通过，任务 3.1 完成并勾选，OpenSpec 3/15，任务 3.2 未勾选，G4 NOT STARTED。TR-03 CLOSED。READY FOR M1 ACCEPTANCE YES。M1 ACCEPTANCE AUTHORIZED NO。TR-03D 的 Git 收尾结果以本轮提交与远端核验为准，完成后停止，等待 M1 整体验收授权。
+
+### M1 ACCEPTANCE FAIL · M1-R1 整改交接（2026-12-19）
+
+- 人工裁决及授权来源为本轮用户明确授权。M1 整体验收 FAIL，四项阻塞 Findings 获人工接受。本轮仅授权整改 M1-F01、M1-F02，Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，HEAD `ee87962d3740fe04c8edffcf2536b7f709998fb7`，开工时工作区及暂存区干净、OpenSpec 3/15、任务 3.2 未勾选、G4 NOT STARTED。原验收本地日志 `target/m1-acceptance-verify.log` 记录 Surefire 921 项、0 失败、0 错误、12 跳过，之后 npm ci 因 esbuild.exe EPERM 中止；`target/m1-acceptance-failsafe.log` 记录 Failsafe 66 项、2 失败、0 错误、0 跳过，两项 DatabaseIT 断言期望 Flyway 21、实际 22。合计 987 项，973 通过、2 失败、12 跳过，均为原验收证据。
+- 四项 Findings 状态：M1-F01（P1，原首题及 ANSWERED 答卷恢复资格被普通 FREE_TEXT 替代）；M1-F02（P2，模块稳定身份丢失且缺少人工裁决）；M1-F03、M1-F04 均为人工接受的未关闭阻塞项，本轮无整改授权，具体 Finding 正文以原 FULL Review 为准，本轮授权未提供其编号对应的详情。
+- F01 整改前动态复现：`target/m1-r1-reproduction.log`，在原生产类上使用真实 PostgreSQL 执行 `freeTextCannotSupersedeUndeliveredFirstQuestion` 与 `unansweredAssessmentBlocksDraftRejection` 的失败/取消参数场景，4 项均触发期望拒绝却被实际受理的断言，4 失败、0 错误、0 跳过。整改在 `TrainingAdmission.checkNewCommand` 的 Task 锁内、幂等优先及状态版本/活跃守卫之后、创建 Execution 前检查未处理 ANSWERED；自由文本复用 `TrainingDraftContinuation.resolve` 检查当前实际绑定与全局最新有效首题续步（包含草稿操作承接以及已耗尽但仍需显式 Restart 的原链）。Retry、Restart、队列及 Checkpoint 资格和代次协议沿用已批准实现。保护范围为新受理，已有被历史非法事实破坏的链未做数据修复。
+- 其他入口核对：REPLAN/直接编辑/拒绝草稿已有未处理答卷拒绝及首题续步承接，确认换版已有答卷守卫并按合法新版本或原续步处理；暂停/恢复及取消按既有恢复逻辑，追加额度回执由 `findLatest` 明确排除。显式提前结束依据 Design D4 和生命周期 Scenario 合法结束任务，允许形成结束事实。后续意图识别及导航按 Task 4.1 实施。未发现本轮普通新命令范围内另一个需要修改的同类入口。
+- M1-F02 未完成，按人工授权的设计缺口停止相关实现。`TrainingDraftContent.materialize` 仅用 `existingModuleKey` 获取旧模块，省略 key 会分配新 UUID，原 FULL Review 已确认相同 Replanning 内容也丢失身份。现行 `TrainingPointIdentity.Review` 的 `pending` 和 `TrainingQuestionCheckpoint.IdentityDecision` 可承载候选 UUID 与续接 UUID，但同一持久化 `identityReview` v1 的 `origins` 为 `Origin(pointKey, planVersion, title, objective)`，读侧 `TrainingPlanService.IdentityOrigin` 同样仅表达知识点，`validateDraft`/`adjudicate` 只识别知识点，确认事务仅替换知识点。直接编辑未确认草稿时旧模块可能已被覆盖或删除，单靠当前快照、已确认版本和通用 UUID 裁决无法重建该原模块内容并校验合法续接范围。模块级历史来源、类型隔离和连续编辑中的待裁决原始身份需要可持久化且可投影的表示，任意把模块 UUID 写入 `pointKey` 或新建模块独立裁决协议均超出当前已实现协议。等待人工确认能否在同一 `identityReview` 及 `identityDecisions` 中补充模块原始身份表达、兼容既有 v1 草稿并同事务确认模块 key（现 `TrainingModuleMapper.update` 不更新 `module_key`）。依据 Design §2.1、§10.3，确定性匹配及歧义须统一保障，因此本轮保留 F02 生产代码，原缺陷和模块专项验收缺口仍存在；后续需要覆盖直接编辑及 AI Replanning、完整匹配、遗漏 Key、重排、新增、冲突、未知/重复/跨任务 Key、人工裁决与知识点成果/历史保护。沿用原 FULL Review 动态证据，本轮未重跑 F02 缺陷探针或模块专项测试。
+- F01 验证：首次整改后 `target/m1-r1-regression-initial.log` 共 16 项、13 通过、3 错误（两个 Restart 场景的旧夹具初始难度非法，额度测试直接生成下一题而旧答卷仍待处理）。修正仅涉及测试夹具，逐次断言正式回答失败的考察计数及已接受状态，再模拟合法恢复评估后推进。最终 `target/m1-r1-final-regression.log` 为真实 PostgreSQL 16/16 通过、0 失败、0 错误、0 跳过，含本地 HTTP Stub，无真实模型调用。覆盖原首题失败/取消、非法 FREE_TEXT 无执行及业务序号/状态版本/预算副作用（比较 Task、Execution、Turn 完整行）、原 Retry 与新文本竞争、唯一后继及同键重放、耗尽后显式 Restart、实际交题、草稿拒绝后的承接、真实业务事实替代守卫、ANSWERED 评估失败/取消后的原评估恢复、WAITING_ANSWER 合法文本及过期同键重放、换版保留历史题、回答事务回滚、正式考察计数与追加额度、暂停恢复及迟到执行代次。最终执行命令如下，覆盖范围内 F01 与 Design §3.4、§10.1 及适用 Delta Specs 一致，待独立复审。
+
+```powershell
+mvn.cmd -DskipFrontend '-Dtest=TrainingPersistenceTests#freeTextCannotSupersedeUndeliveredFirstQuestion+unansweredAssessmentBlocksDraftRejection+confirmationSurvivesFailureAndRetryDeliversOneQuestion+restartFirstQuestionResolvesOnlyTheLatestValidDraftContinuation+firstQuestionContinuationSurvivesReplanningEditingRejectingAndResume+retryNeverFallsBackToSupersededFreeText+answerReplayPreservesOriginalVersionAndInteraction+competingAdmissionsClassifyRequestTaskAndOwnerConflicts+pauseWaitsForCancellationAndResumesTheAcceptedAnswer+failedAnswerRollsBackPendingAndDoesNotDispatch+revisionKeepsHistoricalQuestionAcrossTwoVersionsAndAcceptsItsAnswer+formalAssessmentLimitSurvivesRetriesAndAllowsAnExplicitAddition+questioningCancellationTimeoutAndLogicalBudgetExhaustionFenceOldGeneration' test
+```
+
+- 工程检查：限定两个 Java 文件 Spotless apply（`target/m1-r1-spotless-admission.log`、`target/m1-r1-spotless-test.log`），最终 Maven validate 阶段 Spotless check 通过（553 个 Java 文件）；Git 空白检查、完整候选范围、OpenSpec Strict Validate。未运行真实模型、全量 Maven verify、前端构建、独立复审、Git commit/push/merge；未修改 Migration、Main Specs、Delta Specs、已批准 Design 或 Evaluation 样本，未实施 TR-04 及后续任务。原 M1 前端 EPERM 及 DatabaseIT 两项失败保留待后续授权处置。
+- 完整候选为下列两个工程文件及本 `openspec/changes/add-knowledge-training/tasks.md`，无新增文件、无暂存。沿 TR-03 既有算法对工程文件按 Git 路径排序，拼接 UTF-8 路径、NUL、各文件原始字节 SHA-256 二进制值，工程候选汇总 SHA-256 `42482952e1900ef6cfbefaec3279a144ad2a673cefe92f609e710f39e655511d`。本交接文档及临时日志排除于工程指纹，含交接文档的完整候选指纹在本轮最终报告另行提供。
+
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingAdmission.java`
+  - `src/test/java/com/lnjecit/knowledge/assistant/training/TrainingPersistenceTests.java`
+
+- 状态：M1-F01 已整改待独立复审；M1-F02 未完成；M1-F03、M1-F04 OPEN。M1-R1 INCOMPLETE。M1 ACCEPTANCE FAIL。OpenSpec 3/15，任务 3.2 未勾选，G4 NOT STARTED。READY FOR M1-R2 NO。M1-R2 AUTHORIZED NO。等待人工裁决模块裁决持久化协议及后续授权。
+
+### M1-R1-CONTINUE · D1.1～D1.6 模块稳定身份协议 V2
+
+- M1-R1-CONTINUE 人工授权（2026-12-19）：D1.1～D1.6 冻结，正式 Design §11 同步，任务 3.2 仅继续实施 M1-F02，保留 F01 及已核验的 16/16 定向回归。TR-08 承接 MODULE/POINT 统一裁决正式 API、工作台、V1 需重新生成/编辑提示及版本冲突交互。OpenSpec 3/15，G4 NOT STARTED，M1 ACCEPTANCE FAIL。
+
+- 开工核验分支 `feature/p6-knowledge-training`、HEAD `ee87962d3740fe04c8edffcf2536b7f709998fb7`、原 R1 三个路径及完整 SHA-256 `0ea73e1ba37e7fc83e1e0128b25c4842c2f19b1b0bd26272d23648fb023d7500`、两个工程文件 SHA-256 `42482952e1900ef6cfbefaec3279a144ad2a673cefe92f609e710f39e655511d` 均相符，暂存区为空。F01 `TrainingAdmission.java` 原始 SHA-256 `4ad9b73f844ba44392f9c9c861f50d9e0f6e17eb87c31f3be39f2c5165a7a940` 保持，原 16/16 证据和未关闭的 F03/F04 记录沿用，后续本轮集中回归再次覆盖 F01。
+- F02 整改前复现：原 FULL Review 的 AI Replanning 动态证据沿用，并使用上轮 R1 已编译生产类、仅将现有 `draftOmittedPointKeyMustPreserveExactIdentity` 增加完全一致模块 UUID 断言的临时测试编译至 target，真实 PostgreSQL 执行结果 `target/m1-r1-v2-reproduction.log` 1 项、1 失败、0 错误、0 跳过，实际与期望模块 UUID 不同，符合原 Finding。最终保留该断言及真实 AI Replanning HTTP Stub 等价场景。
+- 已实施：`TrainingIdentity` 取代 POINT 专属身份解析器，MODULE/POINT 共用原始身份、候选、待裁决、最终校验及裁决生命周期，分别维护合法 key、确定性规范化标题/目标和历史保护。模块优先级、目标深度、重排及点增删不参与模块身份比较。明确新增使用 Java UUID，未匹配旧模块的语义变化待人工裁决，合法延续或新建由同一确认事务处理。拒绝未知、重复、冲突、跨任务及已移除历史模块身份，裁决不可覆盖确定性规则。模块替换仍可保留跨模块点身份和当前题。`TrainingDraftContent` 共用物化逻辑，`TrainingPlanService` 显式双读/新写、绑定及来源复核、读侧投影；`TrainingQuestionCheckpoint.IdentityDecision` 增加可选类别（省略沿用 POINT），重复/跨类/过期/未知决定拒绝；`TrainingModuleMapper.update` 同事务更新草稿模块 key，`TrainingPlanRepository` 读取受归属约束的已确认模块历史。确认失败整体回滚。保留历史快照、Mastery、正式考察次数、位置、原题和 F01 首题/ANSWERED 保护。
+- V2 实际契约与正式 Design §11 一致：`Execution.result.identityReview` 包含 `schemaVersion=2, taskId, planVersion, draftRevision, candidates[], origins[], pending[]`；前两数组元素 `kind,key,planVersion,title,objective`（MODULE 的 objective 为 description），pending 元素 `kind,candidateKey,possibleContinuations`；确认 `identityDecisions` 元素 `kind,candidateKey,continuedKey`，null 表示新身份，原省略 kind 的 POINT 指纹兼容，实际临时指纹探针 `target/m1-r1-v2-fingerprint.log` PASS（旧两字段结构与当前无 kind 的确认指纹完全一致，MODULE 类型参与指纹）。候选最终实际内容及草稿绑定复核，V1 只读转换旧 POINT origin/pending；当前草稿再编辑/生成写 V2，V1 直接确认用历史确认快照或实际生成回执绑定的已拒绝基准确定性恢复，未编辑初始独立计划及可核验 C 路径新计划可确认；无法恢复的模块身份标记 `identityRequiresRebuild` 并拒绝直接确认。旧 V1 历史回执和快照不回写。内部 `legacyFresh` 不写入 V2 JSONB。
+- 验证：首轮 `target/m1-r1-v2-specialized.log` 真实 PostgreSQL 18/18 通过；增加冲突/重复模块引用、独立新增、重编辑及重启、真实数据库回执失败后混合裁决回滚等断言后，`target/m1-r1-v2-final-regression.log` 49/49 通过（33 项真实 PostgreSQL，16 项 PlanCandidate/RequestIdentity 组件），0 失败、0 错误、0 跳过。覆盖原 F01 16 项影响范围、模块/点独立匹配、AI/直接重排、合法/非法裁决、历史与完成点、旧草稿、预算、LOCAL 来源、CAS 和确认/答题竞态。之后补齐 V1 受保护已拒绝基准恢复及独立 C 路径，首次 `target/m1-r1-v2-legacy-initial.log` 16 项中 7 通过、9 错误，根因为 Jackson 3 对内部被忽略的 primitive boolean 仍要求非 null，导致 V2 读取失败；已修复为按冻结字段显式读写，内部标记不参与持久协议。最终 `target/m1-r1-v2-legacy-final.log` 真实 PostgreSQL **16/16** 通过、0 失败、0 错误、0 跳过，覆盖 V1 B/C、直接确定性恢复及无法恢复的拒绝、重编辑、重启、混合裁决回滚、AI Replanning、LOCAL 来源与重生成、F01 原首题及原答卷保护。集中及最终验证使用本地 HTTP Chat/Embedding/Rerank/检索 Stub、真实 PostgreSQL（必要代次验证复用原实现），无真实供应商请求；以上多组证据相交，不累加为独立用例数。未机械重复 987 项。
+- 复现及回归命令（原缺陷临时编译使用上轮 R1 `target/classes`，其余为当前生产代码的 Maven 定向测试）。
+
+```powershell
+mvn.cmd -DskipFrontend '-Dtest=TrainingPersistenceTests#draftOmittedPointKeyMustPreserveExactIdentity' surefire:test
+mvn.cmd -DskipFrontend '-Dtest=TrainingPersistenceTests#draftOmittedPointKeyMustPreserveExactIdentity+modulePointV2AdjudicationIsAtomicAndPreservesTrainingFacts+legacyModuleDraftRequiresRebuildOrRestoresDeterministicIdentity+moduleNewIdentityAndHistoricalReferenceProtection+unresolvedModuleOriginSurvivesReeditingAndRestart+generalEditedPlanAndProductionReplanningDeliverOnlyRequiredQuestions+editingAndRejectingOneRevisionCannotBothCommitAndCrossModuleMovesKeepRows+manualIdentityAdjudicationIsRevisionBoundAndCannotOverrideExactMatches+unresolvedUnconfirmedDraftIdentityRetainsOriginalContentAcrossRestart+historicalRemovedIdentityAndCompletedPointCannotBeRecreatedUsingFreshKeys+firstQuestionContinuationSurvivesReplanningEditingRejectingAndResume+restartFirstQuestionResolvesOnlyTheLatestValidDraftContinuation+freeTextCannotSupersedeUndeliveredFirstQuestion+unansweredAssessmentBlocksDraftRejection+revisionCompetesWithDraftEditOrPause+revisionKeepsHistoricalQuestionAcrossTwoVersionsAndAcceptsItsAnswer+confirmationSurvivesFailureAndRetryDeliversOneQuestion+retryNeverFallsBackToSupersededFreeText+answerReplayPreservesOriginalVersionAndInteraction+competingAdmissionsClassifyRequestTaskAndOwnerConflicts+pauseWaitsForCancellationAndResumesTheAcceptedAnswer+failedAnswerRollsBackPendingAndDoesNotDispatch+formalAssessmentLimitSurvivesRetriesAndAllowsAnExplicitAddition+questioningCancellationTimeoutAndLogicalBudgetExhaustionFenceOldGeneration+rejectedDraftRetainsExplicitRegenerationAcrossAnExhaustedFailure+localPlanningUsesRealEmbeddingAndRerankPermitsAndFencesRevokedEvidence+revisionRollsBackActivationAndQuestionClosureIfReceiptInsertFails+revisionAndFormalAnswerCannotBothWinTheSameVersion+revisionWithNoEligibleNewPointPreservesOriginalPlanAndQuestion,TrainingRequestIdentityTests,TrainingPlanCandidateTests' test
+mvn.cmd -DskipFrontend '-Dtest=TrainingPersistenceTests#legacyRegeneratedModuleUsesProtectedBasisOrFreshPlan+legacyModuleDraftRequiresRebuildOrRestoresDeterministicIdentity+moduleNewIdentityAndHistoricalReferenceProtection+unresolvedModuleOriginSurvivesReeditingAndRestart+modulePointV2AdjudicationIsAtomicAndPreservesTrainingFacts+draftOmittedPointKeyMustPreserveExactIdentity+generalEditedPlanAndProductionReplanningDeliverOnlyRequiredQuestions+rejectedDraftRetainsExplicitRegenerationAcrossAnExhaustedFailure+localPlanningUsesRealEmbeddingAndRerankPermitsAndFencesRevokedEvidence+firstQuestionContinuationSurvivesReplanningEditingRejectingAndResume+freeTextCannotSupersedeUndeliveredFirstQuestion+unansweredAssessmentBlocksDraftRejection+unresolvedUnconfirmedDraftIdentityRetainsOriginalContentAcrossRestart' test
+```
+
+- 工程检查：Spotless 定向 apply（`target/m1-r1-v2-legacy-spotless-apply.log`）及最终 Maven validate 阶段全仓 Spotless check 通过，Git 空白、完整候选范围及 OpenSpec Strict Validate 通过。未修改 Main Specs、Delta Specs、Migration、Evaluation 样本或前端；未调用真实模型、执行全量 Maven verify、Git commit/push/merge，未触及 M1-F03、M1-F04 及 TR-04 后续功能。M1 既有前端 EPERM 和 DatabaseIT 失败未复验。自然语言等价性仍由人工裁决；V1 当前草稿无法从已批准基准可靠恢复时明确拒绝确认并要求重建。TR-08 承接正式 API、统一身份裁决工作台、V1 重建提示、请求绑定及错误反馈。
+- 完整候选 11 个路径（10 个现存文件和 1 个删除路径，原 `TrainingPointIdentity.java` 由统一 `TrainingIdentity.java` 替代），下列为全部路径。延用历史算法对 Git 路径排序后拼接 UTF-8 路径、NUL 和原始字节 SHA-256 二进制值；工程范围不含 Design、Tasks、临时日志，8 个现存工程文件汇总 SHA-256 `5aede32aa7ff975e43e5f2b798a552296de09223bb1f870458248e9298f9119f`。考虑删除的完整工程指纹采用相同算法，删除路径的内容摘要为 ASCII `DELETED` 后接 NUL 的 SHA-256，汇总 `b9a612933ab5bb30a2d6be8d54284c5f2c776344a3ca5542bf888bbd5f363d8d`。含交接文档的最终候选汇总由本轮最终报告另行提供。
+
+  - `openspec/changes/add-knowledge-training/design.md`
+  - `openspec/changes/add-knowledge-training/tasks.md`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/repository/TrainingPlanRepository.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingAdmission.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingDraftContent.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingIdentity.java`（新增）
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingPlanService.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingPointIdentity.java`（删除，统一协议替代）
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingQuestionCheckpoint.java`
+  - `src/main/resources/mapper/training/TrainingModuleMapper.xml`
+  - `src/test/java/com/lnjecit/knowledge/assistant/training/TrainingPersistenceTests.java`
+
+- 最终状态（覆盖前一 M1-R1 暂停记录）：M1-R1 COMPLETE。M1-F01、M1-F02 已整改待独立复审，M1-F03、M1-F04 OPEN。READY FOR M1-R2 YES。M1-R2 AUTHORIZED NO。M1 ACCEPTANCE FAIL，OpenSpec 3/15，任务 3.2 未勾选，G4 NOT STARTED。等待人工裁决与后续授权。
+
+### M1 ACCEPTANCE FAIL · M1-R2 整改交接（2026-12-19）
+
+- 人工接受 M1-R1 后明确授权 M1-R2，仅整改 M1-F03、M1-F04。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，HEAD `ee87962d3740fe04c8edffcf2536b7f709998fb7`。开工时暂存区为空；11 个候选路径（10 个现存、1 个删除）完整指纹 `e1260f6ecadc3b2db3de871579795b90e7b413d3e75cbbdf9929dbc23575b3fc`、工程指纹 `b9a612933ab5bb30a2d6be8d54284c5f2c776344a3ca5542bf888bbd5f363d8d` 均与授权一致。除本交接追加外，R1 全部候选逐路径原始字节摘要核对一致，含批准 Design §11、统一 `TrainingIdentity.java` 及 `TrainingPointIdentity.java` 删除标记。
+- F03（P2）根因及整改前证据：原 FULL Review 的 1 秒客户端超时及 6 秒 permit 本机 HTTP Stub 已发现普通 Embedding、Rerank 均 TIMEOUT，受保护 Embedding 约 2.26 秒后才 TIMEOUT，受保护 Rerank 约 2.54 秒后成功。新增等价可重复测试初次在整改前生产类运行，`target/m1-r2-reproduction.log` 共 10 项，8 通过、2 失败、0 错误、0 跳过；4 秒延迟 Stub 下受保护 Embedding 等待约 4.02 秒后报 TIMEOUT，受保护 Rerank 返回成功，违反 3 秒宽容上界及 TIMEOUT 断言。普通调用、permit 较短和外层检索较短场景均通过。
+- F03 整改依据 Design §4.5、§10.2。`ModelConfiguration` 将同一原客户端配置超时用于 SDK 与受保护拦截器，`DashScopeReranker` 将既有超时传给 `executeProtected`。`ModelCallCancellation.SingleRequest` 在原 permit 上收紧客户端期限，按剩余值设置 OkHttp 整次调用、连接、读取及写入超时，并为实际 Call 设置单调时钟绝对期限；读取响应体、SDK 解析及结果处理均受约束，期限后返回的结果拒绝成功。`TrainingRetrievalControl` 在来源资格复核后从 permit 扣除实际耗时，再与外层检索剩余期限取最小值，耗尽时明确未发送并释放预占。`TrainingCallBudget` 已按资源上限、当前代次及固定原逻辑期限发 permit，`TrainingBudgetedCall` 已扣除预占耗时；本轮复用两者，继续使用原取消注册、底层单次传输、禁止重试和重定向及结算协议。普通非受保护 SDK 及 JDK HTTP 路径按原配置执行；Chat 共用构建器同步使用同一配置值，保留原 Gateway 的有效请求期限及报告 Usage 捕获。无新增传输框架、产品决策或批准设计变更。
+- F03 专项及影响回归：`target/m1-r2-regression.log`，`TrainingRetrievalTimeoutTests` 16/16 通过，真实本地 HTTP Stub 的两类资源均覆盖客户端短于 permit、permit 短于客户端、外层检索短于 permit、响应头及响应体延迟、普通调用、正常响应、实际 HTTP 取消和资格复核消耗原 permit。1 秒上限、4 秒延迟、3 秒容差上界，10 个慢响应参数场景测试用例耗时约 1.01～1.06 秒，迟到响应全部拒绝，每个实际发送场景仅一次 HTTP，成功结算 KNOWN、传输失败或取消 UNKNOWN、复核后 permit 耗尽 RELEASED（专项使用真实检索控制及模拟预占回调）。真实 PostgreSQL 回归 `localPlanningUsesRealEmbeddingAndRerankPermitsAndFencesRevokedEvidence` 复核生产 Worker、Embedding/Rerank 发送前持久预占、实际成功及未知占额、策略继承和失权防护；`budgetCommitsBeforeSendAndSettlesActualUsageOnce`、`budgetInheritsAttemptsPendingAndUnknownAcrossRecoveryAndRetry`、`budgetRecordsCancelledUsageAndBlocksCallsAfterActualOverrun`、`recoversExpiredGenerationOnceAndPreservesLogicalDeadline` 复核取消结算、逻辑期限、原链及有限重试。`TrainingModelTransportTests` 复核禁止重定向和重复发送、实际取消及 permit，`ProtectedRetrievalControlTests` 和 `ModelCancellationTests` 复核共享控制及取消。`EmbeddingHttpStubTests`、`RerankTests`、`QueryEmbeddingTests`、`RerankServiceTests`、`RetrievalServiceTests`、`RetrievalDefaultStrategyTests`、`MemoryRecallServiceTests`、`StudyKnowledgeToolsTests` 覆盖普通调用、RAG、Study 和 Memory V2 的共享检索边界；Research MCP 配置及传输入口不使用 Training 的受保护作用域，共享普通模型调用路径适用上述回归，未执行 Research 独立端到端验收。
+- F04（P2）根因及整改前证据：原 `target/m1-acceptance-failsafe.log` 中 DatabaseIT 的 `upgradesMemoryFromV19AndMapsEmbeddingSeparately`、`upgradesV8AndPersistsConversationsAndMessages` 迁移实际至 V22，但最终版本断言仍期望 21 并中断后续数据保护断言。本轮仅更新这两处最终版本期望为 22。核对其他 Flyway 最终版本断言，保留 `rollsBackV22WhenV21HasDuplicateActiveOwners` 对 V22 失败回滚后 V21 的有意断言、`target("21")` 中间状态及其他历史目标版本。Migration 与原全部数据保护断言一致。
+- F04 专项：`mvn.cmd -DskipFrontend "-Dit.test=DatabaseIT#upgradesMemoryFromV19AndMapsEmbeddingSeparately+upgradesV8AndPersistsConversationsAndMessages" failsafe:integration-test failsafe:verify`，`target/m1-r2-flyway.log`，真实 Testcontainers PostgreSQL 17.6（pgvector 镜像），2/2 通过、0 失败、0 错误、0 跳过。日志确认 V19→V22、V8→V15→V22，原后续断言完整执行：Memory 原始行和历史 trace 保留、状态/版本初始化、账号开关、Embedding 独立读写和归属/修订守卫、约束及更新时间保护；Conversation、Message 历史行、归属、读取、旧 trace 行为、约束及后续持久化均通过。额外真实 PostgreSQL `migratesFreshDatabaseAndValidatesIndexes`、`upgradesV20AndPreservesDataAndChecksums`、`upgradesV21AndPreservesChecksums`、`rollsBackV22WhenV21HasDuplicateActiveOwners` 4/4 通过，覆盖新库、历史校验和、V22 成功与失败回滚。
+- 本轮定向 Surefire 共 187 项（含上述 16 项专项及 9 项真实 PostgreSQL TrainingPersistenceTests），0 失败、0 错误、0 跳过；定向 Failsafe 2 项，0 失败、0 错误、0 跳过。最终候选合计 189 项通过。Spotless、Git 完整候选及空白检查、OpenSpec Strict Validate 通过。未重复 R1 全组回归及 M1 全量 987 项，未执行全量 Maven verify、真实模型、真实线上 Elasticsearch 或前端构建。沿用已批准来源资格至实际 HTTP 发送间竞争窗口。超时与取消用可重复本地 Stub 及真实数据库验证，真实供应商延迟、模型语义质量和性能目标仍待适用验收。最终工程验收前需保持 Java 21、Maven、Docker/Testcontainers 与所需镜像/服务可用，关闭模型在线授权；原全量验收 npm ci 受 `frontend/node_modules/@esbuild/win32-x64/esbuild.exe` 占用导致 EPERM，当前观察到该路径仍有 esbuild 进程，最终验收前需协调停止占用的前端服务并确认 npm ci 可正常运行。本轮没有停止已有用户进程。
+- 最终候选共 17 个路径、16 个现存文件和 1 个删除文件，工程候选 15 个路径。沿用 R1 含删除标记算法，按 Git 路径排序，拼接 UTF-8 路径、NUL、原始文件字节 SHA-256 二进制值，删除路径摘要采用 ASCII `DELETED` 后接 NUL 的 SHA-256，再对拼接结果求 SHA-256。最终工程候选汇总 `08ede163e2dc957073191327c9891b90e8a5901241204c6fa22918ec48c46066`；写入本交接前包含原 tasks.md 的完整候选汇总 `ff2b0dee172f2d004a6b9dc9d49f88941a2107977956d9ffef7cf8f6622f6502`。由于本文件自身参与完整候选指纹，交接写入后的最终完整汇总在本轮最终报告提供。全部路径如下。
+
+  - `openspec/changes/add-knowledge-training/design.md`
+  - `openspec/changes/add-knowledge-training/tasks.md`
+  - `src/main/java/com/lnjecit/knowledge/assistant/infrastructure/ai/DashScopeReranker.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/infrastructure/ai/ModelCallCancellation.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/infrastructure/ai/ModelConfiguration.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/repository/TrainingPlanRepository.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingAdmission.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingDraftContent.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingIdentity.java`（R1 新增）
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingPlanService.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingPointIdentity.java`（R1 删除）
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingQuestionCheckpoint.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingRetrievalControl.java`
+  - `src/main/resources/mapper/training/TrainingModuleMapper.xml`
+  - `src/test/java/com/lnjecit/knowledge/assistant/infrastructure/DatabaseIT.java`
+  - `src/test/java/com/lnjecit/knowledge/assistant/training/TrainingPersistenceTests.java`
+  - `src/test/java/com/lnjecit/knowledge/assistant/training/service/TrainingRetrievalTimeoutTests.java`（R2 新增）
+
+- 最终状态：M1-R2 COMPLETE。M1-F01、M1-F02 沿用 R1 已整改待独立复审；M1-F03、M1-F04 已整改待独立复审。READY FOR M1-REVIEW YES。M1-REVIEW AUTHORIZED NO。M1 ACCEPTANCE FAIL，OpenSpec 3/15，任务 3.2 未勾选，G4 NOT STARTED，四项 Findings 等待独立复审关闭。Design、Main Specs、Delta Specs、Migration 均保持开工状态，无 Git commit、push、merge 或 TR-04 实施。完成后停止，等待独立复审授权。
+
+### M1 ACCEPTANCE FAIL · M1-R3 历史模块身份兼容整改交接（2026-12-19）
+
+- 人工接受首次 M1 独立复审结论，M1-F01、M1-F03、M1-F04 CLOSED，M1-F02 OPEN。本轮仅授权 F02 剩余 P2 历史模块身份兼容问题。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，HEAD `ee87962d3740fe04c8edffcf2536b7f709998fb7`。开工 17 个候选路径（16 个现存、1 个删除），完整 SHA-256 `39f3d69910d2dc2a1ba13dd59285140973a0f9e40278c4cd579e83fd704fd178`，工程 SHA-256 `08ede163e2dc957073191327c9891b90e8a5901241204c6fa22918ec48c46066`，与授权逐项一致。OpenSpec spec-driven，3/15，任务 3.2 未勾选，G4 NOT STARTED。
+- 根因：旧版重新规划合法生成同内容不同模块 UUID，V1 已确认 A、V2 当前生效 B。共享 `TrainingIdentity.Resolver.exact()` 扫描全部确认历史，先遇到已移除 A 即拒绝，阻断 B 显式引用、遗漏 Key 的确定性恢复以及 V1 草稿直接确认。依据正式 Design §11.2、§11.3、§11.4、§11.5，仅对 MODULE 收集合法生效历史匹配；若存在唯一合法匹配则恢复该身份，已移除匹配且无生效匹配仍拒绝，多个合法匹配仍由原唯一性校验拒绝。显式引用、合法延续范围、重复/未知/跨任务 Key、确定性冲突和裁决事务沿用原规则。POINT 遇到任何已移除历史内容匹配仍立即拒绝，原匹配顺序及裁决语义保持。未迁移、合并或回写 A/B 历史 UUID。
+- 整改前 `target/m1-r3-probe-before.log` 重跑独立 Java 探针，无重复历史的显式 B/遗漏 Key 均成功，重复历史下两者均 INVALID_PLAN。新增 `duplicateConfirmedModuleHistoryPreservesActiveIdentity` 真实 PostgreSQL 参数化用例，复用真实创建和 V2 确认产生的历史题绑定，以测试夹具模拟旧版确认时生成的 B（真实数据库确认快照，生产校验未放宽）。首次执行被 Spotless 拦截，格式化后首轮数据库用例 5 项错误，原因是夹具直接修改当前位置触发历史题复合外键；改为真实 V2 确认和持久题绑定后，原生产代码上的 `target/m1-r3-reproduction-corrected.log` 5 项均未通过（1 断言失败、4 错误、0 跳过），两次 EDIT 为 INVALID_PLAN、两次真实生产 Worker 的 REPLAN 为 INVALID_PLAN，V1 直接确认前读侧被错误标记需重建。整改后 `target/m1-r3-probe-after.log` 四场景全部保留 B。
+- 最终专项 `target/m1-r3-final-regression.log`，真实 PostgreSQL 17.6 共 16/16 通过，0 失败、0 错误、0 跳过。新用例 6 项（EDIT 显式/遗漏、REPLAN 显式/遗漏、V1 确定性恢复、两个合法历史匹配的歧义拒绝），比较确认后的 B、历史 A/B 完整模块行、原点及 Mastery 完整行、历史 WAITING_ANSWER Turn 和题绑定、正式考察计数（此夹具为 0）；EDIT 同时覆盖显式 A、未知及跨类别 Key 拒绝。既有 `moduleNewIdentityAndHistoricalReferenceProtection` 验证仅匹配已移除模块、未知及跨任务引用，`editingAndRejectingOneRevisionCannotBothCommitAndCrossModuleMovesKeepRows` 验证显式冲突、重复引用、点移动及 CAS；`historicalRemovedIdentityAndCompletedPointCannotBeRecreatedUsingFreshKeys`、`manualIdentityAdjudicationIsRevisionBoundAndCannotOverrideExactMatches`、`unresolvedUnconfirmedDraftIdentityRetainsOriginalContentAcrossRestart` 回归 TR-03 POINT 历史保护及裁决；`modulePointV2AdjudicationIsAtomicAndPreservesTrainingFacts` 验证混合裁决、真实确认回滚、Mastery、正式考察计数 1 与历史题；`legacyModuleDraftRequiresRebuildOrRestoresDeterministicIdentity`、`legacyRegeneratedModuleUsesProtectedBasisOrFreshPlan` 回归 V1 合法恢复、需重建和 B/C 基准；`firstQuestionContinuationSurvivesReplanningEditingRejectingAndResume` 验证首题续步。使用本地 HTTP Chat Stub，无真实供应商调用。最终命令：
+
+```powershell
+mvn.cmd -DskipFrontend spotless:apply '-Dtest=TrainingPersistenceTests#duplicateConfirmedModuleHistoryPreservesActiveIdentity+moduleNewIdentityAndHistoricalReferenceProtection+editingAndRejectingOneRevisionCannotBothCommitAndCrossModuleMovesKeepRows+historicalRemovedIdentityAndCompletedPointCannotBeRecreatedUsingFreshKeys+manualIdentityAdjudicationIsRevisionBoundAndCannotOverrideExactMatches+modulePointV2AdjudicationIsAtomicAndPreservesTrainingFacts+legacyModuleDraftRequiresRebuildOrRestoresDeterministicIdentity+legacyRegeneratedModuleUsesProtectedBasisOrFreshPlan+unresolvedUnconfirmedDraftIdentityRetainsOriginalContentAcrossRestart+firstQuestionContinuationSurvivesReplanningEditingRejectingAndResume' test
+mvn.cmd -DskipFrontend spotless:check
+openspec.cmd validate add-knowledge-training --strict
+```
+
+- Spotless、Git 空白检查、OpenSpec Strict Validate 通过。除 `TrainingIdentity.java`、`TrainingPersistenceTests.java` 和本交接外，按原始字节 SHA-256 复核其余 14 个候选路径（含删除标记）与 R2 授权基线一致。工程候选 15 路径 SHA-256 `0b0b8d509506c78086728599353e882840180bc8767441955ba6522dd9a3822e`；写入本交接前完整 SHA-256 `18bdf811302f8e84c48ade33a76fec52ecad03f8d577c399aee00f0c1f0f7e36`。完整候选沿用按 Git 路径排序，拼接 UTF-8 路径、NUL、原始文件字节 SHA-256 二进制值，删除路径摘要为 ASCII `DELETED` 后接 NUL 的 SHA-256，最终对拼接求 SHA-256 的算法。tasks.md 自身参与完整指纹，交接写入后的最终完整汇总见最终报告。完整 17 路径如下。
+
+  - `openspec/changes/add-knowledge-training/design.md`
+  - `openspec/changes/add-knowledge-training/tasks.md`
+  - `src/main/java/com/lnjecit/knowledge/assistant/infrastructure/ai/DashScopeReranker.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/infrastructure/ai/ModelCallCancellation.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/infrastructure/ai/ModelConfiguration.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/repository/TrainingPlanRepository.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingAdmission.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingDraftContent.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingIdentity.java`（R1 新增，R3 局部整改）
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingPlanService.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingPointIdentity.java`（R1 删除）
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingQuestionCheckpoint.java`
+  - `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingRetrievalControl.java`
+  - `src/main/resources/mapper/training/TrainingModuleMapper.xml`
+  - `src/test/java/com/lnjecit/knowledge/assistant/infrastructure/DatabaseIT.java`
+  - `src/test/java/com/lnjecit/knowledge/assistant/training/TrainingPersistenceTests.java`（R3 专项回归）
+  - `src/test/java/com/lnjecit/knowledge/assistant/training/service/TrainingRetrievalTimeoutTests.java`（R2 新增）
+
+- 已知限制及剩余工程验证：仅对本轮身份兼容和直接影响范围重新测试，R1/R2 已验收证据继续适用；全量 Maven verify、前端构建、真实模型及供应商性能未执行。最终工程验收仍需核对 R2 记录的 npm ci 文件占用问题、Docker/Testcontainers 和相关服务可用性；完整 M1 独立复审及人工裁决尚待授权。规范一致性依据现有 Design 及 Delta Specs，未修改 Design、Main Specs、Delta Specs、Migration，未实施 TR-04，未执行 Git commit、push、merge。
+- 最终状态：M1-R3 COMPLETE。M1-F01 CLOSED，M1-F02 已整改待独立复审，M1-F03 CLOSED，M1-F04 CLOSED。READY FOR M1-REVIEW-2 YES。M1-REVIEW-2 AUTHORIZED NO。M1 ACCEPTANCE FAIL，OpenSpec 3/15，任务 3.2 未勾选，G4 NOT STARTED。完成后停止，等待人工裁决。
+
+### M1 ACCEPTANCE PASS · M1-CLOSEOUT 正式阶段验收（2026-12-19）
+
+- 人工授权及裁决：用户正式接受 M1-REVIEW-2 / VERIFY 最终验收结果，授权 M1-CLOSEOUT 的验收记录、任务 3.2 勾选和 Git 收尾。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，P6 实施前 main `1026b2539806d7b6373f8322052fa1aa9640bd73`，最终收尾父提交 `ee87962d3740fe04c8edffcf2536b7f709998fb7`。开工时本地与远端父提交一致，暂存区为空。17 个候选路径（16 个现存文件和 1 个删除标记）及完整 SHA-256 `5f15423443f064e69eaa2ad85395514d589963f6a691cf42d2e67182b88465d9` 与已验收基线一致，工程候选 15 路径 SHA-256 `0b0b8d509506c78086728599353e882840180bc8767441955ba6522dd9a3822e`。沿用 R3 原始字节及 `DELETED` 后接 NUL 的摘要规则。
+- 首次 M1 FULL Review 及工程验收为 FAIL，确认以下四项阻塞 Finding。原验收 Surefire 921 项、12 跳过、0 失败、0 错误，前端 npm ci 因 esbuild.exe EPERM 中止；另行 Failsafe 66 项、2 失败、0 错误、0 跳过。后续整改与证据详见上述 M1-R1、R1-CONTINUE、R2、R3 交接，最终关闭裁决如下。
+
+  | Finding | 原问题 | 整改及关闭依据 | 最终裁决 |
+  | --- | --- | --- | --- |
+  | M1-F01（P1） | 普通 FREE_TEXT 可替代未交付首题或未处理 ANSWERED 答卷的恢复资格 | R1 在受理事务中保护原首题与答卷续步，真实 PostgreSQL 原缺陷复现及最终 16/16 回归通过，首次独立复审关闭 | CLOSED |
+  | M1-F02（P2） | 计划重编排丢失稳定模块身份，旧协议缺少模块人工裁决；首次复审剩余历史重复模块 UUID 误阻断合法生效身份 | R1-CONTINUE 按批准 Design §11 实现 MODULE/POINT 统一 V2 裁决及 V1 兼容；R3 保护当前唯一合法 MODULE 匹配并拒绝历史身份复活，独立复审 2 关闭 | CLOSED |
+  | M1-F03（P2） | 受保护 Embedding、Rerank 未遵守原客户端超时及剩余许可期限 | R2 统一实际请求期限、外层检索剩余时间及资格复核耗时，16 项超时专项及适用回归 PASS，首次独立复审关闭 | CLOSED |
+  | M1-F04（P2） | V19 Memory 与 V8 Conversation 升级测试仍断言最终版本 21，实际为 22，后续数据保护断言被中断 | R2 修正两处最终版本期望，保留历史目标、迁移及数据保护断言；两项真实 PostgreSQL Failsafe 通过，首次独立复审关闭 | CLOSED |
+
+- M1-REVIEW-2：只读增量复审，继承 F01、F03、F04 的 CLOSED 裁决及此前 FULL Review 有效证据。再次实际运行原独立 Java 探针，四个场景均保留当前合法 B；复核 R3 六项真实 PostgreSQL 新用例及全部 16/16 定向 XML 结果。显式引用与省略 Key、直接编辑、AI Replanning、V1/V2 草稿及确认事务、仅匹配已移除历史身份、多合法匹配、未知/重复/跨任务 Key 与确定性冲突的保护符合批准设计；POINT 历史规则、CAS、幂等、Mastery、正式考察计数、历史 Turn 与当前题续步保持。F02 CLOSED，无新增 Findings，M1 FULL REVIEW PASS。
+- 最终 M1-VERIFY：Windows Restart Manager 复核之前占用的 esbuild.exe 使用进程数为 0，Java 21.0.10、Maven 3.9.16、Docker 29.9.3 环境满足要求。执行用户授权的 `mvn.cmd -B -ntp verify`，无 clean、skipFrontend 或在线模型 Profile；`target/m1-verify-2.log` 于 2026-12-19 18:18:49（UTC+08:00）记录 BUILD SUCCESS，耗时 32 分 10 秒。默认生命周期完成 Spotless、编译及测试、前端 `npm ci --include=dev`（87 个依赖）及 Vite 生产构建（18.73 秒）、JAR、Spring Boot Repackage 和 Failsafe Verify。另使用 Maven 安装的 Node/NPM 执行 `npm run typecheck`，`target/m1-verify-2-typecheck.log` 退出码 0；JAR 内存在前端首页与 22 个 Web 文件。前端文件占用阻塞已解除。
+
+  | 本次实际结果 | 测试总数 | 通过 | 失败 | 错误 | 跳过 | 新生成 XML |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+  | Surefire | 952 | 940 | 0 | 0 | 12 | 122 |
+  | Failsafe | 66 | 66 | 0 | 0 | 0 | 16 |
+  | 合计 | 1018 | 1006 | 0 | 0 | 12 | 138 |
+
+- XML 统计以本次构建前记录的报告时间和文件清单核对，只计本次新生成报告（排除 Surefire 目录内五份旧 XML）。相比历史 987 项增加 31 项，TrainingPersistenceTests 从 79 增至 94 项且全部通过（含 R3 六项）；新增 TrainingRetrievalTimeoutTests 16 项全部通过。12 项条件式跳过沿用已接受的非阻塞裁决，实际原因与历史一致：ChunkingComparisonTests、ChunkingBaselineTests 未指定本地样本清单；LiveEvaluationRunnerTests、P3Ctx01Tests、P3Ctx02Tests、P3Query02ATests、P3Query02Tests、P3Ret01Tests、P3Ret02Tests、P3Ret03Tests、MemoryV2EmbeddingExperimentTests、StudySynthesisTests 未开启各自专项系统属性。真实模型授权保持关闭。
+- 本轮工程验收覆盖真实 PostgreSQL 17.6、Redis 7.4.11、Elasticsearch、MinIO，空库及 V8、V19、V20、V21 历史升级至 V22 和 V22 失败回滚，以及 TR-01～TR-03 持久状态、预算、计划、身份裁决、首题续步、竞争、可恢复性与取消保护。DatabaseIT 22 项全部通过，含 F04 原失败的两项升级测试；RAG、Study、Memory V2、Conversation、Ingestion 及共享 Retrieval 链路回归通过，Research MCP 本地离线及 Web 服务回归分别 24/24、27/27 通过。上述统计属于同一次默认完整构建，专项历史证据不重复计数。工程验收 PASS；Spotless Check（`target/m1-verify-2-spotless.log`）、Git 空白检查、OpenSpec Strict Validate 均通过。
+- M1 已验收 TR-01 持久表及迁移、TR-02 三层状态机与有限执行恢复、TR-03 计划、身份裁决、首次合法出题及相应保护。保留已批准的来源资格至实际 HTTP 发送的竞争窗口、计划级保守派生依赖及自然语言身份人工裁决。正式回答评估、动态训练与后续阶段由 TR-04 起按授权逐步交付，MODULE/POINT 裁决正式 API 与工作台由 TR-08 承接，真实模型质量、供应商性能与成本及 116 条完整样本评估、最终浏览器产品验收按 TR-09 和适用后续任务执行。
+- 本轮核对最终候选原始字节与实际验收日志及 XML，沿用已通过的工程证据，收尾增量仅为 tasks.md 中任务 3.2 勾选及本阶段记录。提交范围与 R3 清单相同，共 17 个路径（15 个工程路径含 TrainingPointIdentity.java 删除、批准 Design 及 tasks.md），工程指纹保持上述值。Main Specs、Delta Specs、Migration、生产代码及测试源码均保持已验收候选；Git 空白检查、OpenSpec Strict Validate 为本轮收尾检查。用户授权提交信息 `fix(p6): 完成 M1 阻塞问题整改与阶段工程验收` 并推送指定功能分支。最终提交 SHA、父提交、远端指向及工作区状态以本轮 Git 核验结果为准。
+- 最终人工裁决：M1-F01～F04 CLOSED，无新增 Findings；M1 FULL REVIEW PASS，M1 ENGINEERING VERIFICATION PASS，M1 ACCEPTANCE PASS。任务 3.2 完成并勾选，OpenSpec 4/15，后续任务未完成，G4 NOT STARTED。READY FOR TR-04 YES，TR-04 AUTHORIZED NO。M1 阶段收尾止于验收记录、提交和推送，等待人工 M2 / TR-04 实施授权。
 
 ## 4. M2 · TR-04 回答评估与动态训练
 

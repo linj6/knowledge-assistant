@@ -28,7 +28,19 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 public class TrainingQuestionCheckpoint {
     /** continuedKey 为空表示确认新的考察目标，否则声明延续对应旧身份。 */
-    public record IdentityDecision(UUID candidateKey, UUID continuedKey) {}
+    public record IdentityDecision(
+            UUID candidateKey,
+            UUID continuedKey,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                    TrainingPlanService.IdentityKind kind) {
+        public IdentityDecision(UUID candidateKey, UUID continuedKey) {
+            this(candidateKey, continuedKey, null);
+        }
+
+        TrainingPlanService.IdentityKind effectiveKind() {
+            return kind == null ? TrainingPlanService.IdentityKind.POINT : kind;
+        }
+    }
 
     public record Confirmation(
             long stateVersion,
@@ -71,7 +83,7 @@ public class TrainingQuestionCheckpoint {
 
     private static List<IdentityDecision> normalizeDecisions(List<IdentityDecision> decisions) {
         if (decisions == null) return List.of();
-        if (decisions.size() > 80
+        if (decisions.size() > 92
                 || decisions.stream().anyMatch(decision -> decision == null || decision.candidateKey() == null))
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INVALID_PLAN);
         return List.copyOf(decisions);

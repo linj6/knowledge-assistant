@@ -1,6 +1,7 @@
 package com.lnjecit.knowledge.assistant.infrastructure.ai;
 
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.util.concurrent.CancellationException;
 import java.util.function.Supplier;
@@ -32,7 +33,7 @@ public final class ModelCallCancellation {
 
     public static final class SingleRequest {
         private final long started = System.nanoTime();
-        private final Duration timeout;
+        private Duration timeout;
         private final boolean captureChatUsage;
         private ReportedUsage reportedUsage;
 
@@ -85,7 +86,14 @@ public final class ModelCallCancellation {
             if (SINGLE_REQUEST.get() != null) throw new IllegalStateException("Nested model request");
             SINGLE_REQUEST.set(this);
             try {
-                return duringModelCall(action);
+                return duringModelCall(() -> {
+                    T result = action.get();
+                    // HTTP 已返回但 SDK 解析或结果处理超过期限时，也不能交付成功结果。
+                    if (enteredTransport && System.nanoTime() - started >= timeout.toNanos()) {
+                        throw ModelFailures.safe("UNKNOWN", new SocketTimeoutException("Model request expired"));
+                    }
+                    return result;
+                });
             } finally {
                 SINGLE_REQUEST.remove();
             }
@@ -152,22 +160,23 @@ public final class ModelCallCancellation {
         });
     }
 
-    public static OpenAiHttpClientBuilderCustomizer singleRequestCustomizer() {
+    public static OpenAiHttpClientBuilderCustomizer singleRequestCustomizer(Duration clientTimeout) {
         return builder -> builder.interceptor(chain -> {
             SingleRequest request = SINGLE_REQUEST.get();
             if (request == null) return chain.proceed(chain.request());
-            return executeProtected(chain.request());
+            return executeProtected(chain.request(), clientTimeout);
         });
     }
 
-    static okhttp3.Response executeProtected(okhttp3.Request httpRequest) throws IOException {
+    static okhttp3.Response executeProtected(okhttp3.Request httpRequest, Duration clientTimeout) throws IOException {
         SingleRequest request = SINGLE_REQUEST.get();
         if (request == null) throw new IllegalStateException("Protected request scope required");
         checkpoint();
         if (request.enteredTransport) throw new IOException("Model request already attempted");
+        // 重建传输时仍须继承原客户端上限，且不得扩大已预占的请求期限。
+        if (clientTimeout.compareTo(request.timeout) < 0) request.timeout = clientTimeout;
         Duration remaining = request.timeout.minusNanos(System.nanoTime() - request.started);
-        if (remaining.toMillis() < 1) throw new java.net.SocketTimeoutException("Model permit expired before send");
-        // 保留 SDK 构造的请求，限定这一实际 HTTP 调用的超时与取消。
+        if (remaining.toMillis() < 1) throw new SocketTimeoutException("Model permit expired before send");
         OkHttpClient client = SINGLE_REQUEST_CLIENT
                 .newBuilder()
                 .callTimeout(remaining)
@@ -176,6 +185,7 @@ public final class ModelCallCancellation {
                 .writeTimeout(remaining)
                 .build();
         Call call = client.newCall(httpRequest);
+        call.timeout().deadlineNanoTime(request.started + request.timeout.toNanos());
         ModelCallCancellation current = CURRENT.get();
         if (current != null) current.register(call);
         checkpoint();

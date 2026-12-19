@@ -59,17 +59,18 @@ public class ModelConfiguration {
     public OpenAiChatModel chatModel(ModelProperties p) {
         validateChat(p);
         FailureLog.registerCredential(p.getApiKey());
+        Duration timeout = Duration.ofSeconds(p.getChatTimeoutSeconds());
         // 使用当前版本的客户端构建路径，禁用 SDK 自动重试以限制调用次数。
         return OpenAiChatModel.builder()
                 .httpClientBuilderCustomizers(List.of(
                         ModelCallCancellation.customizer(),
                         ModelCallLog.openAi("CHAT", p.getChatModel()),
-                        ModelCallCancellation.singleRequestCustomizer()))
+                        ModelCallCancellation.singleRequestCustomizer(timeout)))
                 .options(OpenAiChatOptions.builder()
                         .apiKey(p.getApiKey())
                         .baseUrl(p.getBaseUrl())
                         .model(p.getChatModel())
-                        .timeout(Duration.ofSeconds(p.getChatTimeoutSeconds()))
+                        .timeout(timeout)
                         .maxRetries(0)
                         .maxTokens(128)
                         .build())
@@ -80,16 +81,17 @@ public class ModelConfiguration {
     public OpenAiEmbeddingModel embeddingModel(ModelProperties p) {
         validateEmbedding(p);
         FailureLog.registerCredential(p.getApiKey());
+        Duration timeout = Duration.ofSeconds(p.getTimeoutSeconds());
         return OpenAiEmbeddingModel.builder()
                 .httpClientBuilderCustomizers(List.of(
                         ModelCallCancellation.scopedCustomizer(),
                         ModelCallLog.openAi("EMBEDDING", p.getEmbeddingModel()),
-                        ModelCallCancellation.singleRequestCustomizer()))
+                        ModelCallCancellation.singleRequestCustomizer(timeout)))
                 .options(OpenAiEmbeddingOptions.builder()
                         .apiKey(p.getApiKey())
                         .baseUrl(p.getBaseUrl())
                         .model(p.getEmbeddingModel())
-                        .timeout(Duration.ofSeconds(p.getTimeoutSeconds()))
+                        .timeout(timeout)
                         .maxRetries(0)
                         .dimensions(p.getDimensions())
                         .encodingFormat(OpenAiEmbeddingOptions.EncodingFormat.FLOAT)

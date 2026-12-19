@@ -28,6 +28,12 @@ public class TrainingPlanRepository {
                 : aggregate(owner, taskId, drafts.getFirst().version());
     }
 
+    public java.util.List<TrainingModule> confirmedModules(long owner, long taskId) {
+        return planMapper.confirmed(owner, taskId).stream()
+                .flatMap(plan -> moduleMapper.list(taskId, plan.version()).stream())
+                .toList();
+    }
+
     public java.util.List<TrainingKnowledgePoint> confirmedPoints(long owner, long taskId) {
         return planMapper.confirmed(owner, taskId).stream()
                 .flatMap(plan -> knowledgePointMapper.list(taskId, plan.version()).stream())

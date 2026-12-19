@@ -14,6 +14,7 @@ import com.lnjecit.knowledge.assistant.training.repository.TrainingPlanRepositor
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTurnRepository;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -27,9 +28,22 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Service
 public class TrainingPlanService {
-    public record IdentityReview(UUID candidateKey, List<UUID> possibleContinuations) {}
+    public enum IdentityKind {
+        MODULE,
+        POINT
+    }
 
-    public record IdentityOrigin(UUID pointKey, int planVersion, String title, String objective) {}
+    public record IdentityReview(IdentityKind kind, UUID candidateKey, List<UUID> possibleContinuations) {
+        public IdentityReview(UUID candidateKey, List<UUID> possibleContinuations) {
+            this(IdentityKind.POINT, candidateKey, possibleContinuations);
+        }
+    }
+
+    public record IdentityOrigin(IdentityKind kind, UUID key, int planVersion, String title, String objective) {
+        public IdentityOrigin(UUID key, int planVersion, String title, String objective) {
+            this(IdentityKind.POINT, key, planVersion, title, objective);
+        }
+    }
 
     public record View(
             Aggregate aggregate,
@@ -38,7 +52,8 @@ public class TrainingPlanService {
             String sourceMode,
             Long knowledgeBaseId,
             List<IdentityReview> identityReview,
-            List<IdentityOrigin> identityOrigins) {}
+            List<IdentityOrigin> identityOrigins,
+            boolean identityRequiresRebuild) {}
 
     public record Revision(long stateVersion, int planVersion, long draftRevision) {}
 
@@ -132,46 +147,72 @@ public class TrainingPlanService {
 
     private View project(TrainingTask task, Aggregate aggregate) {
         requirePlanSource(task, aggregate.plan().version(), false);
-        TrainingPointIdentity.Review review = aggregate.plan().status() == TrainingPlanStatus.DRAFT
-                ? review(task, aggregate)
-                : TrainingPointIdentity.Review.empty();
-        // 旧草稿用于裁决的原始目标也需要通过既有的来源读取资格。
-        for (TrainingPointIdentity.Origin origin : review.origins()) {
-            if (origin.planVersion() != aggregate.plan().version())
-                requirePlanSource(task, origin.planVersion(), false);
+        if (aggregate.plan().status() != TrainingPlanStatus.DRAFT) {
+            return new View(
+                    aggregate,
+                    task.stateVersion(),
+                    task.activePlanVersion(),
+                    task.sourceMode(),
+                    task.knowledgeBaseId(),
+                    List.of(),
+                    List.of(),
+                    false);
         }
+        TrainingIdentity.Review review = review(task, aggregate);
+        requireIdentitySources(task, aggregate, review, false);
+        TrainingIdentity.Validation validation = identity(task, null, review).validateDraft(aggregate, review);
+        List<IdentityReview> pending = validation.pending().stream()
+                .map(item -> new IdentityReview(item.kind(), item.candidateKey(), item.possibleContinuations()))
+                .toList();
+        List<IdentityOrigin> origins = review.origins().stream()
+                .filter(origin -> pending.stream()
+                        .anyMatch(item -> item.kind() == origin.kind()
+                                && item.possibleContinuations().contains(origin.key())))
+                .map(origin -> new IdentityOrigin(
+                        origin.kind(), origin.key(), origin.planVersion(), origin.title(), origin.objective()))
+                .toList();
         return new View(
                 aggregate,
                 task.stateVersion(),
                 task.activePlanVersion(),
                 task.sourceMode(),
                 task.knowledgeBaseId(),
-                aggregate.plan().status() == TrainingPlanStatus.DRAFT
-                        ? identity(task, null).validateDraft(aggregate, review).stream()
-                                .map(item -> new IdentityReview(item.candidateKey(), item.possibleContinuations()))
-                                .toList()
-                        : List.of(),
-                review.origins().stream()
-                        .map(origin -> new IdentityOrigin(
-                                origin.pointKey(), origin.planVersion(), origin.title(), origin.objective()))
-                        .toList());
+                pending,
+                origins,
+                validation.requiresRebuild());
     }
 
-    TrainingPointIdentity identity(TrainingTask task, Aggregate baseline) {
+    private void requireIdentitySources(
+            TrainingTask task, Aggregate draft, TrainingIdentity.Review review, boolean lock) {
+        // 原始内容也受来源读取及确认资格保护。
+        for (TrainingIdentity.Member origin : review.origins()) {
+            if (origin.planVersion() != draft.plan().version()) requirePlanSource(task, origin.planVersion(), lock);
+        }
+    }
+
+    TrainingIdentity identity(TrainingTask task, Aggregate baseline) {
+        TrainingIdentity.Review prior = baseline == null || baseline.plan().status() != TrainingPlanStatus.DRAFT
+                ? TrainingIdentity.Review.empty()
+                : review(task, baseline);
+        if (baseline != null) requireIdentitySources(task, baseline, prior, true);
+        return identity(task, baseline, prior);
+    }
+
+    private TrainingIdentity identity(TrainingTask task, Aggregate baseline, TrainingIdentity.Review prior) {
         Aggregate active = task.activePlanVersion() == null
                 ? null
                 : plans.aggregate(task.ownerUserId(), task.id(), task.activePlanVersion())
                         .orElseThrow(TrainingPlanService::ineligible);
-        return new TrainingPointIdentity(
+        return new TrainingIdentity(
                 baseline,
                 active,
+                plans.confirmedModules(task.ownerUserId(), task.id()),
                 plans.confirmedPoints(task.ownerUserId(), task.id()),
-                baseline == null || baseline.plan().status() != TrainingPlanStatus.DRAFT
-                        ? TrainingPointIdentity.Review.empty()
-                        : review(task, baseline));
+                prior,
+                baseline != null && baseline.plan().status() == TrainingPlanStatus.DRAFT && prior.schemaVersion() == 1);
     }
 
-    TrainingPointIdentity.Review review(TrainingTask task, Aggregate draft) {
+    TrainingIdentity.Review review(TrainingTask task, Aggregate draft) {
         return executions
                 .findDraftIdentity(
                         task.ownerUserId(),
@@ -180,34 +221,124 @@ public class TrainingPlanService {
                         draft.plan().draftRevision())
                 .map(row -> {
                     JsonNode node = JSON.readTree(row.result()).path("identityReview");
-                    if (node.isMissingNode()) return TrainingPointIdentity.Review.empty();
+                    if (node.isMissingNode())
+                        return legacyModuleBasis(task, draft, row, TrainingIdentity.Review.empty());
                     if (!node.path("schemaVersion").isIntegralNumber()
-                            || node.path("schemaVersion").asInt(-1) != 1
                             || !node.path("pending").isArray()
                             || !node.path("origins").isArray()) throw ineligible();
-                    java.util.ArrayList<TrainingPointIdentity.Pending> pending = new java.util.ArrayList<>();
-                    node.path("pending")
-                            .forEach(item -> pending.add(JSON.treeToValue(item, TrainingPointIdentity.Pending.class)));
-                    java.util.ArrayList<TrainingPointIdentity.Origin> origins = new java.util.ArrayList<>();
-                    node.path("origins")
-                            .forEach(item -> origins.add(JSON.treeToValue(item, TrainingPointIdentity.Origin.class)));
-                    return new TrainingPointIdentity.Review(List.copyOf(pending), List.copyOf(origins));
+                    if (node.path("schemaVersion").asInt() == 2) {
+                        if (!node.path("taskId").isIntegralNumber()
+                                || !node.path("planVersion").isIntegralNumber()
+                                || !node.path("draftRevision").isIntegralNumber()
+                                || !node.path("candidates").isArray()) throw ineligible();
+                        List<TrainingIdentity.Member> candidates = new ArrayList<>();
+                        node.path("candidates")
+                                .forEach(item -> candidates.add(JSON.treeToValue(item, TrainingIdentity.Member.class)));
+                        List<TrainingIdentity.Member> origins = new ArrayList<>();
+                        node.path("origins")
+                                .forEach(item -> origins.add(JSON.treeToValue(item, TrainingIdentity.Member.class)));
+                        List<TrainingIdentity.Pending> pending = new ArrayList<>();
+                        node.path("pending")
+                                .forEach(item -> pending.add(JSON.treeToValue(item, TrainingIdentity.Pending.class)));
+                        TrainingIdentity.Review review = new TrainingIdentity.Review(
+                                2,
+                                node.path("taskId").asLong(),
+                                node.path("planVersion").asInt(),
+                                node.path("draftRevision").asLong(),
+                                List.copyOf(candidates),
+                                List.copyOf(origins),
+                                List.copyOf(pending),
+                                false);
+                        review.requireBinding(draft);
+                        return review;
+                    }
+                    if (node.path("schemaVersion").asInt() != 1) throw ineligible();
+                    List<TrainingIdentity.Pending> pending = new ArrayList<>();
+                    node.path("pending").forEach(item -> {
+                        LegacyPending old = JSON.treeToValue(item, LegacyPending.class);
+                        pending.add(new TrainingIdentity.Pending(
+                                IdentityKind.POINT, old.candidateKey(), old.possibleContinuations()));
+                    });
+                    List<TrainingIdentity.Member> origins = new ArrayList<>();
+                    node.path("origins").forEach(item -> {
+                        LegacyOrigin old = JSON.treeToValue(item, LegacyOrigin.class);
+                        origins.add(new TrainingIdentity.Member(
+                                IdentityKind.POINT, old.pointKey(), old.planVersion(), old.title(), old.objective()));
+                    });
+                    return legacyModuleBasis(
+                            task,
+                            draft,
+                            row,
+                            TrainingIdentity.Review.legacy(List.copyOf(origins), List.copyOf(pending)));
                 })
-                .orElseGet(TrainingPointIdentity.Review::empty);
+                .orElseGet(() -> legacyModuleBasis(task, draft, null, TrainingIdentity.Review.empty()));
     }
 
-    static void recordIdentityReview(ObjectNode result, TrainingPointIdentity.Review review) {
-        ObjectNode node = result.putObject("identityReview").put("schemaVersion", 1);
-        node.set("pending", JSON.valueToTree(review.pending()));
+    private TrainingIdentity.Review legacyModuleBasis(
+            TrainingTask task, Aggregate draft, TrainingExecution source, TrainingIdentity.Review review) {
+        // V1 只有仍可核验的生成基准可以补全模块原始身份，直接编辑已覆盖的内容不能猜测。
+        TrainingExecution generation = source != null && isPlanning(source)
+                ? source
+                : executions
+                        .findPlanSource(
+                                task.ownerUserId(), task.id(), draft.plan().version())
+                        .orElse(null);
+        if (generation == null
+                || "GENERATE_PLAN".equals(generation.action())
+                || !JSON.readTree(generation.result()).path("planningBasis").isObject()) return review;
+        Basis basis = basis(generation);
+        boolean replan = "REPLAN".equals(generation.action());
+        Integer version = replan ? basis.draftVersion() : basis.version();
+        Long revision = replan ? basis.draftRevision() : basis.revision();
+        if (version == null || revision == null || version >= draft.plan().version()) return review;
+        Aggregate previous = plans.aggregate(task.ownerUserId(), task.id(), version)
+                .filter(item -> item.plan().status() == TrainingPlanStatus.REJECTED
+                        && item.plan().draftRevision().equals(revision))
+                .orElse(null);
+        if (previous == null) return review;
+        if (basis.rejected()) {
+            // C 路径明确从原始创建输入新建计划，无继承基准。
+            return task.activePlanVersion() == null && !replan && draft.plan().draftRevision() == 0
+                    ? new TrainingIdentity.Review(
+                            1, null, null, null, List.of(), review.origins(), review.pending(), true)
+                    : review;
+        }
+        List<TrainingIdentity.Member> origins = new ArrayList<>(review.origins());
+        previous.modules()
+                .forEach(module -> origins.add(new TrainingIdentity.Member(
+                        IdentityKind.MODULE,
+                        module.moduleKey(),
+                        module.planVersion(),
+                        module.title(),
+                        module.description())));
+        return TrainingIdentity.Review.legacy(List.copyOf(origins), review.pending());
+    }
+
+    private record LegacyPending(UUID candidateKey, List<UUID> possibleContinuations) {}
+
+    private record LegacyOrigin(UUID pointKey, int planVersion, String title, String objective) {}
+
+    static void recordIdentityReview(ObjectNode result, TrainingIdentity.Review review) {
+        if (review == null) return;
+        ObjectNode node = result.putObject("identityReview")
+                .put("schemaVersion", 2)
+                .put("taskId", review.taskId())
+                .put("planVersion", review.planVersion())
+                .put("draftRevision", review.draftRevision());
+        node.set("candidates", JSON.valueToTree(review.candidates()));
         node.set("origins", JSON.valueToTree(review.origins()));
+        node.set("pending", JSON.valueToTree(review.pending()));
     }
 
     Aggregate adjudicate(
             TrainingTask task, Aggregate draft, List<TrainingQuestionCheckpoint.IdentityDecision> decisions) {
-        List<com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint> points =
-                identity(task, null).adjudicate(draft, review(task, draft), decisions);
-        if (!points.equals(draft.points())) plans.replaceMembers(draft, draft.modules(), points);
-        return new Aggregate(draft.plan(), draft.modules(), points);
+        TrainingIdentity.Review review = review(task, draft);
+        requireIdentitySources(task, draft, review, true);
+        Aggregate resolved = identity(task, null, review).adjudicate(draft, review, decisions);
+        if (!resolved.modules().equals(draft.modules()) || !resolved.points().equals(draft.points())) {
+            plans.replaceMembers(draft, resolved.modules(), resolved.points());
+        }
+        return resolved;
     }
 
     List<TrainingLocalContext.Evidence> requirePlanSource(TrainingTask task, int version, boolean lock) {
@@ -285,14 +416,7 @@ public class TrainingPlanService {
         Aggregate draft = requireDraft(task, revision);
         plans.reject(draft.plan());
         tasks.advanceStateVersion(task);
-        return receipt(
-                task,
-                requestId,
-                "REJECT_PLAN_DRAFT",
-                identity,
-                revision,
-                revision.draftRevision(),
-                TrainingPointIdentity.Review.empty());
+        return receipt(task, requestId, "REJECT_PLAN_DRAFT", identity, revision, revision.draftRevision(), null);
     }
 
     @Transactional
@@ -589,7 +713,7 @@ public class TrainingPlanService {
             TrainingRequestIdentity.Canonical identity,
             Revision revision,
             long draftRevision,
-            TrainingPointIdentity.Review review) {
+            TrainingIdentity.Review review) {
         long id = tasks.nextId();
         OffsetDateTime now = executions.databaseTime();
         ObjectNode result = (ObjectNode) JSON.readTree(TrainingLocalAccess.initial(task));

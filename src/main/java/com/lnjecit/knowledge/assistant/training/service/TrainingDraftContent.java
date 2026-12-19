@@ -24,8 +24,7 @@ record TrainingDraftContent(
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
 
-    record Members(
-            List<TrainingModule> modules, List<TrainingKnowledgePoint> points, TrainingPointIdentity.Review review) {}
+    record Members(List<TrainingModule> modules, List<TrainingKnowledgePoint> points, TrainingIdentity.Review review) {}
 
     static TrainingDraftContent initial(TrainingPlanCandidate plan) {
         return new TrainingDraftContent(plan, null, Map.of(), Map.of());
@@ -90,7 +89,7 @@ record TrainingDraftContent(
             int version,
             Aggregate baseline,
             boolean edit,
-            TrainingPointIdentity identity) {
+            TrainingIdentity identity) {
         requireReferences(baseline);
         Map<UUID, TrainingModule> oldModules = new HashMap<>();
         Map<UUID, TrainingKnowledgePoint> oldPoints = new HashMap<>();
@@ -102,13 +101,14 @@ record TrainingDraftContent(
         List<TrainingKnowledgePoint> points = new ArrayList<>();
         int m = 0;
         for (TrainingPlanCandidate.Module module : plan.modules()) {
-            TrainingModule old = oldModules.get(moduleKeys.get(m));
+            UUID moduleKey = identity.resolveModule(module, moduleKeys.get(m));
+            TrainingModule old = oldModules.get(moduleKey);
             long id = edit && old != null ? old.id() : tasks.nextId();
             modules.add(new TrainingModule(
                     id,
                     task,
                     version,
-                    old == null ? UUID.randomUUID() : old.moduleKey(),
+                    moduleKey,
                     module.title(),
                     module.description(),
                     module.priority(),
@@ -116,7 +116,7 @@ record TrainingDraftContent(
                     m));
             int p = 0;
             for (TrainingPlanCandidate.Point point : module.points()) {
-                UUID key = identity.resolve(point, pointKeys.get(m + ":" + p));
+                UUID key = identity.resolvePoint(point, pointKeys.get(m + ":" + p));
                 TrainingKnowledgePoint previous = oldPoints.get(key);
                 points.add(new TrainingKnowledgePoint(
                         edit && previous != null ? previous.id() : tasks.nextId(),
@@ -131,6 +131,8 @@ record TrainingDraftContent(
             }
             m++;
         }
-        return new Members(List.copyOf(modules), List.copyOf(points), identity.review());
+        long revision = edit ? baseline.plan().draftRevision() + 1 : 0;
+        return new Members(
+                List.copyOf(modules), List.copyOf(points), identity.review(task, version, revision, modules, points));
     }
 }

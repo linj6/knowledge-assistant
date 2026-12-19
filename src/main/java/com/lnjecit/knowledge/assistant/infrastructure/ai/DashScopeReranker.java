@@ -142,7 +142,7 @@ public final class DashScopeReranker implements Reranker {
                 .build();
         ModelCallLog log = ModelCallLog.transport("RERANK");
         log.input(model);
-        try (okhttp3.Response response = ModelCallCancellation.executeProtected(request)) {
+        try (okhttp3.Response response = ModelCallCancellation.executeProtected(request, timeout)) {
             log.output(response.code());
             if (response.code() != 200) throw ModelFailures.rerankFailure(ModelFailures.httpStatus(response.code()));
             byte[] bytes = response.body().byteStream().readNBytes(MAX_RESPONSE_BYTES + 1);

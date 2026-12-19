@@ -1009,3 +1009,42 @@ REGENERATE_PLAN 的 C 路径限定 PLAN_REVIEW 无当前 DRAFT，且最新计划
 | TR-03C-R3 | F5（D4 预算资格）、Planning 样本 PL-05、PL-07 整改及必要联验 |
 
 PL-05 的 Gold 必需覆盖与 LOCAL 输入证据对齐（补齐回滚规则及异常传播的资料）；PL-07 按实际 Replanning 身份契约与 Prompt 组合校正样本并保护原考察目标。样本仅在 R3 实施，保留 8/12 数量及冻结流程。八表、既有预算数值及 Delta Specs 保持。TR-03D 按另行授权记录、提交与推送。任务 3.2 承接 M1 FULL Review、集中回归及完整 Maven verify。TR-04 承接正式评估、动态决策、导航及重点点规则，TR-05 承接掌握和薄弱点，TR-06 扩展上下文与来源，TR-07 报告，TR-08 正式 HTTP 和工作台，TR-09 完整 Evaluation、真实性能及成本。真实模型验证需另获授权。
+
+## 11. M1-R1-D1 · 模块稳定身份协议 V2（2026-12-19 人工批准）
+
+本节为 M1-F02 的已批准增量，细化 §2.1、§10.3、§10.4 的统一稳定身份契约。D1.1～D1.6 已冻结，实施限任务 3.2 的 M1-R1 整改。计划结构 Schema 仍为 1，现有八表、Main/Delta Specs 和模型调用边界维持。
+
+### 11.1 D1.1 · 统一身份裁决协议 V2
+
+沿用草稿产生或编辑 Execution.result.identityReview JSONB 及按 Task、计划版本、草稿修订查询的回执。V1 双读，V2 新写。以 MODULE、POINT 分别标识身份类别，统一解析、投影与裁决生命周期。V2 字段如下。
+
+| 字段 | 类型及约束 |
+|---|---|
+| schemaVersion | 整数 2 |
+| taskId、planVersion、draftRevision | 整数，与持久草稿及所属 Task 精确绑定 |
+| candidates | 数组，每项 kind、key、planVersion、title、objective，覆盖最终草稿的模块和点，确认时核对候选快照 |
+| origins | 数组，同候选结构，承载合法原始身份及必要原始内容；MODULE 的 objective 为模块 description，POINT 为点 objective；planVersion 为原始内容所属版本；V1 原始模块 description 若缺失，保留 null 原始事实且不据此确定性匹配 |
+| pending | 数组，每项 kind、candidateKey、possibleContinuations（同类合法原始 UUID 数组），待裁决候选唯一；允许延续列表为空 |
+| identityDecisions（确认输入） | 每项 kind、candidateKey、continuedKey，continuedKey 为同类合法 UUID 或 null（确认独立新身份）；旧 POINT 的两字段输入仍兼容，原未显式 kind 的请求指纹保持；裁决数量上限为 12 模块 + 80 点 |
+
+候选及原始身份的 key 为 UUID，kind 为 MODULE 或 POINT。投影在现有草稿 View 返回类别、候选 key、可续接身份、原始内容及 V1 需重建标记。原始内容读取和确认时重验适用 LOCAL 来源。确认请求继续以 planVersion、draftRevision、stateVersion、必要位置及 identityDecisions 计算幂等指纹。裁决随确认 Execution.input 持久化，不单独提交，不新增表、列、独立模块协议或模型调用。
+
+### 11.2 D1.2 · 模块身份解析
+
+直接编辑和 AI Replanning 统一按规范化标题及目标描述确定唯一完全匹配，恢复原 module_key，含遗漏 existingModuleKey。排序、优先级、目标深度及成员点变化不参与身份内容比较；确定性内容延续不变更身份。明确独立新增由 Java 分配 UUID。目标语义改变、拆分合并等无法确定的候选待人工裁决；有未匹配旧身份时不能仅凭模型 UUID 推定语义延续，已全部确定延续且无合法旧候选的新增模块可直接分配新身份。拒绝未知、重复、冲突、跨任务引用及历史已移除身份的复活。人工裁决不得覆盖确定性规则。
+
+### 11.3 D1.3 · 模块与知识点独立
+
+两种身份分别匹配、校验引用、维护合法继承范围及结果唯一性。模块调整及重排、拆分、合并不决定点的身份；同一稳定点移动时保留 point_key、Mastery、正式答题计数及历史 Turn。确认快照不可变，当前题按原合法点及绑定承接，未处理答卷及首题续步守卫继续生效。
+
+### 11.4 D1.4 · V1 兼容
+
+历史已确认、已拒绝快照保持原样，不执行全库迁移。当前 V1 草稿兼容 POINT 的 pending(candidateKey, possibleContinuations) 和 origins(pointKey, planVersion, title, objective)，再次编辑或生成时以受保护基准重新解析两类身份并写 V2。直接确认时以当前生效及历史确认快照检验并恢复唯一确定的模块身份；生成回执明确绑定的已拒绝旧草稿基准也可用于确定性恢复，核对原版本、修订、状态及来源。不存在旧模块继承基准的原始未编辑首版草稿及可核验的显式拒绝后新建 C 路径可继续确认。不能可靠重建模块身份时，读侧标记需重新编辑或生成，直接确认拒绝，不伪造原始身份或默认新增；V1 POINT 裁决沿用原规则。
+
+### 11.5 D1.5 · 统一确认事务
+
+在现有 Task 锁及版本守卫下完成两类身份裁决，核验回执绑定、候选内容、合法历史范围、确定性保护、决定完整性及最终唯一性；过期、跨草稿及已失效身份拒绝。模块 key 与点 key、聚合成员、来源复核、计划确认和位置/当前题承接在同一事务内生效，任一失败整体回滚。历史快照、Mastery、正式考察计数及原题保护保持。
+
+### 11.6 D1.6 · 产品边界
+
+M1 仅实现内部领域协议、JSONB 持久化、草稿投影、命令受理与确认事务。TR-08 承接正式 API 及工作台 MODULE/POINT 统一裁决交互（候选、原始内容、可续接范围、V1 重建提示和版本冲突），本轮不新增公开 API 或前端功能。
