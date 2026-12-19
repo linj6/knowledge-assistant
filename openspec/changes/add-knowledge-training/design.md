@@ -227,7 +227,7 @@ erDiagram
 | 状态 | 含义 |
 |---|---|
 | WAITING_ANSWER | 已有真实题目，等待回答 |
-| ANSWERED | 原始答案已经接受，待评估 |
+| ANSWERED | 原始答案已经接受，评估处置见 §12.5（PENDING 或合法 ABANDONED，后者遵守修订后的 training-execution Requirement） |
 | ASSESSED | 已完成合法评估（是否为有效掌握评估单独表达） |
 | SKIPPED | 跳过题目 |
 | CLOSED | 依合法规则结束未继续轮次 |
@@ -252,7 +252,7 @@ erDiagram
 | 组合/场景 | 约束 |
 |---|---|
 | TRAINING + WAITING_ANSWER | 用户可答题/合法讲解、跳过、导航等；无后台等待占用 |
-| TRAINING + ANSWERED | 评估执行或待重试；不得覆盖已接受答案 |
+| TRAINING + ANSWERED | PENDING 时评估执行或待重试；不得覆盖已接受答案。K6 合法 ABANDONED 例外见 §12.5，遵守正式 Delta 的合法处置条件 |
 | TRAINING + ASSESSED | 评估成果已提交，可生成追问；后续失败不回滚评估 |
 | TRAINING + 候选计划 | 生效计划不变；AI 调整/编辑/确认有版本及活跃执行守卫 |
 | PAUSED + 活跃执行 | 仅允许已请求取消的过渡收敛；恢复需等待终态 |
@@ -274,7 +274,7 @@ Plan 另有 DRAFT→CONFIRMED/REJECTED 生命周期，已确认内容不可直�
 
 模型建议动作 FOLLOW_UP、EXPLAIN、NEXT_QUESTION、NEXT_KNOWLEDGE_POINT、ASK_CLARIFICATION；根据 `allowedActions`、当前知识点、难度范围、剩余追问及用户操作校验。Java 记录 suggested/actual action 和降级原因。用户明确操作优先；模型不直接确认计划、取消/删除任务、写 Memory、指定越权目标。非法决策受控回退而非无条件执行。
 
-Assessing 一次 Chat 合并语义评估、掌握建议、后续动作；必要时第二次 Chat 生成追问/讲解，独立意图按需。不是把每个确定性业务步骤变成模型调用。
+Assessing 一次 Chat 合并语义评估、掌握建议、后续动作；必要时第二次 Chat 生成追问/讲解。TR-04 的 FREE_TEXT 另经独立 Intent，显式 Action 由 Java 直接路由，详见 §12.3。
 
 【证据缺失】AGENT-01～20 逐条原文、完整动作/状态迁移守卫表、精确追问次数等；L1 原始业务规则须恢复。
 
@@ -304,7 +304,7 @@ Checkpoint 是**业务提交边界**。保留已经提交的成果，只恢复�
 | 候选计划 | 草稿及相应可观察状态 |
 | 计划确认 | 生效版本、合法训练位置与必要出题续步原子提交。没有可恢复题目且需要出题时，在 Execution 持久化待生成步骤、计划版本和位置 |
 | 新题目 | 真实 Turn、当前位置、相应执行状态 |
-| 答案接受 | 原始答案及 ANSWERED（自由文本先保存执行输入） |
+| 答案接受 | 原始答案、ANSWERED、资格快照与成果版本一次递增（自由文本先保存执行输入，TR-04 K7） |
 | 有效评估 | Turn assessment、Mastery、下一动作、业务版本、执行步骤 |
 | 讲解/导航 | 合法业务结果、必要位置/状态变化 |
 | 报告 | 报告内容、任务 COMPLETED、执行终态 |
@@ -352,7 +352,7 @@ L2.10 收敛：当前步骤在 execution.current_step；后续动作在 executio
 
 自动换代和主动重试保留逻辑累计期限、Checkpoint、已结算、未决及未知消耗，以及节点已用的补充、重试和修复额度。主动重试仅允许一个有效后继，沿用逻辑链调用身份，Task 不重复记账。节点、Execution 或 Task 额度耗尽后，新增调用仍须通过对应守卫。Task 保留查询、明确追加、暂停和合法推进或结束路径。
 
-普通点目标 1～3，重点点目标 2～5，默认硬上限 8。正式答案受理事务按稳定 point_key 检查并计量，原始自由文本须先持久化，在合法识别并受理为正式答案时计量。按显式请求身份幂等追加正数轮次或 Task 资源，校验归属、状态和业务版本。达到点上限停止自动出题，用户可明确追加或合法结束该点。报告生成仍受预算守卫，确定性 DEGRADED 报告由 TR-07 交付。
+普通点最低 1、目标 1～3，重点点最低 2、目标 2～5，默认硬上限 8。正式答案受理事务按稳定 point_key 检查并计量，原始自由文本须先持久化，在合法识别并受理为正式答案时计量。按显式请求身份幂等追加正数轮次或 Task 资源，校验归属、状态和业务版本。达到点上限停止自动出题，用户可明确追加或合法结束该点。报告生成仍受预算守卫，确定性 DEGRADED 报告由 TR-07 交付。Task 无独立截止时间，固定期限属于逻辑 Execution 链，详见 §12.5。
 
 LOCAL 运行依赖使用服务端维护的 Execution.result.requiresLocalAccess 布尔值，历史 sourceDependencies 独立保存。潜在 LOCAL 活跃执行仅可信的布尔 false 可解除依赖，缺失或异常值保守视为依赖。消费受限资料时，即使实际生成模式为 GENERAL 也仍需保护。依赖判定及变更遵循 KnowledgeBase → Task → Execution → Plan/Turn → Mastery/Report 锁序。受理、领取、恢复、重试及依赖增加须先锁有效所属知识库并重验资格。普通 Checkpoint 和事件不能写入该布尔值。删除检查只计 PENDING、RUNNING、CANCEL_REQUESTED 的实际运行依赖，并保留 Ingestion、Conversation、Study 检查。删除先提交时，后续受限访问及依赖该来源的成果写入须失败。
 
@@ -401,7 +401,7 @@ LOCAL 运行依赖使用服务端维护的 Execution.result.requiresLocalAccess 
 |---|---|---|
 | Planning | topic、trainingGoal、sourceMode、initialDifficulty、相关 Memory、LOCAL 知识上下文提示、计划约束 | schemaVersion、objective、modules（title/objective/points，含知识点目标及推荐难度）；Java 分配身份，草稿待用户确认；不虚构资料覆盖 |
 | Replanning | 当前计划/草稿、调整请求、相关掌握记录、目标及约束 | 完整候选快照、existingModuleKey/PointKey 或 null、变更理由；稳定身份由 Java 验证，保留历史，确认后生效 |
-| Intent | 当前题目/位置、用户原始自然语言、允许动作 | ANSWER 或讲解、导航、计划调整、澄清等意图，目标及理由；不虚构置信度，不直接破坏状态 |
+| Intent | 当前题目/位置、用户原始自然语言、允许动作、可信目标候选 | §12.3 已确认十种逻辑意图、目标建议及理由；不虚构置信度，Java 绑定实际身份和资格；计划调整继续走既有独立入口 |
 | Questioning | 主题/目标/点、难度、已有掌握/薄弱点、近期题目、追问时前答、Evidence | question、expectedKeyPoints、commonMisconceptions、referenceExplanation、evidenceIds；先生成并保存再展示；内部评估依据未答题前隐藏 |
 | Assessing | 当前题目、原答、评估依据、掌握及相关历史、弱点、Evidence、allowedActions、剩余追问、难度约束 | 单轮评价、综合掌握建议、弱点变化、反馈、决策、grounding；Java 校验及原子更新 |
 | Explaining | 当前目标、疑问、实际回答、错误认知、难度、Evidence | summary、principle、example、misconceptionCorrection、keyTakeaways、grounding；按需独立调用，不虚构答题或掌握 |
@@ -425,7 +425,7 @@ Questioning 模式候选：INITIAL、NEXT、FOLLOW_UP、REVISIT、DIFFICULTY_ADJ
 }
 ```
 
-该示例不是最终 Schema。L2.7 后 assessment 持久化协议应包含 correctPoints、missingPoints、incorrectPoints、previous/assessedLevel、弱点变化及有效性；Java 从真实状态补充 previousLevel，记录 proposed/applied 差异。用户显式按钮直接由 Java 路由；普通自由回答可合并意图和评估，必要时独立 Intent；非 ANSWER 省略评估。自由输入先持久化，只有确认答题才落原答。混合意图以明确用户操作优先，无法裁决则澄清。评估和掌握提交遵循 Checkpoint 原子边界。
+该早期示例仅用于历史背景，正式 TR-04 候选及持久化协议见 §12.2。Java 从真实状态补充 previousLevel，记录 proposed/applied 差异。用户显式按钮直接由 Java 路由；FREE_TEXT 独立 Intent，正式答案受理后执行 Assessing，非 ANSWER 不执行正式评估。自由输入先持久化，只有确认答题才落原答。混合意图以明确用户操作优先，无法裁决则澄清。评估和掌握提交遵循 Checkpoint 原子边界。
 
 评估必须区分知识遗漏与错误认知、当前答案与累计掌握、用户明确不会与信息不足；接受合理替代表达，拒绝奉承和无依据评级。内部参考说明只是辅助评估依据，不是技术事实绝对权威，Evidence/实际技术语义可纠正它。模型建议动作、focus、难度由 Java 校验，不允许直接执行敏感操作。
 
@@ -520,7 +520,7 @@ Java 检查基本可用性，Questioning/Assessing/Explaining 自身判断语义
 | INCORRECT | 核心结论或原理明显错误 |
 | UNKNOWN | 明确表示不会、不了解，可能构成有效知识缺口 |
 | INSUFFICIENT | 信息不足以可靠判断，不能直接判掌握不足 |
-| NOT_ASSESSED | 非有效评估交互 |
+| NOT_ASSESSED | 业务状态，表示非评估交互；不属于模型内容评价枚举 |
 
 请求讲解不等于答题；明确不会与请求讲解需按意图区分。模型调用成功、合法可展示评价、有效掌握评估是三个不同概念（FINAL 收敛）。INSUFFICIENT 可展示，不自动计入有效评估/覆盖率或降低等级。
 
@@ -954,7 +954,7 @@ Replanning 使用同样的完整候选树。每个模块追加必有字段 exist
 
 模型字段除允许的 Replanning 引用外均禁止 null。Java 设置 questionType=OPEN_ENDED，确定 difficulty 和生成模式，绑定真实计划、模块、点、来源和交互序号。题目投影采用白名单，排除内部评估依据、参考答案、Prompt 和私有推理。拒绝未知字段、非法类型、重复 JSON 键、尾随内容。F6：Planning 与 Questioning 统一仅正常 stop 且无工具调用的响应进入结构解析，合法完成但结构错误可在原预算内修复一次。截断、过滤、意外工具调用、空及未知结束原因拒绝交付；真实 Usage 仍按原结算协议记录。身份、权限、来源及过期资格错误直接拒绝。
 
-用户水平、TargetDepth 与 TrainingDifficulty 使用不同语义和类型。目标深度为模块期望的内容深度；D1～D4 表示题目从基础概念、原理机制、场景应用至综合分析的挑战度，不机械映射。首题先用合法显式初始难度；自适应时用当前点合法推荐难度。§4.5 已确认普通点目标 1～3 次、重点点 2～5 次及默认硬上限 8；模块优先级仅为 TR-04 的分类输入之一，重点点精确分类由 TR-04 落实。本轮不增加点优先级字段，HIGH 不自动将全部模块点设为重点。
+用户水平、TargetDepth 与 TrainingDifficulty 使用不同语义和类型。目标深度为模块期望的内容深度；D1～D4 表示题目从基础概念、原理机制、场景应用至综合分析的挑战度，不机械映射。首题先用合法显式初始难度；自适应时用当前点合法推荐难度。§4.5 已确认普通点目标 1～3 次、重点点 2～5 次及默认硬上限 8；模块优先级仅为 TR-04 的分类输入之一，HIGH 不自动将全部模块点设为重点。M1 未增加点优先级字段，后续 TR-04 B.3 按 §12.4 K3 独立布尔属性兼容扩展，已验收的 M1 v1 协议仍合法。
 
 ### 10.4 D4 · 草稿聚合与确认事务
 
@@ -1048,3 +1048,812 @@ PL-05 的 Gold 必需覆盖与 LOCAL 输入证据对齐（补齐回滚规则及�
 ### 11.6 D1.6 · 产品边界
 
 M1 仅实现内部领域协议、JSONB 持久化、草稿投影、命令受理与确认事务。TR-08 承接正式 API 及工作台 MODULE/POINT 统一裁决交互（候选、原始内容、可续接范围、V1 重建提示和版本冲突），本轮不新增公开 API 或前端功能。
+
+## 12. TR-04A.2/A.3/A.4 · 动态训练正式设计（2026-12-19，人工确认）
+
+本节依据 A.2 确认的 D1～D8（140 条）、A.3 的 K1～K8（113 条）以及 A.4 K5.19～K5.33（15 条）、K6.27～K6.33（7 条）人工补充裁决，K 系列累计 135 条、D/K 累计 275 条，细化任务 4.1。后续确认修正或替代相应旧规则，未修改条款继续适用。适用基线 feature/p6-knowledge-training / 77a7c44ed38b5becdc5e1cbf7522237df4d6ce45，main 1026b2539806d7b6373f8322052fa1aa9640bd73。G1～G3 已批准，G4 尚未开始。本轮授权仅为 Design、Tasks 及 training-execution Delta 的最小修订和核查，任务 4.1 保持未完成。
+
+本节对 §3.5、§4、§5、§6、§7、§8.4、§9 和 §10 的 TR-04 适用候选细节进行收敛，M1 小节中的旧协议、验收及 §11 身份裁决保留为相应阶段证据。本节最终规则适用于后续经授权的兼容扩展。A.4 已闭合 K5 最小掌握守卫和 K6 正式需求修订，后者以 training-execution Delta 正式 Requirement 及新增 Scenario 为依据。Proposal、其他 Delta/Main Specs 保持原样。具体工程修改及测试仍待逐批授权。
+
+### 12.1 阶段边界及权威事实
+
+TR-04 实现普通有效评估、适用最小 Mastery 更新、动态决策、正式回答与意图、辅助教学、导航、重答、历史质疑受理、最小 LOCAL 闭环、有限恢复、完成候选，以及 K6 经正式需求授权后的放弃评估业务能力。TR-05 实现完整薄弱点生命周期、历史评估纠正（含 COMPLETED）、直接及间接依赖重建与成果一致性；5.2 承接 M2 FULL Review。TR-06 扩展完整 Context Engineering、Evidence 复用回查、Compaction、Memory V2 和派生内容治理。TR-07 交付统计报告及报告恢复（含评估处置统计及完成候选的重新校验），TR-08 交付公开 API 和工作台（含放弃评估正式入口），TR-09 完成 116 样本正式冻结、真实模型独立语义裁决、成本性能与真实使用验收。阶段边界与 tasks.md 4.1、5.1～9.2 对齐。
+
+八表继续为业务事实权威。Task 状态、Turn 状态、Execution 状态仍为三层运行状态机；答题资格、有效性、续步、质疑为既有业务记录中的事实。所有模型和网络检索在事务外；短事务沿 KnowledgeBase → Task → Execution → Plan/Turn → Mastery/Report 锁序重验 owner、Task/版本、执行代次、业务事实、期限、取消与实际来源资格。新模型节点沿 ExecutionContext.call、TrainingBudgetedCall 与 TrainingCallBudget。无需通用 Agent、事件总线、分布式锁、补偿调度器或独立业务表。
+
+### 12.2 D1/D3 · 普通评估原子提交及协议
+
+扩展 TrainingAssessmentCheckpoint 及其 Repository/Mapper，常规 Assessing 事务外生成严格候选，Java 结合权威 Mastery、当前原题答及有效历史决定结果。previousLevel 取真实 Mastery（无记录为 UNASSESSED），保存 proposedLevel、appliedLevel 和裁决理由。继承 §7.2 等级规则（UNASSESSED/WEAK/PARTIAL/GOOD/PROFICIENT；有依据可跨级，不将等级转为分数，不仅用当前答案覆盖历史，不因无效评价或普通结果重置等级）。完整薄弱点状态和纠正留 TR-05；普通评估保存原始 weaknessSuggestions、实际采纳依据和变化事实，适用的普通掌握写入与修订和实际后续动作同事务。
+
+正式考察按已接受原答和稳定 point_key 计量；有效评估按合法修订计量，独立资格为另一事实。Java 生成修订身份；保留原答案、原评价、原历史。模型成功与合法内容评价、有效掌握证据分开。ASSESSED 表示已完成内容评价；NOT_ASSESSED 为业务状态，不是模型内容评价枚举。技术失败维持 ANSWERED，不造修订。
+
+| 内容结果 | INDEPENDENT | ASSISTED | ANSWER_EXPOSED |
+| --- | --- | --- | --- |
+| CORRECT | 有效、独立，满足 K5 其他条件时为正向证据 | 有效、非独立，无独立正向证据 | 无效 |
+| PARTIALLY_CORRECT | 有效、独立 | 有效、非独立 | 无效 |
+| INCORRECT | 有效、独立 | 有效、非独立 | 无效 |
+| UNKNOWN | 有效、独立 | 有效、非独立 | 无效 |
+| INSUFFICIENT | 无效 | 无效 | 无效 |
+
+前四种结果须满足完整合法评估及来源守卫后才按矩阵生效。K8 的 LEGACY_UNKNOWN 为额外历史解析状态，五类内容评价均可合法展示，但均不计有效掌握、独立资格及正向证据，不改变 Mastery。独立资格与正向证据分别计算，正向证据须为当前有效、INDEPENDENT、CORRECT、当前稳定 point_key 且未被纠正或替代的修订（K5）。UNKNOWN 可识别知识缺口；辅助正确不能单独证明独立掌握，复述保留内容评价并可反映初步理解，但不形成有效掌握评估。用户信息不足时可交付 INSUFFICIENT；系统资料不足无法可靠评估时保留 ANSWERED/PENDING，按 §12.5、§12.7 处理。
+
+Assessing v1 模型候选逻辑结构如下，实施时按本节已确认协议严格解析，不接受模型指定业务身份。
+
+- schemaVersion；assessment（outcome、correctPoints、missingPoints、incorrectPoints、feedback）；masterySuggestion（proposedLevel、reason）；weaknessSuggestions；decisionSuggestion（action、focus、difficultyAdjustment、reason）；K5 阻塞候选 blockingFindings 与已验证目标候选 resolvedBlockingRefs 两组结构（可为空数组，条件必填及校验见 §12.4）。LOCAL 引用/grounding 须按 §5.4 和 §12.7 映射到实际注入集合。
+- correctPoints、missingPoints、incorrectPoints 各最多 8 项，单项最多 300 字符，遗漏与错误认知独立；feedback 最多 800 字符，weaknessSuggestions 最多 5 项，focus、reason 最多 300 字符。沿 §10.3 的 Unicode 码点长度、控制字符、换行规则和更严格的既有边界。Assessing 输出预留 2048 Token。严格类型、必填、枚举、重复键、未知字段、尾随内容、空及异常结束校验；合法完成且结构非法最多一次修复，禁止静默截断、伪造字段。错误认知保留用户实际主张及纠正说明，接受合理替代语义，参考说明只作辅助事实。
+- 持久化采用 Turn.assessment 版本化 revisions 与 effectiveRevisionId 的既有关系，Java 附加 revisionId、valid、实际辅助资格、Proposed/Applied、理由、依据/来源、必要业务版本及替代关系，修订内新增版本化阻塞产生事实及合法验证事实，具体身份和规则见 §12.4。SQL 已支持同 Turn 追加修订、历史内容保护及零个或一个 valid 修订；无有效修订时 effectiveRevisionId 为 null 或缺省的既有合法表示。不得把候选枚举直接当持久 SQL 契约。
+- 提交时在权威状态与原答一致、评估处置仍 PENDING、合法执行尚有资格下保存 revision 及交互顺序；有效分支按稳定 point_key 更新 Mastery.assessment_count 一次、latestAssessmentTurnId / latestAssessmentRevisionId 和 effectiveBasis（采用的有效修订身份），同时完成已裁决续步、正向证据及合法阻塞/验证事实。无效分支保存评价、有效性和续步，保留既有 Mastery 与有效计数，不产生或解除阻塞。有效、无效内容评价修订均按 K7 推进 state_version 与 outcome_version 一次，适用的 Mastery 更新、阻塞/验证事实合并在同事务。事务任一失败整体回滚。模型调用成功后生成失败仅恢复未交付动作；K6 成功放弃的答卷永不进入评估提交或恢复。
+- 现有 TrainingAssessmentCheckpoint.result 固定 FOLLOW_UP，要求非空有效修订和 +1；须扩展出有效、无效、结束等待及不同合法续步，不再强制所有评价调用 MasteryRepository.saveAssessment。保留 Task/Execution CAS、历史不可覆盖与原答保护。新写协议与 M1 合法旧格式需双读；旧辅助资格无法可靠恢复按 K8 裁决，不伪造事实。
+
+### 12.3 D2 · Intent 与正式答卷受理
+
+显式操作经 Java 路由。FREE_TEXT T1 在 Task 锁内先写原始 Execution.input、幂等身份、PENDING，完成后投递，不生成答卷、不加考察或成果版本。Intent 在事务外独立执行，使用当前题/位置、最小业务规则、原文、允许操作及可信目标候选，无主动检索和 Memory。模型输出 schemaVersion、intent、secondaryIntents、可选 target、reason、clarificationQuestion；无 confidence 阈值。十种逻辑意图为 ANSWER、HINT、EXPLAIN、QUESTION、CHALLENGE、CONTINUE、REANSWER、SKIP、NAVIGATE、CLARIFY。单次交互仅一个主要动作，次要意图作诊断。
+
+K4 目标协议：target.type 为 MODULE、KNOWLEDGE_POINT、TURN、ASSESSMENT_REVISION，selector 为 CURRENT、NEXT、PREVIOUS、CANDIDATE、UNRESOLVED；candidateRef 仅为本次 Intent 的服务端候选短引用，mention 为供解释或澄清的自然语言，均不能直接作为实体身份。候选 JSON 版本采用现有严格数字 schemaVersion=1（K4 示例字符串仅为逻辑示例），例如 target={"type":"KNOWLEDGE_POINT","selector":"CANDIDATE","candidateRef":"P1","mention":"MVCC"}。候选由 Java 在合法归属、当前计划、位置、明确提及及最近相关历史内确定性选取，按完整请求预算裁剪；无全历史注入、无语义召回或额外目标识别调用。保留当次候选绑定（含实际身份、适用计划版本、Turn/Revision）与请求/执行关联，模型候选结果与发送集合关联，T2/业务动作提交重新验证 owner、Task、版本、当前位置、目标、来源及动作资格；目标不唯一、缺失或 UNRESOLVED 则澄清，伪造/跨任务/过期引用拒绝，不产生目标写入。显式动作由可信请求直接校验。
+
+| Intent | 目标约束 |
+| --- | --- |
+| ANSWER / HINT | ANSWER 为当前合法待答题；HINT 默认当前题 |
+| EXPLAIN / QUESTION | 当前题或合法明确讲解目标；QUESTION 为当前训练上下文 |
+| CONTINUE | Java 裁决下一合法动作 |
+| REANSWER | 当前题或明确合法历史题 |
+| SKIP | 当前知识点或既有规则允许的明确目标 |
+| NAVIGATE | 合法模块或知识点 |
+| CHALLENGE | 明确的 Turn 及对应 Revision，冻结实际身份，后续修订不能静默改指向 |
+| CLARIFY | 无目标业务写入 |
+
+B.1 闭合目标协议、候选及验证，B.3 闭合具体业务动作。不得因目标识别成功绕开导航、跳过、恢复及其他守卫。
+
+混合意图优先级：显式操作优先；自由文本明确非回答请求优先于附带内容，实质回答并询问是否正确仍属 ANSWER；单独“不知道”受理正式答案并评价 UNKNOWN；“我不会，直接讲解吧”路由 EXPLAIN；不可靠则 CLARIFY，不增加考察次数。V1 独立 Intent 与 Assessing，不做关键词路由。T2 对 ANSWER 重验当前题、计划/位置、版本、额度、执行资格，从原始请求取原文，原子保存答案、answer_snapshot 版本化资格、ANSWERED/PENDING、已受理的计数事实、state_version/outcome_version 各一次递增及下一评估 Step。显式 ANSWER 在受理事务完成同样的业务提交，跳过 Intent。T1 失败或识别失败无正式答卷，T2 后失败保留原答和计量；不修改已有指纹和历史输入。沿 M1 F01 保护未交付首题及所有仍 PENDING 的待评估答卷，普通 FREE_TEXT 不抢占恢复资格。K6 的 ABANDONED 例外仅在正式 Delta 约束和 §12.5 全部条件满足时适用。
+
+### 12.4 D4 · 动态决策、训练难度与重点点
+
+Assessing 同时输出决策建议，Java 产生 allowedActions 并记录 suggested/applied action、focus、难度及原因；无独立 Decision 或 Mastery 模型。逻辑动作 FOLLOW_UP、NEW_QUESTION、EXPLAIN、CLARIFY、NEXT_POINT、NEXT_MODULE、WAIT_USER、COMPLETE 与难度调整 INCREASE/KEEP/DECREASE 分开。业务非法建议确定性回退，无额外 LLM；没有安全替代时 WAIT_USER。严格结构非法才适用结构修复。
+
+| 评价/资格 | 可考虑的业务动作 | 难度 |
+| --- | --- | --- |
+| CORRECT（独立） | 新题验证、合法推进、深入追问 | KEEP 或单级 INCREASE |
+| PARTIALLY_CORRECT | 针对遗漏 FOLLOW_UP、NEW_QUESTION、EXPLAIN | 优先 KEEP |
+| INCORRECT | 优先 EXPLAIN，可继续训练 | KEEP 或单级 DECREASE |
+| UNKNOWN | 优先 EXPLAIN，可降低难度 | 优先 DECREASE 或讲解 |
+| INSUFFICIENT（用户信息不足） | CLARIFY、NEW_QUESTION、WAIT_USER | KEEP |
+| ASSISTED 正确 | 保持难度，结合真实历史进行验证 | 不自动 INCREASE |
+| ANSWER_EXPOSED 复述 | 优先实质不同 NEW_QUESTION 验证 | 不自动 INCREASE |
+
+每次最多调整一级 D1～D4，守住上下界；当前训练难度独立于原学习目标、计划推荐难度及历史题。连续追问链最多三次（初始题不算），以 parent_turn_id 区分，独立新题开启新链；新题与追问须实际生成并保存后展示。达硬限禁止自动新增考察，可讲解、等待、按既有追加或合法结束，硬限不自动证明掌握。
+
+K3 重点属性由 Planning/Replanning 根据用户目标、主题核心原理、知识依赖及训练范围提出，Java 校验严格布尔并持久化。B.3 经授权在 training_knowledge_point 新增布尔列（候选 is_key_point BOOLEAN NOT NULL DEFAULT FALSE，实际 Migration 依项目序列），保持八表、模块 priority 及身份规则。新计划候选协议使用新版本（建议 schemaVersion=2），新增点属性 isKeyPoint 必填，缺失/非法结构拒绝；合法 v1 旧协议缺失属性视为普通，新模型按 v2 契约不能缺属性退回 v1。旧计划字段默认 FALSE，既有确认快照不被原地重写；新版草稿编辑/重新规划/确认投影保留属性，仅能随新生效版本调整，不纳入稳定 point_key 身份比较，不重置考察次数、硬上限、有效评估、Mastery 或历史。无独立分类模型或重点比例约束。
+
+| 点类别 | 最低正式考察 | 目标次数 | 最低独立正向证据 | 默认硬上限 |
+| --- | ---: | --- | ---: | ---: |
+| 普通 | 1 | 1～3 | 1 | 8 |
+| 重点 | 2 | 2～5 | 2（实质不同题目） | 8 |
+
+K5 正式考察、Mastery、处理完成状态各自权威。独立正向证据计量只从当前有效评估修订（valid 且有效指针匹配）、INDEPENDENT、CORRECT、当前稳定 point_key、未纠正或替代的事实获取；同题重答不能重复计入实质不同验证，沿 retry_of_turn_id、实际题目及 D7 新题约束做确定性检查，Gold 验证语义局限。独立 PARTIALLY_CORRECT、INCORRECT、UNKNOWN 仍可能有效，均非独立正向证据；辅助、复述和 LEGACY_UNKNOWN 均不满足。用户主动推进、跳过及导航不自动代表掌握，具备自动推进资格也可以选择继续合法训练。
+
+自动推进必须同时满足表中最低正式考察和独立正向证据数、Task 权威 targetMasteryLevel（默认 GOOD，按 §7.2 等级语义）、当前无未解除的阻塞性掌握事实、合法计划及目标位置、无 PENDING 评估、状态/来源及其他守卫。后续有效负向评估必须进入当前 Mastery 裁决，历史正确次数不可掩盖当前阻塞性错误认知。A.4 K5.19～K5.33 冻结以下最小守卫，沿用 §7.2/7.3 已确认等级及后续 TR-05 完整薄弱点职责。
+
+#### K5 · 最小阻塞性掌握守卫（A.4 最终规则）
+
+| 评价情况 | 阻塞产生 |
+| --- | --- |
+| 有效 CORRECT | 不产生 |
+| 有效 PARTIALLY_CORRECT，仅非核心遗漏 | 不产生 |
+| 有效 PARTIALLY_CORRECT，核心遗漏或实质性错误认知 | 产生 |
+| 有效 INCORRECT / UNKNOWN | 必须产生 |
+| INSUFFICIENT、ANSWER_EXPOSED 或 LEGACY_UNKNOWN 下无效评价、其他无效评价、技术失败 | 不产生，亦不得解除 |
+
+模型依据当前问题考察目标、知识点学习目标、合法参考要点及 Evidence、用户实际答案提出阻塞候选。Java 校验结构、身份、候选与实际评价内容/范围、有效性和资格，裁决是否采纳。不得扩大考察范围。有效 INCORRECT/UNKNOWN 必须生成至少一项合法阻塞；必需字段缺失、结构非法按既有有限修复（最多一次且受原预算）处理，仍不满足时拒绝该评价候选并保留原待评估义务，禁止提交可被误认作无阻塞的有效负向修订。合法 PARTIALLY_CORRECT 由模型在评价内区分核心遗漏及实质性误区，再由 Java 按上述实际目标和事实校验候选，无法可靠裁决则不得无依据自动推进。没有独立审核模型，也不增加模型调用轮次或文本相似度匹配。
+
+最小兼容持久化协议（字段名为工程映射，模型不能分配可信业务 ID）：
+
+| 记录 | 扩展内容及约束 |
+| --- | --- |
+| Assessing v1 候选 | 根字段 blockingFindings 数组（修订内短 findingRef、type、content、focus），resolvedBlockingRefs 数组（本次问题已冻结验证目标的短引用）。各项严格类型、非空/唯一及既有文本和 Token 边界；无适用项时为空数组。候选可参考 MISCONCEPTION、核心遗漏及实际 UNKNOWN 等业务语义，身份由 Java 决定。 |
+| Turn.assessment.revisions 的单个修订 | Java 加入版本化 blockingFindings 产生事实及 resolvedBlockingFindings 合法验证事实，绑定 task/稳定 point_key、sourceTurnId、sourceRevisionId、findingRef、实际验证目标与真实来源。局部 ref 只能和所属 Turn/Revision 共同定位，验证事实关联本次验证 Turn/Revision。保存可验证的评价依据，与当前 revision、适用 Mastery、续步、交互顺序和 outcome_version 同事务追加。历史有效性修订保护继续适用，禁止回改旧产生或验证事实。 |
+| Questioning 候选 | M1 v1 六字段结构及旧 Prompt 保留。针对性动态 Questioning 采用兼容新版本（建议 schemaVersion=2），在既有字段基础上提出本题实际覆盖的 verificationTargetRefs（仅本次合法候选短 ID）；Java 校验集合、对应稳定点、当前仍未解除事实、目标/题目实际关系及来源，形成可信目标映射。普通新题无目标时可为空，不通过猜测补绑定。 |
+| Turn.question 版本化 JSONB | 生成真实新题时冻结 verificationTargets（可信稳定点、原 Turn/Revision/findingRef 及必要来源），与实际问题、证据和位置一并提交；旧 v1 题缺该字段按无冻结目标读，新版本严格读写，不能回填历史已交付题。answer_snapshot 继续冻结原答资格，不存可被后续更新的验证目标；评估从原题冻结目标及真实资格读取。 |
+
+新题候选仅消费 Java 当次提供且仍合法未解除的阻塞事实，短 ref 解析到具体真实身份，不采用模型生成数据库 ID，不自动匹配历史文本。Questioning 结果必须确实覆盖考察目标并通过合法独立新题的业务关系及已有确定性重复检查；目标关系不清时不冻结该绑定。Assessing 对已冻结目标结合实际内容提出 resolvedBlockingRefs，Java 校验引用、当前稳定 point_key、原有效修订、实际覆盖及资格；引用不存在、越权、跨知识点/版本不适用或无冻结绑定时拒绝非法解除，不能清除其他历史错误。题目语义相关性及评价是否支持目标得到验证由现有 Prompt、实际业务事实及 Gold 联合验证，禁止将模型自报引用本身认作解除依据。关系不明确保留阻塞。
+
+解除必须同时满足同一稳定 point_key、发生在原阻塞之后、实质不同新题（非同题重答或复述）、INDEPENDENT、CORRECT、有效评估修订、实际覆盖原阻塞及 Java 校验真实身份/验证关系合法。讲解、辅助正确、暴露答案复述、同题重复、无关正确、无效评价及技术失败均不能解除。新题与评估提交分别重验版本、真实冻结目标及原修订仍有效，撤权独立于有效性，禁止读/注入/诊断泄露旧受限内容。
+
+ACTIVE/RESOLVED 为从当前有效修订的不可变产生及验证事实按稳定交互顺序计算的逻辑结果，不独立持久化状态机或业务表。已有合法旧修订不批量补造阻塞或验证；按实际已知、合法评价事实判断，不能凭缺失值推断已有阻塞得到解除。后续再暴露错误时追加新阻塞事实，旧已解除历史原样保留。TR-05 后续纠正使修订有效性变化时按真实剩余有效产生/验证关系重算并承担完整薄弱点聚合、去重及生命周期。TR-04 只实现最小自动推进限制，用户主动导航/跳过、合法讲解、继续考察或退出仍按原守卫，均不清除阻塞。
+
+| 条件 | 行为 |
+| --- | --- |
+| 存在阻塞且有考察额度 | 合法针对性追问、新题、讲解 |
+| 存在阻塞且达到硬上限 | WAIT_USER 或合法非考察操作 |
+| 验证关系不明确 | 保留阻塞 |
+| 阻塞解除但 Mastery 未达标 | 禁止自动推进 |
+| 阻塞解除且全部推进条件满足 | 允许自动推进，仍可合法继续 |
+| 用户主动导航/跳过 | 按既有规则，不清除阻塞 |
+
+B.2 实现评估候选、不可变产生及验证事实的协议和 Checkpoint、有效性及版本原子保护，预先识别真实题目验证目标，测试装配可使用合格的已冻结目标题夹具。B.3 提供正式 Questioning 目标候选/冻结及完整自动推进守卫。B.2 在 B.3 完成前不得临时绕过阻塞或正式开放评估链路；B.4 实际 LOCAL 受限来源保护，B.5 全链启用门禁仍适用。K5-T11～T20 验证见 §12.11，不新增 Evaluation 样本。
+
+最后一个点满足推进条件后检查整个 Task 完成资格，TR-04 保存版本化完成候选（Execution.result 内绑定计划版本、成果版本、处理状态、必要待处理事实及候选身份），当前 Execution 合法终止，不开报告运行、不新增 Task 生命周期枚举、不据候选置 COMPLETED。TR-07 消费前重验计划/成果版本、待处理事实、状态及完成资格；继承 §3.1、§4.3、§4.4 的 FINISHING→COMPLETED 和报告原子交付，合法提前结束规则不变。
+
+### 12.5 D5 · 续步、恢复及失败边界
+
+已完成 Assessing 后将已裁决的续步随评估原子保存，Execution.result 中版本化表达 sourceTurnId、sourceRevisionId、action、targetPointKey、focus、difficulty、status、必要执行链身份、当前位置/状态与成果版本、实际来源依赖。PENDING、DELIVERED、SUPERSEDED、ABANDONED 为业务事实。失败或取消不自动改变 PENDING，交付成功与实际业务结果原子置 DELIVERED；合法替代或放弃与新操作受理同事务置终态。后继必须唯一，已交付、替代、放弃不可复活。依据源 Execution/评估修订这一稳定目标核验，不能按最近失败记录猜测。拟复用既有 result.continuation 与 continuationSchemaVersion 兼容扩展，保留 M1 continuation、assessedTurnId、assessmentRevisionId、deliveredTurnId 的历史含义；新的业务状态字段在版本化嵌套对象中表达，避免覆盖 M1 旧事实。
+
+原链资格仍有效时沿 TrainingRetry，继承原固定 deadline_at、账本（预占/已结算/未知、重试修复及检索策略）、恢复次数和唯一后继。原链固定期限或必要逻辑预算确实耗尽时，才允许用户显式 RESUME_ASSESSMENT / RESUME_CONTINUATION；新逻辑链拥有独立单链预算及新的合法 Execution 期限，原 Task 累计预算、已发生计数、旧执行及原答不可重置。K2 最终明确 MVP 无独立 Task 截止时间，Task 管累计资源、生命周期、状态及考察额度，逻辑 Execution 链管固定期限、共享调用预算及有限重试，单次模型调用管请求超时、节点预算及剩余资源。允许合法跨天训练与恢复，不增期限字段、过期调度器或延期机制。Task 单独资源不足沿既有追加规则，禁止新增模型消耗，仍允许无需模型的合法退出/处置，不能以换链绕过预算。原链 Retry、新逻辑恢复及 K6 放弃评估互斥，Task 锁内检查最新业务事实、评估处置、当前绑定、源终态、请求幂等、已存在后继或已交付结果；旧代次、业务位置变化及不合法来源拒绝。新链通过 sourceExecutionId 等版本化结果关联原目标，retry_of_execution_id 保留原链语义；原链续步跨多个暂停恢复时根据真实最新事实验证，禁止简单按旧状态版本猜测。
+
+| 组合 | 恢复及业务操作 |
+| --- | --- |
+| TRAINING + WAITING_ANSWER | 允许合法原题回答、辅助、导航；尚未交付首题沿原续步 |
+| TRAINING + ANSWERED/PENDING | 恢复原始正式答卷的 Assessing；禁止普通新训练绕过，符合 K6 阻断条件可显式处置（遵守正式 Delta 约束） |
+| TRAINING + ANSWERED/ABANDONED | 保留原答及正式考察历史，不再形成待评估阻塞；后续普通训练仍须重验全部原守卫，旧评估不可恢复（须有可信 SUCCESS 处置回执） |
+| TRAINING + ASSESSED + PENDING continuation | 仅恢复具体已裁决动作，或合法放弃/替代；不重复评估或 Mastery |
+| ASSESSED + DELIVERED/SUPERSEDED/ABANDONED | 旧续步不可恢复 |
+| PAUSED + 活跃取消处理中 | 等待取消终态后再恢复，原题/答卷/已提交成果保留 |
+| COMPLETED | 仅允许合法质疑受理和后续 TR-05 纠正等既有合法操作 |
+
+应用重启沿补扫、固定期限 + run_version、最多一次自动恢复；不自动建立新逻辑链、不增加调度器。后续生成失败保持评估、原有成果及未交付续步，应用退出、取消竞态、重复交付、来源失权均复核。正常等待用户不占 Worker 或活跃资格。跨链并发使用 Task 锁、active Task/owner 唯一索引、原业务事实 CAS 和幂等回执；现有 hasRetry 只检查 retry_of_execution_id，需要兼容跨逻辑目标判定。原可继续链不得因新请求内容或重启人为制造耗尽。
+
+#### K6 · 评估处置事实及显式放弃（A.4 最终规则及正式 Delta 已修订）
+
+阻断分类：瞬时技术异常优先原链 Retry 或显式恢复；系统证据不足有限补查后保留待评估义务；来源不可访问停止受限执行；Task 资源耗尽停止模型调用但允许合法确定性退出/处置。系统不自动判定阻断永久性、不主动新增后台来源恢复探测。合法出口包括评估恢复、符合既有来源规则的显式降级、暂时停止等待（沿现有 PAUSED 等行为）、显式放弃评估、原规则下的结束或取消；Task CANCELLED 仍仅限首次确认前，开始后合法提前结束，结束须按原报告原子契约交付。K6 不改变 Task、Turn 主状态及已有 PAUSED。
+
+| Turn 状态 | 评估处置 |
+| --- | --- |
+| WAITING_ANSWER | 不适用 |
+| ANSWERED | PENDING（仍有评估义务） |
+| ANSWERED | ABANDONED（合法放弃、不再阻塞普通训练） |
+| ASSESSED | 不适用，保留已提交评价 |
+
+其他既有 SKIPPED/CLOSED 为未答处置，不适用评估处置。评估处置与已评估后的 continuation.status 分别管理。采用八表内 Execution.result 版本化业务回执承载 ABANDONED；拟固定字段 assessmentDisposition、reasonCode、userConfirmed、schemaVersion、taskId/turnId、原 answerExecutionId、阻断来源执行/判定事实及提交版本等。PENDING 从真实 ANSWERED 且没有合法 ABANDONED 回执推导（新受理可同步表达 PENDING，不能重复建立权威处置）；只有同 Task/Turn/原正式答卷、ABANDON_ASSESSMENT、SUCCESS、协议合法的唯一回执能解除义务。历史 ANSWERED 缺字段、异常或不可信回执默认 PENDING，评估及普通操作均保守拒绝非法处置。无需新表、无需改 answer_snapshot、assessment JSONB 不制造空修订。使用已提交的来源/预算/失败事实，必要时在处置受理事务复核当前阻断，不要求证明永久性。
+
+ABANDON_ASSESSMENT 为新增确定性 Java Action，同步 SUCCESS / FINISHED，不投 Worker、不调用模型。Task 权限、TRAINING/合法暂停下的处置资格、Turn=ANSWERED/PENDING、未提交任何评价、真实合法阻断、用户明确确认、无仍可合法提交成果的活跃执行、请求幂等及版本须全部成立。普通瞬时失败仍可正常恢复时优先提供恢复，不默认放弃。运行中须先沿取消/终态机制结束执行。Task 不可访问知识库时，沿 owner 与 Task 锁及来源安全守卫允许不消费受限正文的合法处置、记录仅非敏感阻断事实，不为此放宽生成资格。
+
+持有合法 Task 锁，依约定顺序检查并锁定相关 Execution 后锁 Turn，校验原答身份与阻断，统一判断处置 PENDING；保存唯一终态回执及状态、state_version/outcome_version 各一次递增、解除待评估义务原子提交。现有 SQL hasUnprocessedAnswer、TaskMapper.activateRevision 的直接 ANSWERED 谓词、QuestionCheckpoint 直接状态判断、评估提交 saveAssessment、PendingQueue.currentAnswer、Retry/Recovery 与当前绑定须共享可信处置判断及写入 CAS；现有 advanceOutcome 只允许 TRAINING，合法暂停下处置须专用受状态和版本约束的更新，不能无条件放宽原评估更新。任一失败回滚保留义务；同键重复返回原回执，无额外版本或计量；异键竞争不重复提交。恢复/放弃/评价提交互斥；ABANDONED 直接拒旧代次、迟到评价及进一步恢复，即使来源恢复也不自动重新激活。若 Task 或来源不满足后续训练规则仍不能出新题，放弃不自动跳点、不改变位置、不退还正式考察、不更新 Mastery、有效评估次数、独立正向计数，也不生成评价修订。用户继续、导航、跳过、新题或合法退出均重验既有守卫。M1 TrainingReportCheckpoint.admit:79–94 的合法提前结束可保留未评价的 ANSWERED，仅关闭 WAITING_ANSWER；K6 不强制提前结束前把 PENDING 改 ABANDONED，后续报告统计必须如实区分。TR-07 报告区分有效评估、无效内容评价、待评估和合法放弃四类；TR-04 只交付处置能力，TR-08 产品入口。正式需求已按 A.4 授权修订，见 §12.10。尚未提交内容评价才可放弃；已提交有效或无效内容评价而反馈、追问或其他续步未交付时，适用已评估后的续步恢复/处置规则，拒绝 ABANDON_ASSESSMENT。所有生产实施仍需独立授权。
+
+### 12.6 D7 · 辅助事实、重答、导航及质疑
+
+按实际交付的内容确定 NONE/PARTIAL/FULL，模型可建议，Java 执行最低及保守裁决：重复题目或澄清题意 NONE；提示、当前题相关原理讲解至少 PARTIAL；展示参考答案或完整解题过程 FULL；模型建议更高时取高；无法可靠区分部分辅助与答案展示时 FULL。仅成功提交且用户可获取的成果形成辅助事实，无需证明实际阅读。辅助事件沿用 Execution.result.events 及 Task 统一交互序号，单向累积；受理回答时 T2/显式受理事务冻结答题资格与原文及关联事件序号。NONE→INDEPENDENT，PARTIAL→ASSISTED，FULL→ANSWER_EXPOSED。后续反馈或讲解不得反改旧快照。对评估反馈已经揭示答案的同题重答也继承辅助事实，包括参考说明与其他交互实际揭示内容。
+
+同题重答使用新 Turn 的 retry_of_turn_id，追问使用 parent_turn_id，同 Task/稳定点外键约束继续有效；独立新题无同题重答关系，改变场景、推理条件或应用方式。V1 用 Prompt、确定性规范化文本重复检查和 Gold 验证；可复用已有文本规范化能力，跨题重复检查仍待实现。不增加语义重复检测或独立审核模型，承认不能完全识别语义等价伪新题。
+
+导航、跳过、完成语义独立。所有操作校验 Task、当前生效计划、目标点、合法来源、状态版本、活跃执行及 PENDING 评估；K6 合法 ABANDONED 不构成该阻塞，仅接受符合正式 Delta 及 §12.5 的合法回执。导航离开保留合法 WAITING_ANSWER 和辅助事件，返回时优先显式承接原题，不改历史 plan_version、point_key 和题干。扩展当前题绑定与位置变更回执，延续 §10.1：原/新位置、稳定点及旧绑定失效事实同事务，跨版本物理指针不可指向旧快照，允许合法新回执承接历史题；不存在合法恢复题时仅提交合法待生成位置及续步，新题交付失败不能产生虚假 current_turn_id。跳过依原合法规则处理，保留已受理原答，不制造错误回答或掌握；有效跳过状态变化按 K7 递增成果版本。完成须正式资格判断（K5）。
+
+历史质疑受理保存目标 Turn、目标 Revision、原始质疑及 PENDING_REVIEW，使用终态成功的受理回执表达仍待处理业务事实，释放活跃名额；重复请求复用回执，身份/状态/目标修订守卫。TRAINING 与 COMPLETED 按 §3.4 和 REL-15 资格合法受理，不开启普通训练、不修改原答、修订、Mastery、弱点及正式考察计数。TR-05 承接重新评价、替代和重建。TR-08 承接公开投影及交互。
+
+K8 历史答题资格解析：新受理 answer_snapshot 应采用与合法 M1 旧请求/辅助事件协议可区分的新版本，保留可验证原请求身份与实际冻结资格、交互序号及辅助依据。正常资格保持 INDEPENDENT、ASSISTED、ANSWER_EXPOSED。解析状态 SNAPSHOT（合法冻结快照）、LEGACY_RECONSTRUCTED（旧格式依据当时实际支持业务、真实辅助事件及答题前交互序号可靠还原）、LEGACY_UNKNOWN（无法可靠还原）分别表达。不能只凭未找到辅助事件推断独立回答。新版本缺字段、非法资格或快照与真实历史冲突严格拒绝并报告一致性异常，不能落入旧版兼容。旧格式合法但缺资格时才走还原；不可还原不伪造正常资格。B.1 完成解析，B.2 在新评估修订记实际解析状态及可确定的正常资格；未知允许内容评价、不增加有效计数或独立正向证据、不提升 Mastery，仍可新题补独立验证。历史已提交修订、Mastery、原始 answer_snapshot 及计量不批量重算、补写或覆盖；历史资格不改变 K6 处置权限。
+
+### 12.7 D6 · LOCAL 最小完整闭环及上下文
+
+声明 Task sourceMode 与实际来源独立，沿用 §4.5、§10.2 的 requiresLocalAccess 和历史 sourceDependencies/派生来源协议。复用 TrainingLocalContext、TrainingModelGateway、TrainingCheckpoint、RetrievalService 与发布快照；不调整现有 RAG 算法/参数。Intent 不主动检索，其余节点按需，Assessing 优先当前题合法 Evidence、必要时有限补查；Explaining 优先题目和评价，Questioning 按当前点、范围及 Focus 按需检索。Matched 为检索候选，Injected 为实际发送片段，Cited 为输出真实引用；引用仅限当前调用实际注入 ID，Java 根据全部实际受限输入和派生内容保存真实来源（短 ID 不跨调用当全局身份），保留实际来源快照及当前历史合法依赖，不持久化所有非必要候选正文。沿既有每次最多 8 片、每片最多 1200 Unicode 码点及完整请求预算。历史题目、参考、反馈、讲解、提示、Focus、Trace、实际输入输出快照等的来源依赖随实际消费传播，缺失非法保守拒绝；普通 patch 不绕过专用依赖保护（现有 commitStep 排除 sourceDependencies、requiresLocalAccess、localDependencyRevision）。
+
+区分回答不足、系统证据不足、检索故障、来源不可访问及资源耗尽。系统无法可靠评价时保持 ANSWERED/PENDING，不造评价或负向掌握。Explaining、Questioning 失败保留已提交评估及续步。LOCAL 禁止隐式 GENERAL，显式降级按 Delta 的稳定点和适用语义范围保存授权、撤销、实际来源；Task 声明 LOCAL 保持，用户同意降级不替代来源授权。原题、参考答案、必要上下文依赖不可访问来源时禁止直接用于 GENERAL 评估，不能生成新问题再评价旧原答。无法构建可靠合法原题评估输入时保留答卷，提供 §12.5 合法恢复、K6 经正式需求授权的显式放弃或原规则退出能力；仍消费受限内容时 requiresLocalAccess 不能解除。当前 allowGeneral 尚无完整授权链，B.4 扩展点级授权回执、阻断事实及实际来源/依赖守卫。历史发布版本及当前版本适用性与授权撤销分别验证，重注入检查当前适用性，历史回查按历史已发布合法版本保护。撤权保留原答、合法统计、辅助事实和等级；受限解释或不可分离派生内容整体隐藏，禁止通过删引用或字符串替换解除保护。调用前及成果提交前短事务复核来源；继承 §10.2 已批准资格检查到 HTTP 发送间竞争窗口，调用期间失权拒绝成果。读取及再注入均重验权限。来源授权独立于成果版本，单纯撤权不递增 outcome_version。
+
+最小上下文优先级：P0 固定系统规则/结构协议、当前题及原答、答题资格、当前知识点、目标、业务约束；P1 权威 Mastery、直接相关历史事实及必要合法 Evidence；P2 最近相关有效评估摘要、其他必要辅助事实。按节点需要选择，不强制全部注入；核心 P0 或必需证据不能满足完整请求预算时明确拒绝，禁止静默截断。TR-04 采用确定性相关事实/稳定点及顺序选择，TR-06 承接统一 ContextBuilder、压缩、记忆和语义历史召回及完整 Evidence 回查。
+
+### 12.8 D8 · 模型配置及资源边界
+
+沿 §4.5 既有完整请求上限、实际使用量和未知占额规则。K1 最终确认输入 Token 估算加输出预留共同占用完整请求上限，D8 旧输入表头已修正。理论输入上限包括协议、System、UserMessage 等全部输入开销，实际受 Gateway 估算、协议开销、逻辑链及 Task 剩余预算限制。
+
+| 节点（TrainingBudget.Node） | 完整请求上限 | 输出预留 | 理论输入上限 | Temperature |
+| --- | ---: | ---: | ---: | ---: |
+| INTENT_RECOGNITION | 4000 | 512 | 3488 | 0.1 |
+| ASSESSING | 12000 | 2048 | 9952 | 0.1 |
+| EXPLAINING | 12000 | 3072 | 8928 | 0.2 |
+| QUESTIONING | 8000 | 1536 | 6464 | 0.4 |
+
+Planning/Replanning 参数沿 M1 实际实现，不额外改变。逻辑链硬上限 Chat 4、Token 64000、检索 3、Embedding 12、Rerank 6；Task 累计 Chat 300、Token 3000000、检索 300、Embedding 1000、Rerank 1000，沿用追加规则。瞬时异常重试、合法结构修复及补查各最多一次，适用范围和跨代次继承按 §4.4～4.5。正常显式答 1～2 Chat、自由答 2～3、显式讲解 1、自由讲解 2；续步恢复不重新调用 Assessing。Intent、Assessing、Explaining 各自版本化 System Prompt 和 JSON UserMessage，合法结构修复 Prompt 受原预算，禁用工具、隐式多请求及任意外发。Gateway 现仅按 QUESTIONING 区分 0.4 与默认 0.2；新增节点应明确配置并保持已交付节点实际行为，验证真实 HTTP 参数及请求次数。
+
+### 12.9 Action / Step / Decision 与当前生产支持矩阵
+
+M1 实际 Action 是持久字符串，TrainingAdmission.Action 只有 GENERATE_PLAN、ANSWER、FREE_TEXT；其他服务自行持久化受限字符串，Execution.action、current_step 为 text。下表区分已经存在的字符串和拟新增的工程映射。新名称为本轮内部工程契约建议，不宣称已存在；受 §12.10 业务边界和逐批授权约束。Decision 从不覆盖原 Action；Intent 是语义路由结果。
+
+| 逻辑入口 / Decision | Action | Step | M1 实际支持及计划 |
+| --- | --- | --- | --- |
+| 初始规划 | GENERATE_PLAN | GENERATE_PLAN | 已有生产 Planning |
+| 重新生成/调整 | REGENERATE_PLAN / REPLAN | GENERATING_PLAN_CANDIDATE | 已有生产 Planning/Replanning |
+| 确认/换版/重启首题 | CONFIRM_PLAN / CONFIRM_PLAN_REVISION / RESTART_FIRST_QUESTION | GENERATING_FIRST_QUESTION | 已有生产 Questioning；无需新题的换版为同步 FINISHED |
+| 直接草稿操作 | EDIT_PLAN_DRAFT / REJECT_PLAN_DRAFT | 同步 FINISHED | 已有成功回执，不领 Worker |
+| 额度追加 | ADD_ALLOWANCE | 同步 FINISHED | 已有成功回执，资源或稳定点考察追加，非续步来源 |
+| 显式正式回答 | ANSWER | ANSWER | 已有受理及队列守卫，生产 Assessing 尚未接入，保留旧值 |
+| 自由输入 | FREE_TEXT | FREE_TEXT → ASSESSING_FORMAL_ANSWER（识别 ANSWER 后） | 已有原文受理与 T2 基础，Intent/Assessing 尚未接入 |
+| 已评估 FOLLOW_UP | ANSWER / FREE_TEXT | GENERATING_FOLLOW_UP | 已有 Checkpoint、领取资格和测试提交基础，无生产生成 Node |
+| HINT / EXPLAIN / QUESTION | 拟新增同名明确动作，FREE_TEXT 保持原 Action | 拟 EXPLAINING（按实际交互类型） | B.3 讲解/提示/疑问，按 §12.3 K4 绑定可信目标与实际辅助事实 |
+| CLARIFY / WAIT_USER | 原 Action | 同步业务 Checkpoint / FINISHED | 拟保存澄清或等待事实，释放 Worker |
+| NEW_QUESTION / NEXT_POINT / NEXT_MODULE | 原 Action（显式 CONTINUE/NAVIGATE 等仅新增受限命令） | 拟 GENERATING_QUESTION（需生成）或同步 FINISHED | B.3 合法位置及待生成事实；恢复原题零模型 |
+| REANSWER / SKIP / NAVIGATE / CHALLENGE / CONTINUE | 拟新增同名显式命令，FREE_TEXT 保持原 Action | 适用的受理、评估/生成 Step 或同步 FINISHED | B.1/B.3，重答新 Turn、跳过/导航/质疑确定性事务，按 K4/K5 目标与资格 |
+| RESUME_ASSESSMENT | 拟同名新逻辑 Action | 拟 ASSESSING_FORMAL_ANSWER | B.5 无重新受理，原 Answer 关联资格兼容扩展 |
+| RESUME_CONTINUATION | 拟同名新逻辑 Action | 恢复此前合法具体 Step | B.5 复用实际续步身份，不重新评估 |
+| ABANDON_ASSESSMENT | 拟新增 ABANDON_ASSESSMENT | 同步 FINISHED / SUCCESS | B.5，正式 Delta 修订已完成；只处理尚未提交内容评价的合法 PENDING 答卷及阻断、确认、互斥和版本事务，无模型 |
+| COMPLETE | 原 Action | 完成资格检查、候选回执 FINISHED | B.3 保存依据 K5 的完成候选、不领报告；TR-07 重验后 FINISH_TRAINING / REPORTING |
+| 首次报告重启 | 请求 RESTART_FIRST_REPORT；持久 FINISH_TRAINING | REPORTING | M1 基础受理/Checkpoint（TrainingReportCheckpoint.java:77–125），TR-07 完整报告 Node |
+| 报告更新 | REGENERATE_REPORT / SUPPLEMENT_REPORT / UPDATE_REPORT | REPORTING | 现有 Action 枚举及 Checkpoint 分支基础，TR-07 三路径依原报告 D3 |
+
+现行逻辑样例 EVALUATE_ANSWER/ASSESSING 不作为新持久值；现存 ANSWER/ANSWER、FREE_TEXT/FREE_TEXT、FREE_TEXT/ASSESSING_FORMAL_ANSWER、GENERATING_FOLLOW_UP 原样兼容。明确新增组合须共用受理、Node.supports、领取/换代/恢复、重试、Checkpoint 的资格判定；不能只依 Action 的 default 分支。运行时从原 Execution、版本化意图/续步、当前实际绑定判断，不由客户端指定任意 Step。确定性操作可以直接用成功回执，无模型 Worker。
+
+生产门禁：处理器、严格输入输出、Gateway/预算、原子 Checkpoint、取消/迟到保护、Resume、来源守卫及相应工程测试必须同时具备。B.1～B.4 可以在测试装配验证新增节点和候选协议，但生产受理和领取不得放开任何后继或 LOCAL 守卫未齐备的组合；B.5 联验全部合法后继闭合、普通/恢复入口矩阵及无处理器维护收敛后才具备启用资格，按授权交付。M1 既有装配和可观察契约继续保护。已存在未支持旧 Step 的记录按已批准维护方式到期收敛，不批量修改旧 Execution 或进行无限重试。
+
+### 12.10 工程契约核对与实施前剩余门禁
+
+以下依据当前源码与 V21/V22 实际契约。路径简写 S = src/main/java/com/lnjecit/knowledge/assistant/training/service，R = 同根 repository，E = 同根 entity，XML = src/main/resources/mapper/training，V21 = src/main/resources/db/migration/V21__create_training_tables.sql。所有拟扩展均为后续授权事项。
+
+| 核查项 | 实际证据及现状 | 最小兼容扩展 / 结论 |
+| --- | --- | --- |
+| 1 Action/Step | S/TrainingAdmission.java:28–33,305–329；S/TrainingPendingQueue.java:128–174；V21:124–145。字符串与局部枚举并存 | §12.9 保留旧值、扩展显式支持组合，不迁移旧行 |
+| 2 Worker | S/TrainingWorker.java:121–187；S/TrainingQuestioningNode.java:39–49；S/TrainingPlanningNode.java:45–55 | 可复用 Node、队列、代次及 Checkpoint，新增节点和实际后继闭合守卫 |
+| 3 AssessmentCheckpoint | S/TrainingAssessmentCheckpoint.java:29–71；S/TrainingCheckpoint.java:52–124 | 当前固定 FOLLOW_UP、强制有效修订与 +1。扩展适用 Mastery 分支、无效分支及实际续步，K7 |
+| 4 无效评估修订 | XML/TrainingTurnMapper.xml:116–175；V21:101；R/TrainingTurnRepository.java:85–89 | SQL 明确允许 zero valid/effectiveRevisionId 空，仍追加修订且 ASSESSED。应用 Checkpoint 尚不支持，须真实 PG 验证，无需新增表或修改既有迁移 |
+| 5 Mastery | E/TrainingMastery.java:9–25；V21:168–186；XML/TrainingMasteryMapper.xml:67–78；§7.2–7.3 | 已有枚举值 DB CHECK（Java String）、有效依据、计数、修订 UUID；K5.19～K5.33 已闭合产生、验证与解除规则，§12.4 以不可变修订和新题冻结目标表达；普通更新及版本待 B.2/B.3 实施 |
+| 6 重点点 | S/TrainingPlanCandidate.java:16–19,44–47,81；E/TrainingKnowledgePoint.java；V21:51–82；§10.3:957 | 仅 module.priority，Point 无 priority。K3 最终确认为兼容布尔列、旧计划默认 FALSE，新协议严格校验，B.3 新 Migration 及回归 |
+| 7 Turn 关系 | E/TrainingTurn.java:15–19；V21:92–93,110–121 | 可直接复用 parent_turn_id 与 retry_of_turn_id，同 Task/point_key，独立新题；新增关系前置及链长校验 |
+| 8 当前题绑定 | R/TrainingTurnRepository.java:36–58；XML/TrainingTurnMapper.xml:200–218；S/TrainingPositionChange.java:9–36 | 现只认 CONFIRM_PLAN_REVISION；兼容扩展成功导航回执与替代事实，严格复核历史题及新位置 |
+| 9 辅助事实 | R/TrainingExecutionRepository.java:140–144；XML/TrainingExecutionMapper.xml:124–139；XML/TrainingTurnMapper.xml:106–114；S/TrainingFreeTextAnswer.java:41–70 | 可复用事件、序号、answer_snapshot，现行快照常为请求 JSON，K8 处理历史资格 |
+| 10 历史质疑 | S/TrainingStateRules.java:81–86；V21:124–165；XML/TrainingExecutionMapper.xml:311–315 | 可复用同步 SUCCESS 受理和版本化质疑事实，待处理事实不成为活跃执行；当前 findLatest 仅排除 ADD_ALLOWANCE，须证明不相关质疑回执与最新实际续步的关系，避免抢占恢复资格，TR-05 纠正 |
+| 11 续步状态 | S/TrainingContinuation.java:10–41；S/TrainingAssessmentCheckpoint.java:33–41；XML/TrainingExecutionMapper.xml:268–277 | 兼容扩展 result 内业务事实、受保护的终态状态转换，不直接复用任意 patch 改旧终态 |
+| 12 跨链互斥 | S/TrainingRetry.java:94–168；XML/TrainingExecutionMapper.xml:281–298,311；V21:156–161,228；V22 | 现 hasRetry 仅查 retry_of_execution_id，continuesAnswer 也只递归原链；须新增 Task 锁内按持久源及最新业务事实查询/CAS，原链/新链互斥及幂等，并验证显式新链对原答的可信关联，不放宽旧原链守卫 |
+| 13 预算期限 | E/TrainingTask.java:37–41；V21:25–28,144–145；S/TrainingBudget.java:54–55；S/TrainingCallBudget.java:67–93 | K1/K2 已闭合：Task 资源、链固定期限、单次调用；跨天新链待 B.5、总请求待节点测试。无 Task deadline |
+| 14 LOCAL | S/TrainingLocalContext.java:259–334,372；S/TrainingLocalAccess.java:26,48–77；S/TrainingPendingQueue.java:94–112；S/TrainingQuestioningNode.java:57；S/TrainingAdmission.java:89 | 实际检索受保护，策略目前只固定规划和首题；新增步骤/实际降级/历史来源协议及读投影，K6 |
+| 15 Gateway 参数 | S/TrainingBudget.java:21–38,57–72；S/TrainingModelGateway.java:58–87,120–129；S/TrainingCallBudget.java:75–93 | K1 完整请求口径闭合，既有节点预算枚举可复用，按节点新增 0.1 配置，禁用隐式重试 |
+| 16 批次门禁 | S/TrainingPendingQueue.java:58–92；S/TrainingWorker.java:121–136；§4.1、tasks.md 4.1 | B.1～B.4 内部/测试装配，B.5 闭合后才可正式支持，4.1 仍未完成 |
+
+**K1～K8 最终工程契约核对（A.3）：**
+
+| 裁决 | 工程现状与最小兼容扩展 | 结论 |
+| --- | --- | --- |
+| K1（6） | TrainingBudget.Node.total、TrainingModelGateway.fits/call（58–87）及 Call 构造器（TrainingBudget.java:57–72）均判断输入+输出，保留原总上限。Gateway:121 仅 QUESTIONING=0.4、其他 0.2，后续按节点配置 Intent/Assessing=0.1。B.1～B.4 实际 HTTP 与边界验证。 | CLOSED |
+| K2（9） | V21:25–28/144–145、TrainingTask.java:37–41、TrainingRetry.java:119–168，Task 无独立截止时间，Retry 继承 chain deadline，M1 首题/规划新链先例可复用；新评估恢复待 B.5。跨天保留生命周期与资源，合法确定性退出不须模型 permit。 | CLOSED |
+| K3（12） | TrainingPlanCandidate.java:16–47、TrainingKnowledgePoint.java、V21:67–82 当前无点重点属性；B.3 新增既有点表布尔列、旧行默认 false、计划候选/草稿/快照读写协议版本化、编辑确认及身份延续保护。K3-T01～05。 | CLOSED |
+| K4（14） | TrainingAdmission.Command / TrainingFreeTextAnswer.java:41–70、TrainingTurnRepository.java:36–58、TrainingTurnMapper.xml:200–218 已有请求、实际当前题及跨版关联；扩展服务端短引用集合、可信解析与提交复核，CHALLENGE 固定目标 Revision，旧 Action 不改名。B.1/B.3；K4-T01～07。 | CLOSED |
+| K5（33） | §7.2–7.4，V21:20,91–101,114–118,170–186,220；TrainingMastery.java:9–25、TrainingInput.java:25、TrainingQuestionCandidate.java:13–38、TrainingQuestionCheckpoint.java:570–600,648–655、TrainingAssessmentCheckpoint.java:29–71、TrainingTurnMapper.xml:116–175。现有等级、目标、稳定点、Turn question/assessment JSONB、有效修订与原子提交基础均可复用。A.4 已明确产生、解除和验证目标绑定，B.2 新合法修订保存不可变产生/验证事实，B.3 新题冻结目标、双读协议及自动推进守卫，B.4 来源复核；K5-T01～20 实施验证待执行。 | CLOSED |
+| K6（33） | V21:94/100–103/118–121、TrainingTurnMapper.xml:45–48,106–175、TrainingTaskMapper.xml:190–199,207–213、TrainingQuestionCheckpoint.java:338–355、TrainingPendingQueue.java:146–173、TrainingRetry.java:94–134。当前所有 ANSWERED 均阻塞，saveAssessment 可写 ANSWERED；须统一处置判断、竞争 CAS、取消终态、历史回执及实际绑定保护，沿 Task 锁与既有幂等/代次控制。A.4 已授权且完成 training-execution Delta 最小修订；K6-T01～18 与原 F01 等守卫回归待 B.4/B.5。 | CLOSED |
+| K7（15） | XML/TrainingTaskMapper.xml:164–222、TrainingAdmission.java:246–259、TrainingFreeTextAnswer.java:60–70、TrainingAssessmentCheckpoint.java:54–70、TrainingReportCheckpoint.java:86–125,193–230。见下列版本矩阵及整改，B.1/B.2/B.3/B.5，TR-05/07 各自涉及部分。K7-T01～09。 | CLOSED（实现待验证） |
+| K8（13） | TrainingTurnMapper.xml:106–114、TrainingExecutionMapper.xml:124–139、TrainingPersistenceTests.java:1755–1881，旧 snapshot 可为原请求或测试辅助模式，不能断言生产历史均能还原。采用 §12.6 解析状态、严格新协议、历史不可变、未知评价无有效依据；B.1/B.2。K8-T01～06。 | CLOSED |
+
+K5.19～K5.33 已经明确阻塞事实产生、解除、实际关系校验及自动推进规则。逻辑身份基于现有稳定 point_key、Turn、Revision 和局部 findingRef，使用 question/assessment JSONB 扩展等已确定兼容方案。TrainingQuestionCandidate.parse 当前要求 schemaVersion=1、root 六字段，TrainingQuestionCheckpoint.currentQuestion 同样要求 question schemaVersion=1，故 B.3 必须明确新增动态问答候选版本，保留旧版 Questioning 校验、旧题投影与严格新版读取；不可暗中将 v1 六字段约束改成可接受任意附加字段。B.2 先落实阻塞/验证事实协议和事务，B.3 绑定真实目标题，依实际合法评价计算无阻塞并校验推进；Gold 验证语义关联，代码测试验证引用、资格与原子性。K5 是已关闭设计契约，新增能力仍须实施及测试。
+
+#### K7 · 业务版本、成果版本及实际整改
+
+state_version 用于并发控制、业务状态和合法写回；outcome_version 为报告相关成果事实的单调版本，与有效评估次数独立。以下矩阵为最终适用规则，同一原子成果事务仅递增一次，失败回滚、重复请求或未知提交结果重查不重复计量。
+
+| 业务事件 | outcome_version |
+| --- | --- |
+| 正式答案成功受理 | +1 |
+| 有效评估修订提交 | +1 |
+| 无效内容评价修订提交 | +1 |
+| 同一评估事务的 Mastery 更新 | 合并递增 |
+| 历史合法纠正 | +1 |
+| 合法放弃评估 | +1（按已修订 Delta 原子处置） |
+| 薄弱点有效成果变化 | 按所属事务递增 |
+| 跳过状态有效变化 | +1 |
+| 正式完成相关成果事实变化 | +1 |
+| 影响报告范围的有效计划修订 | +1 |
+| 普通导航、单纯生成新待答题 | 不变 |
+| 提示或讲解 | 仅改变正式报告统计事实时递增 |
+| 模型调用失败、Retry / Recovery 受理、幂等重复 | 不变 |
+| 历史质疑受理 | 不变 |
+| 单纯来源撤权 | 不变 |
+
+M1 现状：TaskMapper.advanceStateVersion 仅 +state；advanceOutcome（207–213）在 TRAINING 同时 CAS 增加两版本。显式 ANSWER 和 FREE_TEXT T2 分别只调用 advanceStateVersion，评估有效分支已有 advanceOutcome，activateRevision（190–199）、moveToQuestion（201–206）、beginReport（214–222）以及 completeReport（169–178）只增 state。要在 B.1 把合法答卷受理的版本修改合并到原 Task 锁内事务并以新 state_version 构造/更新 Execution；B.2 使所有签入合法评价的修订写入同事务 outcome+1（无效评价不写 Mastery）；B.3 将影响报告范围的生效计划修订、跳过有效处理状态与适用完成成果事务合并递增（草稿编辑不加，单纯位置或题目交付不加）。K6 处置在 B.5 经授权后同事务加一次。保持旧 state_version CAS、请求指纹、持久版本不批量重算；扩展相应 SQL/Repository，让 state/outcome 预期值与新结果范围相符。既有真实测试 answerReplayPreservesOriginalVersionAndInteraction、assessmentCheckpointSurvivesFollowUpFailureAndRetry、revisionKeepsHistoricalQuestionAcrossTwoVersionsAndAcceptsItsAnswer、M1 报告版本保护用例须定向回归，新增 K7 断言。
+
+TR-05 历史纠正（含 COMPLETED）及完整弱点变化按实际所属事务递增；TR-07 正式完成/提前结束固定统计与报告范围，若形成正式完成成果（完成原因、固定范围等）则在固定 Report.sourceOutcomeVersion 及 REPORTING 续步之前原子推进成果版本，使用更新后的权威值，避免首份报告刚交付即过时。报告递交本身仅履行既有状态/质量交付，无额外训练成果时不重复增加版本。§7.4 已明确处理进度、有效覆盖、等级目标及固定报告统计，未明确将单纯提示/讲解次数入报告；纯辅助事件不单独递增，若所属后续授权事务改变已定义的报告成果才合并增加。完成候选只是资格回执，若同事务实际完成知识点，则成果事实按矩阵递增，候选绑定新的 outcome_version。来源授权独立校验，Report 版本相等不意味着受限正文可读。报告具体统计属于 TR-07。
+
+#### 正式需求一致性及 K6 最小修订（A.4 已正式授权并完成）
+
+K2 无独立 Task 固定截止时间，与 knowledge-training「任务创建及生命周期」的刷新、跨天及重启恢复和 training-execution「正式考察和分层预算」一致。K5 阻塞产生、验证与解除是 knowledge-training「动态训练及位置」允许动作及有效历史、training-assessment「回答分析和掌握」「答题辅助状态与证据资格」「纠正后重建有效成果」的工程细化；只限制自动推进，合法主动导航/跳过不清除阻塞，TR-05 完整弱点及历史纠正仍适用。完成候选是内部资格事实，TR-07 仍按原任务生命周期和固定统计报告契约交付报告后才 COMPLETED。K7 版本支撑既有报告过时规则。以上无须修改其他 Delta 或 Proposal。
+
+A.4 K6.27～K6.33 明确授权仅修改 training-execution/spec.md 的「恢复、取消和代次（REL-08～11、16，INV-07～09，E2E-06）」Requirement。原 Requirement 及全部已有 Scenario 原文保留，追加获批 SHALL 约束及「合法放弃被阻断的正式答卷评估」Scenario，明确以尚未提交内容评价为准，即使评价无效亦不得再放弃评估；已提交内容评价而反馈、追问未交付属于续步恢复。新增 Scenario 要求原子业务/成果版本、保持 ANSWERED 与原答及正式考察、不造评价或成果、不自动跳过、恢复及提交互斥、幂等、事务失败保留待评估义务、拒绝迟到或重新激活及后续原守卫。正式条文以该唯一 Delta 文件为准。
+
+此受控例外与 training-execution 原恢复、取消及代次、不重复计量、Task/链预算相容；与 knowledge-training「来源与证据」「知识点降级与内容授权」的真实授权规则、合法导航及生命周期相容；与 training-assessment「回答分析和掌握」的已提交内容评价前提及独立证据规则相容。放弃不代表跳点、无效评价、掌握或任务完成。保护仍 PENDING 答卷义务，任意普通操作不能绕过。M1 已验收 F01、状态及代次契约仍作为基线，B.3/B.5 只在可信 ABANDON_ASSESSMENT SUCCESS 回执及真实原答身份成立时解除该答卷阻塞。需回归 TrainingPersistenceTests.freeTextCannotSupersedeUndeliveredFirstQuestion、unansweredAssessmentBlocksDraftRejection、assessmentCheckpointSurvivesFollowUpFailureAndRetry、revisionKeepsHistoricalQuestionAcrossTwoVersionsAndAcceptsItsAnswer，以及既有受理/重试/LOCAL 取消、副作用与新后继等场景。本轮普通代码待实施及验证，不构成设计缺口。
+
+受影响 AC-05/06/07/09/11/12/16/19、REL-01/02/04/07～13/16、INV-01/03～09/11/12、E2E-03/04/06/07；TR-04 B.4/B.5、TR-07 处置四类统计、TR-08 正式交互入口；K6-T01～18 及原 D5/D6/D7 对应场景。原正式任务 4.1 范围仍由 4.1 交付，未增加任务数，没有修改 Proposal、其他 Delta 或 Main Specs。A.4 正式需求一致性核对 PASS，K1～K8 工程契约 CLOSED，实施和测试仍待人工授权。
+
+### 12.11 140 条确认条款与验收追踪
+
+以下每一行对应 A.2 人工确认的同序号 D 条款。D*-Txx 为原 140 个验收追踪编号，已按 A.3 K 裁决修正适用规则及断言，K1～K8 对应 D 条款列于补充矩阵。被替代旧语义只作为修正关系保留，不再作为并行约束。允许一个真实测试覆盖多条断言，不能以矩阵数量冒充已执行测试。各组继承 AC/REL/INV/E2E 与任务 4.1 批次映射，不增 Checklist；所有测试均为后续计划。
+
+#### D1（8 项）
+
+适用 AC-05/13、REL-01/02/06/09/10/16、INV-04/05/06/07/08、E2E-04。
+
+| 条款及场景 | 已确认规则 | 批次 | 最小验收断言 |
+| --- | --- | --- | --- |
+| D1-T01 | TR-04 完成普通有效评估及最小 Mastery 更新闭环 | B.2 | 原答成功评估并更新稳定点成果，讲解后新题独立验证 |
+| D1-T02 | Assessment Revision、适用 Mastery、成果版本及实际续步原子提交（K7） | B.2 | 有效/无效 revision 同事务 outcome+1，失败全回滚，续步失败不回滚 |
+| D1-T03 | 模型建议 Mastery，Java 按真实历史、辅助资格及正式规则裁决 | B.2 | 错误 previousLevel、非法建议及辅助证据不能直接改变等级 |
+| D1-T04 | 正式回答次数、有效评估、独立资格及正向证据分别管理（K5/K8） | B.1/B.2 | 有效、无效、失败、辅助、UNKNOWN、LEGACY_UNKNOWN 各事实独立 |
+| D1-T05 | 扩展 TrainingAssessmentCheckpoint | B.2 | 真实 Checkpoint/CAS 路径验证，复用既有 Worker |
+| D1-T06 | 完整薄弱点生命周期、历史纠正、Mastery 重建、COMPLETED 纠正由 TR-05 完成 | B.2/C | 普通评估完成，历史质疑仅受理，不修改旧成果 |
+| D1-T07 | 保留原始评价、建议、有效修订身份、辅助资格及来源依赖 | B.2/B.4 | 读回与原答、修订、实际注入及 applied 结果一致 |
+| D1-T08 | 沿用八表及版本化 JSONB | C | 核查迁移和结构差异，历史数据可读 |
+
+#### D2（12 项）
+
+适用 AC-05/06、REL-01～06/08～13/16、INV-01/03/04/06～09/11/12。
+
+| 条款及场景 | 已确认规则 | 批次 | 最小验收断言 |
+| --- | --- | --- | --- |
+| D2-T01 | FREE_TEXT 独立 Intent Recognition | B.1 | 自由输入仅调用一次正常 Intent，再按意图路由 |
+| D2-T02 | 显式 Action 直接 Java 路由 | B.1 | 显式答题及讲解无 Intent 请求 |
+| D2-T03 | FREE_TEXT 先持久化请求，再执行 Intent | B.1 | 发送前数据库可读原请求及 PENDING/运行事实 |
+| D2-T04 | 正式答案先受理，再 Assessing（K7/K8） | B.1/B.2 | 评估 HTTP 前 ANSWERED/PENDING、原答、资格、计量、成果版本已提交 |
+| D2-T05 | 禁止模型改写原答 | B.1 | 恶意候选改写字段拒绝，原文逐字相同 |
+| D2-T06 | 十种既有逻辑意图及 K4 可选可信目标 | B.1/B.3 | 枚举、目标 type/selector、候选短引用及非法值 |
+| D2-T07 | 每次一个主要业务动作，次要意图仅作诊断 | B.1 | 混合意图不执行两个动作或计量两次 |
+| D2-T08 | 明确不会是正式回答，仅请求讲解不是 | B.1/B.2 | 单独不会与不会请讲解分别断言答卷和 UNKNOWN |
+| D2-T09 | 歧义澄清，不计正式考察（K4） | B.1 | CLARIFY 无目标业务写入且释放 Worker |
+| D2-T10 | Intent 最小上下文，无主动检索及长期记忆 | B.1/B.4 | 检查发送载荷及检索、记忆调用次数为零 |
+| D2-T11 | 复用 Admission、Checkpoint、预算与可靠执行 | B.1 | 重复、并发、取消与版本竞争走现有事务 |
+| D2-T12 | V1 独立 Intent 和 Assessing，无关键词优化 | B.1/B.2 | 实际 HTTP 轨迹及配置矩阵校验 |
+
+#### D3（16 项）
+
+适用 AC-05/13、REL-01/04/06/09/16、INV-04/05/06/07/11、E2E-04。
+
+| 条款及场景 | 已确认规则 | 批次 | 最小验收断言 |
+| --- | --- | --- | --- |
+| D3-T01 | 内容评价、有效资格、独立资格及掌握分别管理 | B.2 | 分别断言持久字段、计数及等级 |
+| D3-T02 | 内容五枚举，NOT_ASSESSED 为业务状态 | B.2 | 五合法值及非法模型 NOT_ASSESSED 拒绝 |
+| D3-T03 | correctPoints、missingPoints、incorrectPoints 独立 | B.2 | 缺失与错误认知分开，结构和 Gold 检查 |
+| D3-T04 | Java 根据辅助事实确定三种正常资格；旧资格另按 K8 解析 | B.1/B.2 | 三资格与三解析状态，模型自报无效，新非法严格拒绝 |
+| D3-T05 | 前四评价 INDEPENDENT/ASSISTED 可有效；ANSWER_EXPOSED 与 LEGACY_UNKNOWN 无效（K8） | B.2 | 15 正常组合及历史未知额外守卫 |
+| D3-T06 | UNKNOWN 有效负向，受辅助资格约束 | B.2 | 三类 UNKNOWN 及历史计数 |
+| D3-T07 | INSUFFICIENT 不形成有效掌握 | B.2 | 无效修订可展示，Mastery 不降级 |
+| D3-T08 | ASSESSED 表示评价完成；ANSWERED/PENDING 或合法 ABANDONED 见 K6 | B.2/B.5 | 无效评价 ASSESSED，技术失败保持待评估，合法放弃不造修订 |
+| D3-T09 | 模型候选与持久修订协议分开 | B.2 | 模型无法控制修订、版本及来源 |
+| D3-T10 | Java 决定身份、有效性、资格、等级、动作、计量、来源和版本 | B.2/B.3/B.4 | 伪造服务端字段拒绝或按真实事实裁决 |
+| D3-T11 | 无效评价追加修订不加有效次数但 outcome+1（K7）；技术失败无虚假评价 | B.2 | 真实 PG valid=false、无有效指针、不增有效计数、失败/回滚版本不变 |
+| D3-T12 | 保存 Proposed/Applied 差异及原因，历史不可覆盖 | B.2 | 重复、纠正历史篡改及迟到提交拒绝 |
+| D3-T13 | 继承普通 Mastery 转换；独立正确正向证据、辅助正确及历史未知限制（K5/K8） | B.2 | 有效历史与等级、正向依据、后续负向参与判断；K5.19～33 阻塞产生/解除及后续负向 |
+| D3-T14 | 接受语义等价，参考说明非唯一标准，证据不足不归责用户 | B.2/B.4 | 等价回答、错误参考与资料不足 Gold |
+| D3-T15 | 明确长度、数量及 Token 限制 | B.2 | 边界值、超限、截断、重复键及一次结构修复 |
+| D3-T16 | Assessment Gold 30 条，至少 26 条语义通过，硬约束 100% | B.5 | 离线样本和确定性校验；TR-09 语义裁决 |
+
+#### D4（18 项）
+
+适用 AC-04/06/07/10/12、REL-06/12/13/16、INV-02/03/05/06/11、E2E-04/07。
+
+| 条款及场景 | 已确认规则 | 批次 | 最小验收断言 |
+| --- | --- | --- | --- |
+| D4-T01 | Assessing 合并决策建议，无独立 Decision 调用 | B.2/B.3 | HTTP 次数及同一评估结果 |
+| D4-T02 | Java 计算 allowedActions 并裁决 | B.3 | 全部状态组合及越权建议 |
+| D4-T03 | FOLLOW_UP、NEW_QUESTION、EXPLAIN、CLARIFY、NEXT_POINT、NEXT_MODULE、WAIT_USER、COMPLETE 八类 | B.3 | 枚举及实际续步映射全覆盖 |
+| D4-T04 | 训练动作与难度独立 | B.3 | 动作合法但难度非法分别裁决 |
+| D4-T05 | 评价、辅助资格及事实驱动矩阵 | B.3 | 五类评价和三类资格参数化 |
+| D4-T06 | Planning 提出明确布尔重点属性（K3） | B.3 | 新计划严格版本、旧计划默认普通、草稿确认及稳定 key |
+| D4-T07 | 普通最低1/目标1～3，重点最低2/目标2～5，硬上限8（K3/K5） | B.3 | 目标/硬限边界、显式追加、稳定 key 和正向证据门槛 |
+| D4-T08 | 满足全部 K5 守卫可提前推进，也可合法继续 | B.3 | 普通/重点正向计数、实质不同题目、等级、阻塞事实 |
+| D4-T09 | 追问和新题创建真实新 Turn，追问关联父题 | B.3 | 无占位、父子关系及独立新题 |
+| D4-T10 | 连续追问默认最多三次，不含初始题 | B.3 | 第三次边界、第四次回退、新题重置追问链 |
+| D4-T11 | 每次最多调整一级 | B.3 | D1/D4 边界、多级建议禁止 |
+| D4-T12 | 当前训练难度与原始学习目标分离 | B.3 | 换难度不改计划目标、初始设置或旧题 |
+| D4-T13 | 辅助正确及答案复述不自动升难度 | B.3 | 两类资格 INCREASE 被裁决 |
+| D4-T14 | 自动推进通过 K5 确定性守卫 | B.3 | 最低次数、目标等级、正向证据、按 K5.19～33 计算未解除阻塞、合法目标及待办 |
+| D4-T15 | 硬上限停止继续正式考察，不自动掌握（K5） | B.3 | 第八次仍可讲解，出题拒绝、合法追加/结束 |
+| D4-T16 | 业务非法建议确定性回退，无额外调用 | B.3 | 结构非法与业务非法分别断言 HTTP 次数 |
+| D4-T17 | 保存 Proposed/Applied 动作、难度及原因 | B.3 | 复核模型建议、实际续步及裁决理由 |
+| D4-T18 | Decision Gold 20 条及独立动作矩阵 | B.3/B.5 | 参数化单测及 Gold 数量、最终 TR-09 ≥17 |
+
+#### D5（22 项）
+
+适用 AC-11/12/19、REL-01～05/08～13/16、INV-01/03～05/07～09/11/12、E2E-06/07。
+
+| 条款及场景 | 已确认规则 | 批次 | 最小验收断言 |
+| --- | --- | --- | --- |
+| D5-T01 | 复用 M1 可靠执行 | B.5 | 实际 Worker、PG、取消与扫描回归 |
+| D5-T02 | 原链 Retry、显式新逻辑恢复两层 | B.5 | 分别验证继承账本和独立新链 |
+| D5-T03 | 原链可重试时优先原链 | B.5 | 原链可用拒绝新逻辑恢复 |
+| D5-T04 | 新逻辑恢复仅用户显式发起 | B.5 | 失败及扫描无自动新链 |
+| D5-T05 | 支持 RESUME_ASSESSMENT（K2/K6） | B.5 | 合法 PENDING 原答、原链耗尽后恢复；ABANDONED 禁止 |
+| D5-T06 | 支持 RESUME_CONTINUATION | B.5 | 已评估续步耗尽后仅执行具体生成或动作 |
+| D5-T07 | 恢复评估不重新受理或计量 | B.5 | 原答、计量和身份保持 |
+| D5-T08 | 恢复续步不重复评估和 Mastery 更新 | B.5 | 无 Assessing HTTP、assessment_count 不变 |
+| D5-T09 | 持久化已裁决未交付续步 | B.2/B.5 | 重建容器读取 sourceRevision、动作和参数 |
+| D5-T10 | 续步 PENDING/DELIVERED/SUPERSEDED/ABANDONED | B.5 | 状态转换及非法逆转 |
+| D5-T11 | Execution 失败不自动失效续步 | B.5 | FAILED/CANCELLED 后仍 PENDING |
+| D5-T12 | 允许合法放弃评估后未交付续步 | B.5 | 放弃与原成果同事务保护，后续不能恢复 |
+| D5-T13 | PENDING 待评估禁止绕过，K6 正式 Delta 已修订的合法 ABANDONED 例外（替代一律阻塞 ANSWERED） | B.5 | 普通训练不得覆盖原答；处置成功后重验原有守卫 |
+| D5-T14 | 新恢复继承 Task 累计预算，独立合法 Execution 期限；无 Task 截止时间（K2 修正） | B.5 | 原 Task 账本保留、原链期限固定、新链合法独立期限及跨天 |
+| D5-T15 | Task 累计资源耗尽禁止新增模型，允许合法非模型处置（K2 修正） | B.5 | 额度不足拒绝，追加后原链优先；合法退出零模型 |
+| D5-T16 | 同恢复目标最多一活跃执行，与放弃互斥（K6） | B.5 | 真实 PG Retry/新恢复/放弃竞争 |
+| D5-T17 | 已交付、替代或放弃续步/已放弃待评估义务不得再激活（K6） | B.5 | 终态、来源恢复、重复及不同键拒绝 |
+| D5-T18 | 复用数据库并发控制 | B.5 | 真实 PG 两连接、Task 锁及活跃唯一索引 |
+| D5-T19 | 重启复用恢复机制 | B.5 | 进程重建、PENDING 补扫、RUNNING 换代、有界收敛 |
+| D5-T20 | 恢复重新检查业务事实、来源和上下文 | B.5 | 过期版本、失权、证据不足或预算拒绝 |
+| D5-T21 | 沿用 Execution 与 Checkpoint 八表 | B.5 | 状态及关系重启 round-trip、无重复权威数据 |
+| D5-T22 | TR-04 恢复能力，TR-08 正式入口 | B.5/C | 内部服务联验，API/UI 追踪至 8.1 |
+
+#### D6（24 项）
+
+适用 AC-08/09/11/19、REL-04～07/08～13/16、INV-03/04/07～09/11/12、E2E-02/03/06。
+
+| 条款及场景 | 已确认规则 | 批次 | 最小验收断言 |
+| --- | --- | --- | --- |
+| D6-T01 | LOCAL 动态训练最小闭环 | B.4 | 题目→答案→评估→讲解/新题实际受保护链路 |
+| D6-T02 | 复用 LOCAL 检索、Gateway、Checkpoint | B.4 | 生产 Worker、实际 HTTP Stub 和 PG 预占验收 |
+| D6-T03 | 无独立评估 RAG 服务 | B.4 | 代码及共享组件调用路径检查 |
+| D6-T04 | Intent 不检索，其他节点按需 | B.4 | 各节点资源实际次数 |
+| D6-T05 | 优先复用合法相关 Evidence | B.4 | 同点复用零额外检索，无关或失效则必要补查 |
+| D6-T06 | Matched/Injected/Cited 分别记录 | B.4 | 候选裁剪后实际发送及引用集合对比 |
+| D6-T07 | 引用属于实际注入集合 | B.4 | 未知、旧调用短 ID、未注入引用拒绝 |
+| D6-T08 | 依赖覆盖全部受限输入及派生 | B.4 | 继承题目、反馈、解释和 Focus 实际来源并集 |
+| D6-T09 | 区分答不足、系统资料不足和不可访问 | B.4 | 三个错误路径与状态/计量分别断言 |
+| D6-T10 | 系统证据不足保留 ANSWERED/PENDING，无虚假评价（K6） | B.4/B.5 | 原答/计量/Mastery 不变，合法出口 |
+| D6-T11 | LOCAL 不隐式降级 GENERAL | B.4 | 空召回、检索异常、撤权及预算失败无隐式降级调用 |
+| D6-T12 | 显式降级遵守既有授权和实际输入来源（K6） | B.4 | 逐点授权、撤销、重启、不可访问原题不降级消费 |
+| D6-T13 | 保持 requiresLocalAccess、sourceDependencies | B.4 | 运行依赖切换与历史定格独立，旧代次拒绝 |
+| D6-T14 | Java 确定实际来源依赖 | B.4 | 模型伪造来源或删引用不能解除保护 |
+| D6-T15 | 区分发布更新与授权撤销 | B.4 | 历史合法版本回查、再注入适用性及失权分别验证 |
+| D6-T16 | 撤权不自动改变原答、合法统计、Mastery | B.4 | 撤权后原答、计数、等级保持 |
+| D6-T17 | 不可分离派生内容整体隐藏 | B.4 | 受限反馈/摘要/Trace 读、注入、导出拒绝 |
+| D6-T18 | 调用前和提交前双重校验 | B.4 | 复核前、发送间批准窗口、HTTP 中撤权及成果拒绝 |
+| D6-T19 | 历史读取及重注入重验授权 | B.4 | 失权历史题、评估、讲解、Focus 不能返回/再发送 |
+| D6-T20 | 保持锁序和事务边界 | B.4 | PG 删除竞态及外部调用无长事务 |
+| D6-T21 | 逻辑链共享预算 | B.4 | Chat/检索/Embedding/Rerank 预占、结算和恢复继承 |
+| D6-T22 | 确定性最小上下文选择 | B.4 | P0/P1/P2、满预算与不可截断核心输入 |
+| D6-T23 | Compaction、Memory V2、语义历史召回留 TR-06 | B.4/C | 无相关新增调用或摘要写回 |
+| D6-T24 | 八表和既有 RAG 参数算法 | B.4/C | 共享检索回归、无新增表或参数调整 |
+
+#### D7（20 项）
+
+适用 AC-06/07/10/12/13、REL-01/02/08～12/15/16、INV-02～09/12、E2E-04/05/07。
+
+| 条款及场景 | 已确认规则 | 批次 | 最小验收断言 |
+| --- | --- | --- | --- |
+| D7-T01 | 辅助影响 NONE/PARTIAL/FULL | B.1 | 枚举及三级资格映射 |
+| D7-T02 | 按实际交付内容判断辅助影响 | B.1/B.3 | 题意澄清、提示、讲解和完整答案按正文归类 |
+| D7-T03 | 模型建议、Java 最低级别及保守裁决 | B.1/B.3 | 低报和歧义按最低/FULL 规则处理 |
+| D7-T04 | 仅成功提交且可获取的辅助成果形成事实 | B.1/B.3 | 失败、取消及迟到不产生辅助事件 |
+| D7-T05 | 复用 Execution 事件和 Task 统一序号 | B.1 | 事件与答卷/评估顺序稳定，CAS 回滚 |
+| D7-T06 | 同题影响单向累积 | B.1 | FULL 后 NONE 不降低，重启还原 |
+| D7-T07 | 受理冻结版本化资格至 answer_snapshot（K8/K7） | B.1 | T2 原答/资格/计量/成果版本原子提交 |
+| D7-T08 | 后续辅助不反改历史资格 | B.1/B.3 | 先答后讲解，原快照字节不变 |
+| D7-T09 | 同题重答新 Turn 并继承辅助事实 | B.3 | retry_of_turn_id、原历史及正式计量 |
+| D7-T10 | 讲解后实质性新题验证独立掌握 | B.3 | 新场景题 INDEPENDENT、原题 FULL 保留 |
+| D7-T11 | V1 无独立题目审核模型或语义重复检测 | B.3 | 确定性文本重复拒绝和 Gold，记录语义限制 |
+| D7-T12 | 导航、跳过、完成不同语义 | B.3 | 分别验证位置、处理状态和计量 |
+| D7-T13 | 导航离开保留合法待答题 | B.3 | A→B 待答原题及辅助事实保留 |
+| D7-T14 | 扩展 M1 当前题绑定 | B.3 | 新导航回执兼容 V1，旧绑定失效 |
+| D7-T15 | 返回优先恢复合法原待答题 | B.3 | B→A 恢复原 ID 与资格，无新题调用 |
+| D7-T16 | 导航不得绕过 PENDING 待评估及守卫，ABANDONED 例外必须符合 K6 正式 Delta | B.3/B.5 | PENDING、活跃及非法目标拒绝，合法处置后重验导航 |
+| D7-T17 | TR-04 质疑受理、TR-05 纠正 | B.3 | 目标修订及原文持久，原 Mastery 不变 |
+| D7-T18 | 待质疑不持续占用活跃资格 | B.3 | 同步终态回执，PENDING_REVIEW 保留 |
+| D7-T19 | 质疑不计考察、不提前改成果或 outcome_version（K7） | B.3 | TRAINING/COMPLETED、重复请求、错误归属、目标修订固定 |
+| D7-T20 | 八表及事件协议 | B.3/C | 无额外表，历史与新 JSONB 兼容 |
+
+#### D8（20 项）
+
+适用 AC-05～07/11/19、REL-01～06/08～13/16、INV-01～09/11/12、E2E-04/06。
+
+| 条款及场景 | 已确认规则 | 批次 | 最小验收断言 |
+| --- | --- | --- | --- |
+| D8-T01 | 区分 Action、Step、Decision | B.1/B.3 | 原动作不被模型建议覆盖，组合校验 |
+| D8-T02 | 优先保留 M1 持久契约 | B.1/C | 旧 ANSWER/FREE_TEXT 及 Planning/首题回归 |
+| D8-T03 | Design 建立逻辑与实际映射 | A.2/C | §12.9 精确旧值及拟新增矩阵核对 |
+| D8-T04 | 无批量重命名或已有 Execution 迁移 | B.1/C | 旧行及指纹不改变 |
+| D8-T05 | Worker 显式 Action/Step 矩阵 | B.5 | 合法支持、非法组合、无 Node 不领取 |
+| D8-T06 | 必要守卫齐备才启用领取 | B.5 | 生产受理与领取集合一致、组合完整 |
+| D8-T07 | 确定性操作不强制 LLM Worker | B.3 | 导航、跳过、质疑等适用操作零 Chat |
+| D8-T08 | 冻结完整请求上限（K1 修正输入表头） | B.1/B.2/B.3/B.4 | 输入估算+输出预留，链、Task 限额保持 |
+| D8-T09 | Intent/Assessing Temperature 0.1 | B.1/B.2 | 实际 HTTP 参数断言 |
+| D8-T10 | Explaining 0.2、Questioning 0.4 | B.3 | 实际 HTTP 参数与 Planning 兼容 |
+| D8-T11 | 无独立 Decision/Mastery 调用 | B.2/B.3 | 正常调用次数和账本 |
+| D8-T12 | Prompt、候选、持久协议版本化 | B.1/B.2/B.3 | 旧协议回读、未知版本拒绝、固定 Prompt |
+| D8-T13 | A.2/A.3/A.4、B.1～B.5、C 分批 | A.4/C | Tasks 4.1 普通批次，K5/K6 闭合记录及生产门禁 |
+| D8-T14 | 中间批次不开放不完整链 | B.1～B.5 | 生产装配、受理及所有后继闭合检查 |
+| D8-T15 | 70 条专项 Gold | B.5 | 20/30/20 数量、唯一 ID、JSONL 及评分规则 |
+| D8-T16 | 真实语义质量最终门禁 TR-09 | B.5/C | 离线确定性报告明确语义未验证 |
+| D8-T17 | TR-04C 验收后勾选 4.1 | C | 全批验收及独立审查关闭阻塞后单独授权 |
+| D8-T18 | M2 FULL Review 留 5.2 | C | M2 整体门禁追踪 |
+| D8-T19 | 现有功能分支及分批授权 | A.2/C | 基线、候选指纹、授权及进度核对 |
+| D8-T20 | 实施前 D/K 同步及 Strict Validate | A.4 | 全 Artifact 一致性，K5/K6 门禁关闭及独立授权 |
+
+
+#### K1～K8 补充裁决（135 条）
+
+以下条款编号 Kx.y 与人工裁决顺序一一对应，关联 D 原条款的最终语义；下列工程验收 T 编号为测试场景，可复用用例，不宣称已执行。K3～K8 的全部人工指定测试编号逐项落盘于下表及紧随的专项场景清单。K1/K2 按本组断言及对应 D 组验证，K5/K6 A.4 最终裁决、正式规范修订及兼容扩展见 §12.4～12.5、§12.10。所有工程契约已明确，实际实现与验证待授权。
+
+##### K1（6 项）
+
+关联 D8-T08～10、D3-T15，实施 B.1～B.4。
+
+| 条款 | 最终规则 | 验收追踪 |
+| --- | --- | --- |
+| K1.1 | 完整请求 Token 预算语义 | 实际发送估算输入+预留不超过 total |
+| K1.2 | 输入估算与输出预留共同占额度 | 等于上限可请求，超 1 拒绝 |
+| K1.3 | 保持 4000/12000/12000/8000 | 四节点硬上限参数化 |
+| K1.4 | 保持 D8 输出预留 | 512/2048/3072/1536 实际 HTTP |
+| K1.5 | 链和 Task 累计预算不变 | 4/64000/3/12/6 与既有 Task 账本验证 |
+| K1.6 | 修正 D8 输入表头和描述 | §12.8 全文及矩阵一致性检查 |
+
+
+##### K2（9 项）
+
+关联 D5-T01～04、T14～15、T19～20、D8-T08，实施 B.5。
+
+| 条款 | 最终规则 | 验收追踪 |
+| --- | --- | --- |
+| K2.1 | MVP 无 Task 独立固定截止时间 | V21 及协议核查无新增字段 |
+| K2.2 | Task 累计资源及生命周期保护 | Task 状态/资源/考察守卫 |
+| K2.3 | 逻辑链固定期限 | 原 chain deadline 不被刷新 |
+| K2.4 | Retry 继承期限及消耗 | 重试及换代比较 deadline 与账本 |
+| K2.5 | 新逻辑恢复新合法 Execution 期限 | 原链耗尽及显式操作才新建 |
+| K2.6 | 不重置 Task 消耗 | 新链前后 Task 累计相同 |
+| K2.7 | 合法跨天训练恢复 | 跨天/重启真实时钟可恢复，原链已过期走显式路径 |
+| K2.8 | 修正 D5 Task 期限描述及断言 | D5-T14/T15 更新 |
+| K2.9 | 无期限字段、额外调度、延期机制 | 八表与调度差异检查 |
+
+
+##### K3（12 项）
+
+关联 D4-T06～08、D1-T08、D8-T12，实施 B.3。
+
+| 条款 | 最终规则 | 验收追踪 |
+| --- | --- | --- |
+| K3.1 | 重点与模块 priority 分离 | K3-T03 高优先级模块与点属性独立 |
+| K3.2 | 现有点表布尔属性 | K3-T05 新字段映射 |
+| K3.3 | 不新增业务表 | K3-T05 既有表迁移 |
+| K3.4 | Planning 提出属性 | K3-T02 新协议严格校验 |
+| K3.5 | Java 校验持久化 | K3-T02/T05 布尔与读回 |
+| K3.6 | 计划版本内稳定 | K3-T04 确认快照不可改 |
+| K3.7 | 新版本可调整重点 | K3-T03 换版属性独立 |
+| K3.8 | 变化不改 point_key 或历史计量 | K3-T03 稳定身份/成果/额度 |
+| K3.9 | 历史默认普通 | K3-T01 旧行映射 false |
+| K3.10 | 新旧协议版本化兼容 | K3-T02/T05 v1 合法缺省、v2 必填 |
+| K3.11 | 无动态分类模型/重点比例 | K3-T02/T05 调用及配置 |
+| K3.12 | B.3 授权实施数据模型 | K3-T05 Flyway 新库/升级及旧迁移校验和 |
+
+
+##### K4（14 项）
+
+关联 D2-T06～09/T10、D7-T13～18、D8-T03，实施 B.1/B.3。
+
+| 条款 | 最终规则 | 验收追踪 |
+| --- | --- | --- |
+| K4.1 | 可选 target | K4-T01 协议解析 |
+| K4.2 | 四种目标类型 | K4-T01 MODULE/KNOWLEDGE_POINT/TURN/ASSESSMENT_REVISION |
+| K4.3 | 五种 selector | K4-T01/T03 CURRENT/NEXT/PREVIOUS/CANDIDATE/UNRESOLVED |
+| K4.4 | Java 可信候选集合 | K4-T01 实际注入短 ID |
+| K4.5 | 模型仅建议无授权 | K4-T02 伪造引用拒绝 |
+| K4.6 | Java 校验绑定 | K4-T04/T05 归属及版本 |
+| K4.7 | 描述不是身份 | K4-T02 mention 不可当 ID |
+| K4.8 | 歧义澄清 | K4-T03 无业务写入 |
+| K4.9 | 显式 Action Java 路由 | K4-T07 零 Intent |
+| K4.10 | 质疑冻结实际 Turn/Revision | K4-T06 后续替代仍指旧修订 |
+| K4.11 | 不绕过业务守卫 | K4-T07 待评估/活跃/目标非法拒绝 |
+| K4.12 | 无额外目标模型/语义召回 | K4-T01/T03 请求计数 |
+| K4.13 | 候选受完整预算 | K4-T03 候选不足澄清 |
+| K4.14 | B.1 协议 B.3 业务闭合 | K4-T01～07 实际入口及门禁 |
+
+
+##### K5（33 项）
+
+关联 D1-T03/T04、D3-T04～06/T13、D4-T07～08/T14～15、D7-T12，实施 B.2/B.3。
+
+| 条款 | 最终规则 | 验收追踪 |
+| --- | --- | --- |
+| K5.1 | 考察、Mastery、完成独立 | K5-T06/T07 三事实分别核对 |
+| K5.2 | 正向证据为有效独立 CORRECT | K5-T01/T04 有效修订/资格/结果 |
+| K5.3 | 独立部分正确非充分 | K5-T01/T02 部分正确不计正向 |
+| K5.4 | 普通至少 1 次和 1 正向 | K5-T01 阈值 |
+| K5.5 | 重点至少 2 次及 2 正向 | K5-T02 阈值 |
+| K5.6 | 重点正向来自实质不同题 | K5-T03 同题重答不重复 |
+| K5.7 | 满足既有 Mastery 目标 | K5-T01 真实等级及目标 |
+| K5.8 | 历史正确不掩盖当前阻塞误区 | K5-T05/T18/T19，按 K5.19～33 |
+| K5.9 | TR-04 最小守卫，完整弱点 TR-05 | K5-T05 不提前实现纠正 |
+| K5.10 | 资格不强制立即推进 | K5-T01 可合法继续 |
+| K5.11 | 主动推进/跳过/导航不代表掌握 | K5-T07 等级不变 |
+| K5.12 | 硬上限不自动掌握 | K5-T06 额度及成果独立 |
+| K5.13 | 最后一点检查整个 Task | K5-T08 未处理点或事实 |
+| K5.14 | 保存合法完成候选 | K5-T08/T10 版本及事实 |
+| K5.15 | 无提前报告或不支持执行 | K5-T09 无活跃 REPORTING |
+| K5.16 | 无新 Task 状态 | K5-T09 状态机检查 |
+| K5.17 | TR-07 重验候选 | K5-T10 失效候选拒绝 |
+| K5.18 | 原完成及提前结束规则保持 | K5-T09/T10 FINISHING 与报告原子契约 |
+| K5.19 | 阻塞事实来源于有效评价 | K5-T11/T13 有效性先裁决 |
+| K5.20 | 有效 INCORRECT、UNKNOWN 产生阻塞 | K5-T11 必需项及缺项修复/拒绝 |
+| K5.21 | 有效 PARTIALLY_CORRECT 仅核心遗漏或实质错误认知产生阻塞 | K5-T12 问题及学习目标范围 |
+| K5.22 | 无效评价、技术失败无新阻塞 | K5-T13 不新增或解除 |
+| K5.23 | 模型候选、Java 合法裁决 | K5-T11/T12/T17 实际依据、结构及身份 |
+| K5.24 | 复用版本化 Assessment Revision 保存产生和验证事实 | K5-T20 修订追加、回滚及版本 |
+| K5.25 | point_key、Turn、Revision 及内部 ref 绑定真实阻塞 | K5-T17 稳定身份及越权拒绝 |
+| K5.26 | 针对性新题冻结合法验证目标 | K5-T15/T17 真实候选与题目绑定 |
+| K5.27 | 后续有效独立正确新题验证方可解除 | K5-T15 八项充分条件 |
+| K5.28 | 讲解、辅助、复述、同题或无关正确不解除 | K5-T14/T16 事实保持 |
+| K5.29 | 关系不明确保留阻塞 | K5-T16/T17 缺失或不适用绑定 |
+| K5.30 | 有未解除阻塞禁止自动推进 | K5-T18 即使正向数量与等级满足 |
+| K5.31 | 重新暴露追加新事实，不覆盖历史 | K5-T19 产生/验证历史不变 |
+| K5.32 | 无新表、独立状态机、额外模型调用 | K5-T20 八表、修订、实际调用次数 |
+| K5.33 | TR-04 最小守卫，TR-05 完整弱点及纠正 | K5-T19/T20 保留事实及阶段边界 |
+
+
+##### K6（33 项）
+
+关联 D5-T05～13/T16～21、D6-T09～20、D7-T16，实施 B.4/B.5。
+
+| 条款 | 最终规则 | 验收追踪 |
+| --- | --- | --- |
+| K6.1 | 技术异常/不足/失权/耗尽分别处理 | K6-T01/T02/T03/T18 分类 |
+| K6.2 | 不自动判定永久 | K6-T15 来源恢复不自动激活 |
+| K6.3 | 无后台来源探测 | K6-T03/T15 HTTP 与调度差异 |
+| K6.4 | 保留原链/显式恢复 | K6-T01 原链优先 |
+| K6.5 | 无隐式 GENERAL | K6-T04 |
+| K6.6 | 显式降级符合来源安全 | K6-T05 |
+| K6.7 | 同意降级不等于授权 | K6-T05 原题不可访问拒绝 |
+| K6.8 | 新题不评价旧答 | K6-T06 |
+| K6.9 | 显式放弃合法阻断答卷 | K6-T07 |
+| K6.10 | PENDING/ABANDONED 独立处置 | K6-T07/T14 持久状态 |
+| K6.11 | 无新增 Turn 或 Task 暂停状态 | K6-T07/T18 枚举保持 |
+| K6.12 | 放弃仍 ANSWERED | K6-T08 |
+| K6.13 | 不创建虚假 Assessment Revision | K6-T09 revision 数量 |
+| K6.14 | 保留原答及考察 | K6-T08 |
+| K6.15 | 不增有效及正向证据 | K6-T09 |
+| K6.16 | 不改 Mastery 不退额度 | K6-T08/T09 |
+| K6.17 | 与跳点独立 | K6-T07/T17 位置及处理状态保持 |
+| K6.18 | 用户显式发起 | K6-T07/T13 真实确认及幂等 |
+| K6.19 | 放弃与恢复/提交互斥 | K6-T10/T11 |
+| K6.20 | 拒绝旧执行迟到 | K6-T12 |
+| K6.21 | 普通恢复不复活 | K6-T15 |
+| K6.22 | 处置与业务版本原子 | K6-T14/T16 |
+| K6.23 | 成果版本加一次 | K6-T16 |
+| K6.24 | 后续来源/预算/额度 | K6-T17/T18 |
+| K6.25 | 无新表/锁/补偿调度 | K6-T10/T14 现有 PG 锁事务 |
+| K6.26 | TR-04 能力、TR-07 统计、TR-08 入口 | K6-T07/T09/T18 阶段追踪 |
+| K6.27 | A.4 授权并修订唯一 training-execution Delta | A.4 Diff：指定文件与 Requirement |
+| K6.28 | 原 Requirement 及全部 Scenario 保留 | A.4 原文逐行核对 |
+| K6.29 | 追加放弃评估正式约束与 Scenario | A.4 Strict Validate；K6-T07/T10～16 |
+| K6.30 | 仅尚未提交内容评价可放弃 | K6-T09/T10/T11；有效/无效评价已提交、续步未交付均拒绝放弃并走续步恢复 |
+| K6.31 | 事务失败回滚保留评估义务 | K6-T14 真实事务回滚 |
+| K6.32 | Proposal、Main Specs 及任务数量保持 | A.4 差异及 4/15 核对 |
+| K6.33 | Design、Tasks、验收追踪同步 | A.4 Artifacts 一致性及完整编号 |
+
+
+##### K7（15 项）
+
+关联 D1-T02/T04/T07、D2-T04、D3-T11/T12、D5-T07/T08、D7-T19，实施 B.1～B.5（TR-05/07 对应后续）。
+
+| 条款 | 最终规则 | 验收追踪 |
+| --- | --- | --- |
+| K7.1 | state_version 与 outcome_version 独立 | K7-T01/T02/T06 版本矩阵 |
+| K7.2 | outcome 为报告相关事实版本 | K7-T03/T08/T09 |
+| K7.3 | 正式受理 +1 | K7-T01 显式和 FREE_TEXT |
+| K7.4 | 有效修订 +1 | K7-T02 与 Mastery 原子 |
+| K7.5 | 无效修订 +1 | K7-T03 无有效计数 |
+| K7.6 | 同原子事务只增一次 | K7-T02/T05 |
+| K7.7 | 回滚不变 | K7-T04 |
+| K7.8 | 模型失败/重试/幂等不变 | K7-T05 |
+| K7.9 | 导航与单纯出题不变 | K7-T06 |
+| K7.10 | 历史质疑不变 | K7-T07 |
+| K7.11 | 纠正等报告成果变化递增 | K7-T02/T09/TR-05 |
+| K7.12 | 单纯撤权不依赖递增 | K7-T08 |
+| K7.13 | 报告一致性与来源独立 | K7-T08/TR-07 |
+| K7.14 | 不重算历史版本 | K7-T09 |
+| K7.15 | 核对报告事实及 Mapper | K7-T09 版本 CAS、固定报告范围 |
+
+
+##### K8（13 项）
+
+关联 D1-T07、D2-T04、D3-T04～05/T11/T13、D7-T07～08/T10，实施 B.1/B.2。
+
+| 条款 | 最终规则 | 验收追踪 |
+| --- | --- | --- |
+| K8.1 | 新答卷版本化资格 | K8-T01 |
+| K8.2 | 正常三资格保持 | K8-T01 15 矩阵仍适用 |
+| K8.3 | 增加解析状态 | K8-T01～03 |
+| K8.4 | 优先合法冻结资格 | K8-T01 |
+| K8.5 | 仅真实历史还原 | K8-T02 |
+| K8.6 | 无辅助事件不直接独立 | K8-T03 |
+| K8.7 | 无法还原 LEGACY_UNKNOWN | K8-T03 |
+| K8.8 | 未知可评价无有效掌握依据 | K8-T04 |
+| K8.9 | 不自动改旧评估/Mastery | K8-T05 |
+| K8.10 | 不批量补写或覆盖 answer_snapshot | K8-T05 |
+| K8.11 | 新非法严格拒绝 | K8-T06 |
+| K8.12 | 合法新题补独立验证 | K8-T04/T05 |
+| K8.13 | B.1 解析 B.2 有效守卫 | K8-T01～06 |
+
+#### K 系列明确命名验收场景（后续工程测试）
+
+以下 65 项为 K3～K8 指定测试，K1/K2 的新增预算与跨天等要求已在逐条矩阵中列出。场景编号与条款编号用途不同。
+
+| K3 场景 | 最小验收 |
+| --- | --- |
+| K3-T01 | 旧计划默认普通 |
+| K3-T02 | 新协议缺失属性结构异常 |
+| K3-T03 | 跨版本属性改变不重置计量 |
+| K3-T04 | 已确认计划拒绝原地修改 |
+| K3-T05 | 新旧协议与数据库新库/升级兼容 |
+
+| K4 场景 | 最小验收 |
+| --- | --- |
+| K4-T01 | 合法候选绑定 |
+| K4-T02 | 伪造候选拒绝 |
+| K4-T03 | 歧义澄清无写入 |
+| K4-T04 | 跨账号/任务目标拒绝 |
+| K4-T05 | 目标绑定及版本竞争 |
+| K4-T06 | 质疑冻结 Revision |
+| K4-T07 | 目标不能绕过业务守卫 |
+
+| K5 场景 | 最小验收 |
+| --- | --- |
+| K5-T01 | 普通点全条件允许推进 |
+| K5-T02 | 重点一条正向禁止推进 |
+| K5-T03 | 同题重答不能重复满足 |
+| K5-T04 | 辅助正确不能替代 |
+| K5-T05 | 后续负向不能被历史正确掩盖 |
+| K5-T06 | 硬限不自动掌握 |
+| K5-T07 | 跳过导航不改 Mastery |
+| K5-T08 | 末点完成不等于任务完成 |
+| K5-T09 | 无不支持报告执行 |
+| K5-T10 | 失效候选不启动完成流程 |
+| K5-T11 | 有效 INCORRECT、UNKNOWN 必须产生阻塞，缺必需事实拒绝或按有限修复 |
+| K5-T12 | 部分正确区分核心遗漏/实质误区与非核心遗漏 |
+| K5-T13 | 无效评价及技术失败不新增阻塞、不解除已有阻塞 |
+| K5-T14 | 讲解及辅助正确不能解除，复述/同题重复亦拒绝解除 |
+| K5-T15 | 针对性新题冻结合法目标，有效独立正确并满足全部条件后解除 |
+| K5-T16 | 无关问题正确不能解除原阻塞，关系未知保留 |
+| K5-T17 | 伪造、跨知识点、未冻结、失效修订引用拒绝解除 |
+| K5-T18 | 正向证据充足但仍有阻塞禁止自动推进 |
+| K5-T19 | 后续重新暴露错误追加新阻塞，历史产生/解除事实不变 |
+| K5-T20 | 阻塞产生及验证事实与评价、适用 Mastery/续步/版本原子提交，失败回滚 |
+
+| K6 场景 | 最小验收 |
+| --- | --- |
+| K6-T01 | 瞬时失败合法恢复 |
+| K6-T02 | 资料不足不造负向评价 |
+| K6-T03 | 撤权后拒绝受限调用 |
+| K6-T04 | 无隐式 GENERAL |
+| K6-T05 | 显式降级不复用失权原题 |
+| K6-T06 | 禁止新题评价旧答 |
+| K6-T07 | 合法放弃解除答卷阻塞 |
+| K6-T08 | 保留原答与考察 |
+| K6-T09 | 不生成修订或更新 Mastery |
+| K6-T10 | 放弃与恢复互斥 |
+| K6-T11 | 放弃与评价提交并发保护；有效或无效内容评价已提交、反馈/追问未交付时拒绝放弃，按已评估续步恢复 |
+| K6-T12 | 拒绝放弃后迟到写回 |
+| K6-T13 | 重复放弃幂等 |
+| K6-T14 | 回滚维持评估义务 |
+| K6-T15 | 来源恢复不自动激活 |
+| K6-T16 | 成果版本只增一次 |
+| K6-T17 | 后续训练来源及额度守卫 |
+| K6-T18 | Task 耗尽可退出、不得新增模型调用 |
+
+| K7 场景 | 最小验收 |
+| --- | --- |
+| K7-T01 | 正式受理只增一次 |
+| K7-T02 | 有效评价和 Mastery 原子一次 |
+| K7-T03 | 无效修订增版本不增有效次数 |
+| K7-T04 | 回滚版本不变 |
+| K7-T05 | 重试恢复幂等不重复增 |
+| K7-T06 | 单纯追问生成不增 |
+| K7-T07 | 历史质疑不增 |
+| K7-T08 | 撤权独立保护 |
+| K7-T09 | 旧版本兼容 |
+
+| K8 场景 | 最小验收 |
+| --- | --- |
+| K8-T01 | 新快照正常解析 |
+| K8-T02 | 旧事实可靠还原 |
+| K8-T03 | 无法还原未知 |
+| K8-T04 | 未知无新增有效依据 |
+| K8-T05 | 历史评估及快照不变 |
+| K8-T06 | 新非法不可降级兼容 |
+
+### 12.12 Evaluation 与批次门禁
+
+完整规划 116 保持 Planning 8、Question 12、Intent 20、Assessment 30、Decision 20、Mastery 12、Grounding 10、Report 4。TR-04 准备 70 条专项 Gold、评分口径、逐条确定性验证以及可复现的 Evaluation 执行能力。现有 Planning/Question 样本及 M1 验收保持。
+
+| 分组 | 数量 | 建议主要分类 | TR-09 语义门槛 |
+| --- | ---: | --- | --- |
+| Intent | 20 | 显式操作、自由文本、UNKNOWN、提示、讲解、混合、歧义、非法动作 | ≥18/20 |
+| Assessment | 30 | 正确及等价 6、部分及遗漏 5、错误及误区 5、UNKNOWN 3、INSUFFICIENT 3、辅助 3、答案展示复述 3、LOCAL 2 | ≥26/30 |
+| Decision | 20 | 正确与推进 3、部分及追问 3、错误/UNKNOWN 3、难度/辅助 3、目标与硬上限 3、追问链/新题 2、非法/完成边界 3 | ≥17/20 |
+
+硬约束通过率 100%，各维度独立。样本记录唯一 ID、协议/Prompt 版本、合法输入和 Gold 可接受意图/评价/技术要点、错误认知、合法后续动作及必要依据；模型建议与 Java applied 分开评分；允许语义等价。LOCAL 样本同时检查引用实际注入资格与语义支持。按 §9.7～9.9 区分确定性代码测试、Gold、真实语义评估；不得因拒答或剔除失败样本改变分母。B.5 准备 JSONL、评分口径、离线结构和确定性校验、可复现执行入口、版本与摘要，现有 20 样本不得静默修改。真实模型及最终 116 条冻结、评分、语义门槛由 TR-09 单独授权；本阶段不宣称真实质量通过。
+
+| 批次 | 实施范围及依据 | 最小充分验证与开启条件 |
+| --- | --- | --- |
+| A.2/A.3/A.4 | Design 同步及工程契约整改，K1～K8 补充裁决闭合，K6 正式 Delta 修订完成 | Strict Validate、完整 diff、140 D/135 K 条款及 15 Checklist、65 指定场景；实施需独立授权 |
+| B.1 | D2、D7、D8、K4 可信目标、K8 资格解析、K7 正式受理成果版本 | 依 A.4 门禁及单独授权；Intent/候选目标及混合、PG T1/T2、正式计量、辅助/历史资格、成果版本、幂等/取消/竞争/旧题；内部或测试装配 |
+| B.2 | D1/D3、K8 未知资格、K5 独立正向证据/阻塞候选及产生/验证事实协议和 Checkpoint、K7 修订/普通 Mastery 同事务 | 依 B.1；15 正常组合和未知额外守卫、K5-T11～14/T17/T20、严格结构、真实 PG 修订及回滚/迟到/版本、HTTP Stub；与 B.3 共享已冻结题目目标协议，内部或测试装配不得绕过阻塞 |
+| B.3 | D4/D7、K3 重点属性/兼容 Migration、K4 真正动作、K5 针对性新题/验证目标冻结、阻塞解除及自动推进、完成候选、K7 计划/处理成果版本 | 依 B.1/B.2 冻结的阻塞/验证协议；新旧库/协议、身份、动作矩阵、正向证据和新题绑定/K5-T15～20、导航、重答、质疑、E2E-04/07 Stub；内部或测试装配 |
+| B.4 | D6、K6 来源保护、显式降级及真实阻断事实、K5 掌握阻塞内容和验证目标实际来源依赖 | 依 B.1～B.3；真实 PG/HTTP Stub、实际注入和授权、失权竞态、降级/不足/失败、账本及共享回归；阻塞和验证目标读取/注入/诊断不得泄露，内部或测试装配 |
+| B.5 | D5/K2、K6 放弃及恢复互斥、K7 处置版本、70 Gold、D8 支持矩阵 | 依 B.1～B.4 及已经完成的 K6 正式 Delta 修订；真实 PG 竞争、取消、重启、跨天、耗尽、仅一次处置/交付、所有 M1 ANSWERED 守卫回归、70 样本确定性校验；所有必要处理器、合法后继、来源守卫及恢复出口闭合方具备生产开放资格 |
+| C | 完整阶段差异、适用独立审查、整改与回归及人工验收 | 全部必需场景有实际证据，Finding 关闭或人工裁决，Spec 一致、Strict Validate，经授权记录架构及阶段交付、勾选 4.1。M2 FULL Review 留 5.2，Main Specs 同步和 Change 归档仍受 G4 约束 |
+
+各批单独授权，局部验证不得替代整体必需验收；B.1～B.5 未获授权，4.1 未勾选。A.4 最终同步 140 D 与 135 K 条款，K1～K8 工程契约关闭、K6 Delta 正式修订完成；设计具备实施准备条件，实际 Apply 仍须单独人工授权。全部工程测试及真实语义验收留适用后续阶段。

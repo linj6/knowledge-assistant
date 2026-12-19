@@ -976,6 +976,69 @@ openspec.cmd validate add-knowledge-training --strict
 
 - [ ] 4.1 依赖 TR-03。完成意图、评估、动态决策、提示讲解、追问及历史质疑入口，验证独立与辅助作答、答案复述、讲解后新题、UNKNOWN、跳过及导航恢复，覆盖正式考察计数及其与有效评估的区别，使用结构校验和允许动作测试。准备 Intent、Assessment、Decision Gold。承接 AC-05～07 和 E2E-04。
 
+### TR-04A.2 · 正式设计同步与实施前门禁（2026-12-19，历史记录）
+
+以下为 A.2 当时的裁决状态与批次规划，保留交接证据。最终生效批次和门禁以紧随的 A.3 记录及 Design §12 为准。
+
+- 人工确认来源为本轮用户明确提供的 ChatGPT D1～D8 共 140 条裁决及授权。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，HEAD `77a7c44ed38b5becdc5e1cbf7522237df4d6ce45`，main `1026b2539806d7b6373f8322052fa1aa9640bd73`。开工本地及远端实际 SHA 一致，工作区及暂存区干净，OpenSpec 4/15，G1～G3 APPROVED、G4 NOT STARTED。M1 最终验收及 F01～F04 CLOSED 保持，沿用既有 1018 项历史工程验收证据。
+- 本轮只同步 Design §12 及本实施规划。§12.1～12.9 收敛普通评估原子性、Intent、Assessing v1、动态裁决、辅助资格、原链及新链恢复、LOCAL 最小安全路径和实际 Action/Step 映射；§12.10 记录 16 项工程契约及 K1～K8 待确认；§12.11 按 D1 8、D2 12、D3 16、D4 18、D5 22、D6 24、D7 20、D8 20 共 140 条逐项追踪验收能力与 AC/REL/INV/E2E；§12.12 明确 70 条 Gold 及各批最小充分验证。候选值与未实现能力均明确标记。保留任务 4.1 原 Checklist 及 M1 历史正文。
+- 依次实施下列普通批次，全部属于 4.1，不新增 OpenSpec 任务计数；每批实际范围、验证及授权需单独记录。
+
+  | 批次 | 范围及依赖 | 交付门禁 |
+  | --- | --- | --- |
+  | B.1 | 依已裁决 A.2；Intent、显式路由、原答、考察和辅助资格 | D2、D7、D8 对应单测及真实 PG 受理、兼容、并发、取消验证 |
+  | B.2 | 依 B.1；Assessing、有效性、Revision、普通 Mastery 和实际续步 Checkpoint | D1/D3 矩阵及真实 PG 事务、有效/无效计数、HTTP Stub 和失败恢复验证 |
+  | B.3 | 依 B.1/B.2；allowedActions、重点点、难度、追问、讲解、动态出题、导航、重答、历史质疑受理 | D4/D7 动作矩阵、硬上限与关系、位置/质疑回执、辅助事实及 E2E-04/07 Stub |
+  | B.4 | 依 B.1～B.3；LOCAL 最小评估与后续生成、实际 Evidence、派生依赖、撤权、最小上下文 | D6 真实来源、引用、预算、检索与撤权竞态、降级及共享影响回归 |
+  | B.5 | 依 B.1～B.4；续步业务状态、原链耗尽与显式恢复、70 Gold、生产支持矩阵 | D5/D8 真实并发、取消、重启、重复/迟到及额度耗尽，样本及评分口径、确定性验证和执行能力；全部合法后继及来源守卫闭合 |
+  | C | 依 B.1～B.5；阶段差异审查、适用 Finding 整改、工程回归与人工验收 | 全部必需工程证据及 Gold 准备完成、规范一致、Strict Validate 后获授权勾选 4.1；记录阶段验收及架构交付，G4 与 Change Archive 另行授权 |
+
+- B.1～B.4 新增链路限于合格内部/测试装配，生产受理和领取须满足 §12.9 全部支持条件；B.5 闭合后才可授权开放，不创建没有合法后继的活跃执行。Intent 20、Assessment 30、Decision 20；硬约束 100%，语义门槛 18/20、26/30、17/20，真实语义与 116 样本最终冻结由 TR-09 完成。TR-05 承接完整掌握/纠正，M2 FULL Review 留 5.2，TR-06/07/08 各自承接完整上下文、报告及产品化。
+- 未决门禁见 Design §12.10 K1～K8：Token 总请求口径、Task 独立期限、重点点持久/历史兼容、意图目标参数、自动推进及最后一点完成、LOCAL 无法继续的答卷、无效评估成果版本、旧答题资格。确认条款已记录，但未决关键工程契约不能自行裁决。若需改变 Proposal/Delta，先报告并取得人工授权。本轮生产代码、测试、Migration、Proposal、Delta Specs、Main Specs 与既有 Evaluation 样本均不变；未调用真实模型、执行 Maven 或 Git 写操作。
+- A.2 实际检查 `openspec validate add-knowledge-training --strict`、Artifact 完整性、140 个唯一连续条款 ID、原 Design 和 M1 历史保留、Git diff --check、变更范围及凭据格式均通过，任务进度 4/15。工作区仅 Design、Tasks 两处授权修改，暂存区与未跟踪文件均为空。未执行自动化工程测试、Docker、真实模型及语义质量评估。本轮 `D1～D8 DESIGN SYNC: COMPLETE`（确认条款已记录，待决项仍开放），`ENGINEERING CONTRACT CHECK: FAIL`，`OPENSPEC STRICT VALIDATION: PASS`，`READY FOR TR-04 APPLY: NO`，`IMPLEMENTATION AUTHORIZED: NO`，`READY FOR TR-05: NO`。等待人工设计裁决及单独实施授权。
+
+### TR-04A.3 · K1～K8 工程契约整改（2026-12-19，历史记录）
+
+以下为 A.3 当时的核查与批次规划，保留历史证据；最终生效门禁及 B.1～B.5/C 实施范围以 A.4 及 Design §12 为准。
+
+- 本轮人工授权依据为用户明确提供的 113 项 K 系列补充裁决，修正 D1～D8 140 项中受影响部分。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，HEAD `77a7c44ed38b5becdc5e1cbf7522237df4d6ce45`，main `1026b2539806d7b6373f8322052fa1aa9640bd73`。开工 diff 仅 Design/Tasks 原 A.2 413 行增量，暂存/未跟踪为空，原 Design SHA-256 `00e59cf989b78db73f8a1c4c9e589a91cc0d413c93c4b66474ade5cd782356b7`、Tasks SHA-256 `25405d7a2b199f3ca0697abab8b3a12c7b0e44a857246386e6b1bb241c9bdf77`，4/15，M1 ACCEPTANCE PASS，G1～G3 APPROVED，G4 NOT STARTED。A.2 交接保留为历史；现行 Design §12 内修正旧正文、矩阵及协议，不并行执行被替代规则。
+- Design §12.2～12.10 明确 K1 总请求预算、K2 无 Task 独立期限、K3 兼容重点点布尔列、K4 可信目标、K5 正向证据/完成候选、K6 评估处置/放弃、K7 成果版本、K8 历史资格；§12.11 逐条保留 140 D 与 113 K（累计 253 项），含 55 条人工指定 K3～K8 测试场景和 K1/K2 断言。K1/K2/K3/K4/K7/K8 工程契约 CLOSED（仍待实现和验证），K5 最小阻塞性掌握守卫待人工确认，K6 待正式 Delta 修订授权。K6 不是跳点或无效评价；合法放弃后仍 ANSWERED/ABANDONED，保留原答/计量、版本原子变化及互斥。拟最小补充 training-execution Delta 的「恢复、取消和代次」Requirement 与新 Scenario，详细文本见 Design §12.10；Proposal、Delta、Main Specs 本轮不改。K2/K5 已确认的时间与完成候选不改变正式生命周期/报告时序。K5 仍不能宣称自动推进充分条件闭合。K7 将正式受理、有效/无效修订、处置与报告相关事实的版本变化纳入原子事务，并覆盖 M1 受理、直接 ANSWERED 守卫及换版回归，不批量改历史。
+- 最终实施规划仍属于任务 4.1，不新增正式 Checklist。以下取代 A.2 批次表，各批需单独授权。
+
+  | 批次 | 范围及依赖 | 交付门禁 |
+  | --- | --- | --- |
+  | B.1 | 依 A.3 剩余门禁关闭；Intent、可信候选及目标协议、正式答案受理、辅助事实、资格快照、历史解析及受理成果版本 | D2/D7/K4/K7/K8 的真实 PG 原子受理、目标/版本竞争、跨版历史、取消、幂等及结构校验 |
+  | B.2 | 依 B.1；Assessing、有效性、历史未知守卫、修订、普通 Mastery、独立正向证据及成果版本 | D1/D3/K5/K7/K8 15 正常组合与历史额外守卫、有效/无效修订、真实 PG 原子及失败保护、HTTP Stub |
+  | B.3 | 依 B.1/B.2 及 K5 正式守卫裁决；重点点兼容 Migration、自动推进、动态决策、难度、追问/新题、讲解、导航、重答、质疑、完成候选 | K3/K4/K5/K7、D4/D7，新库/升级、身份与版本、正向证据、动作矩阵、真实位置/回执、E2E-04/07 Stub |
+  | B.4 | 依 B.1～B.3；LOCAL、实际 Evidence、依赖、撤权、显式降级及阻断识别 | D6/K6 真实来源、实际注入、引用、撤权/检索异常/不足、三层预算和共享检索回归 |
+  | B.5 | 依 B.1～B.4 及 K6 Delta 修订授权；原链耗尽恢复、续步生命周期、显式放弃、互斥、重启、取消、预算、70 Gold、生产支持矩阵 | D5/D8/K2/K6/K7，原链/新链/放弃/提交竞争、跨天、完整 ANSWERED 守卫回归、唯一结果及处置、样本评分/执行准备，所有后继、来源和合法恢复出口闭合 |
+  | C | 依 B.1～B.5；完整阶段审查、回归、Finding 整改及人工验收 | 必需测试证据与规范一致、Strict Validate、阶段验收归档，经授权勾选 4.1；M2 FULL Review 留 5.2，Change 同步及归档须 G4 |
+
+- B.1～B.4 仅合格内部/测试装配；B.5 完整闭合后才具备生产开放资格。70 Gold（20/30/20）及 116 完整数据集不变，K1～K8 工程验收纳入既有测试矩阵及 Gold 覆盖规划，真实语义验收留 TR-09。TR-05 完整掌握/纠正、TR-06 完整上下文、TR-07 完成流程与含四类评估处置统计的报告、TR-08 正式交互各按原任务推进。
+- 本轮仅 Design 与 Tasks 变化，生产代码、测试、Migration、Evaluation、Proposal、Delta、Main Specs 均未修改。未调用真实模型、执行 Maven、Docker 或 Git 写操作。D1～D8 DESIGN SYNC COMPLETE、K1～K8 DESIGN SYNC COMPLETE、K1～K8 CONTRACT CLOSURE BLOCKED、ENGINEERING CONTRACT CHECK FAIL、FORMAL SPEC CONSISTENCY FAIL（K6 待补正式 Requirement/Scenario）、FORMAL SPEC AMENDMENT REQUIRED YES、READY FOR TR-04 APPLY NO、IMPLEMENTATION AUTHORIZED NO、READY FOR TR-05 NO。等待 K5 裁决与 K6 Delta 修订独立授权；正式任务 4.1 保持未勾选。
+- 本轮实际核验：OpenSpec Strict Validate PASS、Artifact 路径及状态完整、140/113 条连续唯一编号及 55 条指定验收 ID 核对通过，M1 历史验收记录保持原始正文，Checklist 4/15。Git diff --check 通过，仅授权两文件有未暂存差异，无未跟踪及暂存文件，凭据格式检查无命中；实际远端分支与本地 SHA 仍同开工基线。上述只读/文档校验不代表工程场景或语义质量通过。
+
+### TR-04A.4 · 最终契约闭合与正式规范修订（2026-12-19）
+
+- 人工确认及授权来源为本轮用户明确确认的 K5.19～K5.33（15 条）、K6.27～K6.33（7 条）及 training-execution Delta 唯一指定修订文本。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，HEAD `77a7c44ed38b5becdc5e1cbf7522237df4d6ce45`，main `1026b2539806d7b6373f8322052fa1aa9640bd73`，本地及远端实际 SHA 一致。开工工作区仅 Design/Tasks 两文件，累计新增 795 行、删除 9 行，与 A.3 记录一致，暂存及未跟踪为空。M1 ACCEPTANCE PASS、4/15、G1～G3 APPROVED、G4 NOT STARTED。
+- K5 CLOSED：Design §12.2、§12.4、§12.7、§12.10 及矩阵补齐有效评价阻塞候选、真实修订内身份、后续针对性新题冻结目标、有效独立 CORRECT 验证、不可变产生/解除事实与自动推进守卫。在既有 Turn.question/assessment JSONB 及稳定 point_key、Turn/Revision 关系上兼容扩展。M1 Questioning 严格 v1 六字段解析及旧题投影保留，新动态协议严格版本化。B.2 定义产生/验证协议与原子提交，B.3 实际新题目标绑定与自动推进；B.4 来源保护；B.5 统一开放门禁。K5-T11～T20 十项新增场景已追踪，完整弱点及纠正仍由 TR-05 完成。
+- K6 CLOSED：仅修改 training-execution/spec.md「恢复、取消和代次」Requirement，保留原 Requirement 及所有 Scenario，按批准文本追加放弃评估 SHALL 约束与新 Scenario。尚未提交内容评价才允许合法显式放弃；已提交内容评价仅恢复未交付续步。可信成功回执表达 ABANDONED，原答/正式考察/既有合法成果不变，业务/成果版本原子更新，事务回滚维持 PENDING，并与原链重试、显式恢复、评估提交、取消及迟到写回互斥。K6-T01～18 已关联正式规范；B.5 必须复核所有 ANSWERED 守卫及 M1 F01、换版、重试、取消和评估 Checkpoint 定向回归。Proposal、其他 Delta 与 Main Specs 保持原样。
+- D1～D8 原 140 条和 K1～K8 最终 135 条（K1 6、K2 9、K3 12、K4 14、K5 33、K6 33、K7 15、K8 13），累计 275 项设计追踪，65 条指定补充验收场景。Design §12 最终规则取代已修正的旧约束。K1/K2/K3/K4/K7/K8 既有关闭裁决保持，K5/K6 无剩余工程契约或正式需求阻塞。
+- 最终批次如下，均为任务 4.1 的内部计划，依次单独授权与验收；本表取代 A.2/A.3 批次计划。
+
+  | 批次 | 范围及依赖 | 交付门禁 |
+  | --- | --- | --- |
+  | B.1 | 依 A.4 最终设计验收与实施授权；Intent、可信目标、正式答卷、辅助事实、历史资格及受理成果版本 | D2/D7/K4/K7/K8 解析、真实 PG 原子受理、并发/取消/版本、旧题及旧快照 |
+  | B.2 | 依 B.1；Assessing、有效性、修订、普通 Mastery、独立正向证据、阻塞候选及产生/验证事实协议和原子提交 | D1/D3/K5/K7/K8 内容/资格矩阵，K5-T11～14/T17/T20 真实 PG/HTTP Stub、回滚及迟到；用合格冻结目标题夹具验证协议，B.3 未完成不得绕过阻塞或开放生产链路 |
+  | B.3 | 依 B.1/B.2；重点点兼容 Migration、Questioning 针对性新题及目标冻结、阻塞解除及自动推进、动态决策、讲解、导航、重答、质疑、完成候选 | K3/K4/K5/K7/D4/D7，K5-T01～20 适用回归、目标/来源身份与合法解除、严格旧/新协议、真实位置回执、E2E-04/07 Stub |
+  | B.4 | 依 B.1～B.3；LOCAL 实际 Evidence、来源依赖、显式降级、运行阻断事实，新增阻塞内容及验证目标保护 | D6/K5/K6 权限和实际注入、来源撤权竞态、禁止泄露、降级条件及共享检索影响回归 |
+  | B.5 | 依 B.1～B.4 及已修订 K6 Delta；续步生命周期、跨链恢复、显式放弃、互斥、重启、取消、预算、70 Gold 及最终支持矩阵 | D5/D8/K2/K6/K7，原链/新链/放弃/提交竞争、已提交评价不得放弃、跨天、回滚、幂等、F01/旧 ANSWERED 守卫、唯一结果及处置、样本准备；全部处理器/后继/来源保护/恢复出口闭合后才具备生产开放资格 |
+  | C | 依 B.1～B.5；独立阶段审查、工程回归、Finding 整改、正式任务验收及阶段归档 | 必需验证实际证据、Strict Validate、Spec 一致、人工验收及授权后勾选 4.1；M2 FULL Review 留 5.2，Change Archive 及 Main Spec 同步留 G4 |
+
+- B.1～B.4 仅内部/测试合格装配。70 Gold（20/30/20）、116 样本及真实模型语义标准保持；65 场景纳入工程测试，未执行、未增加 Evaluation 样本。TR-05 承接完整薄弱点及历史纠正，TR-06 完整上下文工程，TR-07 处置统计/完成候选重验及报告，TR-08 产品入口，TR-09 真实语义质量与完整冻结。
+- 本轮仅 Design、Tasks、training-execution Delta 三文件修改。生产代码、测试、Migration、Evaluation、Proposal、其他 Delta、Main Specs 不变；未执行 Maven、Docker、真实模型及 Git 写操作。设计与规范整改已完成，推荐 READY FOR TR-04 APPLY YES，IMPLEMENTATION AUTHORIZED NO，READY FOR TR-05 NO。4.1 仍未勾选，等待 ChatGPT 最终设计验收与单独 B.1 实施授权。
+- 实际文档核验：OpenSpec Strict Validate PASS，全部正式 Artifact 存在且规划状态完整，D140/K135 连续唯一条款及 65 个指定验收编号核对通过；training-execution 保留 6 个原 Requirement、8 个原 Scenario，仅增加批准的 SHALL 约束及第 9 个 Scenario。M1 历史验收正文完整，Git diff --check 通过，工作区变更仅授权三文件，无暂存及未跟踪文件、凭据格式检查无命中，4/15。FORMAL SPEC CONSISTENCY PASS、FORMAL SPEC AMENDMENT COMPLETE、ENGINEERING CONTRACT CHECK PASS。以上不代表已执行工程测试或模型质量验收。
+
 ## 5. M2 · TR-05 知识掌握与薄弱点管理
 
 - [ ] 5.1 依赖 TR-04。实现有效成果计算、薄弱点、历史纠正和成果版本。验证 COMPLETED 纠正、无伪造答题、直接、间接及全部失效、跨点重建、替代、竞态、重复纠正、事务失败回滚及辅助作答的有效证据资格，准备 Mastery Gold。承接 AC-13/14、REL-15、INV-05/06、E2E-05。
