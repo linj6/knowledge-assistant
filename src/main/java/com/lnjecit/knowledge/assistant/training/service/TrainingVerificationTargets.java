@@ -1,0 +1,149 @@
+package com.lnjecit.knowledge.assistant.training.service;
+
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTurnStatus;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingTurnRepository;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 仅从原题冻结目标及实际有效修订建立验证关系。 */
+final class TrainingVerificationTargets {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    record Target(
+            String ref,
+            String pointKey,
+            long sourceTurnId,
+            String sourceRevisionId,
+            String findingRef,
+            String content,
+            String focus) {
+        BlockingIdentity identity() {
+            return new BlockingIdentity(pointKey, sourceTurnId, sourceRevisionId, findingRef);
+        }
+    }
+
+    private record BlockingIdentity(String pointKey, long sourceTurnId, String sourceRevisionId, String findingRef) {}
+
+    static List<Target> read(TrainingTurn answer, long owner, TrainingTurnRepository turns) {
+        JsonNode question = JSON.readTree(answer.question());
+        JsonNode targets = question.path("verificationTargets");
+        if (question.path("schemaVersion").asInt() == 1 && targets.isMissingNode()) return List.of();
+        if (question.path("schemaVersion").asInt() != 2 || !targets.isArray() || targets.size() > 8)
+            throw TrainingPlanService.ineligible();
+        List<Target> result = new ArrayList<>();
+        Set<String> refs = new HashSet<>();
+        Set<BlockingIdentity> identities = new HashSet<>();
+        for (JsonNode target : targets) {
+            String ref = required(target, "ref");
+            String key = required(target, "pointKey");
+            String revisionId = required(target, "sourceRevisionId");
+            String findingRef = required(target, "findingRef");
+            long sourceId;
+            try {
+                sourceId = Long.parseLong(required(target, "sourceTurnId"));
+            } catch (NumberFormatException failure) {
+                throw TrainingPlanService.ineligible();
+            }
+            if (!refs.add(ref) || !key.equals(answer.pointKey().toString()) || target.size() != 5)
+                throw TrainingPlanService.ineligible();
+            TrainingTurn source = turns.findTurn(owner, sourceId).orElseThrow(TrainingPlanService::ineligible);
+            if (!source.taskId().equals(answer.taskId())
+                    || !source.pointKey().equals(answer.pointKey())
+                    || source.sequence() >= answer.sequence()
+                    || answer.retryOfTurnId() != null
+                    || source.status() != TrainingTurnStatus.ASSESSED
+                    || source.answerExecutionId() == null
+                    || source.assessment() == null
+                    || !"GENERAL".equals(source.actualSourceMode())
+                    || !"GENERAL".equals(answer.actualSourceMode())
+                    || TrainingPlanCandidate.key(JSON.readTree(source.question())
+                                    .path("question")
+                                    .asText())
+                            .equals(TrainingPlanCandidate.key(
+                                    question.path("question").asText()))) throw TrainingPlanService.ineligible();
+            JsonNode assessment = JSON.readTree(source.assessment());
+            if (!revisionId.equals(assessment.path("effectiveRevisionId").asText()))
+                throw TrainingPlanService.ineligible();
+            boolean found = false;
+            for (JsonNode revision : assessment.path("revisions")) {
+                if (!revisionId.equals(revision.path("revisionId").asText())
+                        || !revision.path("valid").asBoolean()
+                        || !revision.path("sourceDependencies").isEmpty()) continue;
+                for (JsonNode finding : revision.path("blockingFindings")) {
+                    if (findingRef.equals(finding.path("findingRef").asText())
+                            && key.equals(finding.path("pointKey").asText())
+                            && revisionId.equals(
+                                    finding.path("sourceRevisionId").asText())
+                            && Long.toString(sourceId)
+                                    .equals(finding.path("sourceTurnId").asText())) {
+                        if (found
+                                || !Long.toString(answer.taskId())
+                                        .equals(finding.path("taskId").asText()))
+                            throw TrainingPlanService.ineligible();
+                        found = true;
+                        result.add(new Target(
+                                ref,
+                                key,
+                                sourceId,
+                                revisionId,
+                                findingRef,
+                                required(finding, "content"),
+                                required(finding, "focus")));
+                    }
+                }
+            }
+            if (!found) throw TrainingPlanService.ineligible();
+            Target resolved = result.getLast();
+            if (!identities.add(resolved.identity())) throw TrainingPlanService.ineligible();
+            // 已有合法验证事实保持不可变，不能把同一阻塞重复当作新的验证成果。
+            for (TrainingTurn intervening : turns.findTurnCandidates(
+                    owner, answer.taskId(), source.lastInteractionSequence(), answer.questionInteractionSequence())) {
+                if (!answer.pointKey().equals(intervening.pointKey()) || intervening.assessment() == null) continue;
+                JsonNode history = JSON.readTree(intervening.assessment());
+                for (JsonNode revision : history.path("revisions")) {
+                    if (!revision.path("valid").asBoolean()
+                            || !history.path("effectiveRevisionId")
+                                    .asText()
+                                    .equals(revision.path("revisionId").asText())) continue;
+                    for (JsonNode fact : revision.path("resolvedBlockingFindings")) {
+                        if (Long.toString(sourceId)
+                                        .equals(fact.path("sourceTurnId").asText())
+                                && revisionId.equals(
+                                        fact.path("sourceRevisionId").asText())
+                                && findingRef.equals(fact.path("findingRef").asText()))
+                            throw TrainingPlanService.ineligible();
+                    }
+                }
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static String required(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        if (!value.isTextual() || value.asText().isBlank()) throw TrainingPlanService.ineligible();
+        return value.asText();
+    }
+
+    static List<Target> resolve(
+            List<Target> targets,
+            TrainingAssessmentCandidate candidate,
+            TrainingAnswerQualification.Resolved qualification) {
+        List<Target> result = new ArrayList<>();
+        Set<BlockingIdentity> identities = new HashSet<>();
+        for (JsonNode ref : candidate.document().path("resolvedBlockingRefs")) {
+            Target target = targets.stream()
+                    .filter(item -> item.ref().equals(ref.asText()))
+                    .findFirst()
+                    .orElseThrow(TrainingPlanService::ineligible);
+            if (!identities.add(target.identity())) throw TrainingPlanService.ineligible();
+            if (candidate.independentPositive(qualification)) result.add(target);
+        }
+        return List.copyOf(result);
+    }
+}

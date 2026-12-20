@@ -120,7 +120,7 @@ public class TrainingModelGateway {
         OpenAiChatOptions request = options.mutate()
                 .temperature(
                         switch (node) {
-                            case INTENT_RECOGNITION -> 0.1;
+                            case INTENT_RECOGNITION, ASSESSING -> 0.1;
                             case QUESTIONING -> 0.4;
                             default -> 0.2;
                         })

@@ -45,6 +45,73 @@ public final class TrainingInternalAssembly {
                         app.getBean(TrainingFreeTextAnswer.class)));
     }
 
+    public static void registerAssessing(AnnotationConfigApplicationContext app) {
+        app.register(TrainingModelGateway.class);
+        app.registerBean(
+                TrainingWorker.Node.class,
+                () -> new TrainingAssessingNode(
+                        app.getBean(TrainingCheckpoint.class),
+                        app.getBean(TrainingAssessmentCheckpoint.class),
+                        app.getBean(TrainingModelGateway.class),
+                        app.getBean(TrainingTurnRepository.class),
+                        app.getBean(TrainingPlanRepository.class),
+                        app.getBean(
+                                com.lnjecit.knowledge.assistant.training.repository.TrainingMasteryRepository.class),
+                        app.getBean(TrainingAnswerQualification.class),
+                        app.getBean(PlatformTransactionManager.class),
+                        app.getBean(TrainingPlanService.class),
+                        java.util.Optional.ofNullable(
+                                app.getBeanProvider(TrainingLocalContext.class).getIfAvailable())));
+    }
+
+    public static void runAssessing(AnnotationConfigApplicationContext app, TrainingExecution generation) {
+        new TrainingWorker(
+                        app.getBean(TrainingCheckpoint.class),
+                        app.getBean(TrainingCancellation.class),
+                        app.getBean(TrainingCancellationSignals.class),
+                        app.getBeanProvider(TrainingWorker.Node.class),
+                        app.getBean(TrainingBudgetedCall.class),
+                        app.getBean(TrainingLocalDependency.class))
+                .execute(generation);
+    }
+
+    public static TrainingWorker.StepResult assessed(
+            AnnotationConfigApplicationContext app, TrainingExecution generation, String candidate) {
+        TrainingTurnRepository turns = app.getBean(TrainingTurnRepository.class);
+        com.lnjecit.knowledge.assistant.training.entity.TrainingTurn answer =
+                turns.findTurn(generation.ownerUserId(), generation.turnId()).orElseThrow();
+        com.lnjecit.knowledge.assistant.training.entity.TrainingTask task = app.getBean(
+                        com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository.class)
+                .findTask(generation.ownerUserId(), generation.taskId())
+                .orElseThrow();
+        com.lnjecit.knowledge.assistant.training.entity.TrainingMastery prior = app.getBean(
+                        com.lnjecit.knowledge.assistant.training.repository.TrainingMasteryRepository.class)
+                .findMastery(task.ownerUserId(), task.id(), answer.pointKey())
+                .orElse(null);
+        TrainingAnswerQualification.Resolved qualification =
+                app.getBean(TrainingAnswerQualification.class).resolve(task.ownerUserId(), answer);
+        TrainingAssessmentCandidate parsed = TrainingAssessmentCandidate.parse(candidate, qualification);
+        List<TrainingVerificationTargets.Target> targets =
+                TrainingVerificationTargets.read(answer, task.ownerUserId(), turns);
+        TrainingAssessmentOutcome.Result outcome = TrainingAssessmentOutcome.decide(
+                task,
+                answer,
+                prior,
+                qualification,
+                parsed,
+                List.of(),
+                TrainingVerificationTargets.resolve(targets, parsed, qualification));
+        return app.getBean(TrainingAssessmentCheckpoint.class)
+                .assessed(
+                        generation,
+                        answer,
+                        outcome.revisionId(),
+                        outcome.assessment(),
+                        prior,
+                        outcome.mastery(),
+                        row -> {});
+    }
+
     private static TrainingIntentTargets targets(AnnotationConfigApplicationContext app) {
         return new TrainingIntentTargets(
                 app.getBean(TrainingCheckpoint.class),

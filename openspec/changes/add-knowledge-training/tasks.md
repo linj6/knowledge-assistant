@@ -1067,6 +1067,48 @@ openspec.cmd validate add-knowledge-training --strict
 - 独立 STANDARD Code Review 及 R2 定向复审 PASS，REQUIRED VERIFICATION PASS，M1 COMPATIBILITY PASS，PRODUCTION EXPOSURE GUARD PASS。LEGACY_UNKNOWN 为解析状态，不具有正常答题资格；LEGACY_RECONSTRUCTED 保留协议语义，当前无可可靠证明的真实历史业务场景。B.2 必须正确处理未知资格及无效评价，按冻结设计完成正式评价与 Mastery；B.3 承接实际辅助交付及动态交互，B.5 前不开放新增生产链路。B.2 实施需要单独人工授权。
 - TR-04B.1 IMPLEMENTATION COMPLETE，TR-04B.1 CODE REVIEW PASS，TR-04B.1 ACCEPTANCE PASS，READY FOR TR-04B.2 YES，TR-04B.2 IMPLEMENTATION AUTHORIZED NO，READY FOR TR-05 NO。4.1 未勾选，OpenSpec 4/15，G4 NOT STARTED。保留冻结 Design、Proposal、Delta/Main Specs、Migration、Evaluation 和已验收工程候选；本轮按人工授权提交并推送指定功能分支，实际 Git SHA 与远端状态以收尾核验为准。
 
+### TR-04B.2 IMPLEMENTATION（2026-12-20）
+
+- Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，HEAD `0f66d137d39774c243d0f6ff5d24dbaa238988c6`。G1～G3 APPROVED，G4 NOT STARTED，4/15；本轮授权仅覆盖 B.2 R1 V03～V06 缺失真实 PostgreSQL 验证及收尾。开工保留 11 个工程文件的未提交 B.2 和 R1 成果。
+- B.2 已实现内部 Assessing v1 严格候选、一次有限结构修复、有效性/资格、稳定点 Mastery 裁决、独立正向证据、阻塞产生及可信验证事实、assessmentDecisionPending 与原子 assessed Checkpoint；沿用原答、交互序号、代次、来源和成果版本保护。由测试装配运行，后继动态决策及合法恢复出口留后续授权批次。
+- 既有 B.2 验证日志 `target/b2-pg-final.log` 为 40 项通过（25 单元、15 真实 PG）；后续 R1 日志 `target/b2-r1-targeted.log` 为 20 项通过（11 单元、9 真实 PG），`target/b2-r1-v03-v02.log` 为 13 项单元通过，`target/b2-r1-final-compile.log` 编译通过。各轮存在重叠；本轮按用户明确告知的 F01/F02 整改完成、V01/V02 PASS 沿用证据。独立 Finding 正式关闭等待 R2。
+
+### TR-04B.2-R1 整改及 FINALIZE（2026-12-20）
+
+- V03 PASS：真实 PostgreSQL 读取跨点、无效修订、实际替代修订、既有合法解除的目标均被拒绝，零新解除事实；两个不同合法目标正常读取并保留具体验证身份。
+- V04 PASS：参数化真实 PG 覆盖已有 GOOD 的辅助正确且建议 PROFICIENT、LEGACY_UNKNOWN、INSUFFICIENT、独立 UNKNOWN 有效负向 WEAK。核对资格/有效性、proposed/applied、实际等级、计数、最新有效修订及依据、独立正向证据、阻塞事实、正式考察和双版本。
+- V05 PASS：直接调用新增 assessed() 构造真实候选写回，执行 Checkpoint 后段 PostgreSQL trigger 强制失败，原答/快照、Mastery、计数、修订及验证事实整体回滚；取消、旧运行代次、旧执行拒绝迟到写回。合法不同目标在同一新修订及 Mastery 事务提交真实验证事实。
+- V06 PASS：真实 PG 发布片段及 HTTP Stub，解析实际模型请求，验证 E1 注入、E2 仅存在于计划依赖、本次引用仅限 E1；修订保存真实计划与题目依赖并绑定派生阻塞事实；撤权发生在模型调用期间，提交复核拒绝成果，保留原答、ANSWERED 待评估状态和既有成果；拒绝隐式 GENERAL 及系统 INSUFFICIENT_EVIDENCE 到用户 INSUFFICIENT 的错误映射。
+- 本轮测试实际发现 LOCAL E2 非注入引用和 INSUFFICIENT_EVIDENCE 可非法提交。最小生产整改仅在 TrainingAssessingNode 添加 grounding 与实际注入集合校验，系统资料不足直接阻断，禁止隐式 GENERAL。两次中间验证分别为 17 项中 2 失败、1 夹具外键错误及 18 项中 1 夹具外键错误，保留 `target/b2-r1-v03-v06.log`、`target/b2-r1-v03-v06-final.log`；修正夹具位置关系后最终全部通过。
+- 最终命令 `mvn.cmd -DskipFrontend $selection test`，选择保存在 `target/b2-r1-final-selection.txt`，日志 `target/b2-r1-final-regression.log`，真实 PostgreSQL 22 项，18 个新增参数场景及 4 项定向回归（生产无节点、Checkpoint CAS 回滚、历史修订、正式考察额度），0 失败、0 错误、0 跳过。未重复执行此前 V01/V02/F01/F02。Spotless Check 和 test-compile（`target/b2-r1-final-check.log`）、Git diff --check、凭据格式筛查、OpenSpec Strict Validation 通过。生产 Assessing 未注册，生产受理守卫保持，生产无节点回归通过。
+- 本轮没有执行全量 Maven verify、前端构建、真实供应商请求或独立复审；没有修改冻结 Design/Proposal/Delta/Main Specs、Migration、依赖、Evaluation 样本，无 B.3～B.5/TR-05 实施或生产开放，无 Git commit/push/merge 或远端连接。真实模型语义质量及完整来源保护、后继处理仍按原批次授权。
+- 工程候选 11 路径，1676 行新增、1 行删除；工程 SHA-256 `01f70914b72fc01d4edcb4454c00ad71c3471e6c1ffecebe17de539aeb90c859`。完整候选增加本 tasks.md 交接记录，共 12 路径。逐文件原始字节 SHA-256、差异统计与完整候选指纹记录在 `target/b2-r1-candidate-manifest.txt`，完整差异 `target/b2-r1-full-candidate.diff`。完整指纹在本文件最后写入后计算，避免将本文件自身哈希写入自身。算法为 Git UTF-8 路径原始字节升序、区分大小写，逐项拼接路径、NUL 和文件原始字节 SHA-256 二进制摘要后再次计算 SHA-256。
+
+| 工程候选路径 | SHA-256 |
+| --- | --- |
+| `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingAssessingNode.java` | `033024006b6ee0dd3355fb0f401d790d7098ea69c8260bb2673ab247613d2d08` |
+| `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingAssessmentCandidate.java` | `b4c320b98b31312e9be0844634d53fd25020df62578f97d2d55d874433a33f32` |
+| `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingAssessmentCheckpoint.java` | `bf27c71c2759c227a8d74958355c6cddc8920533f1306bccf83551d6e0ff9534` |
+| `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingAssessmentOutcome.java` | `d23b73a010fe1fb8dac1016fbd301ad6e8946c2e77648e48df2d672a12165f03` |
+| `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingModelGateway.java` | `e1a80f691ae37bf6dd0b844f32ef46950c19844e62aa00564b486b5ed53aaa65` |
+| `src/main/java/com/lnjecit/knowledge/assistant/training/service/TrainingVerificationTargets.java` | `74cbfb9ba4b3bf7e44a26a9deb18c7d96a1b713165ca454a914aedb86ef5b736` |
+| `src/main/resources/prompts/training-assessing-repair-v1.txt` | `5f715f38e2ef36f11647613affa5351975b8e07c90fedb1eac17d7da12d705c9` |
+| `src/main/resources/prompts/training-assessing-v1.txt` | `7dd9d69243f6bae96bdbfbbdfd232c6f2f6ea81f642ba53301e63e10587e6b3d` |
+| `src/test/java/com/lnjecit/knowledge/assistant/training/TrainingPersistenceTests.java` | `d33538388e0282f452b033caabb8cd8fc578bb5018dafca8bf14132860f908f0` |
+| `src/test/java/com/lnjecit/knowledge/assistant/training/service/TrainingAssessmentCandidateTests.java` | `721d147122ff8a66773ec07d25c0ecaedbcad57914ab66421bc21ce40ffc167e` |
+| `src/test/java/com/lnjecit/knowledge/assistant/training/service/TrainingInternalAssembly.java` | `d509b4b597cc6db76e32bc4b68718031dc7c1b279d0acdbc4df59e271a804f9e` |
+
+- B.2 IMPLEMENTATION COMPLETE；F01/F02 REMEDIATION COMPLETE（沿用人工提供状态），V01～V06 PASS，REQUIRED VERIFICATION PASS，TARGETED REGRESSION PASS，PRODUCTION EXPOSURE GUARD PASS，OPENSPEC STRICT VALIDATION PASS，READY FOR B.2 RE-REVIEW YES。正式进度 4/15，4.1 未勾选，B.2 ACCEPTANCE/B.3/TR-05 仍待人工授权；等待 R2 独立复审，保留候选工作区。
+
+### TR-04B.2-CLOSEOUT 正式阶段验收（2026-12-20）
+
+- 人工裁决来源为本轮用户明确告知的 ChatGPT 最终阶段验收及 TR-04B.2-R2 独立定向复审结论。授权仅覆盖 B.2 最终验收记录、提交与推送。分支 `feature/p6-knowledge-training`，父提交 `0f66d137d39774c243d0f6ff5d24dbaa238988c6`，main `1026b2539806d7b6373f8322052fa1aa9640bd73`。开工远端功能分支和 main 实时引用与预期一致。按既定原始字节算法核验已验收 11 工程文件（+1676/-1）SHA-256 `01f70914b72fc01d4edcb4454c00ad71c3471e6c1ffecebe17de539aeb90c859`，验收记录更新前完整 12 文件（+1709/-1）SHA-256 `cb36e3777488ba4a721d478e8039bc2f4106aa41e9e21e411d1c0205792e248a`，均一致。收尾增量仅为本段验收记录，提交范围沿用 R2 的 12 路径。
+- R2 独立定向复审 PASS，B2-F01、B2-F02 经人工裁决正式 CLOSED，V01～V06 PASS，BLOCKING FINDINGS 0。R1 新发现的 LOCAL 非实际注入引用及系统证据不足错误提交两项缺陷已整改并经 R2 复审通过，LOCAL CITATION GUARD PASS，SYSTEM EVIDENCE FAILURE CONTRACT PASS。
+- B.2 实际交付内部 Assessing v1 严格候选及有限结构修复、真实答题资格与有效性裁决、稳定点普通 Mastery 更新、独立正向证据、阻塞产生及可信验证事实、原子 assessed Checkpoint、成果版本与原答保护。LOCAL 实际题目 Evidence、真实来源依赖及提交前复核覆盖本批内评估路径，系统证据不足保留待评估义务。
+- 沿用既有 40 项 B.2 定向验证、20 项 R1 定向验证、13 项补充单元验证及最终 22 项真实 PostgreSQL 回归（18 新增参数场景、4 定向回归），各通过轮均 0 失败、0 错误、0 跳过，各轮存在重叠，不累计为独立测试总数。原日志、选择及候选清单见前述实施和 R1 交接。本轮沿用 R1/R2 已通过的测试和工程验证证据，仅核对候选、文档与 Git/OpenSpec 门禁。
+- B.3 承接动态决策、针对性新题及冻结目标、重点点与自动推进守卫、辅助交互；B.4 承接完整 LOCAL 来源、降级及阻断；B.5 承接后继/恢复/放弃生命周期、互斥、样本准备及生产开放门禁。B.2 内部 Assessing 保持测试装配，生产开放需后续完整链路验收。TR-05 完整 Mastery/薄弱点与历史纠正仍按原任务执行。
+- TR-04B.2 CODE REVIEW PASS，TR-04B.2 ACCEPTANCE PASS，ENGINEERING CANDIDATE CONSISTENCY PASS，OPENSPEC STRICT VALIDATION PASS，READY FOR B.3 YES，B.3 IMPLEMENTATION AUTHORIZED NO，READY FOR TR-05 NO。正式进度 4/15，4.1 未勾选，G4 NOT STARTED。冻结 Design、Proposal、Delta/Main Specs、Migration、依赖及 Evaluation 样本保持一致，本轮无 Maven 测试、全量 verify、前端构建、真实模型调用、独立 Code Review 或 main 合并。按人工授权提交信息 `feat(p6): 完成 TR-04B.2 训练评价与掌握程度更新` 并推送指定功能分支，最终 Git SHA、远端一致性及工作区状态以本轮收尾核验结果为准。
+
 ## 5. M2 · TR-05 知识掌握与薄弱点管理
 
 - [ ] 5.1 依赖 TR-04。实现有效成果计算、薄弱点、历史纠正和成果版本。验证 COMPLETED 纠正、无伪造答题、直接、间接及全部失效、跨点重建、替代、竞态、重复纠正、事务失败回滚及辅助作答的有效证据资格，准备 Mastery Gold。承接 AC-13/14、REL-15、INV-05/06、E2E-05。

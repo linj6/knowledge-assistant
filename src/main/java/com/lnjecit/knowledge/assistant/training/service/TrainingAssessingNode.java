@@ -1,0 +1,267 @@
+package com.lnjecit.knowledge.assistant.training.service;
+
+import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingMastery;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTurnStatus;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingMasteryRepository;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingPlanRepository;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingTurnRepository;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/** 内部评估节点，生产装配由后续批次完成。 */
+final class TrainingAssessingNode implements TrainingWorker.Node {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final TrainingBudget.Node NODE = TrainingBudget.Node.ASSESSING;
+    private static final String CONTRACT = prompt("training-assessing-v1");
+    private static final String REPAIR = prompt("training-assessing-repair-v1");
+    private final TrainingCheckpoint fence;
+    private final TrainingAssessmentCheckpoint assessment;
+    private final TrainingModelGateway model;
+
+    private final TrainingTurnRepository turns;
+    private final TrainingPlanRepository plans;
+    private final TrainingMasteryRepository mastery;
+    private final TrainingAnswerQualification qualifications;
+    private final TransactionTemplate transaction;
+    private final TrainingPlanService planService;
+    private final Optional<TrainingLocalContext> local;
+
+    TrainingAssessingNode(
+            TrainingCheckpoint fence,
+            TrainingAssessmentCheckpoint assessment,
+            TrainingModelGateway model,
+            TrainingTurnRepository turns,
+            TrainingPlanRepository plans,
+            TrainingMasteryRepository mastery,
+            TrainingAnswerQualification qualifications,
+            PlatformTransactionManager transactions,
+            TrainingPlanService planService,
+            Optional<TrainingLocalContext> local) {
+        this.fence = fence;
+        this.assessment = assessment;
+        this.model = model;
+
+        this.turns = turns;
+        this.plans = plans;
+        this.mastery = mastery;
+        this.qualifications = qualifications;
+        this.transaction = new TransactionTemplate(transactions);
+        this.planService = planService;
+        this.local = local;
+    }
+
+    private record Basis(
+            TrainingTask task,
+            TrainingTurn turn,
+            TrainingKnowledgePoint point,
+            TrainingMastery previous,
+            TrainingAnswerQualification.Resolved qualification,
+            List<TrainingTurn> history,
+            List<TrainingLocalContext.Evidence> evidence,
+            List<TrainingLocalContext.Evidence> dependencies,
+            List<TrainingVerificationTargets.Target> targets) {}
+
+    @Override
+    public boolean supports(String action, String step) {
+        return "ANSWER".equals(action) && "ANSWER".equals(step)
+                || "FREE_TEXT".equals(action) && "ASSESSING_FORMAL_ANSWER".equals(step);
+    }
+
+    private Basis read(TrainingExecution generation) {
+        return transaction.execute(status -> {
+            TrainingTask task = fence.lock(generation)
+                    .orElseThrow(TrainingPlanService::ineligible)
+                    .task();
+            TrainingTurn turn = turns.findTurn(task.ownerUserId(), generation.turnId())
+                    .orElseThrow(TrainingPlanService::ineligible);
+            if (!turns.isCurrent(task, turn, TrainingTurnStatus.ANSWERED)) throw TrainingPlanService.ineligible();
+            List<TrainingLocalContext.Evidence> evidence = List.of();
+            List<TrainingLocalContext.Evidence> dependencies = new ArrayList<>();
+            if ("LOCAL".equals(task.sourceMode()) && "LOCAL".equals(turn.actualSourceMode())) {
+                dependencies.addAll(planService.requirePlanSource(task, turn.planVersion(), true));
+                if (!Objects.equals(task.activePlanVersion(), turn.planVersion()))
+                    dependencies.addAll(planService.requirePlanSource(task, task.activePlanVersion(), true));
+                evidence =
+                        local.orElseThrow(TrainingPlanService::ineligible).verifyQuestionSource(task, turn.evidence());
+                dependencies.addAll(evidence);
+                tools.jackson.databind.JsonNode inherited =
+                        JSON.readTree(turn.evidence()).path("derivedDependencies");
+                for (tools.jackson.databind.JsonNode item : inherited)
+                    dependencies.add(JSON.treeToValue(item, TrainingLocalContext.Evidence.class));
+            } else if (!"GENERAL".equals(task.sourceMode()) || !"GENERAL".equals(turn.actualSourceMode())) {
+                throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE);
+            }
+            TrainingKnowledgePoint point = plans.findKnowledgePoint(task.ownerUserId(), task.currentPointId())
+                    .filter(row -> row.pointKey().equals(turn.pointKey())
+                            && row.taskId().equals(task.id())
+                            && row.planVersion().equals(task.activePlanVersion()))
+                    .orElseThrow(TrainingPlanService::ineligible);
+            return new Basis(
+                    task,
+                    turn,
+                    point,
+                    mastery.findMastery(task.ownerUserId(), task.id(), turn.pointKey())
+                            .orElse(null),
+                    qualifications.resolve(task.ownerUserId(), turn),
+                    turns.findRecentIntentTurns(task.ownerUserId(), task.id(), List.of(turn.pointKey()), turn.id()),
+                    evidence,
+                    TrainingLocalContext.distinctDependencies(dependencies),
+                    TrainingVerificationTargets.read(turn, task.ownerUserId(), turns));
+        });
+    }
+
+    @Override
+    public TrainingWorker.StepResult execute(TrainingWorker.ExecutionContext context) {
+        TrainingExecution generation = context.generation();
+        if (!supports(generation.action(), generation.currentStep())) throw TrainingPlanService.ineligible();
+        Basis basis = read(generation);
+        ObjectNode input = JSON.createObjectNode()
+                .put("topic", basis.task().topic())
+                .put("point", basis.point().title())
+                .put("objective", basis.point().objective())
+                .put("goal", basis.task().trainingGoal())
+                .put("answer", basis.turn().userAnswer())
+                .put(
+                        "previousLevel",
+                        basis.previous() == null
+                                ? "UNASSESSED"
+                                : basis.previous().masteryLevel());
+        input.set("question", JSON.readTree(basis.turn().question()));
+        input.set("qualification", JSON.valueToTree(basis.qualification()));
+        input.set("verificationTargets", JSON.valueToTree(basis.targets()));
+        input.putArray("evidence");
+        for (TrainingLocalContext.Evidence item : basis.evidence())
+            input.withArray("evidence").addObject().put("id", item.id()).put("content", item.content());
+        input.set("allowedActions", JSON.valueToTree(TrainingAssessmentCandidate.Action.values()));
+        input.putArray("recentAssessments");
+        for (TrainingTurn old : basis.history()) {
+            if (old.assessment() == null || !"GENERAL".equals(old.actualSourceMode())) continue;
+            tools.jackson.databind.JsonNode history = JSON.readTree(old.assessment());
+            for (tools.jackson.databind.JsonNode revision : history.path("revisions")) {
+                if (!revision.path("valid").asBoolean()
+                        || !revision.path("revisionId")
+                                .asText()
+                                .equals(history.path("effectiveRevisionId").asText())
+                        || !revision.path("sourceDependencies").isEmpty()) continue;
+                ObjectNode summary = input.withArray("recentAssessments").addObject();
+                summary.set("result", revision.path("result"));
+                if (revision.has("assessment")) summary.set("assessment", revision.path("assessment"));
+                if (revision.has("mastery")) summary.set("mastery", revision.path("mastery"));
+                if (revision.has("blockingFindings"))
+                    summary.set("blockingFindings", revision.path("blockingFindings"));
+            }
+        }
+        Runnable verify = () -> {
+            Basis current = read(generation);
+            if (!Objects.equals(basis.turn(), current.turn())
+                    || !Objects.equals(basis.point(), current.point())
+                    || !Objects.equals(basis.previous(), current.previous())
+                    || !Objects.equals(basis.qualification(), current.qualification())
+                    || !Objects.equals(basis.history(), current.history())
+                    || !basis.evidence().equals(current.evidence())
+                    || !basis.dependencies().equals(current.dependencies())
+                    || !basis.targets().equals(current.targets())) throw TrainingPlanService.ineligible();
+        };
+        // JSON 合法性与评价范围共同决定候选是否可提交，共享同一次有限修复额度。
+        TrainingAssessmentCandidate candidate = assessCandidate(context, input, basis, verify);
+        requireGrounding(candidate, basis.evidence());
+        TrainingAssessmentOutcome.Result result = TrainingAssessmentOutcome.decide(
+                basis.task(),
+                basis.turn(),
+                basis.previous(),
+                basis.qualification(),
+                candidate,
+                basis.dependencies(),
+                TrainingVerificationTargets.resolve(basis.targets(), candidate, basis.qualification()));
+        return assessment.assessed(
+                generation,
+                basis.turn(),
+                result.revisionId(),
+                result.assessment(),
+                basis.previous(),
+                result.mastery(),
+                task -> verify.run());
+    }
+
+    private static void requireGrounding(
+            TrainingAssessmentCandidate candidate, List<TrainingLocalContext.Evidence> evidence) {
+        // 系统证据不足属于执行阻断，不能保存成用户评价。
+        tools.jackson.databind.JsonNode grounding = candidate.document().path("grounding");
+        String basis = grounding.path("basis").asText();
+        if ("INSUFFICIENT_EVIDENCE".equals(basis)) {
+            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE);
+        }
+        tools.jackson.databind.JsonNode refs = grounding.path("evidenceIds");
+        if (evidence.isEmpty()) {
+            if (!"GENERAL".equals(basis) || !refs.isEmpty()) throw TrainingPlanService.ineligible();
+        } else {
+            if (!"LOCAL_EVIDENCE".equals(basis) || refs.isEmpty()) throw TrainingPlanService.ineligible();
+            for (tools.jackson.databind.JsonNode ref : refs) {
+                if (evidence.stream().noneMatch(item -> item.id().equals(ref.asText()))) {
+                    throw TrainingPlanService.ineligible();
+                }
+            }
+        }
+    }
+
+    private TrainingAssessmentCandidate assessCandidate(
+            TrainingWorker.ExecutionContext context, ObjectNode input, Basis basis, Runnable verify) {
+        String raw;
+        TrainingModelGateway.Reply reply =
+                model.call(context, NODE, TrainingBudget.Attempt.NORMAL, CONTRACT, input.toString(), verify);
+        if (reply.transientFailure())
+            reply = model.call(
+                    context, NODE, TrainingBudget.Attempt.TRANSIENT_RETRY, CONTRACT, input.toString(), verify);
+        reply.requireCompleted();
+        raw = reply.text();
+        try {
+            return validated(raw, basis);
+        } catch (IllegalArgumentException malformed) {
+            ObjectNode repair = JSON.createObjectNode().put("candidate", raw);
+            repair.set("request", input);
+            TrainingModelGateway.Reply repaired = model.call(
+                    context,
+                    NODE,
+                    TrainingBudget.Attempt.STRUCTURE_REPAIR,
+                    CONTRACT + "\n" + REPAIR,
+                    repair.toString(),
+                    verify);
+            repaired.requireCompleted();
+            return validated(repaired.text(), basis);
+        }
+    }
+
+    private static TrainingAssessmentCandidate validated(String raw, Basis basis) {
+        TrainingAssessmentCandidate candidate =
+                parse(new TrainingModelGateway.Reply(raw, "stop", null), basis.qualification());
+        candidate.requireFindingScope(
+                JSON.readTree(basis.turn().question()), basis.point().objective());
+        return candidate;
+    }
+
+    private static TrainingAssessmentCandidate parse(
+            TrainingModelGateway.Reply reply, TrainingAnswerQualification.Resolved qualification) {
+        reply.requireCompleted();
+        if (reply.text() == null || reply.text().isBlank()) throw TrainingAssessmentCandidate.invalid();
+        return TrainingAssessmentCandidate.parse(reply.text(), qualification);
+    }
+
+    private static String prompt(String name) {
+        try {
+            return new org.springframework.core.io.ClassPathResource("prompts/" + name + ".txt")
+                    .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException failure) {
+            throw new IllegalStateException("Training Prompt resource unavailable", failure);
+        }
+    }
+}

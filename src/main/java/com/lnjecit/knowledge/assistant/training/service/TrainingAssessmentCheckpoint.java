@@ -70,4 +70,38 @@ public class TrainingAssessmentCheckpoint {
             tasks.advanceOutcome(task);
         });
     }
+
+    // B.2 只提交评价成果，结束内部评估执行；动态后继裁决由 B.3 承接。
+    TrainingWorker.StepResult assessed(
+            TrainingExecution generation,
+            TrainingTurn answer,
+            java.util.UUID revisionId,
+            String assessment,
+            TrainingMastery previous,
+            TrainingMastery outcome,
+            java.util.function.Consumer<TrainingTask> revalidate) {
+        ObjectNode patch = JSON.createObjectNode()
+                .put("assessedTurnId", answer.id())
+                .put("assessmentRevisionId", revisionId.toString())
+                .put("assessmentDecisionPending", true);
+        return new TrainingWorker.StepResult("FINISHED", patch.toString(), true, task -> {
+            TrainingTurn current = turns.lockOwned(task.ownerUserId(), task.id(), answer.id())
+                    .orElseThrow(TrainingPlanService::ineligible);
+            if (!answer.equals(current)
+                    || !answer.id().equals(generation.turnId())
+                    || !turns.isCurrent(task, current, TrainingTurnStatus.ANSWERED)
+                    || !TrainingStateRules.canTrain(task, null)
+                    || !java.util.Objects.equals(
+                            previous,
+                            mastery.findMastery(task.ownerUserId(), task.id(), answer.pointKey())
+                                    .orElse(null))) {
+                throw TrainingPlanService.ineligible();
+            }
+            revalidate.accept(task);
+            turns.saveAssessment(
+                    task.ownerUserId(), task.id(), answer.id(), answer.lastInteractionSequence(), assessment);
+            if (outcome != null) mastery.saveAssessment(outcome, previous);
+            tasks.advanceOutcome(task);
+        });
+    }
 }
