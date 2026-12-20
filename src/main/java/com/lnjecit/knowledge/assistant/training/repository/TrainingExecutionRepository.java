@@ -71,8 +71,13 @@ public class TrainingExecutionRepository {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void commitStep(TrainingExecution row, long version, String step, String patch, boolean finished) {
-        TrainingWrites.requireWrite(executionMapper.commitStep(row, version, step, patch, finished));
+    public void commitStep(
+            TrainingExecution row, long version, String step, String patch, boolean finished, String assistance) {
+        Long sequence = assistance == null
+                ? null
+                : TrainingWrites.allocateInteraction(taskMapper, row.ownerUserId(), row.taskId());
+        TrainingWrites.requireWrite(
+                executionMapper.commitStep(row, version, step, patch, finished, assistance, sequence));
     }
 
     public List<Long> pendingIds(boolean expiredOnly, int limit) {

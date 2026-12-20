@@ -2,6 +2,7 @@ package com.lnjecit.knowledge.assistant.training.service;
 
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingExecutionRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTurnRepository;
@@ -51,11 +52,39 @@ public class TrainingCheckpoint {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<TrainingExecution> commit(TrainingExecution generation, TrainingWorker.StepResult result) {
+        return commit(generation, result, null, null, null);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    Optional<TrainingExecution> commitAssistance(
+            TrainingExecution generation,
+            TrainingWorker.StepResult result,
+            TrainingAnswerQualification.DeliveredContent kind,
+            TrainingAnswerQualification.Impact proposed,
+            String content) {
+        return commit(generation, result, Objects.requireNonNull(kind), proposed, content);
+    }
+
+    private Optional<TrainingExecution> commit(
+            TrainingExecution generation,
+            TrainingWorker.StepResult result,
+            TrainingAnswerQualification.DeliveredContent kind,
+            TrainingAnswerQualification.Impact proposed,
+            String content) {
         Optional<Locked> locked = lock(generation);
         if (locked.isEmpty()) {
             return Optional.empty();
         }
         TrainingTask task = locked.get().task();
+        String assistance = null;
+        if (kind != null) {
+            if (generation.turnId() == null || !locked.get().localSourceAvailable())
+                throw TrainingPlanService.ineligible();
+            TrainingTurn turn = turns.lockOwned(task.ownerUserId(), task.id(), generation.turnId())
+                    .orElseThrow(TrainingPlanService::ineligible);
+            if (!turns.isCurrent(task, turn, turn.status())) throw TrainingPlanService.ineligible();
+            assistance = TrainingAnswerQualification.delivery(turn, kind, proposed, content);
+        }
         // 业务成果及其交互序号与续步 CAS 共用短事务。
         TrainingCallBudget.retire(tasks, executions, task, locked.get().execution());
         Long priorBinding =
@@ -85,7 +114,8 @@ public class TrainingCheckpoint {
             }
             patch = changed.toString();
         }
-        executions.commitStep(generation, updated.stateVersion(), result.nextStep(), patch, result.finished());
+        executions.commitStep(
+                generation, updated.stateVersion(), result.nextStep(), patch, result.finished(), assistance);
         return executions.findExecution(task.ownerUserId(), generation.id());
     }
 

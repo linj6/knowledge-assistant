@@ -88,6 +88,12 @@ public class TrainingTurnRepository {
         TrainingWrites.requireWrite(turnMapper.saveAssessment(owner, taskId, turnId, previous, sequence, assessment));
     }
 
+    public List<TrainingTurn> findRecentIntentTurns(long owner, long taskId, List<UUID> pointKeys, Long currentTurnId) {
+        return pointKeys.isEmpty()
+                ? List.of()
+                : turnMapper.findRecentIntentTurns(owner, taskId, pointKeys, currentTurnId);
+    }
+
     public List<TrainingTurn> findTurnCandidates(long owner, long taskId, long after, long upper) {
         return turnMapper.findTurnCandidates(owner, taskId, after, upper);
     }

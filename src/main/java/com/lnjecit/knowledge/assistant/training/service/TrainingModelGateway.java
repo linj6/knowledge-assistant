@@ -118,7 +118,12 @@ public class TrainingModelGateway {
         Duration configured = options.getTimeout();
         Duration effective = configured != null && configured.compareTo(timeout) < 0 ? configured : timeout;
         OpenAiChatOptions request = options.mutate()
-                .temperature(node == TrainingBudget.Node.QUESTIONING ? 0.4 : 0.2)
+                .temperature(
+                        switch (node) {
+                            case INTENT_RECOGNITION -> 0.1;
+                            case QUESTIONING -> 0.4;
+                            default -> 0.2;
+                        })
                 .maxTokens(node.output)
                 .maxRetries(0)
                 .timeout(effective)

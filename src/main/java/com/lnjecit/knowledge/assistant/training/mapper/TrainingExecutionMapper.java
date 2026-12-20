@@ -46,7 +46,9 @@ public interface TrainingExecutionMapper {
             @Param("version") long version,
             @Param("step") String step,
             @Param("patch") String patch,
-            @Param("finished") boolean finished);
+            @Param("finished") boolean finished,
+            @Param("assistance") String assistance,
+            @Param("sequence") Long sequence);
 
     List<Long> pendingIds(@Param("expiredOnly") boolean expiredOnly, @Param("limit") int limit);
 

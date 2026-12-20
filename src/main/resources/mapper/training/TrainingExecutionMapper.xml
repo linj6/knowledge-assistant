@@ -139,6 +139,7 @@
                    AND jsonb_typeof(CAST(#{result} AS jsonb)->'events'->0) = 'object'
               ELSE false END
           AND (NOT #{inputEvent} OR input_interaction_sequence IS NULL)
+          AND (CAST(#{result} AS jsonb)->'events'->0->>'type') IS DISTINCT FROM 'ASSISTANCE'
     </update>
 
     <select id="findRequest" resultMap="execution">
@@ -269,13 +270,28 @@
         UPDATE training_execution
         SET current_step = #{step}, expected_state_version = #{version},
             result = COALESCE(result, jsonb_build_object('schemaVersion', 1)) || (CAST(#{patch} AS jsonb)
-                - 'schemaVersion' - 'events' - 'requiresLocalAccess' - 'localDependencyRevision' - 'sourceDependencies'),
+                - 'schemaVersion' - 'events' - 'requiresLocalAccess' - 'localDependencyRevision' - 'sourceDependencies')
+            <if test="assistance != null">
+                || jsonb_build_object('events', COALESCE(result->'events', '[]'::jsonb)
+                    || jsonb_build_array((CAST(#{assistance} AS jsonb)->'events'->0)
+                        || jsonb_build_object('interactionSequence', CAST(#{sequence} AS bigint),
+                            'deliveryRunVersion', run_version)))
+            </if>,
+            <if test="assistance != null">
+                first_interaction_sequence = COALESCE(first_interaction_sequence, #{sequence}),
+                last_interaction_sequence = #{sequence},
+            </if>
             updated_at = clock_timestamp()
             <if test="finished">, status = 'SUCCESS', finished_at = clock_timestamp()</if>
         WHERE <include refid="executionSnapshot"/> AND status = 'RUNNING'
           AND clock_timestamp() &lt; LEAST(deadline_at, run_deadline_at)
           AND run_deadline_at IS NOT NULL
           AND jsonb_typeof(CAST(#{patch} AS jsonb)) = 'object'
+          <if test="assistance != null">
+              AND CAST(#{assistance} AS jsonb)->'events'->0->>'type' = 'ASSISTANCE'
+              AND CAST(#{assistance} AS jsonb)->'events'->0->>'turnId' = CAST(turn_id AS text)
+              AND CAST(#{assistance} AS jsonb)->'events'->0->'schemaVersion' = '2'::jsonb
+          </if>
           AND EXISTS (SELECT 1 FROM training_task WHERE id = #{row.taskId} AND state_version = #{version})
     </update>
     <select id="hasRetry" resultType="boolean" flushCache="true" useCache="false">

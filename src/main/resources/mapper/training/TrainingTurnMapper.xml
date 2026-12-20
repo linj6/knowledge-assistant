@@ -181,6 +181,17 @@
           AND answer_execution_id IS NOT NULL AND <include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper.ownedTask"/>
     </select>
 
+    <select id="findRecentIntentTurns" resultMap="turn">
+        SELECT * FROM training_turn WHERE task_id = #{taskId}
+          AND point_key IN
+          <foreach collection="pointKeys" item="pointKey" open="(" separator="," close=")">
+              #{pointKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler}
+          </foreach>
+          <if test="currentTurnId != null">AND id != #{currentTurnId}</if>
+          AND <include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper.ownedTask"/>
+        ORDER BY sequence DESC LIMIT 5
+    </select>
+
     <select id="findTurnCandidates" resultMap="turn">
         SELECT * FROM training_turn WHERE task_id = #{taskId}
           AND last_interaction_sequence &gt; #{after} AND question_interaction_sequence &lt;= #{upper}

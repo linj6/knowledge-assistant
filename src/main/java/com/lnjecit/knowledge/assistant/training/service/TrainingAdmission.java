@@ -43,6 +43,7 @@ public class TrainingAdmission {
         INVALID_INPUT,
         INVALID_PLAN,
         INVALID_QUESTION,
+        INVALID_INTENT,
         INVALID_QUESTION_EVIDENCE,
         LOCAL_SOURCE_UNAVAILABLE,
         LOCAL_INSUFFICIENT_EVIDENCE,
@@ -98,6 +99,7 @@ public class TrainingAdmission {
     private final TrainingPlanRepository plans;
     private final TrainingTurnRepository turns;
     private final TrainingAssessmentAllowance assessmentAllowance;
+    private final TrainingAnswerQualification qualification;
     private final KnowledgeBaseRepository knowledgeBases;
     private final TrainingDispatch dispatch;
     private final TransactionTemplate transaction;
@@ -111,6 +113,7 @@ public class TrainingAdmission {
             TrainingLocalAccess localAccess,
             TrainingDispatch dispatch,
             TrainingAssessmentAllowance assessmentAllowance,
+            TrainingAnswerQualification qualification,
             PlatformTransactionManager manager) {
         this.tasks = tasks;
         this.localAccess = localAccess;
@@ -118,6 +121,7 @@ public class TrainingAdmission {
         this.plans = plans;
         this.turns = turns;
         this.assessmentAllowance = assessmentAllowance;
+        this.qualification = qualification;
         this.knowledgeBases = knowledgeBases;
         this.dispatch = dispatch;
         transaction = new TransactionTemplate(manager);
@@ -222,6 +226,15 @@ public class TrainingAdmission {
     private record InitialExecution(long taskId, Action action, long expectedStateVersion, Create request) {}
 
     public Accepted accept(long owner, UUID key, Command request) {
+        return accept(owner, key, request, false);
+    }
+
+    // 内部装配使用完整受理事务，B.5 后继节点闭合后才开放正式入口。
+    Accepted acceptInternal(long owner, UUID key, Command request) {
+        return accept(owner, key, request, true);
+    }
+
+    private Accepted accept(long owner, UUID key, Command request, boolean internal) {
         requireIdentity(owner, key);
         TrainingRequestIdentity.Canonical identity = TrainingRequestIdentity.canonical("execution", request);
         try {
@@ -243,19 +256,25 @@ public class TrainingAdmission {
                     throw new Rejected(Rejection.TASK_BUSY);
                 }
                 checkNewCommand(task, request);
+                if (!internal) {
+                    throw new Rejected(Rejection.INELIGIBLE);
+                }
                 if (request.action() == Action.ANSWER) {
-                    tasks.advanceStateVersion(task);
+                    tasks.advanceOutcome(task);
                     task = tasks.findTask(owner, task.id()).orElseThrow();
                 }
                 Accepted accepted = persist(task, key, request.action(), request.turnId(), identity);
                 if (request.action() == Action.ANSWER) {
+                    TrainingTurn turn =
+                            turns.lockOwned(owner, task.id(), request.turnId()).orElseThrow();
+                    String snapshot = qualification.freeze(task, turn, accepted.execution(), identity.input());
                     turns.acceptAnswer(
                             owner,
                             task.id(),
                             request.turnId(),
                             accepted.execution().id(),
                             request.text(),
-                            identity.input());
+                            snapshot);
                     return new Accepted(tasks.findTask(owner, task.id()).orElseThrow(), accepted.execution());
                 }
                 return accepted;

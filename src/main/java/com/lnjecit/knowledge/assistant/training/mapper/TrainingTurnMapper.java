@@ -49,6 +49,12 @@ public interface TrainingTurnMapper {
     long countFormalAssessments(
             @Param("owner") long owner, @Param("taskId") long taskId, @Param("pointKey") UUID pointKey);
 
+    List<TrainingTurn> findRecentIntentTurns(
+            @Param("owner") long owner,
+            @Param("taskId") long taskId,
+            @Param("pointKeys") List<UUID> pointKeys,
+            @Param("currentTurnId") Long currentTurnId);
+
     List<TrainingTurn> findTurnCandidates(
             @Param("owner") long owner,
             @Param("taskId") long taskId,

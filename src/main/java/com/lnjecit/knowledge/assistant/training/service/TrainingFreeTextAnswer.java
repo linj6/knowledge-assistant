@@ -19,18 +19,21 @@ public class TrainingFreeTextAnswer {
     private final TrainingTurnRepository turns;
     private final TrainingTaskRepository tasks;
     private final TrainingAssessmentAllowance allowance;
+    private final TrainingAnswerQualification qualification;
 
     TrainingFreeTextAnswer(
             TrainingCheckpoint checkpoint,
             TrainingExecutionRepository executions,
             TrainingTurnRepository turns,
             TrainingTaskRepository tasks,
-            TrainingAssessmentAllowance allowance) {
+            TrainingAssessmentAllowance allowance,
+            TrainingAnswerQualification qualification) {
         this.checkpoint = checkpoint;
         this.executions = executions;
         this.turns = turns;
         this.tasks = tasks;
         this.allowance = allowance;
+        this.qualification = qualification;
     }
 
     // 意图识别已确认是正式回答时调用。作答文本只取自原始请求。
@@ -52,7 +55,11 @@ public class TrainingFreeTextAnswer {
                     .findExecution(generation.ownerUserId(), original.retryOfExecutionId())
                     .orElseThrow();
         }
-        String snapshot = original.input();
+        TrainingExecution root = original;
+        if (!root.taskId().equals(generation.taskId())
+                || !java.util.Objects.equals(root.turnId(), generation.turnId())
+                || !"FREE_TEXT".equals(root.action())) throw TrainingPlanService.ineligible();
+        String snapshot = root.input();
         JsonNode answer = JSON.readTree(snapshot).path("request").path("text");
         if (!answer.isTextual() || answer.asText().isBlank()) {
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE);
@@ -61,12 +68,14 @@ public class TrainingFreeTextAnswer {
             TrainingTurn turn = turns.lockOwned(task.ownerUserId(), task.id(), generation.turnId())
                     .orElseThrow();
             if (!TrainingStateRules.canTrain(task, null)
+                    || turns.hasUnprocessedAnswer(task.ownerUserId(), task.id())
                     || !turns.isCurrent(task, turn, TrainingTurnStatus.WAITING_ANSWER)) {
                 throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE);
             }
             allowance.require(task, turn.pointKey());
-            turns.acceptAnswer(task.ownerUserId(), task.id(), turn.id(), generation.id(), answer.asText(), snapshot);
-            tasks.advanceStateVersion(task);
+            String frozen = qualification.freeze(task, turn, root, snapshot);
+            turns.acceptAnswer(task.ownerUserId(), task.id(), turn.id(), generation.id(), answer.asText(), frozen);
+            tasks.advanceOutcome(task);
         }));
     }
 }

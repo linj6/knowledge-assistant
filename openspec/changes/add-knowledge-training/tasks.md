@@ -1039,6 +1039,34 @@ openspec.cmd validate add-knowledge-training --strict
 - 本轮仅 Design、Tasks、training-execution Delta 三文件修改。生产代码、测试、Migration、Evaluation、Proposal、其他 Delta、Main Specs 不变；未执行 Maven、Docker、真实模型及 Git 写操作。设计与规范整改已完成，推荐 READY FOR TR-04 APPLY YES，IMPLEMENTATION AUTHORIZED NO，READY FOR TR-05 NO。4.1 仍未勾选，等待 ChatGPT 最终设计验收与单独 B.1 实施授权。
 - 实际文档核验：OpenSpec Strict Validate PASS，全部正式 Artifact 存在且规划状态完整，D140/K135 连续唯一条款及 65 个指定验收编号核对通过；training-execution 保留 6 个原 Requirement、8 个原 Scenario，仅增加批准的 SHALL 约束及第 9 个 Scenario。M1 历史验收正文完整，Git diff --check 通过，工作区变更仅授权三文件，无暂存及未跟踪文件、凭据格式检查无命中，4/15。FORMAL SPEC CONSISTENCY PASS、FORMAL SPEC AMENDMENT COMPLETE、ENGINEERING CONTRACT CHECK PASS。以上不代表已执行工程测试或模型质量验收。
 
+### TR-04B.1 实施交接（2026-12-20）
+
+- 本轮人工授权仅覆盖 4.1 内部批次 B.1。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，HEAD `4e27cfdca4e30bc6372d32c84fc7abc91e3888b0`，main `1026b2539806d7b6373f8322052fa1aa9640bd73`。开工工作区干净，本地与远端一致，G1～G3 APPROVED，G4 NOT STARTED。
+- 实现 Intent v1 严格候选、可信目标选择及提交复核、内部 Intent 节点与有限修复、显式/FREE_TEXT 原答受理，复用 `advanceOutcome` 原子递增双版本。辅助事件沿既有 Execution 事件和统一序号，答题快照 v2 冻结原请求身份、资格及依据，保守解析旧协议。内部装配复用 M1 事务和资格守卫，生产新 ANSWER/FREE_TEXT 受理保持关闭，Intent 节点未注册进生产 Worker。
+- 工程候选（排除 OpenSpec 交接）共 15 路径，按既有路径排序和原始字节汇总规则 SHA-256 `5d0f5b8a1b57a20aab48e7eb9faf69b477bf0ad977596b3dbb15ba53b8ea937d`。
+- 实际验证：`mvn.cmd -DskipFrontend $selection test` 完成 `target/tr04b1-regression-selection.txt` 定向选择，112 项通过，0 失败、0 错误、0 跳过；最终增量 `target/tr04b1-final-selection.txt` 同句命令复测 28 项（Intent 单元 18，真实 PG 10）全部通过，0 失败、0 错误、0 跳过。包含 HTTP Stub、T1/T2、有限修复、目标并发守卫、正式计量、回滚、取消及旧资格兼容，涉及 M1 保护的实测回归。日志 `target/tr04b1-regression.log`、`target/tr04b1-final-candidate.log`。Spotless、Git 空白检查及 OpenSpec Strict Validate 通过。
+- 没有执行真实供应商调用、全量 verify、前端构建、独立 Code Review。真实模型语义质量留 TR-09，Gold 准备留 B.5；B.2～B.5 各实施范围继续等待授权。无新增 Migration 或应用配置变更，冻结 Design/Proposal/Delta/Main Specs 保持不变。
+- TR-04B.1 IMPLEMENTATION COMPLETE，READY FOR B.1 REVIEW YES，READY FOR B.2 NO，READY FOR TR-05 NO，4.1 未勾选，OpenSpec 4/15。保留工作区候选，无 Git commit/push/merge，等待 ChatGPT 阶段审查及人工确认。
+
+### TR-04B.1-R1 阻塞整改交接（2026-12-20）
+
+- 人工授权限 B1-F01、B1-F02 两项 P2 及 V01～V04 必要验证。HEAD `4e27cfdca4e30bc6372d32c84fc7abc91e3888b0`，分支 `feature/p6-knowledge-training`，main `1026b2539806d7b6373f8322052fa1aa9640bd73`；原 16 文件完整 SHA-256 `a4f16ca08df03c36257104fcb4d26c6dd0acb6040c67c49166a4eaa4cb05993f`、工程 SHA-256 `5d0f5b8a1b57a20aab48e7eb9faf69b477bf0ad977596b3dbb15ba53b8ea937d` 实际一致。
+- F01：辅助事件及交互序号随合法 `commitStep` CAS 同事务提交，由 SQL 写交付代次，通用事件追加拒绝 ASSISTANCE；读取校验真实题目、协议、序号和代次，不依赖整个 Execution 终态 SUCCESS。V01 真实 PG 验证后继失败/取消、伪造未交付、回滚、迟到、后续辅助和来源撤权。
+- F02：冻结 HEAD 的 `TrainingAdmission.accept` 和 `TrainingFreeTextAnswer.recognizedAnswer` 保存原请求，生产 Node 仅 Planning/Questioning，真实事件写入仅计划/首题相关调用。M1 无可证明的正式历史辅助交付能力。新快照优先严格校验，真实 M1 请求身份核验后返回 LEGACY_UNKNOWN，旧 mode/夹具事件不触发还原，LEGACY_RECONSTRUCTED 保留协议语义，无虚构旧能力。V02 真实 PG 验证 M1 原受理协议、原历史保持及非法新快照拒绝。
+- V03 真实 PG 验证账号/Task/point_key 范围、排除当前题、最多五条、实际 Turn/Revision、多修订歧义和 LOCAL 历史来源撤权后的过滤/提交复核。V04 本地实际 HTTP Stub 验证 503 后一次重试、连续失败停止、Task/Execution 账本一致及完整请求超限零 HTTP/零正式答题。Planning/Questioning 定向回归通过。
+- 实际 `mvn.cmd -DskipFrontend $sel test` 初轮 30 项通过，最终候选 36 项通过（18 单元、18 真实 PG），两轮均 0 失败、0 错误、0 跳过。最终选择 `target/tr04b1-r1-final-selection.txt`，日志 `target/tr04b1-r1-final.log`；初轮选择和日志 `target/tr04b1-r1-selection.txt`、`target/tr04b1-r1.log`。原 112/28 项结果沿用未受影响部分；本轮未执行全量 verify、前端构建或真实模型。
+- 最终工程候选 19 路径 SHA-256 `f71ec98a8cb7e3861f698c1a101adb99c58bbaaef9ab789e25e4d4ecd87a468a`（排除本交接记录，沿用原路径排序和原始字节汇总算法）。Spotless、Git diff --check、凭据格式检查及 Strict Validate 通过。冻结 Design/Proposal/Delta/Main Specs、Migration、Evaluation 和生产 Worker 支持范围不变。4.1 未勾选，OpenSpec 4/15，G4 NOT STARTED。
+- B1-F01/F02 REMEDIATION COMPLETE，V01～V04 PASS，REQUIRED VERIFICATION PASS，TARGETED REGRESSION PASS，READY FOR B.1 RE-REVIEW YES，READY FOR B.1 ACCEPTANCE/B.2/TR-05 NO。整改候选待原独立 STANDARD 复审，Finding 未正式关闭。保留工作区，无 Git commit/push/merge。
+
+### TR-04B.1-CLOSEOUT 正式阶段验收（2026-12-20）
+
+- 人工裁决来源为本轮用户明确告知的 ChatGPT 最终阶段验收及 TR-04B.1-R2 独立定向复审结论。授权仅覆盖 B.1 验收记录、提交与推送。分支 `feature/p6-knowledge-training`，父提交 `4e27cfdca4e30bc6372d32c84fc7abc91e3888b0`，main `1026b2539806d7b6373f8322052fa1aa9640bd73`；验收记录更新前完整 20 文件候选 SHA-256 `056e5af290553424cf310c44ead96a9b3a507d221583664e59f20e85499d5e5b`，已验收 19 工程文件 SHA-256 `f71ec98a8cb7e3861f698c1a101adb99c58bbaaef9ab789e25e4d4ecd87a468a`，按原算法核对一致。
+- B.1 实际交付 Intent v1 严格候选、可信目标绑定及提交复核、内部模型节点与有限修复、显式 ANSWER 与 FREE_TEXT 两阶段正式受理、辅助事实及版本化资格快照、历史资格解析，以及正式考察与 state_version/outcome_version 的原子提交。继续复用 M1 事务、预算、来源及执行守卫。
+- B1-F01 根因为将整个 Execution 终态 SUCCESS 当作辅助交付资格前提；R1 改为在合法 Checkpoint CAS 同事务写入带交付代次及交互序号的辅助事件，后继失败、取消及撤权保留已交付事实。B1-F02 根因为旧 mode 与夹具事件缺少历史正式能力证明仍可能被还原；R1 核实冻结 M1 原请求协议和实际能力，严格读取新快照、核验真实旧请求身份并保守返回 LEGACY_UNKNOWN。两项 Finding 经 R2 独立定向复审及人工裁决正式 CLOSED，BLOCKING FINDINGS 0。
+- V01～V04 PASS，分别覆盖已交付辅助事实保留、历史资格可信解析、真实 PG 历史目标身份及来源保护、实际 HTTP Stub 有限重试及完整请求预算。沿用原 112 项定向回归、28 项增量复测和最终整改候选 36 项验证（18 单元、18 真实 PG），各轮均 0 失败、0 错误、0 跳过，各轮存在重叠，不累计为独立测试总数。实际日志见前述实施及 R1 交接。本轮仅核对已有证据并执行文档/Git/OpenSpec 检查，无 Maven、前端构建或真实模型调用。
+- 独立 STANDARD Code Review 及 R2 定向复审 PASS，REQUIRED VERIFICATION PASS，M1 COMPATIBILITY PASS，PRODUCTION EXPOSURE GUARD PASS。LEGACY_UNKNOWN 为解析状态，不具有正常答题资格；LEGACY_RECONSTRUCTED 保留协议语义，当前无可可靠证明的真实历史业务场景。B.2 必须正确处理未知资格及无效评价，按冻结设计完成正式评价与 Mastery；B.3 承接实际辅助交付及动态交互，B.5 前不开放新增生产链路。B.2 实施需要单独人工授权。
+- TR-04B.1 IMPLEMENTATION COMPLETE，TR-04B.1 CODE REVIEW PASS，TR-04B.1 ACCEPTANCE PASS，READY FOR TR-04B.2 YES，TR-04B.2 IMPLEMENTATION AUTHORIZED NO，READY FOR TR-05 NO。4.1 未勾选，OpenSpec 4/15，G4 NOT STARTED。保留冻结 Design、Proposal、Delta/Main Specs、Migration、Evaluation 和已验收工程候选；本轮按人工授权提交并推送指定功能分支，实际 Git SHA 与远端状态以收尾核验为准。
+
 ## 5. M2 · TR-05 知识掌握与薄弱点管理
 
 - [ ] 5.1 依赖 TR-04。实现有效成果计算、薄弱点、历史纠正和成果版本。验证 COMPLETED 纠正、无伪造答题、直接、间接及全部失效、跨点重建、替代、竞态、重复纠正、事务失败回滚及辅助作答的有效证据资格，准备 Mastery Gold。承接 AC-13/14、REL-15、INV-05/06、E2E-05。
