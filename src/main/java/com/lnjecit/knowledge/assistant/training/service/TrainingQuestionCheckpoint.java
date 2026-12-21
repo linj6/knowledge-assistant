@@ -396,7 +396,10 @@ public class TrainingQuestionCheckpoint {
                                 draft.points().stream()
                                         .filter(point -> point.moduleId().equals(module.id()))
                                         .map(point -> new TrainingPlanCandidate.Point(
-                                                point.title(), point.objective(), point.recommendedDifficulty()))
+                                                point.title(),
+                                                point.objective(),
+                                                point.recommendedDifficulty(),
+                                                point.isKeyPoint()))
                                         .toList()))
                         .toList()));
     }
@@ -613,6 +616,8 @@ public class TrainingQuestionCheckpoint {
                 switch (generation.currentStep()) {
                     case "GENERATING_FIRST_QUESTION" -> turns.currentTurnId(task) == null
                             && question.parentTurnId() == null;
+                    case "GENERATING_QUESTION" -> question.parentTurnId() == null
+                            && TrainingContinuation.matches(task, generation, turns.currentTurnId(task));
                     case "GENERATING_FOLLOW_UP" -> Objects.equals(turns.currentTurnId(task), question.parentTurnId())
                             && question.parentTurnId() != null;
                     default -> false;
@@ -626,6 +631,27 @@ public class TrainingQuestionCheckpoint {
                 || question.userAnswer() != null
                 || question.assessment() != null) {
             throw new IllegalStateException("Training question position has changed");
+        }
+        JsonNode continuation = generation.result() == null
+                ? null
+                : JSON.readTree(generation.result()).path("decisionContinuation");
+        if (continuation != null && continuation.isObject()) {
+            if (!"PENDING".equals(continuation.path("status").asText())
+                    || !question.pointKey()
+                            .toString()
+                            .equals(continuation.path("targetPointKey").asText())
+                    || question.schemaVersion() != 2) throw TrainingPlanService.ineligible();
+            int count = 0;
+            Long parent = question.parentTurnId();
+            while (parent != null) {
+                if (++count > 3) throw TrainingPlanService.ineligible();
+                TrainingTurn previous =
+                        turns.findTurn(task.ownerUserId(), parent).orElseThrow(TrainingPlanService::ineligible);
+                if (!task.id().equals(previous.taskId())
+                        || !question.pointKey().equals(previous.pointKey())
+                        || previous.sequence() >= question.sequence()) throw TrainingPlanService.ineligible();
+                parent = previous.parentTurnId();
+            }
         }
         assessmentAllowance.require(task, question.pointKey());
         turns.insertQuestion(task.ownerUserId(), question);
@@ -647,7 +673,11 @@ public class TrainingQuestionCheckpoint {
                         && turn.status() != TrainingTurnStatus.ASSESSED)) throw TrainingPlanService.ineligible();
         JsonNode question = JSON.readTree(turn.question());
         if (!question.path("schemaVersion").isIntegralNumber()
-                || question.path("schemaVersion").asInt(-1) != 1
+                || !question.path("schemaVersion").canConvertToInt()
+                || !java.util.Set.of(1, 2)
+                        .contains(question.path("schemaVersion").asInt(-1))
+                || (question.path("schemaVersion").asInt() == 2
+                        && !question.path("verificationTargets").isArray())
                 || !question.path("question").isTextual()
                 || !question.path("questionType").isTextual()
                 || !question.path("difficulty").isTextual()

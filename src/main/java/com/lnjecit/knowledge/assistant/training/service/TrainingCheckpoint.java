@@ -44,7 +44,8 @@ public class TrainingCheckpoint {
         Optional<Locked> locked = lock(generation);
         if (locked.isPresent()
                 && ("GENERATING_FIRST_QUESTION".equals(generation.currentStep())
-                        || "GENERATING_FOLLOW_UP".equals(generation.currentStep()))) {
+                        || "GENERATING_FOLLOW_UP".equals(generation.currentStep())
+                        || "GENERATING_QUESTION".equals(generation.currentStep()))) {
             assessmentAllowance.requireCurrentPoint(locked.get().task());
         }
         return locked.isPresent();

@@ -50,6 +50,16 @@ public class TrainingTaskRepository {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
+    public void advanceTrainingOutcome(TrainingTask row, long module, long point, Long turn) {
+        moveTrainingPosition(row, module, point, turn, true);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void moveTrainingPosition(TrainingTask row, long module, long point, Long turn, boolean outcomeChanged) {
+        TrainingWrites.requireWrite(taskMapper.advanceTrainingOutcome(row, module, point, turn, outcomeChanged));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
     public void moveToQuestion(TrainingTask locked, long turnId) {
         TrainingWrites.requireWrite(taskMapper.moveToQuestion(locked, turnId));
     }

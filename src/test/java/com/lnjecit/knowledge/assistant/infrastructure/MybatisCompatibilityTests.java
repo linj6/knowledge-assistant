@@ -104,7 +104,7 @@ class MybatisCompatibilityTests {
                             String.class))
                     .containsExactly(
                             "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
-                            "18", "19", "20", "21", "22");
+                            "18", "19", "20", "21", "22", "23");
             // 外键覆盖会话、消息、用户记忆、问答 Trace 和专题学习。
             assertThat(jdbc.queryForList(
                             """

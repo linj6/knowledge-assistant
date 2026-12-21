@@ -26,6 +26,13 @@ public interface TrainingTaskMapper {
 
     int advanceOutcome(@Param("row") TrainingTask row);
 
+    int advanceTrainingOutcome(
+            @Param("row") TrainingTask row,
+            @Param("module") long module,
+            @Param("point") long point,
+            @Param("turn") Long turn,
+            @Param("outcomeChanged") boolean outcomeChanged);
+
     int moveToQuestion(@Param("row") TrainingTask row, @Param("turnId") long turnId);
 
     int beginReport(@Param("row") TrainingTask row, @Param("reason") String reason);

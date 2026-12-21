@@ -34,6 +34,29 @@ class TrainingPlanCandidateTests {
                 .hasSize(2);
     }
 
+    @Test
+    void distinguishesLegacyAndKeyPointProtocol() {
+        assertThat(TrainingPlanCandidate.parse(PLAN)
+                        .modules()
+                        .getFirst()
+                        .points()
+                        .getFirst()
+                        .isKeyPoint())
+                .isFalse();
+        String v2 = PLAN.replace("\"schemaVersion\":1", "\"schemaVersion\":2");
+        assertThatThrownBy(() -> TrainingPlanCandidate.parse(v2)).hasMessage("INVALID_TRAINING_PLAN");
+        String keyPoint = v2.replace(POINT, POINT.replace("}", ",\"isKeyPoint\":true}"));
+        assertThat(TrainingPlanCandidate.parse(keyPoint)
+                        .modules()
+                        .getFirst()
+                        .points()
+                        .getFirst()
+                        .isKeyPoint())
+                .isTrue();
+        assertThatThrownBy(() -> TrainingPlanCandidate.parse(keyPoint.replace("true", "\"true\"")))
+                .hasMessage("INVALID_TRAINING_PLAN");
+    }
+
     @ParameterizedTest
     @MethodSource("malformed")
     void rejectsMalformedCandidates(String raw) {

@@ -193,7 +193,8 @@ final class TrainingIdentity {
                                     point.title(),
                                     point.objective(),
                                     point.recommendedDifficulty(),
-                                    point.sortOrder());
+                                    point.sortOrder(),
+                                    point.isKeyPoint());
                 })
                 .toList();
         return new Aggregate(draft.plan(), finalModules, finalPoints);

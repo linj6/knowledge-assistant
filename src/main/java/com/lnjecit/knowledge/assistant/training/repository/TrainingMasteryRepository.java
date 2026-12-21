@@ -30,4 +30,12 @@ public class TrainingMasteryRepository {
     public Optional<TrainingMastery> findMastery(long owner, Long taskId, UUID pointKey) {
         return Optional.ofNullable(masteryMapper.findMastery(owner, taskId, pointKey));
     }
+
+    public void markCompleted(long owner, long taskId, UUID pointKey) {
+        TrainingWrites.requireWrite(masteryMapper.markCompleted(owner, taskId, pointKey));
+    }
+
+    public void markSkipped(long owner, long taskId, UUID pointKey) {
+        TrainingWrites.requireWrite(masteryMapper.markSkipped(owner, taskId, pointKey));
+    }
 }

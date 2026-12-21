@@ -190,9 +190,11 @@
     <update id="activateRevision">
         UPDATE training_task SET active_plan_version = #{version}, current_module_id = #{module},
             current_point_id = #{point}, current_turn_id = NULL, state_version = state_version + 1,
+            outcome_version = outcome_version + 1,
             updated_at = clock_timestamp()
         WHERE id = #{row.id} AND owner_user_id = #{row.ownerUserId} AND status = 'TRAINING'
           AND active_plan_version = #{row.activePlanVersion} AND state_version = #{row.stateVersion}
+            AND outcome_version = #{row.outcomeVersion}
           AND NOT EXISTS (SELECT 1 FROM training_execution e WHERE e.task_id = #{row.id}
               AND e.status IN ('PENDING', 'RUNNING', 'CANCEL_REQUESTED'))
           AND NOT EXISTS (SELECT 1 FROM training_turn t WHERE t.task_id = #{row.id} AND t.status = 'ANSWERED')
@@ -210,6 +212,15 @@
         WHERE id = #{row.id} AND owner_user_id = #{row.ownerUserId}
           AND status = 'TRAINING' AND state_version = #{row.stateVersion}
           AND outcome_version = #{row.outcomeVersion}
+    </update>
+    <update id="advanceTrainingOutcome">
+        UPDATE training_task SET current_module_id=#{module}, current_point_id=#{point}, current_turn_id=#{turn},
+            state_version=state_version+1, outcome_version=outcome_version+ CASE WHEN #{outcomeChanged} THEN 1 ELSE 0 END,
+            updated_at=clock_timestamp()
+        WHERE id=#{row.id} AND owner_user_id=#{row.ownerUserId} AND status='TRAINING'
+            AND state_version=#{row.stateVersion} AND outcome_version=#{row.outcomeVersion}
+            AND active_plan_version=#{row.activePlanVersion}
+            AND NOT EXISTS (SELECT 1 FROM training_turn t WHERE t.task_id=#{row.id} AND t.status='ANSWERED')
     </update>
     <update id="beginReport">
         UPDATE training_task SET status = 'FINISHING', completion_reason = #{reason},

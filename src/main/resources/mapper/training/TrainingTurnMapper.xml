@@ -196,6 +196,7 @@
         SELECT * FROM training_turn WHERE task_id = #{taskId}
           AND last_interaction_sequence &gt; #{after} AND question_interaction_sequence &lt;= #{upper}
           AND <include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper.ownedTask"/>
+        ORDER BY sequence, id
     </select>
 
     <update id="finishUnanswered">
@@ -210,11 +211,12 @@
     </select>
     <select id="findCurrentBinding" resultMap="com.lnjecit.knowledge.assistant.training.mapper.TrainingExecutionMapper.execution">
         SELECT e.* FROM training_execution e
-        JOIN training_turn t ON t.task_id=e.task_id AND t.id=e.turn_id
+        JOIN training_turn t ON t.task_id=e.task_id AND t.id=COALESCE((e.result->'binding'->>'turnId')::bigint,e.turn_id)
         JOIN training_knowledge_point p ON p.task_id=e.task_id AND p.plan_version=#{task.activePlanVersion}
             AND p.module_id=#{task.currentModuleId} AND p.id=#{task.currentPointId}
         WHERE e.owner_user_id=#{task.ownerUserId} AND e.task_id=#{task.id}
-          AND e.status='SUCCESS' AND e.action='CONFIRM_PLAN_REVISION'
+          AND e.status='SUCCESS' AND (e.action IN ('CONFIRM_PLAN_REVISION','NAVIGATE','CONTINUE','SKIP')
+            OR (e.action='FREE_TEXT' AND e.result->'intentRecognition'->'candidate'->>'intent' IN ('NAVIGATE','CONTINUE','SKIP')))
           AND e.result->'binding' @> jsonb_build_object('schemaVersion', 1,
               'planVersion', CAST(#{task.activePlanVersion} AS integer),
               'moduleId', CAST(#{task.currentModuleId} AS bigint),

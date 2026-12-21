@@ -29,6 +29,70 @@ final class TrainingVerificationTargets {
 
     private record BlockingIdentity(String pointKey, long sourceTurnId, String sourceRevisionId, String findingRef) {}
 
+    static List<Target> active(List<TrainingTurn> history, TrainingTurn current, String currentAssessment) {
+        java.util.Map<BlockingIdentity, Target> active = new java.util.LinkedHashMap<>();
+        for (TrainingTurn row : history.stream()
+                .sorted(java.util.Comparator.comparingLong(turn -> turn.id().equals(current.id())
+                                && !java.util.Objects.equals(turn.assessment(), currentAssessment)
+                        ? Long.MAX_VALUE
+                        : turn.lastInteractionSequence()))
+                .toList()) {
+            if (!row.pointKey().equals(current.pointKey())) continue;
+            String raw = row.id().equals(current.id()) ? currentAssessment : row.assessment();
+            if (raw == null) continue;
+            JsonNode document = JSON.readTree(raw);
+            for (JsonNode revision : document.path("revisions")) {
+                if (!revision.path("valid").asBoolean()
+                        || !document.path("effectiveRevisionId")
+                                .asText()
+                                .equals(revision.path("revisionId").asText())) continue;
+                for (JsonNode finding : revision.path("blockingFindings")) {
+                    String key = current.pointKey().toString();
+                    String revisionId = revision.path("revisionId").asText();
+                    String ref = required(finding, "findingRef");
+                    if (!key.equals(finding.path("pointKey").asText())
+                            || !revisionId.equals(
+                                    finding.path("sourceRevisionId").asText())
+                            || !row.id()
+                                    .toString()
+                                    .equals(finding.path("sourceTurnId").asText())
+                            || !row.taskId()
+                                    .toString()
+                                    .equals(finding.path("taskId").asText())) throw TrainingPlanService.ineligible();
+                    Target target = new Target(
+                            "",
+                            key,
+                            row.id(),
+                            revisionId,
+                            ref,
+                            required(finding, "content"),
+                            required(finding, "focus"));
+                    active.put(target.identity(), target);
+                }
+                if (!revision.path("independentPositiveEvidence").asBoolean()) continue;
+                for (JsonNode fact : revision.path("resolvedBlockingFindings")) {
+                    if (!row.pointKey().toString().equals(fact.path("pointKey").asText())
+                            || !row.taskId()
+                                    .toString()
+                                    .equals(fact.path("taskId").asText())
+                            || !row.id()
+                                    .toString()
+                                    .equals(fact.path("verificationTurnId").asText())
+                            || !revision.path("revisionId")
+                                    .asText()
+                                    .equals(fact.path("verificationRevisionId").asText()))
+                        throw TrainingPlanService.ineligible();
+                    active.remove(new BlockingIdentity(
+                            current.pointKey().toString(),
+                            Long.parseLong(required(fact, "sourceTurnId")),
+                            required(fact, "sourceRevisionId"),
+                            required(fact, "findingRef")));
+                }
+            }
+        }
+        return List.copyOf(active.values());
+    }
+
     static List<Target> read(TrainingTurn answer, long owner, TrainingTurnRepository turns) {
         JsonNode question = JSON.readTree(answer.question());
         JsonNode targets = question.path("verificationTargets");

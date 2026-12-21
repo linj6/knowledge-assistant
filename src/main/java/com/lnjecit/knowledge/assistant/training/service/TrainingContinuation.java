@@ -10,6 +10,23 @@ import tools.jackson.databind.json.JsonMapper;
 record TrainingContinuation(Integer planVersion, Long moduleId, Long pointId, Long turnId, Long sourceOutcomeVersion) {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    static boolean userQuestion(TrainingExecution execution) {
+        if (!"GENERATING_QUESTION".equals(execution.currentStep()) || execution.result() == null) return false;
+        JsonNode result = JSON.readTree(execution.result());
+        if (result.path("decisionContinuation").hasNonNull("sourceTurnId")) return false;
+        String action = execution.action();
+        if ("FREE_TEXT".equals(action))
+            action = result.path("intentRecognition")
+                    .path("candidate")
+                    .path("intent")
+                    .asText();
+        return java.util.Set.of("CONTINUE", "SKIP", "NAVIGATE").contains(action)
+                && "PENDING"
+                        .equals(result.path("decisionContinuation")
+                                .path("status")
+                                .asText());
+    }
+
     static boolean matches(TrainingTask task, TrainingExecution execution, Long currentTurnId) {
         if (execution.result() == null) {
             return false;
@@ -29,6 +46,12 @@ record TrainingContinuation(Integer planVersion, Long moduleId, Long pointId, Lo
                 return false;
             }
             TrainingContinuation bound = JSON.treeToValue(stored, TrainingContinuation.class);
+            JsonNode decision = result.path("decisionContinuation");
+            if (decision.isObject()
+                    && (!"PENDING".equals(decision.path("status").asText())
+                            || (bound.sourceOutcomeVersion != null
+                                    && !Objects.equals(task.outcomeVersion(), bound.sourceOutcomeVersion))))
+                return false;
             return bound.planVersion != null
                     && Objects.equals(task.activePlanVersion(), bound.planVersion)
                     && Objects.equals(task.currentModuleId(), bound.moduleId)

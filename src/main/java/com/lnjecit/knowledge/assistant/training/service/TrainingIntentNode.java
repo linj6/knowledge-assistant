@@ -25,16 +25,29 @@ final class TrainingIntentNode implements TrainingWorker.Node {
     private final TrainingIntentTargets targets;
     private final TrainingExecutionRepository executions;
     private final TrainingFreeTextAnswer answers;
+    private final boolean dynamic;
+    private final TrainingInteraction interactions;
 
     TrainingIntentNode(
             TrainingModelGateway model,
             TrainingIntentTargets targets,
             TrainingExecutionRepository executions,
             TrainingFreeTextAnswer answers) {
+        this(model, targets, executions, answers, null);
+    }
+
+    TrainingIntentNode(
+            TrainingModelGateway model,
+            TrainingIntentTargets targets,
+            TrainingExecutionRepository executions,
+            TrainingFreeTextAnswer answers,
+            TrainingInteraction interactions) {
         this.model = model;
         this.targets = targets;
         this.executions = executions;
         this.answers = answers;
+        this.dynamic = interactions != null;
+        this.interactions = interactions;
     }
 
     @Override
@@ -168,10 +181,64 @@ final class TrainingIntentNode implements TrainingWorker.Node {
             intent.put(
                     "clarificationQuestion",
                     candidate.clarificationQuestion() == null ? "请明确你要操作的题目或训练位置。" : candidate.clarificationQuestion());
-        TrainingWorker.StepResult next =
+        TrainingWorker.StepResult answerStep =
                 answer ? answers.recognizedAnswer(execution).orElseThrow(TrainingPlanService::ineligible) : null;
+        TrainingWorker.StepResult movement = dynamic
+                        && !clarify
+                        && java.util.Set.of(
+                                        TrainingIntentCandidate.Intent.CONTINUE,
+                                        TrainingIntentCandidate.Intent.SKIP,
+                                        TrainingIntentCandidate.Intent.NAVIGATE,
+                                        TrainingIntentCandidate.Intent.REANSWER)
+                                .contains(candidate.intent())
+                ? interactions.intentMovement(execution, candidate.intent(), bound.orElse(null))
+                : null;
+        if (movement != null) receipt.setAll((ObjectNode) JSON.readTree(movement.patch()));
+        TrainingWorker.StepResult next = answerStep == null ? movement : answerStep;
+        boolean explain = dynamic
+                && !clarify
+                && "GENERAL".equals(execution.actualSourceMode())
+                && basis.turnId() != null
+                && java.util.Set.of(
+                                TrainingIntentCandidate.Intent.HINT,
+                                TrainingIntentCandidate.Intent.EXPLAIN,
+                                TrainingIntentCandidate.Intent.QUESTION)
+                        .contains(candidate.intent())
+                && (bound.isEmpty()
+                        || java.util.Objects.equals(bound.get().turnId(), basis.turnId())
+                        || bound.get().type() == TrainingIntentCandidate.TargetType.MODULE
+                        || bound.get().type() == TrainingIntentCandidate.TargetType.KNOWLEDGE_POINT);
+        if (explain) {
+            receipt.put("continuationSchemaVersion", 2);
+            receipt.set(
+                    "continuation",
+                    JSON.valueToTree(new TrainingContinuation(
+                            basis.planVersion(), basis.moduleId(), basis.pointId(), basis.turnId(), null)));
+            ObjectNode explanation = receipt.putObject("decisionContinuation")
+                    .put("schemaVersion", 1)
+                    .put("status", "PENDING")
+                    .put("action", candidate.intent().name())
+                    .put("focus", raw.asText());
+            bound.ifPresent(
+                    entry -> explanation.put("targetType", entry.type().name()).put("targetId", entry.id()));
+        }
+        if (dynamic
+                && !clarify
+                && candidate.intent() == TrainingIntentCandidate.Intent.CHALLENGE
+                && bound.isPresent()) {
+            TrainingIntentTargets.Entry entry = bound.get();
+            receipt.putObject("challenge")
+                    .put("schemaVersion", 1)
+                    .put("status", "PENDING_REVIEW")
+                    .put("turnId", String.valueOf(entry.turnId()))
+                    .put("revisionId", entry.revisionId())
+                    .put("text", raw.asText());
+        }
         return new TrainingWorker.StepResult(
-                answer ? next.nextStep() : "FINISHED", receipt.toString(), !answer, task -> {
+                next != null ? next.nextStep() : explain ? "EXPLAINING" : "FINISHED",
+                receipt.toString(),
+                next != null ? next.finished() : !explain,
+                task -> {
                     targets.revalidate(task, execution, actual, raw.asText());
                     if (next != null) next.write().accept(task);
                 });

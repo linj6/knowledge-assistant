@@ -127,7 +127,8 @@ record TrainingDraftContent(
                         point.title(),
                         point.objective(),
                         point.recommendedDifficulty(),
-                        p++));
+                        p++,
+                        point.isKeyPoint()));
             }
             m++;
         }

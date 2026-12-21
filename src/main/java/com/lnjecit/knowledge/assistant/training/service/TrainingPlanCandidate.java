@@ -16,7 +16,11 @@ import tools.jackson.databind.json.JsonMapper;
 record TrainingPlanCandidate(int schemaVersion, String objective, List<Module> modules) {
     record Module(String title, String description, String priority, String targetDepth, List<Point> points) {}
 
-    record Point(String title, String objective, String recommendedDifficulty) {}
+    record Point(String title, String objective, String recommendedDifficulty, boolean isKeyPoint) {
+        Point(String title, String objective, String recommendedDifficulty) {
+            this(title, objective, recommendedDifficulty, false);
+        }
+    }
 
     private record PointIdentity(String title, String objective) {}
 
@@ -37,7 +41,8 @@ record TrainingPlanCandidate(int schemaVersion, String objective, List<Module> m
             if (!root.isObject()
                     || !root.path("schemaVersion").isIntegralNumber()
                     || !root.path("schemaVersion").canConvertToInt()
-                    || root.path("schemaVersion").asInt() != 1) throw invalid();
+                    || !Set.of(1, 2).contains(root.path("schemaVersion").asInt())) throw invalid();
+            int version = root.path("schemaVersion").asInt();
             requireText(root, "objective");
             if (!root.path("modules").isArray()) throw invalid();
             for (JsonNode module : root.path("modules")) {
@@ -45,6 +50,11 @@ record TrainingPlanCandidate(int schemaVersion, String objective, List<Module> m
                 if (!module.path("points").isArray()) throw invalid();
                 for (JsonNode point : module.path("points")) {
                     requireText(point, "title", "objective", "recommendedDifficulty");
+                    if (version == 1 && !point.has("isKeyPoint")) {
+                        ((tools.jackson.databind.node.ObjectNode) point).put("isKeyPoint", false);
+                    } else if (version != 2 || !point.path("isKeyPoint").isBoolean()) {
+                        throw invalid();
+                    }
                 }
             }
             return validate(JSON.treeToValue(root, TrainingPlanCandidate.class));
@@ -78,7 +88,8 @@ record TrainingPlanCandidate(int schemaVersion, String objective, List<Module> m
                 if (!pointNames.add(new PointIdentity(key(name), key(objective))) || pointNames.size() > 80) {
                     throw invalid();
                 }
-                points.add(new Point(name, objective, TrainingInput.difficulty(point.recommendedDifficulty())));
+                points.add(new Point(
+                        name, objective, TrainingInput.difficulty(point.recommendedDifficulty()), point.isKeyPoint()));
             }
             modules.add(new Module(
                     title,
@@ -89,7 +100,9 @@ record TrainingPlanCandidate(int schemaVersion, String objective, List<Module> m
                     List.copyOf(points)));
         }
         return new TrainingPlanCandidate(
-                1, TrainingInput.text(candidate.objective(), 1000, true, false), List.copyOf(modules));
+                candidate.schemaVersion(),
+                TrainingInput.text(candidate.objective(), 1000, true, false),
+                List.copyOf(modules));
     }
 
     static String key(String value) {

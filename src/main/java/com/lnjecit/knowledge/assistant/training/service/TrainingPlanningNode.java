@@ -16,8 +16,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class TrainingPlanningNode implements TrainingWorker.Node {
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final String contract = prompt("training-planning-v1");
-    private static final String replanningContract = prompt("training-replanning-v1");
+    private static final String contract = prompt("training-planning-v2");
+    private static final String replanningContract = prompt("training-replanning-v2");
     private final String repairContract = prompt("training-planning-repair-v1");
     private final TrainingModelGateway model;
     private final TrainingTaskRepository tasks;
@@ -131,9 +131,11 @@ public class TrainingPlanningNode implements TrainingWorker.Node {
     private static TrainingDraftContent parse(TrainingModelGateway.Reply reply, boolean replan) {
         reply.requireCompleted();
         if (reply.text() == null || reply.text().isBlank()) throw TrainingPlanCandidate.invalid();
-        return replan
+        TrainingDraftContent candidate = replan
                 ? TrainingDraftContent.parse(reply.text(), true)
                 : TrainingDraftContent.initial(TrainingPlanCandidate.parse(reply.text()));
+        if (candidate.plan().schemaVersion() != 2) throw TrainingPlanCandidate.invalid();
+        return candidate;
     }
 
     private TrainingModelGateway.Reply call(
@@ -209,7 +211,8 @@ public class TrainingPlanningNode implements TrainingWorker.Node {
                                 .put("pointKey", point.pointKey().toString())
                                 .put("title", point.title())
                                 .put("objective", point.objective())
-                                .put("recommendedDifficulty", point.recommendedDifficulty());
+                                .put("recommendedDifficulty", point.recommendedDifficulty())
+                                .put("isKeyPoint", point.isKeyPoint());
                 }
             }
             request.put("adjustment", basis.adjustment());

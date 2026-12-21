@@ -90,4 +90,16 @@
         SET additional_assessment_allowance = training_mastery.additional_assessment_allowance + EXCLUDED.additional_assessment_allowance,
             updated_at = clock_timestamp()
     </insert>
+    <update id="markCompleted">
+        UPDATE training_mastery SET training_status='COMPLETED', updated_at=clock_timestamp()
+        WHERE task_id=#{taskId} AND point_key=#{pointKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler}
+        AND EXISTS (SELECT 1 FROM training_task WHERE id=#{taskId} AND owner_user_id=#{owner})
+    </update>
+    <insert id="markSkipped">
+        INSERT INTO training_mastery(task_id,point_key,training_status,effective_basis,strengths,weaknesses)
+        SELECT #{taskId},#{pointKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler},
+            'SKIPPED','{"schemaVersion":1}'::jsonb,'{"schemaVersion":1}'::jsonb,'{"schemaVersion":1}'::jsonb
+        WHERE EXISTS (SELECT 1 FROM training_task WHERE id=#{taskId} AND owner_user_id=#{owner})
+        ON CONFLICT (task_id,point_key) DO UPDATE SET training_status='SKIPPED', updated_at=clock_timestamp()
+    </insert>
 </mapper>

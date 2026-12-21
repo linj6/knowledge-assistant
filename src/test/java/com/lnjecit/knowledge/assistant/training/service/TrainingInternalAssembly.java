@@ -25,6 +25,44 @@ public final class TrainingInternalAssembly {
         return TrainingBudget.initialTask();
     }
 
+    public static TrainingExecution interact(
+            AnnotationConfigApplicationContext app,
+            long owner,
+            UUID requestId,
+            long taskId,
+            long stateVersion,
+            String action,
+            Long pointId,
+            Long turnId,
+            String revisionId,
+            String text) {
+        return interactions(app)
+                .accept(
+                        owner,
+                        requestId,
+                        new TrainingInteraction.Command(
+                                taskId,
+                                stateVersion,
+                                TrainingInteraction.Action.valueOf(action),
+                                pointId,
+                                turnId,
+                                revisionId,
+                                text));
+    }
+
+    private static TrainingInteraction interactions(AnnotationConfigApplicationContext app) {
+        return new TrainingInteraction(
+                app.getBean(com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository.class),
+                app.getBean(TrainingTurnRepository.class),
+                app.getBean(TrainingExecutionRepository.class),
+                app.getBean(TrainingPlanRepository.class),
+                app.getBean(TrainingLocalAccess.class),
+                app.getBean(TrainingAssessmentAllowance.class),
+                app.getBean(com.lnjecit.knowledge.assistant.training.repository.TrainingMasteryRepository.class),
+                app.getBean(TrainingDispatch.class),
+                app.getBean(PlatformTransactionManager.class));
+    }
+
     public static java.util.Optional<TrainingExecution> deliver(
             TrainingCheckpoint checkpoint,
             TrainingExecution generation,
@@ -35,19 +73,43 @@ public final class TrainingInternalAssembly {
     }
 
     public static void registerIntent(AnnotationConfigApplicationContext app) {
+        registerIntent(app, false);
+    }
+
+    public static void registerIntent(AnnotationConfigApplicationContext app, boolean dynamic) {
         app.register(TrainingModelGateway.class);
         app.registerBean(
+                "intentRecognition",
                 TrainingWorker.Node.class,
                 () -> new TrainingIntentNode(
                         app.getBean(TrainingModelGateway.class),
                         targets(app),
                         app.getBean(TrainingExecutionRepository.class),
-                        app.getBean(TrainingFreeTextAnswer.class)));
+                        app.getBean(TrainingFreeTextAnswer.class),
+                        dynamic ? interactions(app) : null));
     }
 
     public static void registerAssessing(AnnotationConfigApplicationContext app) {
         app.register(TrainingModelGateway.class);
         app.registerBean(
+                "dynamicQuestioning",
+                TrainingWorker.Node.class,
+                () -> new TrainingDynamicQuestioningNode(
+                        app.getBean(TrainingModelGateway.class),
+                        app.getBean(com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository.class),
+                        app.getBean(TrainingTurnRepository.class),
+                        app.getBean(TrainingExecutionRepository.class),
+                        app.getBean(TrainingQuestionCheckpoint.class)));
+        app.registerBean(
+                "explaining",
+                TrainingWorker.Node.class,
+                () -> new TrainingExplainingNode(
+                        app.getBean(TrainingModelGateway.class),
+                        app.getBean(com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository.class),
+                        app.getBean(TrainingTurnRepository.class),
+                        app.getBean(TrainingPlanRepository.class)));
+        app.registerBean(
+                "assessing",
                 TrainingWorker.Node.class,
                 () -> new TrainingAssessingNode(
                         app.getBean(TrainingCheckpoint.class),

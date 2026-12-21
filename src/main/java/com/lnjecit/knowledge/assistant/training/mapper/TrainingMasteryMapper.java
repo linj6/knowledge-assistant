@@ -19,4 +19,8 @@ public interface TrainingMasteryMapper {
     int updateAssessment(@Param("row") TrainingMastery row, @Param("previousCount") long previousCount);
 
     int insertMastery(@Param("row") TrainingMastery row);
+
+    int markCompleted(@Param("owner") long owner, @Param("taskId") long taskId, @Param("pointKey") UUID pointKey);
+
+    int markSkipped(@Param("owner") long owner, @Param("taskId") long taskId, @Param("pointKey") UUID pointKey);
 }

@@ -1149,7 +1149,7 @@ class TrainingPersistenceTests {
     @Test
     void migratesFreshDatabaseAndValidatesIndexes() {
         Flyway flyway = Flyway.configure().dataSource(source).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(22);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(23);
         flyway.validate();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject(
@@ -1187,7 +1187,7 @@ class TrainingPersistenceTests {
                 "INSERT INTO user_memory(id, user_id, type, content, source_type, embedding_status) VALUES (8, 1, 'BACKGROUND', 'legacy', 'MANUAL', 'NOT_REQUIRED')");
         var before = jdbc.queryForList("SELECT version, checksum FROM flyway_schema_history ORDER BY installed_rank");
         Flyway flyway = Flyway.configure().dataSource(source).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(3);
         flyway.validate();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(
@@ -1211,12 +1211,26 @@ class TrainingPersistenceTests {
                 "SELECT version, checksum FROM flyway_schema_history WHERE version::integer <= 21 ORDER BY installed_rank";
         List<Map<String, Object>> before = jdbc.queryForList(history);
         Flyway flyway = Flyway.configure().dataSource(source).load();
-        assertThat(flyway.migrate().migrationsExecuted).isOne();
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);
         flyway.validate();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForList(history)).isEqualTo(before);
         assertThat(jdbc.queryForObject("SELECT status FROM training_execution WHERE id=41", String.class))
                 .isEqualTo("PENDING");
+    }
+
+    @Test
+    void upgradesV22AndDefaultsExistingPointsToOrdinary() {
+        Flyway.configure().dataSource(source).target("22").load().migrate();
+        seedTrainingRows();
+        UUID key = jdbc.queryForObject("SELECT point_key FROM training_knowledge_point WHERE id=31", UUID.class);
+        Flyway flyway = Flyway.configure().dataSource(source).load();
+        assertThat(flyway.migrate().migrationsExecuted).isOne();
+        flyway.validate();
+        assertThat(jdbc.queryForObject("SELECT is_key_point FROM training_knowledge_point WHERE id=31", Boolean.class))
+                .isFalse();
+        assertThat(jdbc.queryForObject("SELECT point_key FROM training_knowledge_point WHERE id=31", UUID.class))
+                .isEqualTo(key);
     }
 
     @Test
@@ -1760,6 +1774,546 @@ class TrainingPersistenceTests {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"NEW_QUESTION", "FOLLOW_UP", "DUPLICATE", "FORGED"})
+    void dynamicQuestionBindsActualBlockingTargetAndReceivesHistoricalChallenge(String mode) throws Exception {
+        seedTraining();
+        jdbc.update(
+                "UPDATE training_task SET source_mode='GENERAL',initial_difficulty='D2',knowledge_base_id=NULL,knowledge_base_name=NULL,budget=CAST(? AS jsonb),active_plan_version=1,current_module_id=21,current_point_id=31 WHERE id=11",
+                TrainingInternalAssembly.budget());
+        jdbc.update("UPDATE training_plan SET status='CONFIRMED',confirmed_at=now() WHERE task_id=11");
+        jdbc.update("UPDATE training_knowledge_point SET recommended_difficulty='D2' WHERE id=31");
+        assessmentQuestion(51, "first question", null, false);
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        com.sun.net.httpserver.HttpServer stub =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/v1/chat/completions", exchange -> {
+            int call = calls.incrementAndGet();
+            String body = new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            if (call == 1)
+                respondLocal(
+                        exchange,
+                        chatReply(
+                                assessmentCandidate(
+                                                "UNKNOWN", "WEAK", "[]", "{\"basis\":\"GENERAL\",\"evidenceIds\":[]}")
+                                        .replace("WAIT_USER", "FOLLOW_UP".equals(mode) ? "FOLLOW_UP" : "NEW_QUESTION"),
+                                "stop"));
+            else if (call == 2) {
+                assertThat(body).contains("verificationTargets", "snapshot");
+                tools.jackson.databind.JsonNode payload =
+                        tools.jackson.databind.json.JsonMapper.builder().build().readTree(body);
+                assertThat(payload.path("temperature").asDouble()).isEqualTo(0.4);
+                assertThat(payload.path("max_tokens").asInt()).isEqualTo(1536);
+                String candidate =
+                        """
+                        {"schemaVersion":2,"question":"How does a snapshot prevent inconsistent reads?","expectedKeyPoints":["snapshot"],"commonMisconceptions":[],"referenceExplanation":"Use a consistent snapshot","evidenceIds":[],"verificationTargetRefs":["V1"]}
+                        """;
+                if ("DUPLICATE".equals(mode))
+                    candidate = candidate.replace("How does a snapshot prevent inconsistent reads?", "first question");
+                if ("FORGED".equals(mode)) candidate = candidate.replace("V1", "V999");
+                respondLocal(exchange, chatReply(candidate, "stop"));
+            } else {
+                assertThat(body).contains("verificationTargets", "snapshot", "V1");
+                respondLocal(
+                        exchange,
+                        chatReply(
+                                assessmentCandidate(
+                                        "CORRECT", "GOOD", "[\"V1\"]", "{\"basis\":\"GENERAL\",\"evidenceIds\":[]}"),
+                                "stop"));
+            }
+        });
+        stub.start();
+        try (AnnotationConfigApplicationContext context = repositoryContext(null, null, null, app -> {
+            ModelProperties settings = new ModelProperties();
+            settings.setEnabled(true);
+            settings.setApiKey("offline-assessment-fixture");
+            settings.setChatModel("stub");
+            settings.setBaseUrl("http://127.0.0.1:" + stub.getAddress().getPort() + "/v1");
+            app.registerBean(org.springframework.ai.chat.model.ChatModel.class, () -> new ModelConfiguration()
+                    .chatModel(settings));
+            TrainingInternalAssembly.registerAssessing(app);
+        })) {
+            TrainingExecution accepted = TrainingInternalAssembly.accept(
+                            context.getBean(TrainingAdmission.class),
+                            1,
+                            UUID.randomUUID(),
+                            answerCommand(TrainingAdmission.Action.ANSWER, 51, 0))
+                    .execution();
+            boolean legal = !java.util.Set.of("DUPLICATE", "FORGED").contains(mode);
+            awaitExecutionStatus(
+                    context.getBean(TrainingExecutionRepository.class),
+                    accepted.id(),
+                    legal ? TrainingExecutionStatus.SUCCESS : TrainingExecutionStatus.FAILED);
+            TrainingTaskRepository tasks = context.getBean(TrainingTaskRepository.class);
+            TrainingTurnRepository turns = context.getBean(TrainingTurnRepository.class);
+            TrainingTask task = tasks.findTask(1, 11L).orElseThrow();
+            if (!legal) {
+                assertThat(task.currentTurnId()).isEqualTo(51L);
+                assertThat(turns.findTurn(1, 51L).orElseThrow().status()).isEqualTo(TrainingTurnStatus.ASSESSED);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM training_turn WHERE task_id=11", Long.class))
+                        .isOne();
+                assertThat(context.getBean(TrainingExecutionRepository.class)
+                                .findExecution(1, accepted.id())
+                                .orElseThrow()
+                                .result())
+                        .contains("PENDING");
+                return;
+            }
+            TrainingTurn question = turns.findTurn(1, task.currentTurnId()).orElseThrow();
+            assertThat(question.status()).isEqualTo(TrainingTurnStatus.WAITING_ANSWER);
+            assertThat(question.question()).contains("verificationTargets", "sourceRevisionId", "F1");
+            assertThat(question.parentTurnId()).isEqualTo("FOLLOW_UP".equals(mode) ? 51L : null);
+            assertThat(context.getBean(TrainingQuestionCheckpoint.class)
+                            .currentQuestion(1, 11)
+                            .orElseThrow()
+                            .turnId())
+                    .isEqualTo(question.id());
+            assertThat(calls.get()).isEqualTo(2);
+            TrainingTurn historical = turns.findTurn(1, 51L).orElseThrow();
+            String revision = tools.jackson.databind.json.JsonMapper.builder()
+                    .build()
+                    .readTree(historical.assessment())
+                    .path("effectiveRevisionId")
+                    .asText();
+            UUID request = UUID.randomUUID();
+            TrainingExecution receipt = TrainingInternalAssembly.interact(
+                    context,
+                    1,
+                    request,
+                    11,
+                    task.stateVersion(),
+                    "CHALLENGE",
+                    null,
+                    51L,
+                    revision,
+                    "Check this rating");
+            assertThat(receipt.result()).contains("PENDING_REVIEW", revision);
+            assertThatThrownBy(() -> TrainingInternalAssembly.interact(
+                            context,
+                            1,
+                            UUID.randomUUID(),
+                            11,
+                            task.stateVersion(),
+                            "CHALLENGE",
+                            null,
+                            51L,
+                            UUID.randomUUID().toString(),
+                            "wrong target"))
+                    .hasMessage("INELIGIBLE");
+            assertThat(TrainingInternalAssembly.interact(
+                                    context,
+                                    1,
+                                    request,
+                                    11,
+                                    task.stateVersion(),
+                                    "CHALLENGE",
+                                    null,
+                                    51L,
+                                    revision,
+                                    "Check this rating")
+                            .id())
+                    .isEqualTo(receipt.id());
+            assertThat(turns.findTurn(1, 51L).orElseThrow()).isEqualTo(historical);
+            TrainingExecution verified = TrainingInternalAssembly.accept(
+                            context.getBean(TrainingAdmission.class),
+                            1,
+                            UUID.randomUUID(),
+                            answerCommand(TrainingAdmission.Action.ANSWER, question.id(), task.stateVersion()))
+                    .execution();
+            awaitExecutionStatus(
+                    context.getBean(TrainingExecutionRepository.class), verified.id(), TrainingExecutionStatus.SUCCESS);
+            TrainingTurn checked = turns.findTurn(1, question.id()).orElseThrow();
+            assertThat(checked.assessment()).contains("resolvedBlockingFindings", revision, "INDEPENDENT", "CORRECT");
+            assertThat(calls.get()).isEqualTo(3);
+            assertThat(turns.findTurn(1, 51L).orElseThrow()).isEqualTo(historical);
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    @Test
+    void deliveredHintAndReanswerRetainQualification() throws Exception {
+        seedTraining();
+        jdbc.update(
+                "UPDATE training_task SET source_mode='GENERAL',initial_difficulty='D2',knowledge_base_id=NULL,knowledge_base_name=NULL,budget=CAST(? AS jsonb),active_plan_version=1,current_module_id=21,current_point_id=31 WHERE id=11",
+                TrainingInternalAssembly.budget());
+        jdbc.update("UPDATE training_plan SET status='CONFIRMED',confirmed_at=now() WHERE task_id=11");
+        jdbc.update("UPDATE training_knowledge_point SET recommended_difficulty='D2' WHERE id=31");
+        assessmentQuestion(51, "first question", null, false);
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        com.sun.net.httpserver.HttpServer stub =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/v1/chat/completions", exchange -> {
+            int call = calls.incrementAndGet();
+            tools.jackson.databind.JsonNode body = tools.jackson.databind.json.JsonMapper.builder()
+                    .build()
+                    .readTree(exchange.getRequestBody().readAllBytes());
+            if (call == 1) {
+                assertThat(body.path("temperature").asDouble()).isEqualTo(0.2);
+                assertThat(body.path("max_tokens").asInt()).isEqualTo(3072);
+                respondLocal(
+                        exchange,
+                        chatReply(
+                                "{\"schemaVersion\":1,\"content\":\"Consider the snapshot\",\"contentKind\":\"HINT\",\"impact\":\"PARTIAL\"}",
+                                "stop"));
+            } else
+                respondLocal(
+                        exchange,
+                        chatReply(
+                                assessmentCandidate(
+                                        "CORRECT", "GOOD", "[]", "{\"basis\":\"GENERAL\",\"evidenceIds\":[]}"),
+                                "stop"));
+        });
+        stub.start();
+        try (AnnotationConfigApplicationContext context = repositoryContext(null, null, null, app -> {
+            ModelProperties settings = new ModelProperties();
+            settings.setEnabled(true);
+            settings.setApiKey("offline-assessment-fixture");
+            settings.setChatModel("stub");
+            settings.setBaseUrl("http://127.0.0.1:" + stub.getAddress().getPort() + "/v1");
+            app.registerBean(org.springframework.ai.chat.model.ChatModel.class, () -> new ModelConfiguration()
+                    .chatModel(settings));
+            TrainingInternalAssembly.registerAssessing(app);
+        })) {
+            TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+            TrainingTaskRepository tasks = context.getBean(TrainingTaskRepository.class);
+            TrainingTurnRepository turns = context.getBean(TrainingTurnRepository.class);
+            TrainingExecution hint = TrainingInternalAssembly.interact(
+                    context, 1, UUID.randomUUID(), 11, 0, "HINT", null, 51L, null, "please hint");
+            awaitExecutionStatus(executions, hint.id(), TrainingExecutionStatus.SUCCESS);
+            assertThat(executions.findExecution(1, hint.id()).orElseThrow().result())
+                    .contains("ASSISTANCE", "PARTIAL");
+            TrainingExecution answer = TrainingInternalAssembly.accept(
+                            context.getBean(TrainingAdmission.class),
+                            1,
+                            UUID.randomUUID(),
+                            answerCommand(
+                                    TrainingAdmission.Action.ANSWER,
+                                    51,
+                                    tasks.findTask(1, 11L).orElseThrow().stateVersion()))
+                    .execution();
+            awaitExecutionStatus(executions, answer.id(), TrainingExecutionStatus.SUCCESS);
+            TrainingTurn old = turns.findTurn(1, 51L).orElseThrow();
+            assertThat(old.answerSnapshot()).contains("ASSISTED");
+            TrainingExecution reanswer = TrainingInternalAssembly.interact(
+                    context,
+                    1,
+                    UUID.randomUUID(),
+                    11,
+                    tasks.findTask(1, 11L).orElseThrow().stateVersion(),
+                    "REANSWER",
+                    null,
+                    51L,
+                    null,
+                    "retry");
+            TrainingTurn repeated = turns.findTurn(1, reanswer.turnId()).orElseThrow();
+            assertThat(repeated.retryOfTurnId()).isEqualTo(51L);
+            assertThat(repeated.status()).isEqualTo(TrainingTurnStatus.WAITING_ANSWER);
+            TrainingExecution repeatAnswer = TrainingInternalAssembly.accept(
+                            context.getBean(TrainingAdmission.class),
+                            1,
+                            UUID.randomUUID(),
+                            answerCommand(
+                                    TrainingAdmission.Action.ANSWER,
+                                    repeated.id(),
+                                    tasks.findTask(1, 11L).orElseThrow().stateVersion()))
+                    .execution();
+            awaitExecutionStatus(executions, repeatAnswer.id(), TrainingExecutionStatus.SUCCESS);
+            assertThat(turns.findTurn(1, repeated.id()).orElseThrow().answerSnapshot())
+                    .contains("ANSWER_EXPOSED");
+            assertThat(turns.findTurn(1, 51L).orElseThrow()).isEqualTo(old);
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    @Test
+    void invalidExplainingOutputDoesNotCreateAssistanceFact() throws Exception {
+        seedTraining();
+        jdbc.update(
+                "UPDATE training_task SET source_mode='GENERAL',initial_difficulty='D2',knowledge_base_id=NULL,knowledge_base_name=NULL,budget=CAST(? AS jsonb),active_plan_version=1,current_module_id=21,current_point_id=31 WHERE id=11",
+                TrainingInternalAssembly.budget());
+        jdbc.update("UPDATE training_plan SET status='CONFIRMED',confirmed_at=now() WHERE task_id=11");
+        assessmentQuestion(51, "first question", null, false);
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        com.sun.net.httpserver.HttpServer stub =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/v1/chat/completions", exchange -> {
+            calls.incrementAndGet();
+            exchange.getRequestBody().readAllBytes();
+            respondLocal(exchange, chatReply("{\"schemaVersion\":1,\"content\":\"incomplete\"}", "stop"));
+        });
+        stub.start();
+        try (AnnotationConfigApplicationContext context = repositoryContext(null, null, null, app -> {
+            ModelProperties settings = new ModelProperties();
+            settings.setEnabled(true);
+            settings.setApiKey("offline-explanation-fixture");
+            settings.setChatModel("stub");
+            settings.setBaseUrl("http://127.0.0.1:" + stub.getAddress().getPort() + "/v1");
+            app.registerBean(org.springframework.ai.chat.model.ChatModel.class, () -> new ModelConfiguration()
+                    .chatModel(settings));
+            TrainingInternalAssembly.registerAssessing(app);
+        })) {
+            TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+            TrainingExecution hint = TrainingInternalAssembly.interact(
+                    context, 1, UUID.randomUUID(), 11, 0, "HINT", null, 51L, null, "please hint");
+            awaitExecutionStatus(executions, hint.id(), TrainingExecutionStatus.FAILED);
+            assertThat(executions.findExecution(1, hint.id()).orElseThrow().result())
+                    .doesNotContain("ASSISTANCE");
+            assertThat(calls.get()).isEqualTo(2);
+            TrainingTurn turn = context.getBean(TrainingTurnRepository.class)
+                    .findTurn(1, 51L)
+                    .orElseThrow();
+            assertThat(turn.status()).isEqualTo(TrainingTurnStatus.WAITING_ANSWER);
+            assertThat(turn.answerSnapshot()).isNull();
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    @Test
+    void completionCandidatePreservesTrainingStatusAndCreatesNoReport() throws Exception {
+        seedTraining();
+        jdbc.update(
+                "UPDATE training_task SET source_mode='GENERAL',initial_difficulty='D2',knowledge_base_id=NULL,knowledge_base_name=NULL,budget=CAST(? AS jsonb),active_plan_version=1,current_module_id=21,current_point_id=31 WHERE id=11",
+                TrainingInternalAssembly.budget());
+        jdbc.update("UPDATE training_plan SET status='CONFIRMED',confirmed_at=now() WHERE task_id=11");
+        assessmentQuestion(51, "first question", null, false);
+        try (AnnotationConfigApplicationContext context = repositoryContext()) {
+            TrainingExecution generation = claimAssessment(context, 51);
+            TrainingWorker.StepResult result = TrainingInternalAssembly.assessed(
+                    context,
+                    generation,
+                    assessmentCandidate("CORRECT", "GOOD", "[]", "{\"basis\":\"GENERAL\",\"evidenceIds\":[]}")
+                            .replace("WAIT_USER", "COMPLETE"));
+            TrainingExecution committed = context.getBean(TrainingCheckpoint.class)
+                    .commit(generation, result)
+                    .orElseThrow();
+            assertThat(committed.result()).contains("completionCandidate", "COMPLETE");
+            assertThat(jdbc.queryForObject("SELECT status FROM training_task WHERE id=11", String.class))
+                    .isEqualTo("TRAINING");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM training_report WHERE task_id=11", Long.class))
+                    .isZero();
+            assertThat(jdbc.queryForObject(
+                            "SELECT training_status FROM training_mastery WHERE task_id=11", String.class))
+                    .isEqualTo("COMPLETED");
+            long version = context.getBean(TrainingTaskRepository.class)
+                    .findTask(1, 11L)
+                    .orElseThrow()
+                    .stateVersion();
+            assertThatThrownBy(() -> TrainingInternalAssembly.interact(
+                            context, 1, UUID.randomUUID(), 11, version, "CONTINUE", 31L, null, null, null))
+                    .hasMessage("INELIGIBLE");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void automaticProgressionAtomicallyUsesKeyPointMinimum(boolean keyPoint) throws Exception {
+        seedTraining();
+        jdbc.update(
+                "UPDATE training_task SET source_mode='GENERAL',initial_difficulty='D2',knowledge_base_id=NULL,knowledge_base_name=NULL,budget=CAST(? AS jsonb),active_plan_version=1,current_module_id=21,current_point_id=31 WHERE id=11",
+                TrainingInternalAssembly.budget());
+        jdbc.update("UPDATE training_plan SET status='CONFIRMED',confirmed_at=now() WHERE task_id=11");
+        jdbc.update(
+                "UPDATE training_knowledge_point SET recommended_difficulty='D2',is_key_point=? WHERE id=31", keyPoint);
+        jdbc.update(
+                "INSERT INTO training_knowledge_point(id,task_id,plan_version,module_id,point_key,title,objective,recommended_difficulty,sort_order) VALUES (32,11,1,21,?,'point 2','goal 2','D2',2)",
+                UUID.randomUUID());
+        assessmentQuestion(51, "first question", null, false);
+        try (AnnotationConfigApplicationContext context = repositoryContext()) {
+            TrainingExecution generation = claimAssessment(context, 51);
+            TrainingWorker.StepResult result = TrainingInternalAssembly.assessed(
+                    context,
+                    generation,
+                    assessmentCandidate("CORRECT", "GOOD", "[]", "{\"basis\":\"GENERAL\",\"evidenceIds\":[]}")
+                            .replace("WAIT_USER", "NEXT_POINT"));
+            TrainingExecution committed = context.getBean(TrainingCheckpoint.class)
+                    .commit(generation, result)
+                    .orElseThrow();
+            TrainingTask task = context.getBean(TrainingTaskRepository.class)
+                    .findTask(1, 11L)
+                    .orElseThrow();
+            assertThat(task.currentPointId()).isEqualTo(keyPoint ? 31L : 32L);
+            assertThat(task.currentTurnId()).isEqualTo(keyPoint ? 51L : null);
+            assertThat(task.outcomeVersion()).isEqualTo(2L);
+            assertThat(committed.currentStep()).isEqualTo("GENERATING_QUESTION");
+            assertThat(committed.result()).contains("PENDING", keyPoint ? "NEW_QUESTION" : "NEXT_POINT");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM training_turn WHERE task_id=11", Long.class))
+                    .isOne();
+        }
+    }
+
+    @Test
+    void navigationRestoresHistoricalWaitingQuestionAndSkipDoesNotCreateAssessment() throws Exception {
+        seedTraining();
+        jdbc.update(
+                "UPDATE training_task SET source_mode='GENERAL',initial_difficulty='D2',knowledge_base_id=NULL,knowledge_base_name=NULL,budget=CAST(? AS jsonb),active_plan_version=1,current_module_id=21,current_point_id=31 WHERE id=11",
+                TrainingInternalAssembly.budget());
+        jdbc.update("UPDATE training_plan SET status='CONFIRMED',confirmed_at=now() WHERE task_id=11");
+        jdbc.update("UPDATE training_knowledge_point SET recommended_difficulty='D2' WHERE id=31");
+        jdbc.update(
+                "INSERT INTO training_knowledge_point(id,task_id,plan_version,module_id,point_key,title,objective,recommended_difficulty,sort_order) VALUES (32,11,1,21,?,'point 2','goal 2','D2',2)",
+                UUID.randomUUID());
+        assessmentQuestion(51, "first question", null, false);
+        addTurn(52, 2);
+        jdbc.update(
+                "UPDATE training_turn SET point_id=32,point_key=(SELECT point_key FROM training_knowledge_point WHERE id=32),actual_source_mode='GENERAL',question='{\"schemaVersion\":1,\"question\":\"second question\",\"difficulty\":\"D2\"}'::jsonb WHERE id=52");
+        jdbc.update("UPDATE training_task SET last_interaction_sequence=2 WHERE id=11");
+        try (AnnotationConfigApplicationContext context = repositoryContext()) {
+            TrainingTaskRepository tasks = context.getBean(TrainingTaskRepository.class);
+            TrainingTurnRepository turns = context.getBean(TrainingTurnRepository.class);
+            long version = tasks.findTask(1, 11L).orElseThrow().stateVersion();
+            TrainingInternalAssembly.interact(
+                    context, 1, UUID.randomUUID(), 11, version, "NAVIGATE", 32L, null, null, null);
+            TrainingTask atSecond = tasks.findTask(1, 11L).orElseThrow();
+            assertThat(atSecond.currentTurnId()).isEqualTo(52L);
+            assertThat(atSecond.outcomeVersion()).isZero();
+            TrainingInternalAssembly.interact(
+                    context, 1, UUID.randomUUID(), 11, atSecond.stateVersion(), "NAVIGATE", 31L, null, null, null);
+            TrainingTask atFirst = tasks.findTask(1, 11L).orElseThrow();
+            assertThat(atFirst.currentTurnId()).isEqualTo(51L);
+            TrainingExecution continued = TrainingInternalAssembly.interact(
+                    context, 1, UUID.randomUUID(), 11, atFirst.stateVersion(), "CONTINUE", null, null, null, null);
+            assertThat(continued.turnId()).isEqualTo(51L);
+            atFirst = tasks.findTask(1, 11L).orElseThrow();
+            assertThat(atFirst.outcomeVersion()).isZero();
+            TrainingInternalAssembly.interact(
+                    context, 1, UUID.randomUUID(), 11, atFirst.stateVersion(), "SKIP", 31L, null, null, null);
+            TrainingTask skipped = tasks.findTask(1, 11L).orElseThrow();
+            assertThat(skipped.currentTurnId()).isEqualTo(52L);
+            assertThat(skipped.outcomeVersion()).isOne();
+            assertThat(turns.findTurn(1, 51L).orElseThrow().status()).isEqualTo(TrainingTurnStatus.SKIPPED);
+            assertThat(jdbc.queryForObject(
+                            "SELECT assessment_count FROM training_mastery WHERE task_id=11", Long.class))
+                    .isZero();
+            TrainingExecution pending = claimAssessment(context, 52);
+            context.getBean(TrainingCheckpoint.class).fail(pending, "fixture");
+            long versionAfterAnswer = tasks.findTask(1, 11L).orElseThrow().stateVersion();
+            assertThatThrownBy(() -> TrainingInternalAssembly.interact(
+                            context, 1, UUID.randomUUID(), 11, versionAfterAnswer, "NAVIGATE", 31L, null, null, null))
+                    .hasMessage("INELIGIBLE");
+            assertThat(turns.findTurn(1, 52L).orElseThrow().status()).isEqualTo(TrainingTurnStatus.ANSWERED);
+        }
+    }
+
+    @Test
+    void freeTextNavigationBindsActualIntentTargetAndRestoresWaitingQuestion() throws Exception {
+        seedTraining();
+        jdbc.update(
+                "UPDATE training_task SET source_mode='GENERAL',initial_difficulty='D2',knowledge_base_id=NULL,knowledge_base_name=NULL,budget=CAST(? AS jsonb),active_plan_version=1,current_module_id=21,current_point_id=31 WHERE id=11",
+                TrainingInternalAssembly.budget());
+        jdbc.update("UPDATE training_plan SET status='CONFIRMED',confirmed_at=now() WHERE task_id=11");
+        jdbc.update("UPDATE training_knowledge_point SET recommended_difficulty='D2' WHERE id=31");
+        jdbc.update(
+                "INSERT INTO training_knowledge_point(id,task_id,plan_version,module_id,point_key,title,objective,recommended_difficulty,sort_order) VALUES (32,11,1,21,?,'point 2','goal 2','D2',2)",
+                UUID.randomUUID());
+        assessmentQuestion(51, "first question", null, false);
+        addTurn(52, 2);
+        jdbc.update(
+                "UPDATE training_turn SET point_id=32,point_key=(SELECT point_key FROM training_knowledge_point WHERE id=32),actual_source_mode='GENERAL',question='{\"schemaVersion\":1,\"question\":\"second question\",\"difficulty\":\"D2\"}'::jsonb WHERE id=52");
+        jdbc.update("UPDATE training_task SET last_interaction_sequence=2 WHERE id=11");
+        com.sun.net.httpserver.HttpServer stub =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        stub.createContext("/v1/chat/completions", exchange -> {
+            String body = new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            int call = calls.incrementAndGet();
+            if (call == 2) {
+                assertThat(body).contains("P1");
+                respondLocal(
+                        exchange,
+                        chatReply(
+                                "{\"schemaVersion\":1,\"intent\":\"EXPLAIN\",\"secondaryIntents\":[],\"reason\":\"explain\",\"clarificationQuestion\":null,\"target\":{\"type\":\"KNOWLEDGE_POINT\",\"selector\":\"CANDIDATE\",\"candidateRef\":\"P1\"}}",
+                                "stop"));
+                return;
+            }
+            if (call == 3) {
+                assertThat(body).contains("goal").doesNotContain("second question");
+                respondLocal(
+                        exchange,
+                        chatReply(
+                                "{\"schemaVersion\":1,\"content\":\"Point one explanation\",\"contentKind\":\"RELATED_EXPLANATION\",\"impact\":\"PARTIAL\"}",
+                                "stop"));
+                return;
+            }
+            assertThat(body).contains("P2");
+            respondLocal(
+                    exchange,
+                    chatReply(
+                            "{\"schemaVersion\":1,\"intent\":\"NAVIGATE\",\"secondaryIntents\":[],\"reason\":\"navigate\",\"clarificationQuestion\":null,\"target\":{\"type\":\"KNOWLEDGE_POINT\",\"selector\":\"CANDIDATE\",\"candidateRef\":\"P2\"}}",
+                            "stop"));
+        });
+        stub.start();
+        try (AnnotationConfigApplicationContext context = repositoryContext(null, null, null, app -> {
+            ModelProperties settings = new ModelProperties();
+            settings.setEnabled(true);
+            settings.setApiKey("offline-intent-fixture");
+            settings.setChatModel("stub");
+            settings.setBaseUrl("http://127.0.0.1:" + stub.getAddress().getPort() + "/v1");
+            app.registerBean(org.springframework.ai.chat.model.ChatModel.class, () -> new ModelConfiguration()
+                    .chatModel(settings));
+            TrainingInternalAssembly.registerIntent(app, true);
+            TrainingInternalAssembly.registerAssessing(app);
+        })) {
+            TrainingExecution accepted = TrainingInternalAssembly.accept(
+                            context.getBean(TrainingAdmission.class),
+                            1,
+                            UUID.randomUUID(),
+                            new TrainingAdmission.Command(
+                                    TrainingAdmission.Action.FREE_TEXT,
+                                    11,
+                                    51L,
+                                    0,
+                                    "navigate to point 2",
+                                    null,
+                                    false,
+                                    null,
+                                    null))
+                    .execution();
+            awaitExecutionStatus(
+                    context.getBean(TrainingExecutionRepository.class), accepted.id(), TrainingExecutionStatus.SUCCESS);
+            TrainingTask task = context.getBean(TrainingTaskRepository.class)
+                    .findTask(1, 11L)
+                    .orElseThrow();
+            assertThat(task.currentPointId()).isEqualTo(32L);
+            assertThat(task.currentTurnId()).isEqualTo(52L);
+            assertThat(task.outcomeVersion()).isZero();
+            assertThat(context.getBean(TrainingTurnRepository.class)
+                            .findTurn(1, 51L)
+                            .orElseThrow()
+                            .status())
+                    .isEqualTo(TrainingTurnStatus.WAITING_ANSWER);
+            TrainingExecution explanation = TrainingInternalAssembly.accept(
+                            context.getBean(TrainingAdmission.class),
+                            1,
+                            UUID.randomUUID(),
+                            new TrainingAdmission.Command(
+                                    TrainingAdmission.Action.FREE_TEXT,
+                                    11,
+                                    52L,
+                                    task.stateVersion(),
+                                    "explain point 1",
+                                    null,
+                                    false,
+                                    null,
+                                    null))
+                    .execution();
+            awaitExecutionStatus(
+                    context.getBean(TrainingExecutionRepository.class),
+                    explanation.id(),
+                    TrainingExecutionStatus.SUCCESS);
+            String delivered = context.getBean(TrainingExecutionRepository.class)
+                    .findExecution(1, explanation.id())
+                    .orElseThrow()
+                    .result();
+            assertThat(delivered).contains("Point one explanation").doesNotContain("ASSISTANCE");
+            assertThat(calls.get()).isEqualTo(3);
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(
             strings = {
                 "CROSS_POINT",
@@ -2096,7 +2650,7 @@ class TrainingPersistenceTests {
                 jdbc.queryForObject("SELECT last_interaction_sequence FROM training_task WHERE id=11", Long.class) + 1;
         setCurrentQuestion(id, sequence);
         String body = "{\"schemaVersion\":" + (targets == null ? 1 : 2) + ",\"question\":\"" + question
-                + "\",\"expectedKeyPoints\":[\"snapshot\"]"
+                + "\",\"difficulty\":\"D2\",\"expectedKeyPoints\":[\"snapshot\"]"
                 + (targets == null ? "" : ",\"verificationTargets\":" + targets) + "}";
         jdbc.update(
                 "UPDATE training_turn SET actual_source_mode=?,question=CAST(? AS jsonb),schema_version=?,evidence=CAST(? AS jsonb) WHERE id=?",
@@ -2156,7 +2710,7 @@ class TrainingPersistenceTests {
         jdbc.update("UPDATE training_plan SET status='CONFIRMED',confirmed_at=now() WHERE task_id=11");
         jdbc.update(
                 "UPDATE training_turn SET actual_source_mode='GENERAL',question=CAST(? AS jsonb) WHERE id=51",
-                "{\"schemaVersion\":1,\"question\":\"What is MVCC?\",\"expectedKeyPoints\":[\"snapshot\"]}");
+                "{\"schemaVersion\":1,\"question\":\"What is MVCC?\",\"difficulty\":\"D2\",\"expectedKeyPoints\":[\"snapshot\"]}");
         tools.jackson.databind.json.JsonMapper json =
                 tools.jackson.databind.json.JsonMapper.builder().build();
         java.util.concurrent.atomic.AtomicInteger requests = new java.util.concurrent.atomic.AtomicInteger();
@@ -4362,9 +4916,9 @@ class TrainingPersistenceTests {
             wire.add(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
             String candidate =
                     """
-                    {"schemaVersion":1,"objective":"Goal","modules":[{"title":"Module","description":"Content",
+                    {"schemaVersion":2,"objective":"Goal","modules":[{"title":"Module","description":"Content",
                     "priority":"HIGH","targetDepth":"CONCEPT","points":[{"title":"Point","objective":"Goal",
-                    "recommendedDifficulty":"D1"}]}]}
+                    "recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                     """;
             tools.jackson.databind.node.ObjectNode response = tools.jackson.databind.json.JsonMapper.builder()
                     .build()
@@ -4584,9 +5138,9 @@ class TrainingPersistenceTests {
                             question
                                     ? answer.get()
                                     : """
-                    {"schemaVersion":1,"objective":"Goal","modules":[{"title":"Module","description":"Scope",
+                    {"schemaVersion":2,"objective":"Goal","modules":[{"title":"Module","description":"Scope",
                     "priority":"HIGH","targetDepth":"MECHANISM","points":[{"title":"Point","objective":"Goal",
-                    "recommendedDifficulty":"D1"}]}]}
+                    "recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                     """,
                             "stop"));
         });
@@ -5106,9 +5660,9 @@ class TrainingPersistenceTests {
                 com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
         String candidate =
                 """
-                {"schemaVersion":1,"objective":"Goal","modules":[{"title":"Module","description":"Scope",
+                {"schemaVersion":2,"objective":"Goal","modules":[{"title":"Module","description":"Scope",
                 "priority":"HIGH","targetDepth":"MECHANISM","points":[{"title":"Point","objective":"Goal",
-                "recommendedDifficulty":"D1"}]}]}
+                "recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                 """;
         java.util.concurrent.atomic.AtomicReference<String> reply =
                 new java.util.concurrent.atomic.AtomicReference<>(candidate);
@@ -5140,7 +5694,7 @@ class TrainingPersistenceTests {
             UUID module = draft.aggregate().modules().getFirst().moduleKey();
             UUID point = draft.aggregate().points().getFirst().pointKey();
             reply.set(candidate
-                    .replace("\"schemaVersion\":1,", "\"schemaVersion\":1,\"changeReason\":\"Adjust\",")
+                    .replace("\"schemaVersion\":2,", "\"schemaVersion\":2,\"changeReason\":\"Adjust\",")
                     .replace("\"title\":\"Module\"", "\"existingModuleKey\":\"" + module + "\",\"title\":\"Module\"")
                     .replace("\"title\":\"Point\"", "\"existingPointKey\":\"" + point + "\",\"title\":\"Point\""));
             TrainingExecution revised = plans.regenerate(
@@ -5185,9 +5739,9 @@ class TrainingPersistenceTests {
         seedTraining();
         String candidate =
                 """
-                {"schemaVersion":1,"objective":"Goal","modules":[{"title":"Module","description":"Scope",
+                {"schemaVersion":2,"objective":"Goal","modules":[{"title":"Module","description":"Scope",
                 "priority":"HIGH","targetDepth":"MECHANISM","points":[{"title":"Point","objective":"Goal",
-                "recommendedDifficulty":"D1"}]}]}
+                "recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                 """;
         java.util.concurrent.atomic.AtomicReference<String> finish =
                 new java.util.concurrent.atomic.AtomicReference<>("stop");
@@ -5266,9 +5820,9 @@ class TrainingPersistenceTests {
         seedTraining();
         String candidate =
                 """
-                {"schemaVersion":1,"objective":"Goal","modules":[{"title":"Module","description":"Scope",
+                {"schemaVersion":2,"objective":"Goal","modules":[{"title":"Module","description":"Scope",
                 "priority":"HIGH","targetDepth":"MECHANISM","points":[{"title":"Point","objective":"Goal",
-                "recommendedDifficulty":"D1"}]}]}
+                "recommendedDifficulty":"D1","isKeyPoint":true}]}]}
                 """;
         java.util.concurrent.atomic.AtomicReference<String> planReply =
                 new java.util.concurrent.atomic.AtomicReference<>(candidate);
@@ -5314,7 +5868,10 @@ class TrainingPersistenceTests {
                 TrainingPlanService.View original = plans.currentDraft(1, task).orElseThrow();
                 moduleKey = original.aggregate().modules().getFirst().moduleKey();
                 pointKey = original.aggregate().points().getFirst().pointKey();
+                assertThat(original.aggregate().points().getFirst().isKeyPoint())
+                        .isTrue();
                 edit = candidate
+                        .replace("\"isKeyPoint\":true", "\"isKeyPoint\":false")
                         .replace(
                                 "\"title\":\"Module\"",
                                 "\"existingModuleKey\":\"" + moduleKey + "\",\"title\":\"Module\"")
@@ -5342,6 +5899,7 @@ class TrainingPersistenceTests {
                 TrainingTaskRepository tasks = context.getBean(TrainingTaskRepository.class);
                 TrainingPlanService.View edited = plans.currentDraft(1, task).orElseThrow();
                 assertThat(edited.aggregate().plan().draftRevision()).isOne();
+                assertThat(edited.aggregate().points().getFirst().isKeyPoint()).isFalse();
                 UUID provisional = edited.aggregate().points().getFirst().pointKey();
                 assertThat(provisional).isNotEqualTo(pointKey);
                 assertThat(edited.identityReview())
@@ -5367,7 +5925,7 @@ class TrainingPersistenceTests {
                         .contains("Edited point", "D2"));
                 // 连续从生效计划生成候选，跨模块移动保留原题，再以目标变更替换稳定点。
                 String revision = edit.replace(
-                                "\"schemaVersion\":1,", "\"schemaVersion\":1,\"changeReason\":\"Reorder\",")
+                                "\"schemaVersion\":2,", "\"schemaVersion\":2,\"changeReason\":\"Reorder\",")
                         .replace("\"existingModuleKey\":\"" + moduleKey + "\"", "\"existingModuleKey\":null");
                 String moved = revision.replace("\"title\":\"Module\"", "\"title\":\"Moved module\"");
                 for (int version = 2; version <= 4; version++) {
@@ -5595,9 +6153,9 @@ class TrainingPersistenceTests {
                         new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
                 String content =
                         """
-                        {"schemaVersion":1,"objective":"Goal","modules":[{"title":"Module","description":"Scope",
+                        {"schemaVersion":2,"objective":"Goal","modules":[{"title":"Module","description":"Scope",
                         "priority":"HIGH","targetDepth":"CONCEPT","points":[{"title":"Point","objective":"Goal",
-                        "recommendedDifficulty":"D2"}]}]}
+                        "recommendedDifficulty":"D2","isKeyPoint":false}]}]}
                         """;
                 if (payload.contains("planObjective")) {
                     int attempt = sends.incrementAndGet();
@@ -5792,9 +6350,9 @@ class TrainingPersistenceTests {
                     .put(
                             "content",
                             """
-                            {"schemaVersion":1,"objective":"Source plan","modules":[{"title":"Module","description":"Scope",
+                            {"schemaVersion":2,"objective":"Source plan","modules":[{"title":"Module","description":"Scope",
                             "priority":"HIGH","targetDepth":"CONCEPT","points":[{"title":"Point","objective":"Goal",
-                            "recommendedDifficulty":"D1"}]}]}
+                            "recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                             """);
             if (payload.contains("existingModuleKey") && failReplan.compareAndSet(true, false)) {
                 respondLocal(exchange, chatReply("{invalid", "stop"));
@@ -5805,7 +6363,7 @@ class TrainingPersistenceTests {
                         reply.path("choices").path(0).path("message");
                 String content = message.path("content")
                         .asText()
-                        .replace("\"schemaVersion\":1,", "\"schemaVersion\":1,\"changeReason\":\"Refresh\",")
+                        .replace("\"schemaVersion\":2,", "\"schemaVersion\":2,\"changeReason\":\"Refresh\",")
                         .replace("\"title\":\"Module\"", "\"existingModuleKey\":null,\"title\":\"Module\"")
                         .replace("\"title\":\"Point\"", "\"existingPointKey\":null,\"title\":\"Point\"");
                 message.put("content", content);
@@ -6247,7 +6805,7 @@ class TrainingPersistenceTests {
                         plans.currentDraft(1, task).orElseThrow();
                 String edit =
                         """
-                        {"schemaVersion":1,"objective":"Source plan","modules":[{"existingModuleKey":"%s","title":"Module","description":"Scope","priority":"HIGH","targetDepth":"CONCEPT","points":[{"existingPointKey":"%s","title":"Point","objective":"Goal","recommendedDifficulty":"D1"}]}]}
+                        {"schemaVersion":2,"objective":"Source plan","modules":[{"existingModuleKey":"%s","title":"Module","description":"Scope","priority":"HIGH","targetDepth":"CONCEPT","points":[{"existingPointKey":"%s","title":"Point","objective":"Goal","recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                         """
                                 .formatted(
                                         latestDraft
@@ -6415,9 +6973,9 @@ class TrainingPersistenceTests {
                 com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
         String candidate =
                 """
-                {"schemaVersion":1,"objective":"Goal","modules":[{"title":"Module","description":"Scope",
+                {"schemaVersion":2,"objective":"Goal","modules":[{"title":"Module","description":"Scope",
                 "priority":"HIGH","targetDepth":"CONCEPT","points":[{"title":"Point","objective":"Goal",
-                "recommendedDifficulty":"D1"}]}]}
+                "recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                 """;
         stub.createContext("/v1/chat/completions", exchange -> {
             String request =
@@ -6535,7 +7093,7 @@ class TrainingPersistenceTests {
             assertThat(edited.aggregate().plan().draftRevision()).isOne();
             assertThatThrownBy(() -> plans.read(2, taskId, 1)).hasMessage("INELIGIBLE");
             String replan = edit.replace(
-                            "\"schemaVersion\":1,", "\"schemaVersion\":1,\"changeReason\":\"Improve order\",")
+                            "\"schemaVersion\":2,", "\"schemaVersion\":2,\"changeReason\":\"Improve order\",")
                     .replace(
                             point.pointKey().toString(),
                             edited.aggregate().points().getFirst().pointKey().toString());
@@ -6650,7 +7208,7 @@ class TrainingPersistenceTests {
             var active = plans.active(1, taskId).orElseThrow();
             var activePoint = active.aggregate().points().getFirst();
             replacement.set(candidate
-                    .replace("\"schemaVersion\":1,", "\"schemaVersion\":1,\"changeReason\":\"Reorder\",")
+                    .replace("\"schemaVersion\":2,", "\"schemaVersion\":2,\"changeReason\":\"Reorder\",")
                     .replace("\"title\":\"Module\"", "\"existingModuleKey\":null,\"title\":\"Moved\"")
                     .replace(
                             "\"title\":\"Point\"",
@@ -6741,14 +7299,14 @@ class TrainingPersistenceTests {
                 thirdPoint);
         String moved =
                 """
-                {"schemaVersion":1,"objective":"goal","modules":[
+                {"schemaVersion":2,"objective":"goal","modules":[
                 {"existingModuleKey":"%s","title":"second","description":"scope","priority":"HIGH","targetDepth":"CONCEPT",
-                 "points":[{"existingPointKey":"%s","title":"point","objective":"goal","recommendedDifficulty":"D1"},
-                           {"existingPointKey":"%s","title":"third point","objective":"goal","recommendedDifficulty":"D1"}]},
+                 "points":[{"existingPointKey":"%s","title":"point","objective":"goal","recommendedDifficulty":"D1","isKeyPoint":false},
+                           {"existingPointKey":"%s","title":"third point","objective":"goal","recommendedDifficulty":"D1","isKeyPoint":false}]},
                 {"existingModuleKey":"%s","title":"module","description":"scope","priority":"MEDIUM","targetDepth":"CONCEPT",
-                 "points":[{"existingPointKey":"%s","title":"second point","objective":"goal","recommendedDifficulty":"D1"}]},
+                 "points":[{"existingPointKey":"%s","title":"second point","objective":"goal","recommendedDifficulty":"D1","isKeyPoint":false}]},
                 {"existingModuleKey":null,"title":"new module","description":"independent scope","priority":"LOW","targetDepth":"APPLICATION",
-                 "points":[{"existingPointKey":null,"title":"new point","objective":"new goal","recommendedDifficulty":"D2"}]}]}
+                 "points":[{"existingPointKey":null,"title":"new point","objective":"new goal","recommendedDifficulty":"D2","isKeyPoint":false}]}]}
                 """
                         .formatted(secondModule, point, thirdPoint, module, secondPoint);
         try (AnnotationConfigApplicationContext context = repositoryContext();
@@ -6858,6 +7416,7 @@ class TrainingPersistenceTests {
             assertThat(questions.confirmRevision(1, 11, key, revision)).isEqualTo(first);
             var atTwo = tasks.findTask(1, 11L).orElseThrow();
             assertThat(atTwo.currentTurnId()).isNull();
+            assertThat(atTwo.outcomeVersion()).isOne();
             assertThat(turns.currentTurnId(atTwo)).isEqualTo(41L);
             addRevisionDraft(3, true);
             assertThatThrownBy(() -> questions.confirmRevision(
@@ -6866,6 +7425,7 @@ class TrainingPersistenceTests {
             TrainingExecution second = questions.confirmRevision(
                     1, 11, UUID.randomUUID(), new TrainingQuestionCheckpoint.RevisionConfirmation(1, 2, 3, 0));
             assertThat(second.turnId()).isEqualTo(41L);
+            assertThat(tasks.findTask(1, 11L).orElseThrow().outcomeVersion()).isEqualTo(2L);
             var executions = context.getBean(TrainingExecutionRepository.class);
             assertThat(executions.findLatest(1, 11).orElseThrow().id()).isEqualTo(second.id());
             assertThatThrownBy(() -> context.getBean(TrainingRetry.class)
@@ -6894,6 +7454,7 @@ class TrainingPersistenceTests {
                             admission, 1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.ANSWER, 41L, 2))
                     .execution();
             assertThat(turns.findTurn(1, 41L).orElseThrow().status()).isEqualTo(TrainingTurnStatus.ANSWERED);
+            assertThat(tasks.findTask(1, 11L).orElseThrow().outcomeVersion()).isEqualTo(3L);
             TrainingCancellation cancellation = context.getBean(TrainingCancellation.class);
             cancellation.pause(1, 11, 3);
             TrainingExecution resumed = cancellation.resumeAndRetry(1, 11, 4, UUID.randomUUID(), accepted.id());
@@ -7136,9 +7697,9 @@ class TrainingPersistenceTests {
         addRevisionDraft(2, true);
         String candidate =
                 """
-                {"schemaVersion":1,"objective":"Goal","modules":[{"existingModuleKey":null,"title":"Updated","description":"Scope",
+                {"schemaVersion":2,"objective":"Goal","modules":[{"existingModuleKey":null,"title":"Updated","description":"Scope",
                 "priority":"HIGH","targetDepth":"CONCEPT","points":[{"existingPointKey":null,"title":"Point","objective":"Goal",
-                "recommendedDifficulty":"D1"}]}]}
+                "recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                 """;
         try (AnnotationConfigApplicationContext context = repositoryContext();
                 var pool = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -7181,9 +7742,9 @@ class TrainingPersistenceTests {
         UUID point = jdbc.queryForObject("SELECT point_key FROM training_knowledge_point WHERE id=31", UUID.class);
         String candidate =
                 """
-                {"schemaVersion":1,"objective":"goal","modules":[{"existingModuleKey":null,"title":"module",
+                {"schemaVersion":2,"objective":"goal","modules":[{"existingModuleKey":null,"title":"module",
                  "description":"scope","priority":"HIGH","targetDepth":"CONCEPT","points":[
-                 {"existingPointKey":null,"title":"point","objective":"goal","recommendedDifficulty":"D1"}]}]}
+                 {"existingPointKey":null,"title":"point","objective":"goal","recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                 """;
         try (AnnotationConfigApplicationContext context = repositoryContext()) {
             TrainingPlanService plans = context.getBean(TrainingPlanService.class);
@@ -7236,9 +7797,9 @@ class TrainingPersistenceTests {
                     String.class);
             String candidate =
                     """
-                    {"schemaVersion":1,"objective":"goal","modules":[{"existingModuleKey":null,"title":"changed module",
+                    {"schemaVersion":2,"objective":"goal","modules":[{"existingModuleKey":null,"title":"changed module",
                     "description":"different scope","priority":"LOW","targetDepth":"APPLICATION","points":[
-                    {"existingPointKey":null,"title":"point","objective":"paraphrased goal","recommendedDifficulty":"D2"}]}]}
+                    {"existingPointKey":null,"title":"point","objective":"paraphrased goal","recommendedDifficulty":"D2","isKeyPoint":false}]}]}
                     """;
             TrainingPlanService plans = context.getBean(TrainingPlanService.class);
             TrainingQuestionCheckpoint questions = context.getBean(TrainingQuestionCheckpoint.class);
@@ -7417,9 +7978,9 @@ class TrainingPersistenceTests {
         UUID point = jdbc.queryForObject("SELECT point_key FROM training_knowledge_point WHERE id=31", UUID.class);
         String original =
                 """
-                {"schemaVersion":1,"objective":"goal","modules":[{"existingModuleKey":null,"title":"module",
+                {"schemaVersion":2,"objective":"goal","modules":[{"existingModuleKey":null,"title":"module",
                 "description":"scope","priority":"HIGH","targetDepth":"CONCEPT","points":[
-                {"existingPointKey":null,"title":"point","objective":"goal","recommendedDifficulty":"D1"}]}]}
+                {"existingPointKey":null,"title":"point","objective":"goal","recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                 """;
         UUID provisional;
         try (AnnotationConfigApplicationContext context = repositoryContext()) {
@@ -7526,16 +8087,16 @@ class TrainingPersistenceTests {
             TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
             String candidate =
                     """
-                    {"schemaVersion":1,"objective":"goal","modules":[{"existingModuleKey":null,"title":"module",
+                    {"schemaVersion":2,"objective":"goal","modules":[{"existingModuleKey":null,"title":"module",
                     "description":"scope","priority":"HIGH","targetDepth":"CONCEPT","points":[
-                    {"existingPointKey":null,"title":"point","objective":"goal","recommendedDifficulty":"D1"}]}]}
+                    {"existingPointKey":null,"title":"point","objective":"goal","recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                     """;
             if (explicit)
                 candidate =
                         candidate.replace("\"existingModuleKey\":null", "\"existingModuleKey\":\"" + activeKey + "\"");
             if (entry.equals("REPLAN")) {
                 response.set(
-                        candidate.replace("\"schemaVersion\":1,", "\"schemaVersion\":1,\"changeReason\":\"Reorder\","));
+                        candidate.replace("\"schemaVersion\":2,", "\"schemaVersion\":2,\"changeReason\":\"Reorder\","));
                 TrainingExecution replanned =
                         plans.replan(1, task, UUID.randomUUID(), new TrainingPlanService.Replanning(4, 2, "Reorder"));
                 awaitExecutionStatus(executions, replanned.id(), TrainingExecutionStatus.SUCCESS);
@@ -7667,9 +8228,9 @@ class TrainingPersistenceTests {
                 foreign);
         String candidate =
                 """
-                {"schemaVersion":1,"objective":"goal","modules":[{"existingModuleKey":null,"title":"replacement module",
+                {"schemaVersion":2,"objective":"goal","modules":[{"existingModuleKey":null,"title":"replacement module",
                 "description":"different objective","priority":"HIGH","targetDepth":"CONCEPT","points":[
-                {"existingPointKey":null,"title":"point","objective":"goal","recommendedDifficulty":"D1"}]}]}
+                {"existingPointKey":null,"title":"point","objective":"goal","recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                 """;
         try (AnnotationConfigApplicationContext context = repositoryContext()) {
             TrainingPlanService plans = context.getBean(TrainingPlanService.class);
@@ -7802,9 +8363,9 @@ class TrainingPersistenceTests {
         UUID module = jdbc.queryForObject("SELECT module_key FROM training_module WHERE id=102", UUID.class);
         String candidate =
                 """
-                {"schemaVersion":1,"objective":"goal","modules":[{"existingModuleKey":"%s","title":"module",
+                {"schemaVersion":2,"objective":"goal","modules":[{"existingModuleKey":"%s","title":"module",
                 "description":"scope","priority":"HIGH","targetDepth":"CONCEPT","points":[
-                {"existingPointKey":"%s","title":"point","objective":"paraphrased goal","recommendedDifficulty":"D1"}]}]}
+                {"existingPointKey":"%s","title":"point","objective":"paraphrased goal","recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                 """
                         .formatted(module, original);
         try (AnnotationConfigApplicationContext context = repositoryContext()) {
@@ -7889,13 +8450,13 @@ class TrainingPersistenceTests {
         seedTraining();
         String initial =
                 """
-                {"schemaVersion":1,"objective":"Goal","modules":[{"title":"Module","description":"Scope",
+                {"schemaVersion":2,"objective":"Goal","modules":[{"title":"Module","description":"Scope",
                 "priority":"HIGH","targetDepth":"CONCEPT","points":[{"title":"Point","objective":"Goal",
-                "recommendedDifficulty":"D1"}]}]}
+                "recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                 """;
         String candidate = initial.replace("\"title\":\"Module\"", "\"existingModuleKey\":null,\"title\":\"Module\"")
                 .replace("\"title\":\"Point\"", "\"existingPointKey\":null,\"title\":\"Point\"");
-        String revised = candidate.replace("\"schemaVersion\":1,", "\"schemaVersion\":1,\"changeReason\":\"Reorder\",");
+        String revised = candidate.replace("\"schemaVersion\":2,", "\"schemaVersion\":2,\"changeReason\":\"Reorder\",");
         java.util.concurrent.atomic.AtomicBoolean failPlan = new java.util.concurrent.atomic.AtomicBoolean(false);
         java.util.concurrent.atomic.AtomicBoolean failQuestion = new java.util.concurrent.atomic.AtomicBoolean(true);
         com.sun.net.httpserver.HttpServer stub =
@@ -8048,9 +8609,9 @@ class TrainingPersistenceTests {
             addRevisionDraft(3, false);
             String candidate =
                     """
-                    {"schemaVersion":1,"objective":"goal","modules":[{"existingModuleKey":null,"title":"module",
+                    {"schemaVersion":2,"objective":"goal","modules":[{"existingModuleKey":null,"title":"module",
                     "description":"scope","priority":"HIGH","targetDepth":"CONCEPT","points":[
-                    {"existingPointKey":null,"title":"point","objective":"goal","recommendedDifficulty":"D1"}]}]}
+                    {"existingPointKey":null,"title":"point","objective":"goal","recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                     """;
             TrainingPlanService.Revision revision = new TrainingPlanService.Revision(1, 3, 0);
             assertThatThrownBy(() -> plans.edit(1, 11, UUID.randomUUID(), revision, candidate))
@@ -8088,7 +8649,7 @@ class TrainingPersistenceTests {
                     .replace(
                             "}]}]}",
                             "},{\"existingPointKey\":\"" + provisional
-                                    + "\",\"title\":\"other\",\"objective\":\"other\",\"recommendedDifficulty\":\"D1\"}]}]}");
+                                    + "\",\"title\":\"other\",\"objective\":\"other\",\"recommendedDifficulty\":\"D1\",\"isKeyPoint\":false}]}]}");
             assertThatThrownBy(() -> plans.edit(1, 11, UUID.randomUUID(), revision, duplicate))
                     .hasMessage("INVALID_PLAN");
             // 即使旧草稿已错误生成新 key，确定性一致的生效点必须沿用历史完成事实。
@@ -8202,9 +8763,9 @@ class TrainingPersistenceTests {
         UUID point = jdbc.queryForObject("SELECT point_key FROM training_knowledge_point WHERE id=31", UUID.class);
         String candidate =
                 """
-                {"schemaVersion":1,"objective":"goal","modules":[{"existingModuleKey":null,"title":"module",
+                {"schemaVersion":2,"objective":"goal","modules":[{"existingModuleKey":null,"title":"module",
                 "description":"scope","priority":"HIGH","targetDepth":"CONCEPT","points":[
-                {"existingPointKey":null,"title":"point","objective":"goal","recommendedDifficulty":"D1"}]}]}
+                {"existingPointKey":null,"title":"point","objective":"goal","recommendedDifficulty":"D1","isKeyPoint":false}]}]}
                 """;
         try (AnnotationConfigApplicationContext context = repositoryContext()) {
             TrainingPlanService plans = context.getBean(TrainingPlanService.class);

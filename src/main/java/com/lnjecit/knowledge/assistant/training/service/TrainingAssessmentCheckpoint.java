@@ -1,14 +1,18 @@
 package com.lnjecit.knowledge.assistant.training.service;
 
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingMastery;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurnStatus;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingExecutionRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingMasteryRepository;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingPlanRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTurnRepository;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -18,12 +22,20 @@ public class TrainingAssessmentCheckpoint {
     private final TrainingTurnRepository turns;
     private final TrainingMasteryRepository mastery;
     private final TrainingTaskRepository tasks;
+    private final TrainingPlanRepository plans;
+    private final TrainingExecutionRepository executions;
 
     TrainingAssessmentCheckpoint(
-            TrainingTurnRepository turns, TrainingMasteryRepository mastery, TrainingTaskRepository tasks) {
+            TrainingTurnRepository turns,
+            TrainingMasteryRepository mastery,
+            TrainingTaskRepository tasks,
+            TrainingPlanRepository plans,
+            TrainingExecutionRepository executions) {
         this.turns = turns;
         this.mastery = mastery;
         this.tasks = tasks;
+        this.plans = plans;
+        this.executions = executions;
     }
 
     public TrainingWorker.StepResult result(
@@ -80,11 +92,145 @@ public class TrainingAssessmentCheckpoint {
             TrainingMastery previous,
             TrainingMastery outcome,
             java.util.function.Consumer<TrainingTask> revalidate) {
+        TrainingTask position =
+                tasks.findTask(generation.ownerUserId(), generation.taskId()).orElseThrow();
+        TrainingKnowledgePoint point = plans.findKnowledgePoint(position.ownerUserId(), position.currentPointId())
+                .orElseThrow(TrainingPlanService::ineligible);
+        java.util.List<TrainingTurn> history =
+                turns.findTurnCandidates(position.ownerUserId(), position.id(), 0, position.lastInteractionSequence());
+        TrainingPlanRepository.Aggregate plan = plans.aggregate(
+                        position.ownerUserId(), position.id(), position.activePlanVersion())
+                .orElseThrow(TrainingPlanService::ineligible);
+        java.util.List<TrainingKnowledgePoint> points = plan.points();
+        int index = points.indexOf(point);
+        if (index < 0) throw TrainingPlanService.ineligible();
+        TrainingExecution latest = executions
+                .findExecution(generation.ownerUserId(), generation.id())
+                .orElseThrow();
+        boolean questionBudget = "GENERAL".equals(position.sourceMode())
+                && permitsModel(position.budget(), latest.budget(), TrainingBudget.Node.QUESTIONING);
+        boolean explanationBudget = "GENERAL".equals(position.sourceMode())
+                && permitsModel(position.budget(), latest.budget(), TrainingBudget.Node.EXPLAINING);
+        TrainingKnowledgePoint nextPoint = points.stream()
+                .skip(index + 1L)
+                .filter(row -> mastery.findMastery(position.ownerUserId(), position.id(), row.pointKey())
+                        .map(item -> !java.util.Set.of("COMPLETED", "SKIPPED").contains(item.trainingStatus()))
+                        .orElse(true))
+                .findFirst()
+                .orElse(null);
+        boolean nextEligible = questionBudget
+                && nextPoint != null
+                && turns.countFormalAssessments(position.ownerUserId(), position.id(), nextPoint.pointKey())
+                        < 8
+                                + mastery.findMastery(position.ownerUserId(), position.id(), nextPoint.pointKey())
+                                        .map(TrainingMastery::additionalAssessmentAllowance)
+                                        .orElse(0L);
+        boolean complete = points.stream()
+                .filter(row -> !row.pointKey().equals(point.pointKey()))
+                .allMatch(row -> mastery.findMastery(position.ownerUserId(), position.id(), row.pointKey())
+                        .map(item -> java.util.Set.of("COMPLETED", "SKIPPED").contains(item.trainingStatus()))
+                        .orElse(false));
+        TrainingDecision.Facts facts = TrainingDecision.facts(
+                position,
+                answer,
+                point,
+                history,
+                assessment,
+                outcome == null ? previous : outcome,
+                history.stream()
+                        .anyMatch(row -> !row.id().equals(answer.id()) && row.status() == TrainingTurnStatus.ANSWERED),
+                nextEligible && nextPoint.moduleId().equals(point.moduleId()),
+                nextEligible && !nextPoint.moduleId().equals(point.moduleId()),
+                nextPoint == null && complete,
+                questionBudget,
+                explanationBudget);
+        ObjectNode doc = (ObjectNode) JSON.readTree(assessment);
+        ObjectNode revision = (ObjectNode) doc.path("revisions").get(0);
+        JsonNode suggestion = revision.path("decisionSuggestion");
+        JsonNode storedDifficulty = JSON.readTree(answer.question()).path("difficulty");
+        String difficulty = storedDifficulty.isTextual() ? storedDifficulty.asText() : point.recommendedDifficulty();
+        TrainingDecision.Result decision = TrainingDecision.decide(
+                facts,
+                TrainingAssessmentCandidate.Outcome.valueOf(
+                        revision.path("result").asText()),
+                revision.path("independentEvidence").asBoolean(),
+                !revision.path("valid").asBoolean()
+                        && !"INSUFFICIENT".equals(revision.path("result").asText()),
+                TrainingAssessmentCandidate.Action.valueOf(
+                        suggestion.path("action").asText()),
+                TrainingAssessmentCandidate.Adjustment.valueOf(
+                        suggestion.path("difficultyAdjustment").asText()),
+                difficulty);
+        ObjectNode actual = JSON.valueToTree(decision);
+        actual.put("schemaVersion", 1).put("focus", suggestion.path("focus").asText());
+        revision.set("decision", actual);
         ObjectNode patch = JSON.createObjectNode()
                 .put("assessedTurnId", answer.id())
-                .put("assessmentRevisionId", revisionId.toString())
-                .put("assessmentDecisionPending", true);
-        return new TrainingWorker.StepResult("FINISHED", patch.toString(), true, task -> {
+                .put("assessmentRevisionId", revisionId.toString());
+        patch.set("decision", actual);
+        String next =
+                switch (decision.appliedAction()) {
+                    case FOLLOW_UP -> "GENERATING_FOLLOW_UP";
+                    case NEW_QUESTION, NEXT_POINT, NEXT_MODULE -> "GENERATING_QUESTION";
+                    case EXPLAIN -> "EXPLAINING";
+                    default -> "FINISHED";
+                };
+        boolean advance = decision.appliedAction() == TrainingAssessmentCandidate.Action.NEXT_POINT
+                || decision.appliedAction() == TrainingAssessmentCandidate.Action.NEXT_MODULE;
+        boolean completion = decision.appliedAction() == TrainingAssessmentCandidate.Action.COMPLETE;
+        if (completion) {
+            ObjectNode completionRecord = patch.putObject("completionCandidate")
+                    .put("schemaVersion", 1)
+                    .put("candidateId", revisionId.toString())
+                    .put("planVersion", position.activePlanVersion())
+                    .put("outcomeVersion", position.outcomeVersion() + 1)
+                    .put("sourceTurnId", answer.id().toString())
+                    .put("sourceRevisionId", revisionId.toString())
+                    .put("pendingAssessments", 0)
+                    .put("status", "PENDING");
+            for (TrainingKnowledgePoint item : points) {
+                String status = item.pointKey().equals(point.pointKey())
+                        ? "COMPLETED"
+                        : mastery.findMastery(position.ownerUserId(), position.id(), item.pointKey())
+                                .orElseThrow()
+                                .trainingStatus();
+                completionRecord
+                        .withArray("processedPoints")
+                        .addObject()
+                        .put("pointKey", item.pointKey().toString())
+                        .put("trainingStatus", status);
+            }
+        }
+        if (decision.appliedAction() == TrainingAssessmentCandidate.Action.CLARIFY)
+            patch.put(
+                    "clarification",
+                    revision.path("assessment").path("feedback").asText());
+        boolean finished = "FINISHED".equals(next);
+        patch.set(
+                "continuation",
+                JSON.valueToTree(new TrainingContinuation(
+                        position.activePlanVersion(),
+                        advance ? nextPoint.moduleId() : position.currentModuleId(),
+                        advance ? nextPoint.id() : position.currentPointId(),
+                        advance ? null : answer.id(),
+                        position.outcomeVersion() + 1)));
+        patch.put("continuationSchemaVersion", 2);
+        patch.putObject("decisionContinuation")
+                .put("schemaVersion", 1)
+                .put("sourceTurnId", answer.id().toString())
+                .put("sourceRevisionId", revisionId.toString())
+                .put("sourceExecutionId", generation.id().toString())
+                .put("planVersion", position.activePlanVersion())
+                .put("stateVersion", position.stateVersion() + 1)
+                .put("action", decision.appliedAction().name())
+                .put("targetPointKey", (advance ? nextPoint.pointKey() : point.pointKey()).toString())
+                .put("focus", suggestion.path("focus").asText())
+                .put("difficulty", decision.difficulty())
+                .put("status", finished ? "DELIVERED" : "PENDING")
+                .put("outcomeVersion", position.outcomeVersion() + 1);
+        ((ObjectNode) patch.path("decisionContinuation"))
+                .set("sourceDependencies", revision.path("sourceDependencies"));
+        return new TrainingWorker.StepResult(next, patch.toString(), finished, task -> {
             TrainingTurn current = turns.lockOwned(task.ownerUserId(), task.id(), answer.id())
                     .orElseThrow(TrainingPlanService::ineligible);
             if (!answer.equals(current)
@@ -98,10 +244,28 @@ public class TrainingAssessmentCheckpoint {
                 throw TrainingPlanService.ineligible();
             }
             revalidate.accept(task);
+            if (!history.equals(
+                    turns.findTurnCandidates(task.ownerUserId(), task.id(), 0, task.lastInteractionSequence())))
+                throw TrainingPlanService.ineligible();
             turns.saveAssessment(
-                    task.ownerUserId(), task.id(), answer.id(), answer.lastInteractionSequence(), assessment);
+                    task.ownerUserId(), task.id(), answer.id(), answer.lastInteractionSequence(), doc.toString());
             if (outcome != null) mastery.saveAssessment(outcome, previous);
-            tasks.advanceOutcome(task);
+            if (advance || completion) mastery.markCompleted(task.ownerUserId(), task.id(), point.pointKey());
+            if (advance) tasks.advanceTrainingOutcome(task, nextPoint.moduleId(), nextPoint.id(), null);
+            else tasks.advanceOutcome(task);
         });
+    }
+
+    private static boolean permitsModel(String taskBudget, String executionBudget, TrainingBudget.Node node) {
+        if (taskBudget == null
+                || executionBudget == null
+                || !TrainingBudget.hasLedger(taskBudget)
+                || !TrainingBudget.hasLedger(executionBudget)) return false;
+        TrainingBudget task = TrainingBudget.readTask(taskBudget);
+        TrainingBudget execution = TrainingBudget.readExecution(executionBudget);
+        return task.remaining(TrainingBudget.Resource.CHAT) > 0
+                && execution.remaining(TrainingBudget.Resource.CHAT) > 0
+                && task.remaining(TrainingBudget.Resource.TOKENS) > node.output
+                && execution.remaining(TrainingBudget.Resource.TOKENS) > node.output;
     }
 }

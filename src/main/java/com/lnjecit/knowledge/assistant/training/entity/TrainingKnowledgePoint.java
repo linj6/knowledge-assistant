@@ -14,4 +14,18 @@ public record TrainingKnowledgePoint(
         String objective,
         // 该知识点建议采用的出题难度。
         String recommendedDifficulty,
-        Integer sortOrder) {}
+        Integer sortOrder,
+        Boolean isKeyPoint) {
+    public TrainingKnowledgePoint(
+            Long id,
+            Long taskId,
+            Integer planVersion,
+            Long moduleId,
+            UUID pointKey,
+            String title,
+            String objective,
+            String recommendedDifficulty,
+            Integer sortOrder) {
+        this(id, taskId, planVersion, moduleId, pointKey, title, objective, recommendedDifficulty, sortOrder, false);
+    }
+}

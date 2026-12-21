@@ -1109,6 +1109,25 @@ openspec.cmd validate add-knowledge-training --strict
 - B.3 承接动态决策、针对性新题及冻结目标、重点点与自动推进守卫、辅助交互；B.4 承接完整 LOCAL 来源、降级及阻断；B.5 承接后继/恢复/放弃生命周期、互斥、样本准备及生产开放门禁。B.2 内部 Assessing 保持测试装配，生产开放需后续完整链路验收。TR-05 完整 Mastery/薄弱点与历史纠正仍按原任务执行。
 - TR-04B.2 CODE REVIEW PASS，TR-04B.2 ACCEPTANCE PASS，ENGINEERING CANDIDATE CONSISTENCY PASS，OPENSPEC STRICT VALIDATION PASS，READY FOR B.3 YES，B.3 IMPLEMENTATION AUTHORIZED NO，READY FOR TR-05 NO。正式进度 4/15，4.1 未勾选，G4 NOT STARTED。冻结 Design、Proposal、Delta/Main Specs、Migration、依赖及 Evaluation 样本保持一致，本轮无 Maven 测试、全量 verify、前端构建、真实模型调用、独立 Code Review 或 main 合并。按人工授权提交信息 `feat(p6): 完成 TR-04B.2 训练评价与掌握程度更新` 并推送指定功能分支，最终 Git SHA、远端一致性及工作区状态以本轮收尾核验结果为准。
 
+### TR-04B.3 · 动态决策与训练交互实施交接（2026-12-21）
+
+- 本轮人工授权仅覆盖 4.1 的 B3-01～B3-08。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，HEAD `ab74a532fd09c060019571f0a1d86a2207995f81`，开工工作区 CLEAN，G1～G3 APPROVED，G4 NOT STARTED。依据冻结 Design §12 D1～D8、K1～K8 实施，4.1 未勾选，OpenSpec 4/15。
+- B3-01 增加 V23 `is_key_point BOOLEAN NOT NULL DEFAULT FALSE`，八表不变。Planning/Replanning v2 严格布尔必填，合法 v1 缺省普通点；草稿持久化、稳定身份、确认快照和历史读回兼容。K7 生效计划修订与成果版本同事务递增。
+- B3-02/03 复用 Assessing 建议及真实评价修订、正式计量、Mastery、当前计划、已解除/未解除阻塞及稳定独立题证据进行确定性决策。保存建议、允许集合、实际动作、调整、原因和版本化续步，与修订、Mastery、处理状态及成果版本同事务。普通/重点最低要求、硬额度、连续追问、难度边界与资源守卫落实；无独立 Decision/Mastery 调用。
+- B3-04 动态 Questioning v2 使用合法阻塞短引用，真实交付时冻结可信 Turn/Revision/findingRef，校验实际题目考察目标及确定性重复题干；新题/追问关系、原题待答投影、有效独立验证和未解除阻塞闭环。B3-05 Explaining v1、HINT/EXPLAIN/QUESTION 及澄清使用真实交付事实，不回改历史快照，重答继承实际辅助和已揭示反馈。
+- B3-06 内部显式 CONTINUE/SKIP/NAVIGATE/REANSWER 与可信 Intent 路由，保留待答题，跨版逻辑绑定、位置、合法续步和实际回执原子持久化；用户跳过不造评价，仍待评估禁止普通推进，已完成点禁止重开普通训练。B3-07 合法历史质疑保存固定 Turn/Revision 的 PENDING_REVIEW 成功回执，不重判历史。B3-08 合法完成候选绑定生效计划和成果版本、处理状态及待处理事实，保持 TRAINING，不启动正式报告。
+- 核心验证映射：`TrainingPlanCandidateTests`、V22/V23 迁移和 `generalEditedPlanAndProductionReplanningDeliverOnlyRequiredQuestions` 覆盖数据及协议；`TrainingDecisionTests`、`automaticProgressionAtomicallyUsesKeyPointMinimum` 覆盖动作、最低考察、阻塞、额度、追问及难度；`dynamicQuestionBindsActualBlockingTargetAndReceivesHistoricalChallenge` 覆盖实际新题/追问、真实目标、有效独立解除、重复题、伪造引用和质疑；`deliveredHintAndReanswerRetainQualification`、`invalidExplainingOutputDoesNotCreateAssistanceFact`、`freeTextNavigationBindsActualIntentTargetAndRestoresWaitingQuestion` 覆盖辅助实际 HTTP 参数、交付、失败、重答及明确目标；`navigationRestoresHistoricalWaitingQuestionAndSkipDoesNotCreateAssessment` 覆盖主动交互及未完评价保护；`completionCandidatePreservesTrainingStatusAndCreatesNoReport` 覆盖完成候选；B.2 `assessingProtectsExistingFacts`、`assessingCommitsOnlyLegalContentAndPreservesAnswer` 及既有 M1/B.1 回归覆盖事务、回滚、重复、取消、迟到、来源与生产开放守卫。
+- 实际测试使用 `mvn.cmd -Dmaven.repo.local=D:\develop\repository -DskipFrontend` 定向选择。合并回归 113 项全部通过（78 单元、35 真实 PostgreSQL）；后续增量回归 24 项全部通过（15 单元、9 真实 PG）、3 项、7 项、9 项及最终 5 项真实 PG 均通过，0 失败、0 错误、0 跳过，各轮存在重叠，不累计为独立测试总数。中间发现旧夹具缺少合法难度、旧 Planning Stub 版本拼接及内部节点装配名称冲突，纠正后相应失败场景已复测通过。最终增量使用 `spotless:apply spotless:check test-compile test`，Spotless Check、test-compile 通过。
+- 工程候选 43 路径（+2556/-98），SHA-256 `e738f7290e057604ca1796f2fac7b1bbf47a90443e27693c7222c06907401f7d`。完整候选增加本交接记录，逐文件摘要、差异和原始字节 SHA-256 见 `target/tr04b3-candidate-manifest.txt`、完整差异见 `target/tr04b3-full-candidate.diff`。汇总算法为 Git UTF-8 路径原始字节升序、区分大小写，逐项拼接路径、NUL 与文件原始字节 SHA-256 二进制摘要后再次计算 SHA-256，完整指纹在本交接写入后计算。
+- B.3 新动态模型与主动交互仅内部 GENERAL 装配；LOCAL 已有 Assessing 来源复核继续保留，新 LOCAL 补查、降级与完整受限交互闭环留 B.4；后继恢复及生产启用留 B.5，历史修订/完整弱点留 TR-05，Context 留 TR-06，正式报告留 TR-07。生产 Assessing 和新训练动作保持关闭，冻结 Design、Proposal、Delta/Main Specs、既有 Migration、依赖和 Evaluation 样本保持一致。未执行真实供应商调用、全量 Maven verify、前端构建、独立 Code Review、Git commit/push/merge。
+- Git diff --check、凭据格式筛查、OpenSpec Strict Validation 均通过，暂存区为空。TR-04B.3 IMPLEMENTATION COMPLETE，REQUIRED VERIFICATION PASS，TARGETED REGRESSION PASS，M1 / B.1 / B.2 COMPATIBILITY PASS，PRODUCTION EXPOSURE GUARD PASS，OPENSPEC STRICT VALIDATION PASS，READY FOR B.3 CODE REVIEW YES，READY FOR B.3 ACCEPTANCE NO，READY FOR B.4 NO。保留未提交工作区，等待独立 Code Review 与人工阶段验收。
+
+### TR-04B.3 正式验收记录（2026-12-21）
+
+- B3-01～B3-08 验收通过；独立 STANDARD Code Review R01～R10 全部 COVERED，确认 Finding 0、必要验证缺口 0。R02-1 已撤销：评价提交后 Mapper 将 Turn 持久化为 ASSESSED，历史查询返回真实状态，永久推进阻塞的假设不成立。
+- 复用已验收的定向回归证据，覆盖计划协议/迁移、动态决策与推进守卫、题目目标绑定/阻塞解除、辅助交付/重答、导航/跳过、完成候选，以及既有原子性、取消和迟到写回保护。OpenSpec Strict Validation、Git diff --check 和候选一致性检查通过；未运行全量 Maven、前端或真实模型调用。
+- 工程候选 SHA-256：`e738f7290e057604ca1796f2fac7b1bbf47a90443e27693c7222c06907401f7d`。B.4 承接 LOCAL 来源补证、显式降级及受限交互闭环；B.5 承接恢复/放弃生命周期与生产开放门禁。B.3 ACCEPTANCE：PASS。
+
 ## 5. M2 · TR-05 知识掌握与薄弱点管理
 
 - [ ] 5.1 依赖 TR-04。实现有效成果计算、薄弱点、历史纠正和成果版本。验证 COMPLETED 纠正、无伪造答题、直接、间接及全部失效、跨点重建、替代、竞态、重复纠正、事务失败回滚及辅助作答的有效证据资格，准备 Mastery Gold。承接 AC-13/14、REL-15、INV-05/06、E2E-05。

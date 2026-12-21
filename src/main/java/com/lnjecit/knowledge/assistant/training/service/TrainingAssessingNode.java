@@ -142,7 +142,17 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
         input.putArray("evidence");
         for (TrainingLocalContext.Evidence item : basis.evidence())
             input.withArray("evidence").addObject().put("id", item.id()).put("content", item.content());
-        input.set("allowedActions", JSON.valueToTree(TrainingAssessmentCandidate.Action.values()));
+        java.util.EnumSet<TrainingAssessmentCandidate.Action> possible =
+                java.util.EnumSet.allOf(TrainingAssessmentCandidate.Action.class);
+        long formal = turns.countFormalAssessments(
+                basis.task().ownerUserId(), basis.task().id(), basis.point().pointKey());
+        long limit = 8 + (basis.previous() == null ? 0 : basis.previous().additionalAssessmentAllowance());
+        if (formal >= limit) {
+            possible.remove(TrainingAssessmentCandidate.Action.FOLLOW_UP);
+            possible.remove(TrainingAssessmentCandidate.Action.NEW_QUESTION);
+        }
+        input.set("allowedActions", JSON.valueToTree(possible));
+        input.put("formalAssessments", formal).put("keyPoint", basis.point().isKeyPoint());
         input.putArray("recentAssessments");
         for (TrainingTurn old : basis.history()) {
             if (old.assessment() == null || !"GENERAL".equals(old.actualSourceMode())) continue;

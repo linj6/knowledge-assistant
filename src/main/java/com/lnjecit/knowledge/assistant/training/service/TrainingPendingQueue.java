@@ -145,6 +145,30 @@ public class TrainingPendingQueue {
                     && TrainingContinuation.matches(task, row, null);
             case "ASSESSING_FORMAL_ANSWER" -> "FREE_TEXT".equals(row.action())
                     && currentAnswer(task, row, TrainingTurnStatus.ANSWERED);
+            case "GENERATING_QUESTION" -> (TrainingContinuation.userQuestion(row)
+                            && turns.currentTurnId(task) == null
+                            && TrainingStateRules.canTrain(task, null)
+                            && TrainingContinuation.matches(task, row, null)
+                            && !turns.hasUnprocessedAnswer(task.ownerUserId(), task.id()))
+                    || ("ANSWER".equals(row.action()) || "FREE_TEXT".equals(row.action()))
+                            && TrainingContinuation.matches(task, row, turns.currentTurnId(task))
+                            && TrainingStateRules.canTrain(task, null)
+                            && row.turnId() != null
+                            && turns.lockOwned(task.ownerUserId(), task.id(), row.turnId())
+                                    .filter(turn -> turn.status() == TrainingTurnStatus.ASSESSED)
+                                    .filter(turn -> executions.continuesAnswer(row, turn.answerExecutionId()))
+                                    .isPresent();
+            case "EXPLAINING" -> TrainingStateRules.canTrain(task, null)
+                    && java.util.Set.of("ANSWER", "FREE_TEXT", "HINT", "EXPLAIN", "QUESTION")
+                            .contains(row.action())
+                    && row.turnId() != null
+                    && TrainingContinuation.matches(task, row, turns.currentTurnId(task))
+                    && turns.lockOwned(task.ownerUserId(), task.id(), row.turnId())
+                            .filter(turn -> (turn.status() == TrainingTurnStatus.WAITING_ANSWER
+                                            || turn.status() == TrainingTurnStatus.ASSESSED)
+                                    && turns.isCurrent(task, turn, turn.status()))
+                            .isPresent()
+                    && !turns.hasUnprocessedAnswer(task.ownerUserId(), task.id());
             case "GENERATING_FOLLOW_UP" -> ("ANSWER".equals(row.action()) || "FREE_TEXT".equals(row.action()))
                     && TrainingContinuation.matches(task, row, turns.currentTurnId(task))
                     && currentAnswer(task, row, TrainingTurnStatus.ASSESSED);

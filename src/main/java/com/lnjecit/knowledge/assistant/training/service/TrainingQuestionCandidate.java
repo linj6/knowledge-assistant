@@ -15,26 +15,41 @@ record TrainingQuestionCandidate(
         List<String> expectedKeyPoints,
         List<String> commonMisconceptions,
         String referenceExplanation,
-        List<String> evidenceIds) {
+        List<String> evidenceIds,
+        List<String> verificationTargetRefs) {
+    TrainingQuestionCandidate(
+            String question,
+            List<String> expectedKeyPoints,
+            List<String> commonMisconceptions,
+            String referenceExplanation,
+            List<String> evidenceIds) {
+        this(question, expectedKeyPoints, commonMisconceptions, referenceExplanation, evidenceIds, List.of());
+    }
+
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
 
     static TrainingQuestionCandidate parse(String raw) {
+        return parse(raw, 1);
+    }
+
+    static TrainingQuestionCandidate parse(String raw, int version) {
         try {
             JsonNode root = JSON.readTree(raw);
             if (!root.isObject()
-                    || root.size() != 6
+                    || root.size() != (version == 2 ? 7 : 6)
                     || !root.path("schemaVersion").isIntegralNumber()
                     || !root.path("schemaVersion").canConvertToInt()
-                    || root.path("schemaVersion").intValue() != 1) throw invalid();
+                    || root.path("schemaVersion").intValue() != version) throw invalid();
             return new TrainingQuestionCandidate(
                     text(root.path("question"), 1200),
                     list(root.path("expectedKeyPoints"), 1, 8, 240, true),
                     list(root.path("commonMisconceptions"), 0, 6, 240, true),
                     text(root.path("referenceExplanation"), 1600),
-                    list(root.path("evidenceIds"), 0, 8, 64, false));
+                    list(root.path("evidenceIds"), 0, 8, 64, false),
+                    version == 2 ? list(root.path("verificationTargetRefs"), 0, 8, 64, false) : List.of());
         } catch (JacksonException | IllegalArgumentException failure) {
             throw invalid();
         }

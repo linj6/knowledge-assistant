@@ -44,7 +44,18 @@ public class TrainingTurnRepository {
     public Long currentTurnId(TrainingTask task) {
         return task.currentTurnId() != null
                 ? task.currentTurnId()
-                : currentBinding(task).map(TrainingExecution::turnId).orElse(null);
+                : currentBinding(task)
+                        .map(row -> {
+                            tools.jackson.databind.JsonNode bound = tools.jackson.databind.json.JsonMapper.builder()
+                                    .build()
+                                    .readTree(row.result())
+                                    .path("binding")
+                                    .path("turnId");
+                            return bound.isIntegralNumber() && bound.canConvertToLong()
+                                    ? bound.longValue()
+                                    : row.turnId();
+                        })
+                        .orElse(null);
     }
 
     public boolean isCurrent(TrainingTask task, TrainingTurn turn, TrainingTurnStatus required) {

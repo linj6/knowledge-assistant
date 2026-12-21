@@ -71,7 +71,18 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
         }
     }
 
-    public record StepResult(String nextStep, String patch, boolean finished, Consumer<TrainingTask> write) {}
+    public record StepResult(
+            String nextStep,
+            String patch,
+            boolean finished,
+            Consumer<TrainingTask> write,
+            TrainingAnswerQualification.DeliveredContent contentKind,
+            TrainingAnswerQualification.Impact impact,
+            String content) {
+        public StepResult(String nextStep, String patch, boolean finished, Consumer<TrainingTask> write) {
+            this(nextStep, patch, finished, write, null, null, null);
+        }
+    }
 
     private final TrainingCheckpoint checkpoint;
     private final TrainingCancellation cancellation;
@@ -167,7 +178,11 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
             TrainingExecution current = context.generation();
             TrainingExecution next;
             try {
-                next = checkpoint.commit(current, result).orElse(null);
+                next = (result.contentKind() == null
+                                ? checkpoint.commit(current, result)
+                                : checkpoint.commitAssistance(
+                                        current, result, result.contentKind(), result.impact(), result.content()))
+                        .orElse(null);
             } catch (RuntimeException ex) {
                 checkpoint.fail(
                         current,

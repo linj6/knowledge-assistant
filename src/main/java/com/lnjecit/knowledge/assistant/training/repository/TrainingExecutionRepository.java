@@ -91,7 +91,16 @@ public class TrainingExecutionRepository {
     @Transactional(propagation = Propagation.MANDATORY)
     public void insertSynchronousResult(TrainingExecution row) {
         if (row.status() != TrainingExecutionStatus.SUCCESS
-                || !java.util.Set.of("ADD_ALLOWANCE", "EDIT_PLAN_DRAFT", "REJECT_PLAN_DRAFT", "CONFIRM_PLAN_REVISION")
+                || !java.util.Set.of(
+                                "ADD_ALLOWANCE",
+                                "EDIT_PLAN_DRAFT",
+                                "REJECT_PLAN_DRAFT",
+                                "CONFIRM_PLAN_REVISION",
+                                "CONTINUE",
+                                "SKIP",
+                                "NAVIGATE",
+                                "REANSWER",
+                                "CHALLENGE")
                         .contains(row.action())) {
             throw new IllegalArgumentException("Invalid synchronous training result");
         }

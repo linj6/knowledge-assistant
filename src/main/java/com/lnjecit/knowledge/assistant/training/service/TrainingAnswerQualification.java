@@ -180,6 +180,23 @@ public class TrainingAnswerQualification {
 
     private List<Fact> facts(long owner, TrainingTurn turn, long before) {
         List<Fact> facts = new ArrayList<>();
+        if (turn.retryOfTurnId() != null) {
+            TrainingTurn original =
+                    turns.findTurn(owner, turn.retryOfTurnId()).orElseThrow(TrainingAnswerQualification::invalid);
+            if (!original.taskId().equals(turn.taskId())
+                    || !original.pointKey().equals(turn.pointKey())
+                    || original.sequence() >= turn.sequence()) throw invalid();
+            facts.addAll(facts(owner, original, before));
+            if (original.assessment() != null && original.lastInteractionSequence() < before) {
+                JsonNode assessment = JSON.readTree(original.assessment());
+                for (JsonNode revision : assessment.path("revisions")) {
+                    if (revision.path("assessment").path("feedback").isTextual()) {
+                        facts.add(new Fact(original.lastInteractionSequence(), Impact.FULL));
+                        break;
+                    }
+                }
+            }
+        }
         for (TrainingExecution execution : executions.findExecutionCandidates(
                 owner, turn.taskId(), turn.questionInteractionSequence(), before - 1)) {
             if (execution.result() == null || !Objects.equals(execution.turnId(), turn.id())) continue;
