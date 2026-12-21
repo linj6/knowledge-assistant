@@ -220,6 +220,7 @@ public class TrainingAssessmentCheckpoint {
                 .put("sourceTurnId", answer.id().toString())
                 .put("sourceRevisionId", revisionId.toString())
                 .put("sourceExecutionId", generation.id().toString())
+                .put("chainId", TrainingBudget.readExecution(latest.budget()).chainId)
                 .put("planVersion", position.activePlanVersion())
                 .put("stateVersion", position.stateVersion() + 1)
                 .put("action", decision.appliedAction().name())

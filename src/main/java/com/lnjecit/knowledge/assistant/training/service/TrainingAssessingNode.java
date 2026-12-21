@@ -77,7 +77,8 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
     @Override
     public boolean supports(String action, String step) {
         return "ANSWER".equals(action) && "ANSWER".equals(step)
-                || "FREE_TEXT".equals(action) && "ASSESSING_FORMAL_ANSWER".equals(step);
+                || java.util.Set.of("FREE_TEXT", "RESUME_ASSESSMENT").contains(action)
+                        && "ASSESSING_FORMAL_ANSWER".equals(step);
     }
 
     private Basis read(TrainingExecution generation) {

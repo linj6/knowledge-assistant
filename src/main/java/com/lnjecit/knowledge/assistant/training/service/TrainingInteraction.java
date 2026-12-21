@@ -475,6 +475,8 @@ final class TrainingInteraction {
                                 mastery.markSkipped(owner, task.id(), current.pointKey());
                             }
                             if (repeat) turns.insertQuestion(owner, selected);
+                            // 合法位置操作取代尚未交付的评价续步，与位置变更一并提交。
+                            executions.supersedeAssessmentContinuations(locked);
                             tasks.moveTrainingPosition(locked, target.moduleId(), target.id(), physical, skip);
                         }));
     }

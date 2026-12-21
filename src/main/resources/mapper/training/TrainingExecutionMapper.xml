@@ -302,18 +302,37 @@
           </if>
           AND EXISTS (SELECT 1 FROM training_task WHERE id = #{row.taskId} AND state_version = #{version})
     </update>
+    <update id="deliverContinuation">
+        UPDATE training_execution
+        SET result = jsonb_set(result, '{decisionContinuation,status}', '"DELIVERED"'::jsonb)
+        WHERE task_id = #{row.taskId} AND owner_user_id = #{row.ownerUserId} AND id = #{sourceId}
+          AND result->'decisionContinuation'->>'status' = 'PENDING'
+          AND result->'decisionContinuation'->>'sourceRevisionId' = #{revision}
+    </update>
+    <update id="supersedeAssessmentContinuations">
+        UPDATE training_execution
+        SET result = jsonb_set(result, '{decisionContinuation,status}', '"SUPERSEDED"'::jsonb)
+        WHERE task_id = #{taskId} AND owner_user_id = #{owner}
+          AND status IN ('FAILED', 'CANCELLED')
+          AND result->'decisionContinuation'->>'status' = 'PENDING'
+          AND result->'decisionContinuation'->>'sourceRevisionId' IS NOT NULL
+          AND result->'decisionContinuation'->>'outcomeVersion' = CAST(#{outcomeVersion} AS text)
+    </update>
     <select id="hasRetry" resultType="boolean" flushCache="true" useCache="false">
         SELECT EXISTS (SELECT 1 FROM training_execution
             WHERE task_id = #{row.taskId} AND owner_user_id = #{row.ownerUserId}
-              AND retry_of_execution_id = #{row.id})
+              AND (retry_of_execution_id = #{row.id}
+                OR (action = 'RESUME_ASSESSMENT' AND result->'assessmentResume'->>'sourceExecutionId' = CAST(#{row.id} AS text))))
     </select>
     <select id="continuesAnswer" resultType="boolean">
-        WITH RECURSIVE predecessors(id, retry_of_execution_id) AS (
-            SELECT id, retry_of_execution_id FROM training_execution
+        WITH RECURSIVE predecessors(id, retry_of_execution_id, result, action) AS (
+            SELECT id, retry_of_execution_id, result, action FROM training_execution
             WHERE id = #{row.id} AND task_id = #{row.taskId} AND owner_user_id = #{row.ownerUserId}
             UNION
-            SELECT e.id, e.retry_of_execution_id FROM predecessors p
-            JOIN training_execution e ON e.id = p.retry_of_execution_id
+            SELECT e.id, e.retry_of_execution_id, e.result, e.action FROM predecessors p
+            JOIN training_execution e ON (e.id = p.retry_of_execution_id
+                OR (p.retry_of_execution_id IS NULL AND p.action = 'RESUME_ASSESSMENT'
+                    AND p.result->'assessmentResume'->>'sourceExecutionId' = CAST(e.id AS text)))
               AND e.task_id = #{row.taskId} AND e.owner_user_id = #{row.ownerUserId}
         )
         SELECT EXISTS (SELECT 1 FROM predecessors WHERE id = #{answerId})

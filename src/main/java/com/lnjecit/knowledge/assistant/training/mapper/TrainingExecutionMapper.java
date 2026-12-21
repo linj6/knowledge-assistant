@@ -31,6 +31,12 @@ public interface TrainingExecutionMapper {
 
     boolean continuesAnswer(@Param("row") TrainingExecution row, @Param("answerId") long answerId);
 
+    int deliverContinuation(
+            @Param("row") TrainingExecution row, @Param("sourceId") long sourceId, @Param("revision") String revision);
+
+    int supersedeAssessmentContinuations(
+            @Param("owner") long owner, @Param("taskId") long taskId, @Param("outcomeVersion") long outcomeVersion);
+
     boolean hasRetry(@Param("row") TrainingExecution row);
 
     record ScanPosition(long id, OffsetDateTime createdAt) {}

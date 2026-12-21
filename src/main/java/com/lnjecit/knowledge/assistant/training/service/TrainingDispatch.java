@@ -59,7 +59,8 @@ public class TrainingDispatch {
         }
 
         default boolean supports(TrainingExecution execution) {
-            return true;
+            // 正式受理与领取必须由 Worker 显式声明支持的 Action/Step。
+            return false;
         }
     }
 

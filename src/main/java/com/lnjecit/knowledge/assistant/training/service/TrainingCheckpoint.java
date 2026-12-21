@@ -124,6 +124,19 @@ public class TrainingCheckpoint {
             }
             patch = changed.toString();
         }
+        // 重试链交付时同步关闭原评估续步，避免历史源仍被误认为待交付。
+        if (patch != null) {
+            tools.jackson.databind.JsonNode decision = JSON.readTree(patch).path("decisionContinuation");
+            if ("DELIVERED".equals(decision.path("status").asText()) && decision.hasNonNull("sourceRevisionId")) {
+                long sourceId = decision.path("sourceExecutionId").asLong();
+                if (sourceId != generation.id()) {
+                    executions.deliverContinuation(
+                            generation,
+                            sourceId,
+                            decision.path("sourceRevisionId").asText());
+                }
+            }
+        }
         executions.commitStep(
                 generation, updated.stateVersion(), result.nextStep(), patch, result.finished(), assistance);
         return executions.findExecution(task.ownerUserId(), generation.id());

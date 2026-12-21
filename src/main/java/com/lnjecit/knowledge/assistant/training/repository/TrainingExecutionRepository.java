@@ -53,6 +53,14 @@ public class TrainingExecutionRepository {
         return answerId != null && (row.id().equals(answerId) || executionMapper.continuesAnswer(row, answerId));
     }
 
+    public void deliverContinuation(TrainingExecution row, long sourceId, String revision) {
+        TrainingWrites.requireWrite(executionMapper.deliverContinuation(row, sourceId, revision));
+    }
+
+    public void supersedeAssessmentContinuations(TrainingTask task) {
+        executionMapper.supersedeAssessmentContinuations(task.ownerUserId(), task.id(), task.outcomeVersion());
+    }
+
     public boolean hasRetry(TrainingExecution row) {
         return executionMapper.hasRetry(row);
     }

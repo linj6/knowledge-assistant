@@ -44,7 +44,7 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
 
     @Override
     public boolean supports(String action, String step) {
-        return java.util.Set.of("ANSWER", "FREE_TEXT", "HINT", "EXPLAIN", "QUESTION")
+        return java.util.Set.of("ANSWER", "FREE_TEXT", "RESUME_ASSESSMENT", "HINT", "EXPLAIN", "QUESTION")
                         .contains(action)
                 && "EXPLAINING".equals(step);
     }

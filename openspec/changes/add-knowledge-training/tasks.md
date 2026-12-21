@@ -1140,6 +1140,18 @@ openspec.cmd validate add-knowledge-training --strict
 - 实际问题修正：动态节点和自由文本同链后继固定检索策略；补证独立调用序号与原节点尝试上限；真实引用及派生依赖守卫、历史/当前发布条件区分、受限辅助事实读回、重答来源继承。中间测试发现旧夹具非法难度及局部编译问题，已修正并复测。中间 81 项回归曾有 1 项 LOCAL 追问夹具难度不合法导致失败，修正后集中及增量回归均通过；新增换版夹具的局部变量名称冲突和创建路径参数缺失也已修正并通过编译。
 - 阶段边界：4.1 未勾选，正式进度 4/15；生产动态 Action/Step 仍关闭。B.5、TR-05～09 未开始，未运行全量 Maven verify、前端构建或真实模型调用；冻结 Design/Proposal/Delta/Main Specs、迁移、依赖及 Evaluation 样本未修改。Git diff --check、候选新增行凭据格式筛查和 OpenSpec Strict Validation PASS。TR-04B.4 IMPLEMENTATION COMPLETE，REQUIRED VERIFICATION PASS，TARGETED REGRESSION PASS，PRODUCTION EXPOSURE GUARD PASS，OPENSPEC STRICT VALIDATION PASS，READY FOR B.4 REVIEW YES。独立 Code Review 和人工 B.4 验收尚待进行。下一步由人工授权独立 B.4 Review，审查同一候选 Commit；B.5 尚未授权。
 
+### TR-04B.5 · 异常恢复与完整训练执行链路（2026-12-21）
+
+- 用户正式授权 B.5 Apply、必要定向验证及本地候选 Commit；保留 B4-F01/F02 独立复审延期至 TR-04C。实施以冻结 Design 为准，不修改冻结需求、设计、验收标准或 Delta Specs。
+- 阶段边界：正式进度 4/15，Task 4.1 未勾选；不推送、不合并 main、不开始 TR-05～09。B.5 交付结果与 Candidate SHA 待本轮完成后补记。
+
+### TR-04B.5.1 · 原链恢复资格与评估恢复基础（2026-12-21）
+
+- Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，Base `31359e3d81f39a6f1e1963e372f601a9d4b906c9`。本轮用户明确授权 B.5.1 实施、必要定向测试及本地 Commit。开工已有 B.5 授权记录及 Worker 默认支持改为显式拒绝的修改，均保留；显式声明支持的测试 Worker 随受理/领取守卫回归验证。
+- 实施：基于当前答卷/评估修订及 Task 锁区分原链 Retry 与 `RESUME_ASSESSMENT`。新链使用独立 Execution 预算、固定期限、版本化原执行关联，跨链答卷归属与唯一后继通过既有 Execution JSONB 和查询校验。保持原答、answer_snapshot、正式考察事实及 Task 累计消耗；评价后的续步携带原修订及链身份，失败保留 PENDING，重试交付同步关闭原续步，合法位置替代同事务标记 SUPERSEDED。仍使用既有业务表。
+- 验证：真实 PostgreSQL 定向回归 13 项 PASS（`target/b51-final.log`），最终增量回归 20 项 PASS（`target/b51-final-increment.log`），生命周期专项 8 项 PASS（`target/b51-lifecycle.log`）。各轮有重叠，不累计为独立场景数，均 0 失败、0 错误、0 跳过。覆盖期限/单链预算耗尽、Task 预算阻断、请求重放、原答及资格快照、真实评估模型 HTTP Stub 跨链恢复、取消与原链 Retry、源续步交付与合法替代、生产领取限制与派发回退。首次新增测试因旧夹具缺少 Task 预算账本失败，补齐账本后复测通过。Spotless Apply/Check、编译、Git diff --check、OpenSpec Strict Validate PASS。候选标识为包含本记录的 B.5.1 本地 Commit。
+- 本轮为 B.5 子任务，Task 4.1 保持未勾选，正式进度 4/15。`RESUME_CONTINUATION`、`ABANDON_ASSESSMENT`、其他合法替代/处置出口与生产 Action/Step 开放矩阵、完整 B.5 验收及 TR-04C、TR-05～09 待后续授权范围实施。冻结 Design/Proposal/Delta/Main Specs、迁移、依赖及 Evaluation 样本未修改。未执行独立 Code Review、正式阶段验收、全量 Maven verify、真实供应商调用、推送或合并。
+
 ### TR-04B.4-R1 · 跨节点来源依赖与补证去重定向整改交接（2026-12-21）
 
 - 人工裁决来源为本轮用户明确告知的独立 STANDARD Code Review FAIL，接受 B4-F01（P1）、B4-F02（P2）及 V01～V03 必要验证缺口。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`；原始 B.4 Base SHA `fbf5816e7aa19cf56207b741ab85dde08ca419d9`，已审查 Candidate / R1 Base SHA `4faa04e68530b31be66833306ba28e48261637b4`，开工 CLEAN。本轮仅授权两项整改、必要验证及新本地 Commit，原候选保留。

@@ -805,17 +805,25 @@ class TrainingPersistenceTests {
         java.util.concurrent.CountDownLatch delivered = new java.util.concurrent.CountDownLatch(11);
         java.util.concurrent.CountDownLatch drained = new java.util.concurrent.CountDownLatch(10);
         var observed = new java.util.concurrent.ConcurrentLinkedQueue<Long>();
-        try (AnnotationConfigApplicationContext context = repositoryContext(execution -> {
-            observed.add(execution.id());
-            started.countDown();
-            try {
-                release.await();
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-            } finally {
-                delivered.countDown();
-                if (execution.ownerUserId() < 111) {
-                    drained.countDown();
+        try (AnnotationConfigApplicationContext context = repositoryContext(new TrainingDispatch.Worker() {
+            @Override
+            public boolean supports(TrainingExecution execution) {
+                return true;
+            }
+
+            @Override
+            public void execute(TrainingExecution execution) {
+                observed.add(execution.id());
+                started.countDown();
+                try {
+                    release.await();
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    delivered.countDown();
+                    if (execution.ownerUserId() < 111) {
+                        drained.countDown();
+                    }
                 }
             }
         })) {
@@ -1584,7 +1592,16 @@ class TrainingPersistenceTests {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(
-            strings = {"CORRECT", "PARTIALLY_CORRECT", "INCORRECT", "UNKNOWN", "INSUFFICIENT", "INVALID", "FORGED"})
+            strings = {
+                "CORRECT",
+                "PARTIALLY_CORRECT",
+                "INCORRECT",
+                "UNKNOWN",
+                "INSUFFICIENT",
+                "INVALID",
+                "FORGED",
+                "RESUMED"
+            })
     void assessingCommitsOnlyLegalContentAndPreservesAnswer(String outcome) throws Exception {
         seedTraining();
         jdbc.update(
@@ -1600,7 +1617,8 @@ class TrainingPersistenceTests {
         java.util.concurrent.atomic.AtomicInteger requests = new java.util.concurrent.atomic.AtomicInteger();
         java.util.concurrent.atomic.AtomicReference<tools.jackson.databind.JsonNode> request =
                 new java.util.concurrent.atomic.AtomicReference<>();
-        String result = "FORGED".equals(outcome) ? "CORRECT" : outcome;
+        boolean resumed = "RESUMED".equals(outcome);
+        String result = "FORGED".equals(outcome) || resumed ? "CORRECT" : outcome;
         String blocking =
                 switch (outcome) {
                     case "UNKNOWN" -> "{\"findingRef\":\"F1\",\"type\":\"UNKNOWN\",\"content\":\"gap\",\"focus\":\"snapshot\"}";
@@ -1625,7 +1643,7 @@ class TrainingPersistenceTests {
         com.sun.net.httpserver.HttpServer stub =
                 com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
         java.util.concurrent.atomic.AtomicReference<String> reply =
-                new java.util.concurrent.atomic.AtomicReference<>(candidate);
+                new java.util.concurrent.atomic.AtomicReference<>(resumed ? "invalid" : candidate);
         stub.createContext("/v1/chat/completions", exchange -> {
             requests.incrementAndGet();
             request.set(json.readTree(exchange.getRequestBody().readAllBytes()));
@@ -1664,6 +1682,26 @@ class TrainingPersistenceTests {
                             new TrainingAdmission.Command(
                                     TrainingAdmission.Action.ANSWER, 11, 51L, 0, "original", null, false, null, null))
                     .execution();
+            if (resumed) {
+                TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+                awaitExecutionStatus(executions, accepted.id(), TrainingExecutionStatus.FAILED);
+                TrainingTurn original = context.getBean(TrainingTurnRepository.class)
+                        .findTurn(1, 51L)
+                        .orElseThrow();
+                jdbc.update(
+                        "UPDATE training_execution SET deadline_at=clock_timestamp()-interval '1 second',run_deadline_at=NULL WHERE id=?",
+                        accepted.id());
+                reply.set(candidate);
+                accepted = context.getBean(TrainingRetry.class)
+                        .resumeAssessment(1, 11, UUID.randomUUID(), new TrainingRetry.Request(accepted.id(), 1));
+                awaitExecutionStatus(executions, accepted.id(), TrainingExecutionStatus.SUCCESS);
+                TrainingTurn assessed = context.getBean(TrainingTurnRepository.class)
+                        .findTurn(1, 51L)
+                        .orElseThrow();
+                assertThat(assessed.answerSnapshot()).isEqualTo(original.answerSnapshot());
+                assertThat(assessed.answerExecutionId()).isEqualTo(original.answerExecutionId());
+                assertThat(assessed.answerInteractionSequence()).isEqualTo(original.answerInteractionSequence());
+            }
             boolean success = !"INVALID".equals(outcome) && !"FORGED".equals(outcome);
             awaitExecutionStatus(
                     context.getBean(TrainingExecutionRepository.class),
@@ -1674,7 +1712,7 @@ class TrainingPersistenceTests {
                     .orElseThrow();
             assertThat(turn.userAnswer()).isEqualTo("original");
             assertThat(turn.status()).isEqualTo(success ? TrainingTurnStatus.ASSESSED : TrainingTurnStatus.ANSWERED);
-            assertThat(requests.get()).isEqualTo("INVALID".equals(outcome) ? 2 : 1);
+            assertThat(requests.get()).isEqualTo(resumed ? 3 : "INVALID".equals(outcome) ? 2 : 1);
             assertThat(request.get().path("temperature").asDouble()).isEqualTo(0.1);
             assertThat(request.get().path("max_tokens").asInt()).isEqualTo(2048);
             assertThat(jdbc.queryForObject("SELECT outcome_version FROM training_task WHERE id=11", Long.class))
@@ -1688,7 +1726,7 @@ class TrainingPersistenceTests {
                 boolean valid = !"INSUFFICIENT".equals(outcome);
                 assertThat(revision.path("valid").asBoolean()).isEqualTo(valid);
                 assertThat(revision.path("independentPositiveEvidence").asBoolean())
-                        .isEqualTo("CORRECT".equals(outcome));
+                        .isEqualTo("CORRECT".equals(outcome) || resumed);
                 assertThat(jdbc.queryForObject(
                                 "SELECT COALESCE(sum(assessment_count),0) FROM training_mastery", Long.class))
                         .isEqualTo(valid ? 1L : 0L);
@@ -1775,7 +1813,7 @@ class TrainingPersistenceTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"NEW_QUESTION", "FOLLOW_UP", "DUPLICATE", "FORGED"})
+    @ValueSource(strings = {"NEW_QUESTION", "FOLLOW_UP", "DUPLICATE", "FORGED", "RETRY", "SUPERSEDE"})
     void dynamicQuestionBindsActualBlockingTargetAndReceivesHistoricalChallenge(String mode) throws Exception {
         seedTraining();
         jdbc.update(
@@ -1798,7 +1836,7 @@ class TrainingPersistenceTests {
                                                 "UNKNOWN", "WEAK", "[]", "{\"basis\":\"GENERAL\",\"evidenceIds\":[]}")
                                         .replace("WAIT_USER", "FOLLOW_UP".equals(mode) ? "FOLLOW_UP" : "NEW_QUESTION"),
                                 "stop"));
-            else if (call == 2) {
+            else if (call == 2 || (call == 3 && "RETRY".equals(mode))) {
                 assertThat(body).contains("verificationTargets", "snapshot");
                 tools.jackson.databind.JsonNode payload =
                         tools.jackson.databind.json.JsonMapper.builder().build().readTree(body);
@@ -1808,7 +1846,8 @@ class TrainingPersistenceTests {
                         """
                         {"schemaVersion":2,"question":"How does a snapshot prevent inconsistent reads?","expectedKeyPoints":["snapshot"],"commonMisconceptions":[],"referenceExplanation":"Use a consistent snapshot","evidenceIds":[],"verificationTargetRefs":["V1"]}
                         """;
-                if ("DUPLICATE".equals(mode))
+                if (call == 2
+                        && java.util.Set.of("DUPLICATE", "RETRY", "SUPERSEDE").contains(mode))
                     candidate = candidate.replace("How does a snapshot prevent inconsistent reads?", "first question");
                 if ("FORGED".equals(mode)) candidate = candidate.replace("V1", "V999");
                 respondLocal(exchange, chatReply(candidate, "stop"));
@@ -1839,7 +1878,8 @@ class TrainingPersistenceTests {
                             UUID.randomUUID(),
                             answerCommand(TrainingAdmission.Action.ANSWER, 51, 0))
                     .execution();
-            boolean legal = !java.util.Set.of("DUPLICATE", "FORGED").contains(mode);
+            boolean legal = !java.util.Set.of("DUPLICATE", "FORGED", "RETRY", "SUPERSEDE")
+                    .contains(mode);
             awaitExecutionStatus(
                     context.getBean(TrainingExecutionRepository.class),
                     accepted.id(),
@@ -1857,6 +1897,44 @@ class TrainingPersistenceTests {
                                 .orElseThrow()
                                 .result())
                         .contains("PENDING");
+                TrainingTurn assessed = turns.findTurn(1, 51L).orElseThrow();
+                TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+                if ("RETRY".equals(mode)) {
+                    TrainingExecution retried = context.getBean(TrainingRetry.class)
+                            .retry(
+                                    1,
+                                    11,
+                                    UUID.randomUUID(),
+                                    new TrainingRetry.Request(accepted.id(), task.stateVersion()));
+                    awaitExecutionStatus(executions, retried.id(), TrainingExecutionStatus.SUCCESS);
+                    assertThat(executions
+                                    .findExecution(1, accepted.id())
+                                    .orElseThrow()
+                                    .result())
+                            .contains("DELIVERED");
+                    assertThat(executions
+                                    .findExecution(1, retried.id())
+                                    .orElseThrow()
+                                    .result())
+                            .contains("DELIVERED");
+                } else if ("SUPERSEDE".equals(mode)) {
+                    TrainingInternalAssembly.interact(
+                            context, 1, UUID.randomUUID(), 11, task.stateVersion(), "REANSWER", 31L, 51L, null, null);
+                    assertThat(executions
+                                    .findExecution(1, accepted.id())
+                                    .orElseThrow()
+                                    .result())
+                            .contains("SUPERSEDED");
+                    long state = tasks.findTask(1, 11L).orElseThrow().stateVersion();
+                    assertThatThrownBy(() -> context.getBean(TrainingRetry.class)
+                                    .retry(1, 11, UUID.randomUUID(), new TrainingRetry.Request(accepted.id(), state)))
+                            .hasMessage("INELIGIBLE");
+                }
+                if (java.util.Set.of("RETRY", "SUPERSEDE").contains(mode)) {
+                    assertThat(turns.findTurn(1, 51L).orElseThrow()).isEqualTo(assessed);
+                    assertThat(turns.countFormalAssessments(1, 11, assessed.pointKey()))
+                            .isOne();
+                }
                 return;
             }
             TrainingTurn question = turns.findTurn(1, task.currentTurnId()).orElseThrow();
@@ -9121,6 +9199,81 @@ class TrainingPersistenceTests {
                             .getFirst()
                             .moduleKey())
                     .isEqualTo(module);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void resumeAssessmentRequiresExhaustedChainAndPreservesAnswer(boolean budgetExhausted) throws Exception {
+        seedTraining();
+        prepareRevisionTraining();
+        jdbc.update("UPDATE training_task SET budget=CAST(? AS jsonb) WHERE id=11", TrainingInternalAssembly.budget());
+        try (AnnotationConfigApplicationContext context = repositoryContext()) {
+            TrainingAdmission admission = context.getBean(TrainingAdmission.class);
+            TrainingRetry retry = context.getBean(TrainingRetry.class);
+            TrainingTurnRepository turns = context.getBean(TrainingTurnRepository.class);
+            TrainingExecution answer = TrainingInternalAssembly.accept(
+                            admission, 1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.ANSWER, 41L, 0))
+                    .execution();
+            context.getBean(TrainingCancellation.class).cancel(1, 11, answer.id());
+            TrainingTurn original = turns.findTurn(1, 41L).orElseThrow();
+            TrainingRetry.Request initialRequest = new TrainingRetry.Request(answer.id(), 1);
+            assertThatThrownBy(() -> retry.resumeAssessment(1, 11, UUID.randomUUID(), initialRequest))
+                    .hasMessage("INELIGIBLE");
+            TrainingRetry.Request request;
+            if (budgetExhausted) {
+                TrainingExecution retried = retry.retry(1, 11, UUID.randomUUID(), initialRequest);
+                TrainingExecution generation = context.getBean(TrainingPendingQueue.class)
+                        .claim(retried.id(), TEST_NODE_SUPPORT)
+                        .orElseThrow();
+                TrainingCallBudget calls = context.getBean(TrainingCallBudget.class);
+                for (int i = 1; i <= 4; i++) {
+                    TrainingBudget.Call call = new TrainingBudget.Call(
+                            TrainingBudget.Resource.CHAT,
+                            TrainingBudget.Node.ASSESSING,
+                            TrainingBudget.Attempt.NORMAL,
+                            i,
+                            100,
+                            50);
+                    TrainingCallBudget.Permit permit =
+                            calls.reserve(generation, call).orElseThrow();
+                    assertThat(calls.settle(generation, permit, TrainingBudget.Outcome.KNOWN, usage(100, 50)))
+                            .isTrue();
+                }
+                context.getBean(TrainingCheckpoint.class).fail(generation, "BUDGET_EXCEEDED");
+                request = new TrainingRetry.Request(retried.id(), 1);
+            } else {
+                jdbc.update(
+                        "UPDATE training_execution SET deadline_at=clock_timestamp()-interval '1 second' WHERE id=?",
+                        answer.id());
+                request = initialRequest;
+            }
+            assertThatThrownBy(() -> retry.retry(1, 11, UUID.randomUUID(), request))
+                    .hasMessage("INELIGIBLE");
+            String taskBudget = jdbc.queryForObject("SELECT budget::text FROM training_task WHERE id=11", String.class);
+            jdbc.update("UPDATE training_task SET budget=jsonb_set(budget,'{known,CHAT}','300') WHERE id=11");
+            assertThatThrownBy(() -> retry.resumeAssessment(1, 11, UUID.randomUUID(), request))
+                    .hasMessage("INELIGIBLE");
+            jdbc.update("UPDATE training_task SET budget=CAST(? AS jsonb) WHERE id=11", taskBudget);
+            UUID key = UUID.randomUUID();
+            TrainingExecution resumed = retry.resumeAssessment(1, 11, key, request);
+            assertThat(resumed.action()).isEqualTo("RESUME_ASSESSMENT");
+            assertThat(resumed.retryOfExecutionId()).isNull();
+            assertThat(resumed.turnId()).isEqualTo(original.id());
+            assertThat(budgetValue("training_task", 11, "known", "CHAT")).isEqualTo(budgetExhausted ? 4 : 0);
+            assertThat(budgetValue("training_execution", resumed.id(), "known", "CHAT"))
+                    .isZero();
+            assertThat(turns.countFormalAssessments(1, 11, original.pointKey())).isOne();
+            assertThat(retry.resumeAssessment(1, 11, key, request).id()).isEqualTo(resumed.id());
+            assertThatThrownBy(() -> retry.resumeAssessment(1, 11, UUID.randomUUID(), request))
+                    .hasMessage("INELIGIBLE");
+            assertThat(turns.findTurn(1, 41L).orElseThrow()).isEqualTo(original);
+            TrainingExecution running = context.getBean(TrainingPendingQueue.class)
+                    .claim(resumed.id(), TEST_NODE_SUPPORT)
+                    .orElseThrow();
+            assertThat(context.getBean(TrainingCheckpoint.class).eligible(running))
+                    .isTrue();
+            assertThat(turns.findTurn(1, 41L).orElseThrow()).isEqualTo(original);
         }
     }
 
