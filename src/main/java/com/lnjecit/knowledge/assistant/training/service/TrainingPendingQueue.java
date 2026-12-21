@@ -184,7 +184,8 @@ public class TrainingPendingQueue {
                     && TrainingContinuation.matches(task, row, turns.currentTurnId(task))
                     && turns.lockOwned(task.ownerUserId(), task.id(), row.turnId())
                             .filter(turn -> (turn.status() == TrainingTurnStatus.WAITING_ANSWER
-                                            || turn.status() == TrainingTurnStatus.ASSESSED)
+                                            || turn.status() == TrainingTurnStatus.ASSESSED
+                                            || turns.isAbandonedAssessment(task.ownerUserId(), turn))
                                     && turns.isCurrent(task, turn, turn.status()))
                             .isPresent()
                     && !turns.hasUnprocessedAnswer(task.ownerUserId(), task.id());
@@ -269,7 +270,8 @@ public class TrainingPendingQueue {
                 && turns.lockOwned(task.ownerUserId(), task.id(), row.turnId())
                         .filter(turn -> turns.isCurrent(task, turn, required))
                         .filter(turn -> required != TrainingTurnStatus.ANSWERED
-                                || (turn.assessment() == null
+                                || (turns.canEvaluatePending(task.ownerUserId(), turn)
+                                        && turn.assessment() == null
                                         && turn.userAnswer() != null
                                         && turn.answerSnapshot() != null))
                         .filter(turn -> executions.continuesAnswer(row, turn.answerExecutionId()))

@@ -123,8 +123,9 @@ final class TrainingInteraction {
                 TrainingTurn turn =
                         turns.lockOwned(owner, task.id(), currentId).orElseThrow(TrainingPlanService::ineligible);
                 if (!task.sourceMode().equals(turn.actualSourceMode())
-                        || !java.util.Set.of(TrainingTurnStatus.WAITING_ANSWER, TrainingTurnStatus.ASSESSED)
-                                .contains(turn.status())) throw TrainingPlanService.ineligible();
+                        || (!java.util.Set.of(TrainingTurnStatus.WAITING_ANSWER, TrainingTurnStatus.ASSESSED)
+                                        .contains(turn.status())
+                                && !turns.isAbandonedAssessment(owner, turn))) throw TrainingPlanService.ineligible();
                 requireQuestion(task, turn);
                 ObjectNode pending =
                         JSON.createObjectNode().put("schemaVersion", 1).put("continuationSchemaVersion", 2);

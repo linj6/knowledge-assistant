@@ -87,7 +87,8 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
             TrainingTask task = locked.task();
             TrainingTurn turn = turns.findTurn(task.ownerUserId(), generation.turnId())
                     .orElseThrow(TrainingPlanService::ineligible);
-            if (!turns.isCurrent(task, turn, TrainingTurnStatus.ANSWERED)) throw TrainingPlanService.ineligible();
+            if (!turns.isCurrent(task, turn, TrainingTurnStatus.ANSWERED)
+                    || !turns.canEvaluatePending(task.ownerUserId(), turn)) throw TrainingPlanService.ineligible();
             List<TrainingLocalContext.Evidence> evidence = List.of();
             List<TrainingLocalContext.Evidence> dependencies = new ArrayList<>();
             if ("LOCAL".equals(task.sourceMode()) && "LOCAL".equals(turn.actualSourceMode())) {

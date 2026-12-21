@@ -25,6 +25,11 @@ public interface TrainingTurnMapper {
 
     long nextSequence(@Param("owner") long owner, @Param("taskId") long taskId);
 
+    String assessmentDisposition(
+            @Param("owner") long owner, @Param("taskId") long taskId, @Param("turnId") long turnId);
+
+    boolean canEvaluatePending(@Param("owner") long owner, @Param("taskId") long taskId, @Param("turnId") long turnId);
+
     boolean hasUnprocessedAnswer(@Param("owner") long owner, @Param("taskId") long taskId);
 
     int insertTurn(@Param("row") TrainingTurn row, @Param("sequence") long sequence);

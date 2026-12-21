@@ -57,6 +57,7 @@ public class TrainingAssessmentCheckpoint {
                     || !answer.id().equals(generation.turnId())
                     || !TrainingStateRules.canTrain(task, null)
                     || !turns.isCurrent(task, answer, TrainingTurnStatus.ANSWERED)
+                    || !turns.canEvaluatePending(task.ownerUserId(), answer)
                     || !task.id().equals(outcome.taskId())
                     || !answer.pointKey().equals(outcome.pointKey())
                     || !answer.id().equals(outcome.latestAssessmentTurnId())
@@ -138,7 +139,8 @@ public class TrainingAssessmentCheckpoint {
                 assessment,
                 outcome == null ? previous : outcome,
                 history.stream()
-                        .anyMatch(row -> !row.id().equals(answer.id()) && row.status() == TrainingTurnStatus.ANSWERED),
+                        .anyMatch(row -> !row.id().equals(answer.id())
+                                && turns.isPendingAssessment(position.ownerUserId(), row)),
                 nextEligible && nextPoint.moduleId().equals(point.moduleId()),
                 nextEligible && !nextPoint.moduleId().equals(point.moduleId()),
                 nextPoint == null && complete,
@@ -237,6 +239,7 @@ public class TrainingAssessmentCheckpoint {
             if (!answer.equals(current)
                     || !answer.id().equals(generation.turnId())
                     || !turns.isCurrent(task, current, TrainingTurnStatus.ANSWERED)
+                    || !turns.canEvaluatePending(task.ownerUserId(), current)
                     || !TrainingStateRules.canTrain(task, null)
                     || !java.util.Objects.equals(
                             previous,

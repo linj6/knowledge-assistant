@@ -131,7 +131,8 @@ public class TrainingExecutionRepository {
                                 "CHALLENGE",
                                 "AUTHORIZE_GENERAL",
                                 "REVOKE_GENERAL",
-                                "ABANDON_CONTINUATION")
+                                "ABANDON_CONTINUATION",
+                                "ABANDON_ASSESSMENT")
                         .contains(row.action())) {
             throw new IllegalArgumentException("Invalid synchronous training result");
         }

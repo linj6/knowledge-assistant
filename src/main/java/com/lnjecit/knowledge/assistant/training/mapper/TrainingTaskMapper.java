@@ -24,6 +24,9 @@ public interface TrainingTaskMapper {
             @Param("module") long module,
             @Param("point") long point);
 
+    int abandonAssessment(
+            @Param("row") TrainingTask row, @Param("turnId") long turnId, @Param("answerId") long answerId);
+
     int advanceOutcome(@Param("row") TrainingTask row);
 
     int advanceTrainingOutcome(

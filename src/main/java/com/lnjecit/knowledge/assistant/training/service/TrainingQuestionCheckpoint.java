@@ -352,7 +352,7 @@ public class TrainingQuestionCheckpoint {
         TrainingTurn turn = currentId == null
                 ? null
                 : turns.lockOwned(owner, taskId, currentId).orElseThrow(TrainingPlanService::ineligible);
-        if (turn != null && turn.status() == TrainingTurnStatus.ANSWERED) throw TrainingPlanService.ineligible();
+        if (turn != null && turns.isPendingAssessment(owner, turn)) throw TrainingPlanService.ineligible();
         TrainingKnowledgePoint target = draft.points().stream()
                 .filter(point -> point.pointKey().equals(current.pointKey()))
                 .findFirst()

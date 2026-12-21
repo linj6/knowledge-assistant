@@ -42,8 +42,76 @@
         WHERE task_id = #{taskId} AND <include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper.ownedTask"/>
     </select>
 
+    <!-- 处置权威事实只来自同一正式答卷的唯一合法成功回执。历史缺失或非法协议一律仍待评估。 -->
+    <sql id="validAbandonCount">
+        (SELECT count(*) FROM training_execution receipt
+            JOIN training_task task ON task.id = receipt.task_id AND task.owner_user_id = receipt.owner_user_id
+            JOIN training_execution blocker ON blocker.task_id = receipt.task_id AND blocker.owner_user_id = receipt.owner_user_id
+              AND blocker.turn_id = t.id AND to_jsonb(blocker.id) = receipt.result->'assessmentDisposition'->'sourceExecutionId'
+            WHERE t.assessment IS NULL AND t.answer_execution_id IS NOT NULL AND t.user_answer IS NOT NULL
+              AND t.answer_snapshot IS NOT NULL AND receipt.task_id = t.task_id AND receipt.turn_id = t.id
+              AND receipt.action = 'ABANDON_ASSESSMENT' AND receipt.status = 'SUCCESS' AND receipt.current_step = 'FINISHED'
+              AND receipt.retry_of_execution_id IS NULL AND receipt.finished_at IS NOT NULL
+              AND receipt.result->'schemaVersion' = '1'::jsonb
+              AND receipt.result->'assessmentDisposition' @> jsonb_build_object('schemaVersion', 1,
+                  'status', 'ABANDONED', 'userConfirmed', true, 'taskId', t.task_id, 'turnId', t.id,
+                  'answerExecutionId', t.answer_execution_id, 'stateVersion', receipt.expected_state_version)
+              AND receipt.input @> jsonb_build_object('schemaVersion', 1, 'kind', 'ABANDON_ASSESSMENT',
+                  'request', jsonb_build_object('executionId', blocker.id, 'turnId', t.id,
+                      'stateVersion', receipt.expected_state_version - 1, 'userConfirmed', true))
+              AND receipt.expected_state_version &lt;= task.state_version
+              AND blocker.expected_state_version &lt; receipt.expected_state_version
+              AND receipt.result->'assessmentDisposition'->>'outcomeVersion' ~ '^[1-9][0-9]*$'
+              AND jsonb_typeof(receipt.result->'assessmentDisposition'->'outcomeVersion') = 'number'
+              AND receipt.result->'assessmentDisposition'->'outcomeVersion' &lt;= to_jsonb(task.outcome_version)
+              AND blocker.status IN ('FAILED','CANCELLED')
+              AND ((blocker.action = 'ANSWER' AND blocker.current_step = 'ANSWER')
+                OR (blocker.action IN ('FREE_TEXT','RESUME_ASSESSMENT') AND blocker.current_step = 'ASSESSING_FORMAL_ANSWER'))
+              AND (CASE receipt.result->'assessmentDisposition'->>'reasonCode'
+                WHEN 'LOCAL_SOURCE_UNAVAILABLE' THEN task.source_mode = 'LOCAL'
+                  AND receipt.result->'assessmentDisposition'->'blockingFact'->'sourceUnavailable' = 'true'::jsonb
+                WHEN 'LOCAL_INSUFFICIENT_EVIDENCE' THEN task.source_mode = 'LOCAL' AND blocker.status = 'FAILED'
+                  AND blocker.error_code = 'LOCAL_INSUFFICIENT_EVIDENCE'
+                  AND receipt.result->'assessmentDisposition'->'blockingFact'->>'errorCode' = blocker.error_code
+                WHEN 'TASK_BUDGET_EXHAUSTED' THEN
+                  receipt.result->'assessmentDisposition'->'blockingFact'->>'resource' IN ('CHAT','TOKENS','RETRIEVAL','EMBEDDING','RERANK')
+                  AND jsonb_typeof(receipt.result->'assessmentDisposition'->'blockingFact'->'remaining') = 'number'
+                  AND jsonb_typeof(receipt.result->'assessmentDisposition'->'blockingFact'->'required') = 'number'
+                  AND receipt.result->'assessmentDisposition'->'blockingFact'->'required' > '0'::jsonb
+                  AND receipt.result->'assessmentDisposition'->'blockingFact'->'remaining'
+                      &lt; receipt.result->'assessmentDisposition'->'blockingFact'->'required'
+                ELSE false END) IS TRUE
+              AND EXISTS (WITH RECURSIVE predecessors(id, retry_of_execution_id, action, result) AS (
+                  SELECT blocker.id, blocker.retry_of_execution_id, blocker.action, blocker.result
+                  UNION
+                  SELECT prior.id, prior.retry_of_execution_id, prior.action, prior.result
+                  FROM predecessors p JOIN training_execution prior ON
+                    (prior.id = p.retry_of_execution_id OR (p.retry_of_execution_id IS NULL AND p.action = 'RESUME_ASSESSMENT'
+                       AND p.result->'assessmentResume'->'sourceExecutionId' = to_jsonb(prior.id)))
+                    AND prior.task_id = receipt.task_id AND prior.owner_user_id = receipt.owner_user_id AND prior.turn_id = t.id
+              ) SELECT 1 FROM predecessors p WHERE p.id = t.answer_execution_id AND p.action IN ('ANSWER','FREE_TEXT'))
+          )
+    </sql>
+    <sql id="abandonedAssessment">
+        (<include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTurnMapper.validAbandonCount"/> = 1)
+    </sql>
+
+    <!-- 有冲突的多个可信回执既不能解除义务，也不能重新发起评价或放弃。 -->
+    <select id="canEvaluatePending" resultType="boolean" useCache="false" flushCache="true">
+        SELECT EXISTS (SELECT 1 FROM training_turn t WHERE t.task_id = #{taskId} AND t.id = #{turnId}
+          AND t.status = 'ANSWERED' AND <include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTurnMapper.validAbandonCount"/> = 0
+          AND <include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper.ownedTask"/>)
+    </select>
+
+    <select id="assessmentDisposition" resultType="string" useCache="false" flushCache="true">
+        SELECT CASE WHEN <include refid="abandonedAssessment"/> THEN 'ABANDONED' ELSE 'PENDING' END
+        FROM training_turn t WHERE t.task_id = #{taskId} AND t.id = #{turnId} AND t.status = 'ANSWERED'
+          AND <include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper.ownedTask"/>
+    </select>
+
     <select id="hasUnprocessedAnswer" resultType="boolean" useCache="false" flushCache="true">
-        SELECT EXISTS (SELECT 1 FROM training_turn WHERE task_id = #{taskId} AND status = 'ANSWERED'
+        SELECT EXISTS (SELECT 1 FROM training_turn t WHERE t.task_id = #{taskId} AND t.status = 'ANSWERED'
+          AND NOT <include refid="abandonedAssessment"/>
           AND <include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper.ownedTask"/>)
     </select>
 
@@ -122,7 +190,7 @@
                     THEN document->'revisions' ELSE '[]'::jsonb END AS revisions
             FROM payload
         )
-        UPDATE training_turn
+        UPDATE training_turn AS t
         SET status = 'ASSESSED', assessment = jsonb_set(incoming.document,
                 ARRAY['revisions', (jsonb_array_length(incoming.revisions) - 1)::text, 'interactionSequence'],
                 to_jsonb(CAST(#{sequence} AS bigint))),
@@ -131,6 +199,7 @@
         WHERE task_id = #{taskId} AND id = #{turnId} AND status IN ('ANSWERED', 'ASSESSED')
           AND last_interaction_sequence = #{previous} AND last_interaction_sequence &lt; #{sequence}
           AND answer_execution_id IS NOT NULL
+          AND <include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTurnMapper.validAbandonCount"/> = 0
           AND jsonb_array_length(incoming.revisions) = COALESCE(jsonb_array_length(assessment->'revisions'), 0) + 1
           AND jsonb_typeof(incoming.revisions->-1->'revisionId') = 'string'
           AND btrim(incoming.revisions->-1->>'revisionId') &lt;&gt; ''

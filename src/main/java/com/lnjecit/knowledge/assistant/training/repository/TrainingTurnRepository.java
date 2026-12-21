@@ -72,6 +72,32 @@ public class TrainingTurnRepository {
         return turnMapper.nextSequence(owner, taskId);
     }
 
+    public enum AssessmentDisposition {
+        PENDING,
+        ABANDONED
+    }
+
+    public Optional<AssessmentDisposition> assessmentDisposition(long owner, long taskId, long turnId) {
+        return Optional.ofNullable(turnMapper.assessmentDisposition(owner, taskId, turnId))
+                .map(AssessmentDisposition::valueOf);
+    }
+
+    public boolean isPendingAssessment(long owner, TrainingTurn turn) {
+        return turn.status() == TrainingTurnStatus.ANSWERED
+                && assessmentDisposition(owner, turn.taskId(), turn.id()).orElse(null) == AssessmentDisposition.PENDING;
+    }
+
+    public boolean canEvaluatePending(long owner, TrainingTurn turn) {
+        return turn.status() == TrainingTurnStatus.ANSWERED
+                && turnMapper.canEvaluatePending(owner, turn.taskId(), turn.id());
+    }
+
+    public boolean isAbandonedAssessment(long owner, TrainingTurn turn) {
+        return turn.status() == TrainingTurnStatus.ANSWERED
+                && assessmentDisposition(owner, turn.taskId(), turn.id()).orElse(null)
+                        == AssessmentDisposition.ABANDONED;
+    }
+
     public boolean hasUnprocessedAnswer(long owner, long taskId) {
         return turnMapper.hasUnprocessedAnswer(owner, taskId);
     }

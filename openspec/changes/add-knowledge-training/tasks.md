@@ -1160,6 +1160,14 @@ openspec.cmd validate add-knowledge-training --strict
 - 验证：首轮真实 PostgreSQL 16 项 PASS（`target/b52-first.log`），LOCAL/交互及既有回归 49 项 PASS（`target/b52-local.log`），最终增量 26 项 PASS（`target/b52-final.log`），各轮 0 失败、0 错误、0 跳过；场景有重叠，不累计为独立测试总数。最终覆盖原链优先、跨天期限与调用/检索预算耗尽、Task 预算阻断、重放、跨点评估后已裁决 Questioning、LOCAL Questioning/Explaining 实际源依赖失权及恢复、合法替代、放弃与恢复竞争、处置事务回滚、取消及迟到提交、原答/评价/Mastery/正式考察及 outcome_version 保护，以及既有预算、换版、报告和生产领取守卫。HTTP 仅本地 Stub。Spotless Apply/Check、编译、Git diff --check、OpenSpec Strict Validate PASS。候选标识为包含本记录的 B.5.2 本地 Commit。
 - 阶段边界：正式进度 4/15，Task 4.1 未勾选。`ABANDON_ASSESSMENT`、完整生产 Action/Step 支持矩阵、B.5 完整联验/70 Gold 及 TR-04C、TR-05～09 待后续实施。未进行独立 Code Review、正式阶段验收、真实供应商调用、全量 Maven verify、推送或合并；冻结 Design/Proposal/Delta/Main Specs 及 Evaluation 样本未修改。
 
+### TR-04B.5.3 · 显式放弃正式答卷评估（2026-12-21～22）
+
+- Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，Base `a1d0a8c42615c8fe026e21bf1bec3d3188915fb5`，工作区 CLEAN。B.5.1/B.5.2 交接连续，用户明确授权 B.5.3 `ABANDON_ASSESSMENT`、相关业务守卫、必要定向验证及本地 Commit。
+- 实施：`TrainingAssessmentDisposition.abandonAssessment` 同步 SUCCESS/FINISHED，Task 锁内重验 TRAINING/PAUSED、显式确认、原答归属、当前绑定、失败或取消终态及合法阻断。当前 LOCAL 来源失权、已提交的系统证据不足失败、真实 Task 累计预算耗尽方可放弃，普通技术失败、单链耗尽仍优先恢复。评估普通调用的实际预占拒绝记录复用既有预算账本，区分 Task 与原链资源；处置回执不包含敏感原文、不投 Worker 或调用模型。
+- 权威事实：Execution.result 的版本化 `assessmentDisposition` 与原正式答卷、源执行、明确确认、阻断事实及提交版本绑定；无唯一可信回执的 ANSWERED 默认为 PENDING。共享 SQL 判定覆盖待评估查询、换版/移动、领取、原链 Retry/RESUME_ASSESSMENT、评价提交 CAS；冲突的多个可信回执既不能释放普通训练资格，也不能重新提交评价或放弃。合法处置与 Task state_version/outcome_version 各一次递增原子提交，Turn 保持 ANSWERED，原答、answer_snapshot、正式考察、已有 Mastery/有效统计/独立正向证据不变。后续继续、合法辅助、导航及换版仍校验原状态、来源、Task 预算、正式考察额度；已放弃的旧答不可重新受理或评价。
+- 验证：首轮真实 PostgreSQL 既有守卫 5 项 PASS（`target/b53-baseline.log`），核心 7 项 PASS（`target/b53-core.log`），并发与回执协议 7 项 PASS（`target/b53-concurrency.log`），最终重跑 24 项 PASS（`target/b53-final-retry.log`），各成功轮 0 失败、0 错误、0 跳过；轮次存在重叠，不累计为独立场景数。最终覆盖显式确认、合法暂停/失权/证据不足/Task Chat 与检索额度、真实 LOCAL 模型 HTTP Stub、源恢复重验、原 Retry/跨链评估最新叶、竞争/取消/迟到评价、有效及无效评价提交互斥、异常/重复回执、事务回滚、原答/资格/正式次数/Mastery/成果版本保护、后续额度/来源/继续/换版及 B.5.1 守卫回归。中间最终轮测试代码局部变量命名冲突及 MyBatis 跨命名空间嵌套 SQL 片段解析问题已修正，最终重跑全部通过。Spotless Apply/Check、编译、Git diff --check、OpenSpec Strict Validate PASS。候选标识为包含本记录的 B.5.3 本地 Commit。
+- 阶段边界：正式进度 4/15，Task 4.1 未勾选。B.5.4 完整生产 Action/Step 支持矩阵及 B.5 整体联验/70 Gold、TR-04C、TR-05～09 待后续实施。本轮未新增业务表、迁移、依赖、状态机、分布式锁或调度机制；冻结 Design/Proposal/Delta/Main Specs 及 Evaluation 样本未修改。未进行独立 Code Review、正式阶段验收、真实供应商调用、全量 Maven verify、推送或合并。
+
 ### TR-04B.4-R1 · 跨节点来源依赖与补证去重定向整改交接（2026-12-21）
 
 - 人工裁决来源为本轮用户明确告知的独立 STANDARD Code Review FAIL，接受 B4-F01（P1）、B4-F02（P2）及 V01～V03 必要验证缺口。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`；原始 B.4 Base SHA `fbf5816e7aa19cf56207b741ab85dde08ca419d9`，已审查 Candidate / R1 Base SHA `4faa04e68530b31be66833306ba28e48261637b4`，开工 CLEAN。本轮仅授权两项整改、必要验证及新本地 Commit，原候选保留。

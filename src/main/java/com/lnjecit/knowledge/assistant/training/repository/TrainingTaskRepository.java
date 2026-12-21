@@ -45,6 +45,11 @@ public class TrainingTaskRepository {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
+    public void abandonAssessment(TrainingTask locked, long turnId, long answerId) {
+        TrainingWrites.requireWrite(taskMapper.abandonAssessment(locked, turnId, answerId));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
     public void advanceOutcome(TrainingTask locked) {
         TrainingWrites.requireWrite(taskMapper.advanceOutcome(locked));
     }

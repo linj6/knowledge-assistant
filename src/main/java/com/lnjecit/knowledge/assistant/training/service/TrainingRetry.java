@@ -100,7 +100,7 @@ public class TrainingRetry {
                 || !queue.eligible(task, source)
                 || !chainExhausted(source, now)
                 || !TrainingBudget.hasLedger(task.budget())
-                || !assessmentBudgetAvailable(TrainingBudget.readTask(task.budget()))) {
+                || !assessmentBudgetAvailable(TrainingBudget.readTask(task.budget()), source)) {
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE);
         }
         return createResume(
@@ -299,7 +299,7 @@ public class TrainingRetry {
                 || source.status() == TrainingExecutionStatus.CANCELLED;
     }
 
-    private static boolean assessmentStep(TrainingExecution source) {
+    static boolean assessmentStep(TrainingExecution source) {
         return ("ANSWER".equals(source.action()) && "ANSWER".equals(source.currentStep()))
                 || (java.util.Set.of("FREE_TEXT", "RESUME_ASSESSMENT").contains(source.action())
                         && "ASSESSING_FORMAL_ANSWER".equals(source.currentStep()));
@@ -324,21 +324,58 @@ public class TrainingRetry {
                         && !continuationBudgetAvailable(source, TrainingBudget.readExecution(source.budget()), node));
     }
 
-    private static boolean assessmentBudgetAvailable(TrainingBudget budget) {
-        return modelBudgetAvailable(budget, TrainingBudget.Node.ASSESSING);
+    static boolean assessmentBudgetAvailable(TrainingBudget budget, TrainingExecution source) {
+        return assessmentBudgetBlock(budget, source) == null;
+    }
+
+    // Task 与原链分别重验实际被拒绝的普通调用资源，链耗尽本身不能作为放弃理由。
+    static ObjectNode assessmentBudgetBlock(TrainingBudget budget, TrainingExecution source) {
+        ObjectNode block = budgetBlock(budget, TrainingBudget.Resource.CHAT, 1);
+        if (block == null)
+            block = budgetBlock(budget, TrainingBudget.Resource.TOKENS, TrainingBudget.Node.ASSESSING.output + 1L);
+        if (block != null) return block;
+        JsonNode blocked = blockedCall(source, "blockedAssessmentCall");
+        if (blocked == null) return null;
+        TrainingBudget.Resource resource =
+                TrainingBudget.Resource.valueOf(blocked.path("resource").asText());
+        block = budgetBlock(budget, resource, 1);
+        if (block == null && resource == TrainingBudget.Resource.CHAT)
+            block = budgetBlock(
+                    budget,
+                    TrainingBudget.Resource.TOKENS,
+                    blocked.path("tokens").asLong());
+        return block;
+    }
+
+    private static ObjectNode budgetBlock(TrainingBudget budget, TrainingBudget.Resource resource, long required) {
+        long remaining = budget.remaining(resource);
+        return remaining < required
+                ? JSON.createObjectNode()
+                        .put("resource", resource.name())
+                        .put("remaining", remaining)
+                        .put("required", required)
+                : null;
+    }
+
+    private static JsonNode blockedCall(TrainingExecution source, String field) {
+        if (source.budget() == null
+                || !TrainingBudget.hasLedger(source.budget())
+                || !"BUDGET_EXCEEDED".equals(source.errorCode())) return null;
+        JsonNode blocked = TrainingBudget.readExecution(source.budget()).data.path(field);
+        return blocked.path("schemaVersion").asInt(-1) == 1
+                        && blocked.path("executionId").asLong(-1) == source.id()
+                        && blocked.path("runVersion").asLong(-1) == source.runVersion()
+                        && source.currentStep().equals(blocked.path("step").asText())
+                ? blocked
+                : null;
     }
 
     private static boolean continuationBudgetAvailable(
             TrainingExecution source, TrainingBudget budget, TrainingBudget.Node node) {
+        if (node == TrainingBudget.Node.ASSESSING) return assessmentBudgetAvailable(budget, source);
         if (!modelBudgetAvailable(budget, node)) return false;
-        if (source.budget() == null
-                || !TrainingBudget.hasLedger(source.budget())
-                || !"BUDGET_EXCEEDED".equals(source.errorCode())) return true;
-        JsonNode blocked = TrainingBudget.readExecution(source.budget()).data.path("blockedContinuationCall");
-        if (blocked.path("schemaVersion").asInt(-1) != 1
-                || blocked.path("executionId").asLong(-1) != source.id()
-                || blocked.path("runVersion").asLong(-1) != source.runVersion()
-                || !source.currentStep().equals(blocked.path("step").asText())) return true;
+        JsonNode blocked = blockedCall(source, "blockedContinuationCall");
+        if (blocked == null) return true;
         TrainingBudget.Resource resource =
                 TrainingBudget.Resource.valueOf(blocked.path("resource").asText());
         try {
@@ -414,7 +451,7 @@ public class TrainingRetry {
         if ((assessmentStep(source)
                         && (chainExhausted(source, now)
                                 || (TrainingBudget.hasLedger(task.budget())
-                                        && !assessmentBudgetAvailable(TrainingBudget.readTask(task.budget())))))
+                                        && !assessmentBudgetAvailable(TrainingBudget.readTask(task.budget()), source))))
                 || !now.isBefore(source.deadlineAt())
                 || ("FINISH_TRAINING".equals(source.action())
                         && source.budget() != null

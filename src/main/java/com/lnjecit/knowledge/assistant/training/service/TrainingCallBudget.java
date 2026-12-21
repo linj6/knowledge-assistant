@@ -92,16 +92,18 @@ public class TrainingCallBudget {
         } catch (TrainingBudget.Exhausted exhausted) {
             // 记录实际未获预占的必要调用，让续步恢复区分资源耗尽与普通节点失败。
             // 补证、修复和瞬时重试不证明下一次普通调用一定无法执行。
-            if (row.result() != null
-                    && call.attempt() == Attempt.NORMAL
-                    && (call.resource() == Resource.CHAT ? call.sequence() == 0 : call.sequence() < 100)
+            boolean assessment = TrainingRetry.assessmentStep(row) && call.node() == TrainingBudget.Node.ASSESSING;
+            boolean continuation = row.result() != null
                     && tools.jackson.databind.json.JsonMapper.builder()
                             .build()
                             .readTree(row.result())
                             .path("decisionContinuation")
-                            .hasNonNull("sourceRevisionId")) {
+                            .hasNonNull("sourceRevisionId");
+            if ((assessment || continuation)
+                    && call.attempt() == Attempt.NORMAL
+                    && (call.resource() == Resource.CHAT ? call.sequence() == 0 : call.sequence() < 100)) {
                 chain.data
-                        .putObject("blockedContinuationCall")
+                        .putObject(assessment ? "blockedAssessmentCall" : "blockedContinuationCall")
                         .put("schemaVersion", 1)
                         .put("executionId", row.id())
                         .put("runVersion", row.runVersion())
