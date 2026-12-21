@@ -370,7 +370,7 @@ class TrainingPersistenceTests {
         jdbc.update("UPDATE training_execution SET turn_id=56 WHERE id=81");
         jdbc.update(
                 "UPDATE training_turn SET status='ASSESSED',user_answer='old',answer_execution_id=81,answer_snapshot='{\"schemaVersion\":1}',answered_at=now(),answer_interaction_sequence=10,last_interaction_sequence=12,assessment=CAST(? AS jsonb),evidence=CAST(? AS jsonb) WHERE id=56",
-                "{\"schemaVersion\":1,\"effectiveRevisionId\":\"r2\",\"revisions\":[{\"revisionId\":\"r1\",\"valid\":false},{\"revisionId\":\"r2\",\"valid\":true}]}",
+                "{\"schemaVersion\":1,\"effectiveRevisionId\":\"r2\",\"revisions\":[{\"revisionId\":\"r1\",\"valid\":false,\"sourceDependencies\":[]},{\"revisionId\":\"r2\",\"valid\":true,\"sourceDependencies\":[]}]}",
                 second);
         jdbc.update(
                 "INSERT INTO training_knowledge_point(id,task_id,plan_version,module_id,point_key,title,objective,recommended_difficulty,sort_order) VALUES(32,11,1,21,?,'other','goal','recommended',2)",
@@ -410,6 +410,7 @@ class TrainingPersistenceTests {
             TrainingExecution run = context.getBean(TrainingPendingQueue.class)
                     .claim(pending.id(), TEST_NODE_SUPPORT)
                     .orElseThrow();
+            assertThat(run.budget()).contains("retrievalStrategy");
             TrainingInternalAssembly.verifyHistoricalTargets(
                     context, run, () -> jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9011"));
             org.mockito.Mockito.verifyNoInteractions(context.getBean(RetrievalService.class));
@@ -2333,16 +2334,44 @@ class TrainingPersistenceTests {
                 "LOCAL_FORGED",
                 "LOCAL_REVOKED",
                 "LOCAL_INSUFFICIENT",
-                "LOCAL_GENERAL"
+                "LOCAL_GENERAL",
+                "LOCAL_SUPPLEMENT",
+                "LOCAL_DOWNGRADE",
+                "LOCAL_DOWNGRADE_REVOKED",
+                "LOCAL_PUBLISH_CHANGED",
+                "LOCAL_FOLLOW_UP",
+                "LOCAL_FOLLOW_UP_FORGED",
+                "LOCAL_EXPLAIN",
+                "LOCAL_EXPLAIN_FORGED",
+                "LOCAL_SUPPLEMENT_STILL_INSUFFICIENT",
+                "LOCAL_DOWNGRADE_REVOKE_AUTH",
+                "LOCAL_FOLLOW_UP_SUPPLEMENT",
+                "LOCAL_EXPLAIN_SUPPLEMENT",
+                "LOCAL_VERSION_REPLACED"
             })
     void assessingProtectsExistingFacts(String scenario) throws Exception {
         boolean local = scenario.startsWith("LOCAL");
+        boolean supplement = scenario.startsWith("LOCAL_SUPPLEMENT");
+        boolean stillInsufficient = scenario.equals("LOCAL_SUPPLEMENT_STILL_INSUFFICIENT");
+        boolean downgrade = scenario.startsWith("LOCAL_DOWNGRADE");
+        boolean followUp = scenario.startsWith("LOCAL_FOLLOW_UP");
+        boolean explaining = scenario.startsWith("LOCAL_EXPLAIN");
+        boolean successor = followUp || explaining;
+        boolean forgedSuccessor = successor && scenario.endsWith("FORGED");
+        boolean publicationReplacement = scenario.equals("LOCAL_VERSION_REPLACED");
+        boolean changedPublication = scenario.equals("LOCAL_PUBLISH_CHANGED") || publicationReplacement;
+        boolean successorSupplement = successor && scenario.endsWith("SUPPLEMENT");
+        java.util.concurrent.atomic.AtomicBoolean newPoint = new java.util.concurrent.atomic.AtomicBoolean();
         boolean masteryCase =
                 List.of("ASSISTED", "LEGACY", "INSUFFICIENT", "NEGATIVE").contains(scenario);
         seedTraining();
         jdbc.update(
                 "UPDATE training_task SET budget=CAST(? AS jsonb),active_plan_version=1,current_module_id=21,current_point_id=31 WHERE id=11",
                 TrainingInternalAssembly.budget());
+        if (successor) {
+            jdbc.update("UPDATE training_task SET initial_difficulty='D2' WHERE id=11");
+            jdbc.update("UPDATE training_knowledge_point SET recommended_difficulty='D2' WHERE id=31");
+        }
         if (!local)
             jdbc.update(
                     "UPDATE training_task SET source_mode='GENERAL',knowledge_base_id=NULL,knowledge_base_name=NULL WHERE id=11");
@@ -2383,6 +2412,9 @@ class TrainingPersistenceTests {
         java.util.concurrent.atomic.AtomicReference<String> payload =
                 new java.util.concurrent.atomic.AtomicReference<>();
         java.util.concurrent.atomic.AtomicBoolean revoke = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.atomic.AtomicBoolean changed = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.atomic.AtomicReference<String> assessmentPayload =
+                new java.util.concurrent.atomic.AtomicReference<>();
         java.util.concurrent.atomic.AtomicInteger sends = new java.util.concurrent.atomic.AtomicInteger();
         com.sun.net.httpserver.HttpServer stub =
                 com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
@@ -2390,7 +2422,46 @@ class TrainingPersistenceTests {
             payload.set(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
             sends.incrementAndGet();
             if (revoke.get()) jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9001");
-            respondLocal(exchange, chatReply(reply.get(), "stop"));
+            if (changed.get() && publicationReplacement) {
+                jdbc.update(
+                        "INSERT INTO document_index_version(id,document_id,chunking_config,status,expected_chunk_count,published_at) VALUES(9022,9001,'{}','PUBLISHED',1,now())");
+                jdbc.update("UPDATE document SET active_version_id=9022 WHERE id=9001");
+                jdbc.update(
+                        "INSERT INTO document_chunk(id,knowledge_base_id,document_id,index_version_id,chunk_order,content,source_start,source_end) VALUES(9023,3,9001,9022,0,'new',0,3)");
+            } else if (changed.get()) {
+                jdbc.update(
+                        "INSERT INTO document(id,knowledge_base_id,filename,content_hash,object_key) VALUES(9021,3,'new.md','new','stub')");
+                jdbc.update(
+                        "INSERT INTO document_index_version(id,document_id,chunking_config,status,expected_chunk_count,published_at) VALUES(9022,9021,'{}','PUBLISHED',1,now())");
+                jdbc.update("UPDATE document SET active_version_id=9022 WHERE id=9021");
+                jdbc.update(
+                        "INSERT INTO document_chunk(id,knowledge_base_id,document_id,index_version_id,chunk_order,content,source_start,source_end) VALUES(9023,3,9021,9022,0,'new',0,3)");
+            }
+            String response = reply.get();
+            boolean needsEvidence = successorSupplement && !payload.get().contains("plan fact");
+            if (payload.get().contains("verificationTargetRefs")) {
+                response =
+                        "{\"schemaVersion\":2,\"question\":\"new follow up question\",\"expectedKeyPoints\":[\"snapshot\"],\"commonMisconceptions\":[],\"referenceExplanation\":\"reference\",\"evidenceIds\":[\""
+                                + (forgedSuccessor ? "E99" : successorSupplement ? "E2" : "E1")
+                                + "\"],\"verificationTargetRefs\":[\"V1\"]}";
+            } else if (payload.get().contains("contentKind")) {
+                response =
+                        "{\"schemaVersion\":1,\"content\":\"local hint\",\"contentKind\":\"HINT\",\"impact\":\"PARTIAL\",\"basis\":\"LOCAL_EVIDENCE\",\"evidenceIds\":[\""
+                                + (forgedSuccessor ? "E99" : successorSupplement ? "E2" : "E1") + "\"]}";
+            } else {
+                assessmentPayload.set(payload.get());
+                if (supplement && !stillInsufficient && payload.get().contains("plan fact"))
+                    response = assessmentCandidate(
+                            "UNKNOWN", "PROFICIENT", "[]", "{\"basis\":\"LOCAL_EVIDENCE\",\"evidenceIds\":[\"E2\"]}");
+            }
+            if (newPoint.get() && payload.get().contains("verificationTargetRefs"))
+                response = response.replace("[\"V1\"]", "[]");
+            if (needsEvidence && payload.get().contains("verificationTargetRefs"))
+                response = response.replace("[\"E2\"]", "[]");
+            if (needsEvidence && payload.get().contains("contentKind"))
+                response = response.replace("LOCAL_EVIDENCE", "INSUFFICIENT_EVIDENCE")
+                        .replace("[\"E2\"]", "[]");
+            respondLocal(exchange, chatReply(response, "stop"));
         });
         stub.start();
         TrainingDispatch.Worker idle = new TrainingDispatch.Worker() {
@@ -2412,7 +2483,59 @@ class TrainingPersistenceTests {
                     .chatModel(settings));
             if (local) {
                 app.registerBean(JdbcTemplate.class, () -> jdbc);
-                app.registerBean(RetrievalService.class, () -> org.mockito.Mockito.mock(RetrievalService.class));
+                app.registerBean(RetrievalService.class, () -> {
+                    RetrievalService service = org.mockito.Mockito.mock(RetrievalService.class);
+                    org.mockito.Mockito.when(service.searchWithSnapshot(
+                                    org.mockito.ArgumentMatchers.anyLong(),
+                                    org.mockito.ArgumentMatchers.anyString(),
+                                    org.mockito.ArgumentMatchers.anyList(),
+                                    org.mockito.ArgumentMatchers.any(),
+                                    org.mockito.ArgumentMatchers.any()))
+                            .thenAnswer(invocation -> {
+                                com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot snapshot =
+                                        invocation.getArgument(4);
+                                com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy strategy =
+                                        ((java.util.List<
+                                                                com.lnjecit.knowledge.assistant.retrieval.model
+                                                                        .RetrievalStrategy>)
+                                                        invocation.getArgument(2))
+                                                .getFirst();
+                                return List.of(new com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult(
+                                        supplement || successorSupplement || newPoint.get()
+                                                ? List.of(
+                                                        new com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk(
+                                                                9013L,
+                                                                9011L,
+                                                                9012L,
+                                                                3L,
+                                                                "plan fact",
+                                                                0,
+                                                                9,
+                                                                null,
+                                                                null,
+                                                                null,
+                                                                null,
+                                                                null,
+                                                                null,
+                                                                null,
+                                                                1))
+                                                : List.of(),
+                                        new com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics(
+                                                strategy,
+                                                strategy,
+                                                false,
+                                                supplement || successorSupplement || newPoint.get()
+                                                        ? com.lnjecit.knowledge.assistant.retrieval.model
+                                                                .RetrievalStatus.SUCCESS
+                                                        : com.lnjecit.knowledge.assistant.retrieval.model
+                                                                .RetrievalStatus.EMPTY_RESULT,
+                                                snapshot.snapshotHash(),
+                                                invocation.getArgument(3),
+                                                List.of(),
+                                                null)));
+                            });
+                    return service;
+                });
                 app.register(
                         PublishedVersionSnapshotRepository.class,
                         PublishedVersionSnapshotService.class,
@@ -2469,6 +2592,11 @@ class TrainingPersistenceTests {
             }
             assessmentQuestion(
                     current, "verification question", local || masteryCase ? null : "[" + target + "]", local);
+            if (publicationReplacement) {
+                jdbc.update(
+                        "UPDATE training_turn SET question=question || '{\"questionType\":\"OPEN_ENDED\",\"generationMode\":\"INITIAL\",\"evidenceIds\":[\"E1\"]}'::jsonb WHERE id=?",
+                        current);
+            }
             if (scenario.equals("CROSS_POINT")) {
                 jdbc.update("UPDATE training_task SET current_turn_id=NULL,current_point_id=32 WHERE id=11");
                 jdbc.update(
@@ -2493,7 +2621,58 @@ class TrainingPersistenceTests {
                                 TrainingAnswerQualification.DeliveredContent.HINT)
                         .orElseThrow();
             }
-            TrainingExecution run = claimAssessment(context, current);
+            TrainingExecution run;
+            if (downgrade) {
+                long version = jdbc.queryForObject("SELECT state_version FROM training_task WHERE id=11", Long.class);
+                TrainingExecution authorization = TrainingInternalAssembly.interact(
+                        context, 1, UUID.randomUUID(), 11, version, "AUTHORIZE_GENERAL", 31L, null, null, null);
+                assertThat(authorization.result()).contains("generalAuthorization");
+                if (scenario.equals("LOCAL_DOWNGRADE_REVOKE_AUTH")) {
+                    long versionAfterAuthorization =
+                            jdbc.queryForObject("SELECT state_version FROM training_task WHERE id=11", Long.class);
+                    TrainingInternalAssembly.interact(
+                            context,
+                            1,
+                            UUID.randomUUID(),
+                            11,
+                            versionAfterAuthorization,
+                            "REVOKE_GENERAL",
+                            31L,
+                            null,
+                            null,
+                            null);
+                    long revokedVersion =
+                            jdbc.queryForObject("SELECT state_version FROM training_task WHERE id=11", Long.class);
+                    TrainingAdmission.Command rejected = new TrainingAdmission.Command(
+                            TrainingAdmission.Action.ANSWER,
+                            11,
+                            current,
+                            revokedVersion,
+                            "answer",
+                            null,
+                            true,
+                            null,
+                            null);
+                    assertThatThrownBy(() -> TrainingInternalAssembly.accept(
+                                    context.getBean(TrainingAdmission.class), 1, UUID.randomUUID(), rejected))
+                            .hasMessage("INELIGIBLE");
+                    assertThat(turns.findTurn(1, current).orElseThrow().status())
+                            .isEqualTo(TrainingTurnStatus.WAITING_ANSWER);
+                    assertThat(sends.get()).isOne();
+                    return;
+                }
+                long state = jdbc.queryForObject("SELECT state_version FROM training_task WHERE id=11", Long.class);
+                TrainingAdmission.Command command = new TrainingAdmission.Command(
+                        TrainingAdmission.Action.ANSWER, 11, current, state, "answer", null, true, null, null);
+                TrainingExecution pending = TrainingInternalAssembly.accept(
+                                context.getBean(TrainingAdmission.class), 1, UUID.randomUUID(), command)
+                        .execution();
+                run = context.getBean(TrainingPendingQueue.class)
+                        .claim(pending.id(), TEST_NODE_SUPPORT)
+                        .orElseThrow();
+                assertThat(run.actualSourceMode()).isEqualTo("GENERAL");
+                if (scenario.endsWith("REVOKED")) jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9001");
+            } else run = claimAssessment(context, current);
             if (scenario.equals("LEGACY"))
                 jdbc.update(
                         "UPDATE training_turn SET answer_snapshot=CAST(? AS jsonb) WHERE id=?", run.input(), current);
@@ -2511,9 +2690,12 @@ class TrainingPersistenceTests {
             String refs = local || masteryCase ? "[]" : scenario.equals("DISTINCT") ? "[\"V1\",\"V2\"]" : "[\"V1\"]";
             if (scenario.equals("LOCAL_FORGED")) grounding = grounding.replace("E1", "E2");
             if (scenario.equals("LOCAL_GENERAL")) grounding = "{\"basis\":\"GENERAL\",\"evidenceIds\":[]}";
-            if (scenario.equals("LOCAL_INSUFFICIENT"))
+            if (scenario.equals("LOCAL_INSUFFICIENT") || supplement)
                 grounding = "{\"basis\":\"INSUFFICIENT_EVIDENCE\",\"evidenceIds\":[]}";
+            if (downgrade) grounding = "{\"basis\":\"GENERAL\",\"evidenceIds\":[]}";
             String candidate = assessmentCandidate(outcome, level, refs, grounding);
+            if (successor) candidate = candidate.replace("WAIT_USER", followUp ? "FOLLOW_UP" : "EXPLAIN");
+            changed.set(changedPublication);
             reply.set(candidate);
             revoke.set(scenario.equals("LOCAL_REVOKED"));
             if (List.of("ROLLBACK", "CANCEL", "STALE_RUN", "STALE_EXECUTION").contains(scenario)) {
@@ -2535,7 +2717,7 @@ class TrainingPersistenceTests {
                     }
                     assertThat(checkpoint.commit(run, result)).isEmpty();
                 }
-            } else if (scenario.equals("LOCAL_REVOKED")) {
+            } else if (scenario.equals("LOCAL_REVOKED") || changedPublication) {
                 assertThatThrownBy(() -> TrainingInternalAssembly.runAssessing(context, run))
                         .isInstanceOf(RuntimeException.class);
             } else TrainingInternalAssembly.runAssessing(context, run);
@@ -2543,7 +2725,12 @@ class TrainingPersistenceTests {
             assertThat(after.userAnswer()).isEqualTo(answer.userAnswer());
             assertThat(turns.countFormalAssessments(1, 11, answer.pointKey()))
                     .isEqualTo(scenario.equals("CROSS_POINT") ? 1 : current - 50);
-            boolean success = masteryCase || scenario.equals("DISTINCT") || scenario.equals("LOCAL");
+            boolean success = masteryCase
+                    || scenario.equals("DISTINCT")
+                    || scenario.equals("LOCAL")
+                    || (supplement && !stillInsufficient)
+                    || successor
+                    || scenario.equals("LOCAL_DOWNGRADE");
             if (success) {
                 assertThat(after.status()).isEqualTo(TrainingTurnStatus.ASSESSED);
                 tools.jackson.databind.JsonNode revision = tools.jackson.databind.json.JsonMapper.builder()
@@ -2583,19 +2770,26 @@ class TrainingPersistenceTests {
                 if (local) {
                     tools.jackson.databind.json.JsonMapper json =
                             tools.jackson.databind.json.JsonMapper.builder().build();
-                    tools.jackson.databind.JsonNode request = json.readTree(payload.get());
+                    tools.jackson.databind.JsonNode request = json.readTree(assessmentPayload.get());
                     tools.jackson.databind.JsonNode input = json.readTree(
                             request.path("messages").get(1).path("content").asText());
-                    assertThat(input.path("evidence").size()).isOne();
-                    assertThat(input.path("evidence").get(0).path("id").asText())
-                            .isEqualTo("E1");
-                    assertThat(input.path("evidence").get(0).path("content").asText())
-                            .isEqualTo("fact");
-                    assertThat(revision.path("grounding")
-                                    .path("evidenceIds")
-                                    .get(0)
-                                    .asText())
-                            .isEqualTo("E1");
+                    assertThat(input.path("evidence").size()).isEqualTo(downgrade ? 0 : supplement ? 2 : 1);
+                    if (!downgrade) {
+                        assertThat(input.path("evidence").get(0).path("id").asText())
+                                .isEqualTo("E1");
+                        assertThat(input.path("evidence").get(0).path("content").asText())
+                                .isEqualTo("fact");
+                        assertThat(revision.path("grounding")
+                                        .path("evidenceIds")
+                                        .get(0)
+                                        .asText())
+                                .isEqualTo(supplement ? "E2" : "E1");
+                    }
+                    assertThat(revision.path("actualSourceMode").asText()).isEqualTo(downgrade ? "GENERAL" : "LOCAL");
+                    assertThat(revision.path("evidenceAudit")
+                                    .path("actualEvidence")
+                                    .size())
+                            .isEqualTo(downgrade ? 0 : supplement ? 2 : 1);
                     assertThat(revision.path("sourceDependencies").size()).isEqualTo(2);
                     assertThat(revision.path("sourceDependencies")
                                     .get(0)
@@ -2622,24 +2816,140 @@ class TrainingPersistenceTests {
                 if (!local) assertThat(sends.get()).isEqualTo(beforeSends);
                 else {
                     assertThat(after.actualSourceMode()).isEqualTo("LOCAL");
-                    assertThat(sends.get()).isEqualTo(beforeSends + 1);
+                    assertThat(sends.get())
+                            .isEqualTo(beforeSends
+                                    + (scenario.equals("LOCAL_DOWNGRADE_REVOKED") ? 0 : stillInsufficient ? 2 : 1));
                     TrainingExecution failed = context.getBean(TrainingExecutionRepository.class)
                             .findExecution(1, run.id())
                             .orElseThrow();
                     assertThat(failed.status()).isEqualTo(TrainingExecutionStatus.FAILED);
-                    if (scenario.equals("LOCAL_INSUFFICIENT"))
+                    if (scenario.equals("LOCAL_INSUFFICIENT") || stillInsufficient)
                         assertThat(failed.errorCode()).isEqualTo("LOCAL_INSUFFICIENT_EVIDENCE");
-                    if (scenario.equals("LOCAL_REVOKED"))
+                    if (scenario.equals("LOCAL_REVOKED")
+                            || changedPublication
+                            || scenario.equals("LOCAL_DOWNGRADE_REVOKED"))
                         assertThat(failed.errorCode()).isEqualTo("LOCAL_SOURCE_UNAVAILABLE");
                 }
             }
             assertThat(jdbc.queryForObject("SELECT outcome_version FROM training_task WHERE id=11", Long.class))
                     .isEqualTo(outcomeVersion + (success ? 1 : 0));
-            if (!scenario.equals("CANCEL"))
+            if (successor) {
+                TrainingExecution delivered = context.getBean(TrainingExecutionRepository.class)
+                        .findExecution(1, run.id())
+                        .orElseThrow();
+                assertThat(delivered.status())
+                        .as("successor error=%s", delivered.errorCode())
+                        .isEqualTo(forgedSuccessor ? TrainingExecutionStatus.FAILED : TrainingExecutionStatus.SUCCESS);
+                if (followUp && !forgedSuccessor) {
+                    Long newTurn =
+                            jdbc.queryForObject("SELECT current_turn_id FROM training_task WHERE id=11", Long.class);
+                    TrainingTurn generated = turns.findTurn(1, newTurn).orElseThrow();
+                    assertThat(generated.parentTurnId()).isEqualTo(current);
+                    assertThat(generated.evidence()).contains("actualEvidence", "derivedDependencies");
+                }
+                if (explaining)
+                    assertThat(delivered.result().contains("explanationEvidence"))
+                            .isEqualTo(!forgedSuccessor);
+            }
+            if (!scenario.equals("CANCEL") && !(followUp && !forgedSuccessor))
                 assertThat(jdbc.queryForObject("SELECT state_version FROM training_task WHERE id=11", Long.class))
                         .isEqualTo(stateVersion + (success ? 1 : 0));
+            if (local) {
+                RetrievalService retrieval = context.getBean(RetrievalService.class);
+                if (scenario.equals("LOCAL_INSUFFICIENT") || supplement || successorSupplement)
+                    org.mockito.Mockito.verify(retrieval)
+                            .searchWithSnapshot(
+                                    org.mockito.ArgumentMatchers.anyLong(),
+                                    org.mockito.ArgumentMatchers.anyString(),
+                                    org.mockito.ArgumentMatchers.anyList(),
+                                    org.mockito.ArgumentMatchers.any(),
+                                    org.mockito.ArgumentMatchers.any());
+                else org.mockito.Mockito.verifyNoInteractions(retrieval);
+            }
             assertThat(after.answerSnapshot()).isEqualTo(answer.answerSnapshot());
             assertThat(after.answerExecutionId()).isEqualTo(answer.answerExecutionId());
+            if (publicationReplacement) {
+                assertThat(context.getBean(TrainingQuestionCheckpoint.class).currentQuestion(1, 11))
+                        .isPresent();
+            }
+            if (local && success) {
+                TrainingQuestionCheckpoint view = context.getBean(TrainingQuestionCheckpoint.class);
+                String revisionId = tools.jackson.databind.json.JsonMapper.builder()
+                        .build()
+                        .readTree(after.assessment())
+                        .path("revisions")
+                        .get(0)
+                        .path("revisionId")
+                        .asText();
+                assertThat(view.assessmentContent(1, 11, current, revisionId)).isPresent();
+                if (explaining)
+                    assertThat(view.assistanceContent(1, 11, run.id())).hasSize(forgedSuccessor ? 0 : 1);
+                if (followUp && !forgedSuccessor) {
+                    Long newTurn =
+                            jdbc.queryForObject("SELECT current_turn_id FROM training_task WHERE id=11", Long.class);
+                    reply.set(assessmentCandidate(
+                            "CORRECT", "GOOD", "[\"V1\"]", "{\"basis\":\"LOCAL_EVIDENCE\",\"evidenceIds\":[\"E1\"]}"));
+                    TrainingInternalAssembly.runAssessing(context, claimAssessment(context, newTurn));
+                    TrainingTurn verified = turns.findTurn(1, newTurn).orElseThrow();
+                    assertThat(verified.status()).isEqualTo(TrainingTurnStatus.ASSESSED);
+                    assertThat(verified.assessment()).contains("resolvedBlockingFindings", "verificationTurnId");
+                }
+                if (scenario.equals("LOCAL_EXPLAIN")) {
+                    long version =
+                            jdbc.queryForObject("SELECT state_version FROM training_task WHERE id=11", Long.class);
+                    TrainingInternalAssembly.interact(
+                            context, 1, UUID.randomUUID(), 11, version, "REANSWER", 31L, current, null, null);
+                    Long retryId =
+                            jdbc.queryForObject("SELECT current_turn_id FROM training_task WHERE id=11", Long.class);
+                    TrainingTurn retry = turns.findTurn(1, retryId).orElseThrow();
+                    assertThat(retry.retryOfTurnId()).isEqualTo(current);
+                    assertThat(retry.evidence()).contains("derivedDependencies", "9013");
+                    assertThat(turns.findTurn(1, current).orElseThrow().answerSnapshot())
+                            .isEqualTo(after.answerSnapshot());
+                }
+                jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9001");
+                assertThat(view.assessmentContent(1, 11, current, revisionId)).isEmpty();
+                if (explaining)
+                    assertThat(view.assistanceContent(1, 11, run.id())).isEmpty();
+                assertThat(turns.findTurn(1, current).orElseThrow().userAnswer())
+                        .isEqualTo(after.userAnswer());
+                assertThat(turns.findTurn(1, current).orElseThrow().assessment())
+                        .isEqualTo(after.assessment());
+                if (scenario.equals("LOCAL")) {
+                    jdbc.update("UPDATE training_task SET initial_difficulty='D2' WHERE id=11");
+                    jdbc.update(
+                            "INSERT INTO training_knowledge_point(id,task_id,plan_version,module_id,point_key,title,objective,recommended_difficulty,sort_order) VALUES(32,11,1,21,?,'new point','new objective','D2',2)",
+                            UUID.randomUUID());
+                    long version =
+                            jdbc.queryForObject("SELECT state_version FROM training_task WHERE id=11", Long.class);
+                    newPoint.set(true);
+                    TrainingExecution pending = TrainingInternalAssembly.interact(
+                            context, 1, UUID.randomUUID(), 11, version, "NAVIGATE", 32L, null, null, null);
+                    TrainingInternalAssembly.runAssessing(
+                            context,
+                            context.getBean(TrainingPendingQueue.class)
+                                    .claim(pending.id(), TEST_NODE_SUPPORT)
+                                    .orElseThrow());
+                    TrainingExecution delivered = context.getBean(TrainingExecutionRepository.class)
+                            .findExecution(1, pending.id())
+                            .orElseThrow();
+                    assertThat(delivered.status())
+                            .as("navigation error=%s", delivered.errorCode())
+                            .isEqualTo(TrainingExecutionStatus.SUCCESS);
+                    Long generatedId =
+                            jdbc.queryForObject("SELECT current_turn_id FROM training_task WHERE id=11", Long.class);
+                    TrainingTurn generated = turns.findTurn(1, generatedId).orElseThrow();
+                    assertThat(generated.pointId()).isEqualTo(32L);
+                    assertThat(generated.evidence()).contains("9013").doesNotContain("9003");
+                    org.mockito.Mockito.verify(context.getBean(RetrievalService.class))
+                            .searchWithSnapshot(
+                                    org.mockito.ArgumentMatchers.anyLong(),
+                                    org.mockito.ArgumentMatchers.contains("new point"),
+                                    org.mockito.ArgumentMatchers.anyList(),
+                                    org.mockito.ArgumentMatchers.any(),
+                                    org.mockito.ArgumentMatchers.any());
+                }
+            }
         } finally {
             stub.stop(0);
         }

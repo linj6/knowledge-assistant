@@ -50,6 +50,8 @@ public class TrainingModelGateway {
 
     private final ObjectProvider<ChatModel> models;
     private static final TokenEstimator ESTIMATOR = new TokenEstimator(64);
+    // 补证后的请求使用独立调用序号，重试和结构修复仍复用原节点额度。
+    private static final int SUPPLEMENT_CHAT_SEQUENCE_OFFSET = 10;
 
     TrainingModelGateway(ObjectProvider<ChatModel> models) {
         this.models = models;
@@ -74,6 +76,17 @@ public class TrainingModelGateway {
             String system,
             String user,
             Runnable beforeSend) {
+        return call(context, node, attempt, system, user, beforeSend, false);
+    }
+
+    Reply call(
+            TrainingWorker.ExecutionContext context,
+            TrainingBudget.Node node,
+            TrainingBudget.Attempt attempt,
+            String system,
+            String user,
+            Runnable beforeSend,
+            boolean supplemented) {
         ChatModel model = models.getIfAvailable();
         if (model == null || !(model.getOptions() instanceof OpenAiChatOptions options)) {
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.MODEL_UNAVAILABLE);
@@ -83,7 +96,12 @@ public class TrainingModelGateway {
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.BUDGET_EXCEEDED);
         }
         TrainingBudget.Call request = new TrainingBudget.Call(
-                TrainingBudget.Resource.CHAT, node, attempt, sequence(attempt), input, node.output);
+                TrainingBudget.Resource.CHAT,
+                node,
+                attempt,
+                sequence(attempt) + (supplemented ? SUPPLEMENT_CHAT_SEQUENCE_OFFSET : 0),
+                input,
+                node.output);
         Reply reply = context.call(request, timeout -> send(model, options, node, system, user, timeout, beforeSend))
                 .orElseThrow(CancellationException::new);
         ModelCallCancellation.checkpoint();

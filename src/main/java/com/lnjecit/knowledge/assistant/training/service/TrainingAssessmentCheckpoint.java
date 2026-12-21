@@ -107,9 +107,9 @@ public class TrainingAssessmentCheckpoint {
         TrainingExecution latest = executions
                 .findExecution(generation.ownerUserId(), generation.id())
                 .orElseThrow();
-        boolean questionBudget = "GENERAL".equals(position.sourceMode())
+        boolean questionBudget = position.sourceMode().equals(generation.actualSourceMode())
                 && permitsModel(position.budget(), latest.budget(), TrainingBudget.Node.QUESTIONING);
-        boolean explanationBudget = "GENERAL".equals(position.sourceMode())
+        boolean explanationBudget = position.sourceMode().equals(generation.actualSourceMode())
                 && permitsModel(position.budget(), latest.budget(), TrainingBudget.Node.EXPLAINING);
         TrainingKnowledgePoint nextPoint = points.stream()
                 .skip(index + 1L)

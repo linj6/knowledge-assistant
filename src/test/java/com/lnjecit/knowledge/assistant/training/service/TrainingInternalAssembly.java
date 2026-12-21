@@ -56,6 +56,9 @@ public final class TrainingInternalAssembly {
                 app.getBean(TrainingTurnRepository.class),
                 app.getBean(TrainingExecutionRepository.class),
                 app.getBean(TrainingPlanRepository.class),
+                app.getBean(TrainingPlanService.class),
+                java.util.Optional.ofNullable(
+                        app.getBeanProvider(TrainingLocalContext.class).getIfAvailable()),
                 app.getBean(TrainingLocalAccess.class),
                 app.getBean(TrainingAssessmentAllowance.class),
                 app.getBean(com.lnjecit.knowledge.assistant.training.repository.TrainingMasteryRepository.class),
@@ -99,7 +102,10 @@ public final class TrainingInternalAssembly {
                         app.getBean(com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository.class),
                         app.getBean(TrainingTurnRepository.class),
                         app.getBean(TrainingExecutionRepository.class),
-                        app.getBean(TrainingQuestionCheckpoint.class)));
+                        app.getBean(TrainingQuestionCheckpoint.class),
+                        app.getBean(TrainingPlanService.class),
+                        java.util.Optional.ofNullable(
+                                app.getBeanProvider(TrainingLocalContext.class).getIfAvailable())));
         app.registerBean(
                 "explaining",
                 TrainingWorker.Node.class,
@@ -107,7 +113,10 @@ public final class TrainingInternalAssembly {
                         app.getBean(TrainingModelGateway.class),
                         app.getBean(com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository.class),
                         app.getBean(TrainingTurnRepository.class),
-                        app.getBean(TrainingPlanRepository.class)));
+                        app.getBean(TrainingPlanRepository.class),
+                        app.getBean(TrainingPlanService.class),
+                        java.util.Optional.ofNullable(
+                                app.getBeanProvider(TrainingLocalContext.class).getIfAvailable())));
         app.registerBean(
                 "assessing",
                 TrainingWorker.Node.class,
@@ -116,6 +125,7 @@ public final class TrainingInternalAssembly {
                         app.getBean(TrainingAssessmentCheckpoint.class),
                         app.getBean(TrainingModelGateway.class),
                         app.getBean(TrainingTurnRepository.class),
+                        app.getBean(TrainingExecutionRepository.class),
                         app.getBean(TrainingPlanRepository.class),
                         app.getBean(
                                 com.lnjecit.knowledge.assistant.training.repository.TrainingMasteryRepository.class),

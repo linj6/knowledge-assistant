@@ -33,6 +33,10 @@ public class TrainingExecutionRepository {
         return executionMapper.databaseTime();
     }
 
+    public Optional<TrainingExecution> findGeneralAuthorization(long owner, long taskId, String pointKey) {
+        return Optional.ofNullable(executionMapper.findGeneralAuthorization(owner, taskId, pointKey));
+    }
+
     public Optional<TrainingExecution> findLatest(long owner, long taskId) {
         return Optional.ofNullable(executionMapper.findLatest(owner, taskId));
     }
@@ -100,7 +104,9 @@ public class TrainingExecutionRepository {
                                 "SKIP",
                                 "NAVIGATE",
                                 "REANSWER",
-                                "CHALLENGE")
+                                "CHALLENGE",
+                                "AUTHORIZE_GENERAL",
+                                "REVOKE_GENERAL")
                         .contains(row.action())) {
             throw new IllegalArgumentException("Invalid synchronous training result");
         }

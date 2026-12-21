@@ -11,6 +11,7 @@ import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapsh
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshotService;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -54,7 +55,173 @@ public class TrainingLocalContext {
     record Evidence(
             String id, long knowledgeBaseId, long documentId, long indexVersionId, long chunkId, String content) {}
 
-    record Context(PublishedVersionSnapshot snapshot, List<Evidence> evidence, String input) {}
+    record Matched(long knowledgeBaseId, long documentId, long indexVersionId, long chunkId) {}
+
+    record Context(PublishedVersionSnapshot snapshot, List<Evidence> evidence, String input, List<Matched> matched) {
+        Context(PublishedVersionSnapshot snapshot, List<Evidence> evidence, String input) {
+            this(snapshot, evidence, input, List.of());
+        }
+    }
+
+    PublishedVersionSnapshot snapshot(TrainingExecution row) {
+        return transaction.execute(status -> snapshots.read(requireLocal(row).knowledgeBaseId()));
+    }
+
+    // 动态节点优先使用当前点已验证的片段，补查共享原链资源账本。
+    Context dynamic(
+            TrainingWorker.ExecutionContext context,
+            TrainingTask task,
+            String system,
+            String input,
+            TrainingModelGateway model,
+            TrainingBudget.Node node,
+            List<Evidence> reuse,
+            List<Evidence> dependencies,
+            String scope,
+            boolean supplement,
+            java.util.function.Consumer<TrainingTask> basisCheck) {
+        if (!model.fits(node, system, input)) throw rejected(TrainingAdmission.Rejection.BUDGET_EXCEEDED);
+        TrainingExecution row = context.generation();
+        PublishedVersionSnapshot snapshot = transaction.execute(status -> {
+            TrainingTask current = requireLocal(row);
+            basisCheck.accept(current);
+            PublishedVersionSnapshot value = snapshots.read(task.knowledgeBaseId());
+            verifyEvidence(value, dependencies);
+            return value;
+        });
+        List<Evidence> matched = new ArrayList<>(reuse);
+        List<Matched> retrievalMatches = new ArrayList<>();
+        if (matched.isEmpty() || supplement) {
+            String primary = query(task.topic(), scope);
+            String fallback = query(task.topic(), limit(scope, 200));
+            RetrievalResult found = search(
+                    context,
+                    snapshot,
+                    primary,
+                    supplement,
+                    node,
+                    () -> verify(row, snapshot, dependencies, basisCheck));
+            if (!supplement && found.chunks().isEmpty() && !snapshot.documents().isEmpty() && !primary.equals(fallback))
+                found = search(
+                        context, snapshot, fallback, true, node, () -> verify(row, snapshot, dependencies, basisCheck));
+            if (supplement && found.chunks().isEmpty())
+                throw rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE);
+            for (RankedChunk chunk : found.chunks()) {
+                retrievalMatches.add(new Matched(
+                        chunk.knowledgeBaseId(), chunk.documentId(), chunk.indexVersionId(), chunk.chunkId()));
+                String body = limit(chunk.content().strip(), 1200);
+                if (!body.isBlank())
+                    matched.add(new Evidence(
+                            "",
+                            chunk.knowledgeBaseId(),
+                            chunk.documentId(),
+                            chunk.indexVersionId(),
+                            chunk.chunkId(),
+                            body));
+            }
+        }
+        if (supplement && distinctDependencies(matched).equals(distinctDependencies(reuse)))
+            throw rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE);
+        List<Evidence> injected = new ArrayList<>();
+        ObjectNode payload = (ObjectNode) JSON.readTree(input);
+        List<Evidence> selected = distinctDependencies(matched);
+        if (supplement && selected.size() > 8) {
+            // 不能把补查结果全部挤出实际注入集合。
+            List<Evidence> prior = distinctDependencies(reuse);
+            Evidence fresh = selected.stream()
+                    .filter(item -> !prior.contains(item))
+                    .findFirst()
+                    .orElseThrow();
+            selected = new ArrayList<>(selected.subList(0, 7));
+            selected.add(fresh);
+        }
+        for (Evidence item : selected.stream().limit(8).toList()) {
+            injected.add(new Evidence(
+                    "E" + (injected.size() + 1),
+                    item.knowledgeBaseId(),
+                    item.documentId(),
+                    item.indexVersionId(),
+                    item.chunkId(),
+                    item.content()));
+        }
+        if (injected.isEmpty()) throw rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE);
+        payload.set(
+                "evidence",
+                JSON.valueToTree(injected.stream()
+                        .map(item -> new PromptEvidence(item.id(), item.content()))
+                        .toList()));
+        if (!model.fits(node, system, payload.toString())) throw rejected(TrainingAdmission.Rejection.BUDGET_EXCEEDED);
+        verify(row, snapshot, injected, basisCheck);
+        return new Context(
+                snapshot,
+                List.copyOf(injected),
+                payload.toString(),
+                retrievalMatches.stream().distinct().toList());
+    }
+
+    List<Evidence> reusableQuestion(TrainingTask task, TrainingTurn turn) {
+        try {
+            return verifyQuestionSource(task, turn.evidence());
+        } catch (TrainingAdmission.Rejected unavailable) {
+            if (unavailable.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) throw unavailable;
+            return List.of();
+        }
+    }
+
+    List<Evidence> questionDependencies(TrainingTask task, TrainingTurn turn) {
+        List<Evidence> result = new ArrayList<>(verifyQuestionSource(task, turn.evidence()));
+        for (JsonNode item : JSON.readTree(turn.evidence()).path("derivedDependencies"))
+            result.add(JSON.treeToValue(item, Evidence.class));
+        return distinctDependencies(result);
+    }
+
+    List<Evidence> revisionEvidence(TrainingTask task, JsonNode revision) {
+        JsonNode audit = revision.path("evidenceAudit");
+        if (!audit.isObject()) return List.of();
+        if ("GENERAL".equals(revision.path("actualSourceMode").asText())
+                && audit.path("actualEvidence").isArray()
+                && audit.path("actualEvidence").isEmpty()) return List.of();
+        return verifyQuestionSource(task, audit.toString());
+    }
+
+    List<Evidence> revisionDependencies(TrainingTask task, JsonNode revision) {
+        return revisionDependencies(task, revision, true);
+    }
+
+    List<Evidence> historicalRevisionDependencies(TrainingTask task, JsonNode revision) {
+        return revisionDependencies(task, revision, false);
+    }
+
+    private List<Evidence> revisionDependencies(TrainingTask task, JsonNode revision, boolean current) {
+        JsonNode raw = revision.path("sourceDependencies");
+        if (!raw.isArray()) throw rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
+        List<Evidence> result = new ArrayList<>();
+        for (JsonNode item : raw) result.add(JSON.treeToValue(item, Evidence.class));
+        verifyEvidence(snapshots.read(task.knowledgeBaseId()), result, true, current);
+        return result;
+    }
+
+    static JsonNode effectiveRevision(TrainingTurn turn) {
+        if (turn.assessment() == null) return JSON.createObjectNode();
+        JsonNode assessment = JSON.readTree(turn.assessment());
+        for (JsonNode revision : assessment.path("revisions"))
+            if (revision.path("revisionId")
+                    .asText()
+                    .equals(assessment.path("effectiveRevisionId").asText())) return revision;
+        if (assessment.path("revisions").size() == 1 && !assessment.hasNonNull("effectiveRevisionId"))
+            return assessment.path("revisions").get(0);
+        throw rejected(TrainingAdmission.Rejection.INELIGIBLE);
+    }
+
+    static ObjectNode audit(Context sources, List<Evidence> inherited, List<String> cited) {
+        ObjectNode audit = JSON.createObjectNode().put("schemaVersion", 1);
+        audit.set("actualEvidence", JSON.valueToTree(sources.evidence()));
+        audit.set("matchedEvidence", JSON.valueToTree(sources.matched()));
+        audit.put("snapshotHash", sources.snapshot().snapshotHash());
+        audit.set("derivedDependencies", JSON.valueToTree(distinctDependencies(inherited)));
+        audit.set("citedEvidenceIds", JSON.valueToTree(cited));
+        return audit;
+    }
 
     private record PromptEvidence(String id, String content) {}
 
@@ -241,11 +408,13 @@ public class TrainingLocalContext {
         }
         // 先区分失权和检索失败，通道故障不能触发补查或降级。
         verify(context.generation(), snapshot, List.of());
-        if (search.failure() != null || search.result().diagnostics().status() == RetrievalStatus.FAILED) {
+        if (search.failure() != null
+                || search.result() == null
+                || search.result().diagnostics().status() == RetrievalStatus.FAILED) {
             if (search.failure() != null) {
                 com.lnjecit.knowledge.assistant.infrastructure.logging.FailureLog.error(
                         LOG, "TRAINING_RETRIEVAL", search.failure());
-            } else {
+            } else if (search.result() != null) {
                 LOG.warn(
                         "Training retrieval failed, executionId={}, classification={}",
                         context.generation().id(),
@@ -273,9 +442,14 @@ public class TrainingLocalContext {
     }
 
     List<Evidence> verifyPlanSource(TrainingTask task, TrainingExecution source, boolean lock) {
+        return verifyPlanSource(task, source, lock, true);
+    }
+
+    List<Evidence> verifyPlanSource(TrainingTask task, TrainingExecution source, boolean lock, boolean current) {
         JsonNode audit = JSON.readTree(source.result()).path("planningEvidence");
         PublishedVersionSnapshot snapshot = snapshots.read(task.knowledgeBaseId());
-        if (audit.path("schemaVersion").asInt(-1) != 1
+        if (audit == null
+                || audit.path("schemaVersion").asInt(-1) != 1
                 || !audit.path("snapshotHash").isTextual()
                 || !audit.path("actualEvidence").isArray()
                 || audit.path("actualEvidence").isEmpty()) {
@@ -289,7 +463,7 @@ public class TrainingLocalContext {
             for (JsonNode item : inherited) evidence.add(JSON.treeToValue(item, Evidence.class));
         }
         List<Evidence> dependencies = distinctDependencies(evidence);
-        verifyEvidence(snapshot, dependencies, lock);
+        verifyEvidence(snapshot, dependencies, lock, current);
         return dependencies;
     }
 
@@ -308,9 +482,23 @@ public class TrainingLocalContext {
     }
 
     List<Evidence> verifyQuestionSource(TrainingTask task, String stored) {
-        if (stored == null) throw rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
-        JsonNode audit = JSON.readTree(stored);
-        if (audit.path("schemaVersion").asInt(-1) != 1
+        return verifyQuestionSource(task, stored, true);
+    }
+
+    List<Evidence> verifyQuestionHistory(TrainingTask task, String stored) {
+        return verifyQuestionSource(task, stored, false);
+    }
+
+    private List<Evidence> verifyQuestionSource(TrainingTask task, String stored, boolean current) {
+        if (stored == null || stored.isBlank()) throw rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
+        JsonNode audit;
+        try {
+            audit = JSON.readTree(stored);
+        } catch (tools.jackson.core.JacksonException malformed) {
+            throw rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
+        }
+        if (audit == null
+                || audit.path("schemaVersion").asInt(-1) != 1
                 || !audit.path("snapshotHash").isTextual()
                 || !audit.path("actualEvidence").isArray()
                 || audit.path("actualEvidence").isEmpty())
@@ -323,7 +511,7 @@ public class TrainingLocalContext {
             if (!inherited.isArray()) throw rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
             for (JsonNode item : inherited) dependencies.add(JSON.treeToValue(item, Evidence.class));
         }
-        verifyEvidence(snapshots.read(task.knowledgeBaseId()), distinctDependencies(dependencies));
+        verifyEvidence(snapshots.read(task.knowledgeBaseId()), distinctDependencies(dependencies), true, current);
         return List.copyOf(evidence);
     }
 
@@ -332,6 +520,11 @@ public class TrainingLocalContext {
     }
 
     private void verifyEvidence(PublishedVersionSnapshot snapshot, List<Evidence> evidence, boolean lock) {
+        verifyEvidence(snapshot, evidence, lock, true);
+    }
+
+    private void verifyEvidence(
+            PublishedVersionSnapshot snapshot, List<Evidence> evidence, boolean lock, boolean current) {
         // 锁住被注入的发布文档及片段，直至本次资格检查或成果提交完成。
         for (Evidence item : evidence.stream()
                 .sorted(java.util.Comparator.comparingLong(Evidence::documentId).thenComparingLong(Evidence::chunkId))
@@ -342,9 +535,10 @@ public class TrainingLocalContext {
                     JOIN document d ON d.id=c.document_id
                     JOIN document_index_version v ON v.id=c.index_version_id AND v.document_id=d.id
                     WHERE c.id=? AND c.document_id=? AND d.knowledge_base_id=?
-                      AND c.knowledge_base_id=d.knowledge_base_id AND c.index_version_id=? AND d.active_version_id=v.id AND d.deleted_at IS NULL
-                      AND v.status='PUBLISHED'
+                      AND c.knowledge_base_id=d.knowledge_base_id AND c.index_version_id=? AND d.deleted_at IS NULL
+                      AND v.published_at IS NOT NULL
                     """
+                            + (current ? " AND d.active_version_id=v.id AND v.status='PUBLISHED'" : "")
                             + (lock ? " FOR SHARE OF d,v,c" : ""),
                     String.class,
                     item.chunkId(),
@@ -358,7 +552,7 @@ public class TrainingLocalContext {
             }
         }
         try {
-            snapshots.requireCurrent(snapshot);
+            if (current) snapshots.requireCurrent(snapshot);
         } catch (PublishedVersionSnapshotService.SnapshotChangedException failure) {
             throw rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
         }

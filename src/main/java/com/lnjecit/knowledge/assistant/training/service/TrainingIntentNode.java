@@ -125,10 +125,12 @@ final class TrainingIntentNode implements TrainingWorker.Node {
                 basis.assistance(),
                 basis.question(),
                 List.copyOf(sent));
+        List<TrainingLocalContext.Evidence> dependencies = targets.dependencies(execution, actual);
         String user = input.toString();
         Runnable verify = () -> {
             TrainingIntentTargets.Basis current = targets.read(execution, raw.asText());
-            if (!basis.equals(current)) throw TrainingPlanService.ineligible();
+            if (!basis.equals(current) || !dependencies.equals(targets.dependencies(execution, actual)))
+                throw TrainingPlanService.ineligible();
         };
         TrainingModelGateway.Reply reply =
                 model.call(context, NODE, TrainingBudget.Attempt.NORMAL, CONTRACT, user, verify);
@@ -160,6 +162,7 @@ final class TrainingIntentNode implements TrainingWorker.Node {
         ObjectNode candidateJson = JSON.valueToTree(candidate);
         candidateJson.put("schemaVersion", 1);
         intent.set("candidate", candidateJson);
+        intent.set("sourceDependencies", JSON.valueToTree(dependencies));
         ObjectNode savedBasis = JSON.valueToTree(actual);
         savedBasis.remove("question");
         for (JsonNode entry : savedBasis.path("candidates")) ((ObjectNode) entry).remove("label");
@@ -197,7 +200,6 @@ final class TrainingIntentNode implements TrainingWorker.Node {
         TrainingWorker.StepResult next = answerStep == null ? movement : answerStep;
         boolean explain = dynamic
                 && !clarify
-                && "GENERAL".equals(execution.actualSourceMode())
                 && basis.turnId() != null
                 && java.util.Set.of(
                                 TrainingIntentCandidate.Intent.HINT,
@@ -240,6 +242,8 @@ final class TrainingIntentNode implements TrainingWorker.Node {
                 next != null ? next.finished() : !explain,
                 task -> {
                     targets.revalidate(task, execution, actual, raw.asText());
+                    if (!dependencies.equals(targets.dependencies(execution, actual)))
+                        throw TrainingPlanService.ineligible();
                     if (next != null) next.write().accept(task);
                 });
     }

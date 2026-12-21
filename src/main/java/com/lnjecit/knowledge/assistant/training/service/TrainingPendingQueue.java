@@ -94,7 +94,16 @@ public class TrainingPendingQueue {
     // 领取和换代在同一事务固定策略，重试由原链预算 JSONB 继承。
     Optional<TrainingExecution> pinRetrievalStrategy(TrainingTask task, TrainingExecution row) {
         if (!"LOCAL".equals(row.actualSourceMode())
-                || !List.of("GENERATE_PLAN", "GENERATING_PLAN_CANDIDATE", "GENERATING_FIRST_QUESTION")
+                || !List.of(
+                                "GENERATE_PLAN",
+                                "GENERATING_PLAN_CANDIDATE",
+                                "GENERATING_FIRST_QUESTION",
+                                "ANSWER",
+                                "FREE_TEXT",
+                                "ASSESSING_FORMAL_ANSWER",
+                                "GENERATING_QUESTION",
+                                "GENERATING_FOLLOW_UP",
+                                "EXPLAINING")
                         .contains(row.currentStep())
                 || row.budget() == null
                 || !TrainingBudget.hasLedger(row.budget())) {

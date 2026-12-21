@@ -146,7 +146,8 @@ public class TrainingPlanService {
     }
 
     private View project(TrainingTask task, Aggregate aggregate) {
-        requirePlanSource(task, aggregate.plan().version(), false);
+        requirePlanSource(
+                task, aggregate.plan().version(), false, aggregate.plan().status() == TrainingPlanStatus.DRAFT);
         if (aggregate.plan().status() != TrainingPlanStatus.DRAFT) {
             return new View(
                     aggregate,
@@ -342,12 +343,21 @@ public class TrainingPlanService {
     }
 
     List<TrainingLocalContext.Evidence> requirePlanSource(TrainingTask task, int version, boolean lock) {
+        return requirePlanSource(task, version, lock, true);
+    }
+
+    List<TrainingLocalContext.Evidence> requireHistoricalPlanSource(TrainingTask task, int version) {
+        return requirePlanSource(task, version, true, false);
+    }
+
+    private List<TrainingLocalContext.Evidence> requirePlanSource(
+            TrainingTask task, int version, boolean lock, boolean current) {
         if (!"LOCAL".equals(task.sourceMode())) return List.of();
         TrainingExecution source = executions
                 .findPlanSource(task.ownerUserId(), task.id(), version)
                 .orElseThrow(TrainingPlanService::ineligible);
         List<TrainingLocalContext.Evidence> dependencies =
-                local.orElseThrow(TrainingPlanService::ineligible).verifyPlanSource(task, source, lock);
+                local.orElseThrow(TrainingPlanService::ineligible).verifyPlanSource(task, source, lock, current);
         // 旧版来源记录尚未保存派生并集时，通过持久化实际基准回溯。
         if (!JSON.readTree(source.result()).path("planningEvidence").has("derivedDependencies")) {
             Basis original = basis(source);
@@ -355,7 +365,7 @@ public class TrainingPlanService {
                 int parent = original.draftVersion() == null ? original.version() : original.draftVersion();
                 if (parent >= version) throw ineligible();
                 java.util.ArrayList<TrainingLocalContext.Evidence> union = new java.util.ArrayList<>(dependencies);
-                union.addAll(requirePlanSource(task, parent, lock));
+                union.addAll(requirePlanSource(task, parent, lock, current));
                 return TrainingLocalContext.distinctDependencies(union);
             }
         }

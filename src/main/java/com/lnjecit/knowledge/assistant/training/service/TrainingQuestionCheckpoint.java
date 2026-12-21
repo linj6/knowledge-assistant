@@ -658,6 +658,74 @@ public class TrainingQuestionCheckpoint {
         tasks.moveToQuestion(task, question.id());
     }
 
+    /** 历史成果仍保留；只有授权来源可访问时才投影模型生成正文。 */
+    @Transactional
+    public Optional<JsonNode> assessmentContent(long owner, long taskId, long turnId, String revisionId) {
+        TrainingLocalAccess.Locked locked =
+                localAccess.lock(owner, taskId).orElseThrow(TrainingPlanService::ineligible);
+        TrainingTask task = locked.task();
+        TrainingTurn turn = turns.lockOwned(owner, taskId, turnId).orElseThrow(TrainingPlanService::ineligible);
+        if (turn.assessment() == null) return Optional.empty();
+        for (JsonNode revision : JSON.readTree(turn.assessment()).path("revisions")) {
+            if (!revisionId.equals(revision.path("revisionId").asText())) continue;
+            if ("LOCAL".equals(task.sourceMode())) {
+                if (!locked.sourceAvailable()) return Optional.empty();
+                try {
+                    local.orElseThrow().historicalRevisionDependencies(task, revision);
+                    planService.requireHistoricalPlanSource(task, turn.planVersion());
+                    local.orElseThrow().verifyQuestionHistory(task, turn.evidence());
+                } catch (TrainingAdmission.Rejected unavailable) {
+                    if (unavailable.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) throw unavailable;
+                    return Optional.empty();
+                }
+            }
+            ObjectNode content = ((ObjectNode) revision).deepCopy();
+            content.remove(java.util.List.of("sourceDependencies", "evidenceAudit"));
+            return Optional.of(content);
+        }
+        return Optional.empty();
+    }
+
+    @Transactional
+    public List<JsonNode> assistanceContent(long owner, long taskId, long executionId) {
+        TrainingLocalAccess.Locked locked =
+                localAccess.lock(owner, taskId).orElseThrow(TrainingPlanService::ineligible);
+        TrainingTask task = locked.task();
+        TrainingExecution execution =
+                executions.lockOwned(owner, taskId, executionId).orElseThrow(TrainingPlanService::ineligible);
+        if (execution.result() == null || !locked.sourceAvailable()) return List.of();
+        JsonNode result = JSON.readTree(execution.result());
+        List<JsonNode> content = new java.util.ArrayList<>();
+        for (JsonNode event : result.path("events")) {
+            if (!"ASSISTANCE".equals(event.path("type").asText())) continue;
+            if ("LOCAL".equals(task.sourceMode())) {
+                try {
+                    local.orElseThrow()
+                            .verifyQuestionHistory(
+                                    task, event.path("evidenceAudit").toString());
+                } catch (TrainingAdmission.Rejected unavailable) {
+                    if (unavailable.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) throw unavailable;
+                    continue;
+                }
+            }
+            ObjectNode item = ((ObjectNode) event).deepCopy();
+            item.remove("evidenceAudit");
+            content.add(item);
+        }
+        if (result.path("explanation").isObject()) {
+            try {
+                if ("LOCAL".equals(task.sourceMode()))
+                    local.orElseThrow()
+                            .verifyQuestionHistory(
+                                    task, result.path("explanationEvidence").toString());
+                content.add(result.path("explanation"));
+            } catch (TrainingAdmission.Rejected unavailable) {
+                if (unavailable.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) throw unavailable;
+            }
+        }
+        return List.copyOf(content);
+    }
+
     @Transactional
     public Optional<QuestionView> currentQuestion(long owner, long taskId) {
         TrainingLocalAccess.Locked locked =
@@ -685,12 +753,11 @@ public class TrainingQuestionCheckpoint {
                 || !question.path("evidenceIds").isArray()) throw TrainingPlanService.ineligible();
         List<Source> sources = List.of();
         if ("LOCAL".equals(turn.actualSourceMode())) {
-            planService.requirePlanSource(task, task.activePlanVersion(), true);
-            planService.requirePlanSource(task, turn.planVersion(), true);
+            planService.requireHistoricalPlanSource(task, turn.planVersion());
             sources =
                     local
                             .orElseThrow(TrainingPlanService::ineligible)
-                            .verifyQuestionSource(task, turn.evidence())
+                            .verifyQuestionHistory(task, turn.evidence())
                             .stream()
                             .filter(item -> {
                                 for (JsonNode id : question.path("evidenceIds"))

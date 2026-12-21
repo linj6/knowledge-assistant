@@ -195,6 +195,13 @@ final class TrainingIntentTargets {
                     JsonNode revision = revisions.get(index);
                     if (!revision.path("revisionId").isTextual()
                             || revision.path("revisionId").asText().isBlank()) continue;
+                    if ("LOCAL".equals(turn.actualSourceMode())) {
+                        try {
+                            local.orElseThrow().revisionDependencies(task, revision);
+                        } catch (TrainingAdmission.Rejected unavailable) {
+                            continue;
+                        }
+                    }
                     candidates.add(new Entry(
                             "R"
                                     + (candidates.stream()
@@ -229,6 +236,32 @@ final class TrainingIntentTargets {
                 current == null ? null : qualification.currentImpact(task, current),
                 question,
                 List.copyOf(candidates));
+    }
+
+    List<TrainingLocalContext.Evidence> dependencies(TrainingExecution execution, Basis basis) {
+        return transaction.execute(status -> {
+            TrainingTask task = checkpoint
+                    .lock(execution)
+                    .orElseThrow(TrainingPlanService::ineligible)
+                    .task();
+            List<TrainingLocalContext.Evidence> dependencies = new ArrayList<>();
+            if (!"LOCAL".equals(task.sourceMode())) return dependencies;
+            dependencies.addAll(planService.requirePlanSource(task, task.activePlanVersion(), true));
+            for (Entry entry : basis.candidates()) {
+                if (entry.turnId() == null) continue;
+                TrainingTurn turn =
+                        turns.findTurn(task.ownerUserId(), entry.turnId()).orElseThrow(TrainingPlanService::ineligible);
+                dependencies.addAll(planService.requirePlanSource(task, turn.planVersion(), true));
+                dependencies.addAll(local.orElseThrow().questionDependencies(task, turn));
+                if (entry.revisionId() != null) {
+                    for (JsonNode revision : JSON.readTree(turn.assessment()).path("revisions"))
+                        if (entry.revisionId()
+                                .equals(revision.path("revisionId").asText()))
+                            dependencies.addAll(local.orElseThrow().revisionDependencies(task, revision));
+                }
+            }
+            return TrainingLocalContext.distinctDependencies(dependencies);
+        });
     }
 
     private String question(TrainingTask task, TrainingTurn turn) {

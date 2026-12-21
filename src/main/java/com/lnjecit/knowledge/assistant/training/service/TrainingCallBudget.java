@@ -81,7 +81,7 @@ public class TrainingCallBudget {
                 if (row.currentStep().equals(entry.get("step").asText())
                         && call.node().name().equals(entry.get("node").asText())
                         && call.attempt().name().equals(entry.get("attempt").asText())) {
-                    throw new IllegalStateException("Training node attempt exhausted");
+                    throw new TrainingBudget.Exhausted("Training node attempt exhausted");
                 }
             }
         }

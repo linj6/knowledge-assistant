@@ -123,8 +123,7 @@ final class TrainingVerificationTargets {
                     || source.status() != TrainingTurnStatus.ASSESSED
                     || source.answerExecutionId() == null
                     || source.assessment() == null
-                    || !"GENERAL".equals(source.actualSourceMode())
-                    || !"GENERAL".equals(answer.actualSourceMode())
+                    || !source.actualSourceMode().equals(answer.actualSourceMode())
                     || TrainingPlanCandidate.key(JSON.readTree(source.question())
                                     .path("question")
                                     .asText())
@@ -137,7 +136,8 @@ final class TrainingVerificationTargets {
             for (JsonNode revision : assessment.path("revisions")) {
                 if (!revisionId.equals(revision.path("revisionId").asText())
                         || !revision.path("valid").asBoolean()
-                        || !revision.path("sourceDependencies").isEmpty()) continue;
+                        || ("GENERAL".equals(answer.actualSourceMode())
+                                && !revision.path("sourceDependencies").isEmpty())) continue;
                 for (JsonNode finding : revision.path("blockingFindings")) {
                     if (findingRef.equals(finding.path("findingRef").asText())
                             && key.equals(finding.path("pointKey").asText())

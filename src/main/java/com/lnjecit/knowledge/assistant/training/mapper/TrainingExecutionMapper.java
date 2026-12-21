@@ -15,6 +15,9 @@ public interface TrainingExecutionMapper {
 
     int writeBudget(@Param("row") TrainingExecution row, @Param("budget") String budget);
 
+    TrainingExecution findGeneralAuthorization(
+            @Param("owner") long owner, @Param("taskId") long taskId, @Param("pointKey") String pointKey);
+
     TrainingExecution findLatest(@Param("owner") long owner, @Param("taskId") long taskId);
 
     TrainingExecution findPlanSource(

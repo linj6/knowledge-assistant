@@ -24,18 +24,24 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
     private final TrainingTurnRepository turns;
     private final TrainingExecutionRepository executions;
     private final TrainingQuestionCheckpoint questions;
+    private final TrainingPlanService plans;
+    private final java.util.Optional<TrainingLocalContext> local;
 
     TrainingDynamicQuestioningNode(
             TrainingModelGateway model,
             TrainingTaskRepository tasks,
             TrainingTurnRepository turns,
             TrainingExecutionRepository executions,
-            TrainingQuestionCheckpoint questions) {
+            TrainingQuestionCheckpoint questions,
+            TrainingPlanService plans,
+            java.util.Optional<TrainingLocalContext> local) {
         this.model = model;
         this.tasks = tasks;
         this.turns = turns;
         this.executions = executions;
         this.questions = questions;
+        this.plans = plans;
+        this.local = local;
     }
 
     @Override
@@ -49,7 +55,8 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
     @Override
     public boolean supports(TrainingExecution row) {
         return supports(row.action(), row.currentStep())
-                && "GENERAL".equals(row.actualSourceMode())
+                && ("GENERAL".equals(row.actualSourceMode())
+                        || "LOCAL".equals(row.actualSourceMode()) && local.isPresent())
                 && JSON.readTree(row.result())
                         .path("decisionContinuation")
                         .path("status")
@@ -75,7 +82,7 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                                 || (original != null && original.status() != TrainingTurnStatus.ASSESSED)
                         : !turns.isCurrent(task, original, TrainingTurnStatus.ASSESSED))
                 || !TrainingContinuation.matches(task, generation, advance ? null : original.id())
-                || !"GENERAL".equals(task.sourceMode())) throw TrainingPlanService.ineligible();
+                || !task.sourceMode().equals(generation.actualSourceMode())) throw TrainingPlanService.ineligible();
         TrainingQuestionCheckpoint.Position position = questions.position(task);
         List<TrainingTurn> history =
                 turns.findTurnCandidates(task.ownerUserId(), task.id(), 0, task.lastInteractionSequence());
@@ -94,6 +101,48 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                 .put("difficulty", continuation.path("difficulty").asText())
                 .put("focus", continuation.path("focus").asText())
                 .put("mode", continuation.path("action").asText());
+        boolean grounded = "LOCAL".equals(task.sourceMode());
+        List<TrainingLocalContext.Evidence> dependencies = new ArrayList<>();
+        List<TrainingLocalContext.Evidence> reuse = new ArrayList<>();
+        if (grounded) {
+            dependencies.addAll(plans.requirePlanSource(task, task.activePlanVersion(), false));
+            if (continuation.has("sourceDependencies"))
+                dependencies.addAll(local.orElseThrow().revisionDependencies(task, continuation));
+            if (original != null) {
+                dependencies.addAll(local.orElseThrow().questionDependencies(task, original));
+                dependencies.addAll(local.orElseThrow()
+                        .revisionDependencies(task, TrainingLocalContext.effectiveRevision(original)));
+            }
+            if (basis != null && basis.pointKey().equals(position.point().pointKey())) {
+                reuse.addAll(local.orElseThrow().reusableQuestion(task, basis));
+                if (basis.assessment() != null) {
+                    try {
+                        reuse.addAll(local.orElseThrow()
+                                .revisionEvidence(task, TrainingLocalContext.effectiveRevision(basis)));
+                    } catch (TrainingAdmission.Rejected unavailable) {
+                        if (!advance || unavailable.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE)
+                            throw unavailable;
+                    }
+                }
+            }
+            if (basis == null) {
+                history.stream()
+                        .filter(turn -> turn.pointKey().equals(position.point().pointKey()))
+                        .max(java.util.Comparator.comparing(TrainingTurn::lastInteractionSequence))
+                        .ifPresent(turn -> reuse.addAll(local.orElseThrow().reusableQuestion(task, turn)));
+            }
+        }
+        input.put("sourceMode", generation.actualSourceMode()).put("goal", task.trainingGoal());
+        if (!advance && original != null) {
+            ObjectNode promptQuestion = (ObjectNode) JSON.readTree(original.question());
+            promptQuestion.remove(java.util.List.of("evidenceIds", "verificationTargets"));
+            input.set("question", promptQuestion);
+            input.put("answer", original.userAnswer());
+            if (original.assessment() != null)
+                input.set(
+                        "assessment",
+                        TrainingLocalContext.effectiveRevision(original).path("assessment"));
+        }
         List<TrainingVerificationTargets.Target> candidates = new ArrayList<>();
         for (TrainingVerificationTargets.Target target : targets) {
             if (candidates.size() == 8) break;
@@ -101,7 +150,16 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                     .filter(item -> item.id() == target.sourceTurnId())
                     .findFirst()
                     .orElseThrow(TrainingPlanService::ineligible);
-            if (!"GENERAL".equals(source.actualSourceMode())) continue;
+            if (!grounded && !"GENERAL".equals(source.actualSourceMode())) continue;
+            if (grounded) {
+                try {
+                    dependencies.addAll(local.orElseThrow()
+                            .revisionDependencies(task, TrainingLocalContext.effectiveRevision(source)));
+                } catch (TrainingAdmission.Rejected unavailable) {
+                    if (unavailable.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) throw unavailable;
+                    continue;
+                }
+            }
             candidates.add(new TrainingVerificationTargets.Target(
                     "V" + (candidates.size() + 1),
                     target.pointKey(),
@@ -120,50 +178,76 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
         }
         if (candidates.isEmpty()) input.putArray("verificationTargets");
         input.putArray("previousQuestions");
-        for (TrainingTurn row : history)
-            if (row.pointKey().equals(position.point().pointKey()) && "GENERAL".equals(row.actualSourceMode()))
-                input.withArray("previousQuestions")
-                        .add(JSON.readTree(row.question()).path("question").asText());
-        Runnable verify = () -> {
+        for (TrainingTurn row : history.stream()
+                .filter(item -> item.pointKey().equals(position.point().pointKey()))
+                .filter(item -> advance || original == null || !item.id().equals(original.id()))
+                .sorted(java.util.Comparator.comparing(TrainingTurn::lastInteractionSequence)
+                        .reversed())
+                .limit(8)
+                .toList()) {
+            if ("LOCAL".equals(row.actualSourceMode())) {
+                if (!grounded) continue;
+                try {
+                    dependencies.addAll(local.orElseThrow().questionDependencies(task, row));
+                } catch (TrainingAdmission.Rejected unavailable) {
+                    if (unavailable.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) throw unavailable;
+                    continue;
+                }
+            } else if (!"GENERAL".equals(row.actualSourceMode())) continue;
+            input.withArray("previousQuestions")
+                    .add(JSON.readTree(row.question()).path("question").asText());
+        }
+        Runnable verifyBasis = () -> {
             TrainingTask current = tasks.findTask(task.ownerUserId(), task.id()).orElseThrow();
             if (!Objects.equals(current.stateVersion(), task.stateVersion())
                     || !history.equals(turns.findTurnCandidates(
                             current.ownerUserId(), current.id(), 0, current.lastInteractionSequence())))
                 throw TrainingPlanService.ineligible();
         };
-        TrainingModelGateway.Reply reply = model.call(
-                context,
-                TrainingBudget.Node.QUESTIONING,
-                TrainingBudget.Attempt.NORMAL,
-                CONTRACT,
-                input.toString(),
-                verify);
-        if (reply.transientFailure())
-            reply = model.call(
-                    context,
-                    TrainingBudget.Node.QUESTIONING,
-                    TrainingBudget.Attempt.TRANSIENT_RETRY,
-                    CONTRACT,
-                    input.toString(),
-                    verify);
-        TrainingQuestionCandidate candidate;
-        try {
-            reply.requireCompleted();
-            candidate = TrainingQuestionCandidate.parse(reply.text(), 2);
-        } catch (IllegalArgumentException invalid) {
-            ObjectNode repair = JSON.createObjectNode().put("candidate", reply.text());
-            repair.set("request", input);
-            reply = model.call(
-                    context,
-                    TrainingBudget.Node.QUESTIONING,
-                    TrainingBudget.Attempt.STRUCTURE_REPAIR,
-                    CONTRACT + "\n" + REPAIR,
-                    repair.toString(),
-                    verify);
-            reply.requireCompleted();
-            candidate = TrainingQuestionCandidate.parse(reply.text(), 2);
+        TrainingLocalContext.Context sources = grounded
+                ? local.orElseThrow()
+                        .dynamic(
+                                context,
+                                task,
+                                CONTRACT,
+                                input.toString(),
+                                model,
+                                TrainingBudget.Node.QUESTIONING,
+                                reuse,
+                                dependencies,
+                                position.point().title() + " "
+                                        + position.point().objective() + " "
+                                        + continuation.path("focus").asText(),
+                                false,
+                                current -> verifyBasis.run())
+                : null;
+        Runnable verify = verification(generation, sources, dependencies, verifyBasis);
+        TrainingQuestionCandidate candidate =
+                generate(context, grounded ? (ObjectNode) JSON.readTree(sources.input()) : input, verify, false);
+        if (grounded && candidate.evidenceIds().isEmpty()) {
+            verify.run();
+            dependencies.addAll(sources.evidence());
+            sources = local.orElseThrow()
+                    .dynamic(
+                            context,
+                            task,
+                            CONTRACT,
+                            input.toString(),
+                            model,
+                            TrainingBudget.Node.QUESTIONING,
+                            sources.evidence(),
+                            dependencies,
+                            position.point().title() + " " + position.point().objective() + " "
+                                    + continuation.path("focus").asText(),
+                            true,
+                            current -> verifyBasis.run());
+            verify = verification(generation, sources, dependencies, verifyBasis);
+            candidate = generate(context, (ObjectNode) JSON.readTree(sources.input()), verify, true);
         }
-        candidate.requireEvidence(null);
+        Runnable finalVerify = verify;
+        if (grounded && candidate.evidenceIds().isEmpty())
+            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE);
+        candidate.requireEvidence(sources);
         String key = TrainingPlanCandidate.key(candidate.question());
         if (history.stream()
                 .anyMatch(row -> row.pointKey().equals(position.point().pointKey())
@@ -180,7 +264,7 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                 .put("referenceExplanation", candidate.referenceExplanation());
         question.set("expectedKeyPoints", JSON.valueToTree(candidate.expectedKeyPoints()));
         question.set("commonMisconceptions", JSON.valueToTree(candidate.commonMisconceptions()));
-        question.putArray("evidenceIds");
+        question.set("evidenceIds", JSON.valueToTree(candidate.evidenceIds()));
         question.putArray("verificationTargets");
         for (String ref : candidate.verificationTargetRefs()) {
             TrainingVerificationTargets.Target target = candidates.stream()
@@ -209,14 +293,17 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                 null,
                 TrainingTurnStatus.WAITING_ANSWER,
                 2,
-                "GENERAL",
+                generation.actualSourceMode(),
                 question.toString(),
                 null,
                 null,
                 null,
                 null,
                 null,
-                "{\"schemaVersion\":1,\"actualEvidence\":[]}",
+                grounded
+                        ? TrainingLocalContext.audit(sources, dependencies, candidate.evidenceIds())
+                                .toString()
+                        : "{\"schemaVersion\":1,\"actualEvidence\":[]}",
                 null,
                 null,
                 null,
@@ -229,9 +316,67 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
         delivered.put("status", "DELIVERED");
         patch.set("decisionContinuation", delivered);
         return new TrainingWorker.StepResult(result.nextStep(), patch.toString(), true, current -> {
-            verify.run();
+            finalVerify.run();
             result.write().accept(current);
         });
+    }
+
+    private Runnable verification(
+            TrainingExecution row,
+            TrainingLocalContext.Context sources,
+            java.util.List<TrainingLocalContext.Evidence> dependencies,
+            Runnable verifyBasis) {
+        return () -> {
+            verifyBasis.run();
+            if (sources != null)
+                local.orElseThrow()
+                        .verify(
+                                row,
+                                sources.snapshot(),
+                                java.util.stream.Stream.concat(dependencies.stream(), sources.evidence().stream())
+                                        .toList(),
+                                current -> verifyBasis.run());
+        };
+    }
+
+    private TrainingQuestionCandidate generate(
+            TrainingWorker.ExecutionContext context, ObjectNode request, Runnable verify, boolean supplemented) {
+        TrainingModelGateway.Reply reply = model.call(
+                context,
+                TrainingBudget.Node.QUESTIONING,
+                TrainingBudget.Attempt.NORMAL,
+                CONTRACT,
+                request.toString(),
+                verify,
+                supplemented);
+        if (reply.transientFailure())
+            reply = model.call(
+                    context,
+                    TrainingBudget.Node.QUESTIONING,
+                    TrainingBudget.Attempt.TRANSIENT_RETRY,
+                    CONTRACT,
+                    request.toString(),
+                    verify,
+                    supplemented);
+        TrainingQuestionCandidate candidate;
+        try {
+            reply.requireCompleted();
+            candidate = TrainingQuestionCandidate.parse(reply.text(), 2);
+        } catch (IllegalArgumentException invalid) {
+            ObjectNode repair = JSON.createObjectNode().put("candidate", reply.text());
+            repair.set("request", request);
+            reply = model.call(
+                    context,
+                    TrainingBudget.Node.QUESTIONING,
+                    TrainingBudget.Attempt.STRUCTURE_REPAIR,
+                    CONTRACT + "\n" + REPAIR,
+                    repair.toString(),
+                    verify,
+                    supplemented);
+            reply.requireCompleted();
+            candidate = TrainingQuestionCandidate.parse(reply.text(), 2);
+        }
+        return candidate;
     }
 
     private static String prompt(String name) {

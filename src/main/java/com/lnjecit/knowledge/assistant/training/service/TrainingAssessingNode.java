@@ -29,6 +29,7 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
     private final TrainingModelGateway model;
 
     private final TrainingTurnRepository turns;
+    private final com.lnjecit.knowledge.assistant.training.repository.TrainingExecutionRepository executions;
     private final TrainingPlanRepository plans;
     private final TrainingMasteryRepository mastery;
     private final TrainingAnswerQualification qualifications;
@@ -41,6 +42,7 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
             TrainingAssessmentCheckpoint assessment,
             TrainingModelGateway model,
             TrainingTurnRepository turns,
+            com.lnjecit.knowledge.assistant.training.repository.TrainingExecutionRepository executions,
             TrainingPlanRepository plans,
             TrainingMasteryRepository mastery,
             TrainingAnswerQualification qualifications,
@@ -52,6 +54,7 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
         this.model = model;
 
         this.turns = turns;
+        this.executions = executions;
         this.plans = plans;
         this.mastery = mastery;
         this.qualifications = qualifications;
@@ -106,6 +109,21 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                             && row.taskId().equals(task.id())
                             && row.planVersion().equals(task.activePlanVersion()))
                     .orElseThrow(TrainingPlanService::ineligible);
+            if ("LOCAL".equals(task.sourceMode()) && "GENERAL".equals(generation.actualSourceMode())) {
+                TrainingGeneralAuthorization.require(executions, task, point);
+                evidence = List.of();
+            } else if (!task.sourceMode().equals(generation.actualSourceMode())) throw TrainingPlanService.ineligible();
+            List<TrainingVerificationTargets.Target> targets =
+                    TrainingVerificationTargets.read(turn, task.ownerUserId(), turns);
+            if ("LOCAL".equals(task.sourceMode())) {
+                for (TrainingVerificationTargets.Target target : targets) {
+                    TrainingTurn source = turns.findTurn(task.ownerUserId(), target.sourceTurnId())
+                            .orElseThrow(TrainingPlanService::ineligible);
+                    dependencies.addAll(local.orElseThrow().questionDependencies(task, source));
+                    dependencies.addAll(local.orElseThrow()
+                            .revisionDependencies(task, TrainingLocalContext.effectiveRevision(source)));
+                }
+            }
             return new Basis(
                     task,
                     turn,
@@ -116,7 +134,7 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                     turns.findRecentIntentTurns(task.ownerUserId(), task.id(), List.of(turn.pointKey()), turn.id()),
                     evidence,
                     TrainingLocalContext.distinctDependencies(dependencies),
-                    TrainingVerificationTargets.read(turn, task.ownerUserId(), turns));
+                    targets);
         });
     }
 
@@ -126,6 +144,7 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
         if (!supports(generation.action(), generation.currentStep())) throw TrainingPlanService.ineligible();
         Basis basis = read(generation);
         ObjectNode input = JSON.createObjectNode()
+                .put("sourceMode", generation.actualSourceMode())
                 .put("topic", basis.task().topic())
                 .put("point", basis.point().title())
                 .put("objective", basis.point().objective())
@@ -136,9 +155,17 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                         basis.previous() == null
                                 ? "UNASSESSED"
                                 : basis.previous().masteryLevel());
-        input.set("question", JSON.readTree(basis.turn().question()));
+        ObjectNode promptQuestion = (ObjectNode) JSON.readTree(basis.turn().question());
+        promptQuestion.remove(java.util.List.of("evidenceIds", "verificationTargets"));
+        input.set("question", promptQuestion);
         input.set("qualification", JSON.valueToTree(basis.qualification()));
-        input.set("verificationTargets", JSON.valueToTree(basis.targets()));
+        input.putArray("verificationTargets");
+        for (TrainingVerificationTargets.Target target : basis.targets())
+            input.withArray("verificationTargets")
+                    .addObject()
+                    .put("ref", target.ref())
+                    .put("content", target.content())
+                    .put("focus", target.focus());
         input.putArray("evidence");
         for (TrainingLocalContext.Evidence item : basis.evidence())
             input.withArray("evidence").addObject().put("id", item.id()).put("content", item.content());
@@ -171,7 +198,14 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                     summary.set("blockingFindings", revision.path("blockingFindings"));
             }
         }
+        while (!model.fits(NODE, CONTRACT, input.toString())
+                && !input.path("recentAssessments").isEmpty())
+            input.withArray("recentAssessments")
+                    .remove(input.path("recentAssessments").size() - 1);
+        com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot snapshot =
+                "LOCAL".equals(basis.task().sourceMode()) ? local.orElseThrow().snapshot(generation) : null;
         Runnable verify = () -> {
+            if (snapshot != null) local.orElseThrow().verify(generation, snapshot, basis.dependencies());
             Basis current = read(generation);
             if (!Objects.equals(basis.turn(), current.turn())
                     || !Objects.equals(basis.point(), current.point())
@@ -183,24 +217,74 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                     || !basis.targets().equals(current.targets())) throw TrainingPlanService.ineligible();
         };
         // JSON 合法性与评价范围共同决定候选是否可提交，共享同一次有限修复额度。
-        TrainingAssessmentCandidate candidate = assessCandidate(context, input, basis, verify);
-        requireGrounding(candidate, basis.evidence());
+        TrainingAssessmentCandidate candidate = assessCandidate(context, input, basis, verify, false);
+        List<TrainingLocalContext.Evidence> injected = basis.evidence();
+        List<TrainingLocalContext.Evidence> dependencies = new ArrayList<>(basis.dependencies());
+        Runnable commitVerify = verify;
+        TrainingLocalContext.Context actualSources =
+                snapshot == null ? null : new TrainingLocalContext.Context(snapshot, injected, input.toString());
+        if ("INSUFFICIENT_EVIDENCE"
+                        .equals(candidate
+                                .document()
+                                .path("grounding")
+                                .path("basis")
+                                .asText())
+                && "LOCAL".equals(generation.actualSourceMode())) {
+            TrainingLocalContext service = local.orElseThrow();
+            TrainingLocalContext.Context supplemented = service.dynamic(
+                    context,
+                    basis.task(),
+                    CONTRACT,
+                    input.toString(),
+                    model,
+                    NODE,
+                    basis.evidence(),
+                    basis.dependencies(),
+                    basis.point().title() + " "
+                            + JSON.readTree(basis.turn().question())
+                                    .path("question")
+                                    .asText() + " " + basis.point().objective() + " "
+                            + promptQuestion.path("expectedKeyPoints").toString(),
+                    true,
+                    ignored -> verify.run());
+            commitVerify = () -> {
+                verify.run();
+                service.verify(context.generation(), supplemented.snapshot(), supplemented.evidence());
+            };
+            candidate = assessCandidate(
+                    context, (ObjectNode) JSON.readTree(supplemented.input()), basis, commitVerify, true);
+            actualSources = supplemented;
+            injected = supplemented.evidence();
+            dependencies.addAll(injected);
+        }
+        requireGrounding(candidate, injected);
+        Runnable finalVerify = commitVerify;
         TrainingAssessmentOutcome.Result result = TrainingAssessmentOutcome.decide(
                 basis.task(),
                 basis.turn(),
                 basis.previous(),
                 basis.qualification(),
                 candidate,
-                basis.dependencies(),
+                TrainingLocalContext.distinctDependencies(dependencies),
                 TrainingVerificationTargets.resolve(basis.targets(), candidate, basis.qualification()));
+        String storedAssessment = result.assessment();
+        ObjectNode document = (ObjectNode) JSON.readTree(storedAssessment);
+        ((ObjectNode) document.path("revisions").get(0)).put("actualSourceMode", generation.actualSourceMode());
+        if (actualSources != null) {
+            List<String> cited = new ArrayList<>();
+            candidate.document().path("grounding").path("evidenceIds").forEach(ref -> cited.add(ref.asText()));
+            ((ObjectNode) document.path("revisions").get(0))
+                    .set("evidenceAudit", TrainingLocalContext.audit(actualSources, dependencies, cited));
+        }
+        storedAssessment = document.toString();
         return assessment.assessed(
                 generation,
                 basis.turn(),
                 result.revisionId(),
-                result.assessment(),
+                storedAssessment,
                 basis.previous(),
                 result.mastery(),
-                task -> verify.run());
+                task -> finalVerify.run());
     }
 
     private static void requireGrounding(
@@ -225,13 +309,23 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
     }
 
     private TrainingAssessmentCandidate assessCandidate(
-            TrainingWorker.ExecutionContext context, ObjectNode input, Basis basis, Runnable verify) {
+            TrainingWorker.ExecutionContext context,
+            ObjectNode input,
+            Basis basis,
+            Runnable verify,
+            boolean supplemented) {
         String raw;
-        TrainingModelGateway.Reply reply =
-                model.call(context, NODE, TrainingBudget.Attempt.NORMAL, CONTRACT, input.toString(), verify);
+        TrainingModelGateway.Reply reply = model.call(
+                context, NODE, TrainingBudget.Attempt.NORMAL, CONTRACT, input.toString(), verify, supplemented);
         if (reply.transientFailure())
             reply = model.call(
-                    context, NODE, TrainingBudget.Attempt.TRANSIENT_RETRY, CONTRACT, input.toString(), verify);
+                    context,
+                    NODE,
+                    TrainingBudget.Attempt.TRANSIENT_RETRY,
+                    CONTRACT,
+                    input.toString(),
+                    verify,
+                    supplemented);
         reply.requireCompleted();
         raw = reply.text();
         try {
@@ -245,7 +339,8 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                     TrainingBudget.Attempt.STRUCTURE_REPAIR,
                     CONTRACT + "\n" + REPAIR,
                     repair.toString(),
-                    verify);
+                    verify,
+                    supplemented);
             repaired.requireCompleted();
             return validated(repaired.text(), basis);
         }

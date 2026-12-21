@@ -303,6 +303,10 @@ public final class TrainingBudget {
         Exhausted() {
             super("Training budget exhausted");
         }
+
+        Exhausted(String message) {
+            super(message);
+        }
     }
 
     void require(Resource resource, long tokens) {

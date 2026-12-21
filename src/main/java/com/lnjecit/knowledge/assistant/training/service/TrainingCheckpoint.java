@@ -85,6 +85,15 @@ public class TrainingCheckpoint {
                     .orElseThrow(TrainingPlanService::ineligible);
             if (!turns.isCurrent(task, turn, turn.status())) throw TrainingPlanService.ineligible();
             assistance = TrainingAnswerQualification.delivery(turn, kind, proposed, content);
+            if (result.patch() != null) {
+                tools.jackson.databind.JsonNode audit =
+                        JSON.readTree(result.patch()).path("explanationEvidence");
+                if (audit.isObject()) {
+                    ObjectNode event = (ObjectNode) JSON.readTree(assistance);
+                    ((ObjectNode) event.path("events").get(0)).set("evidenceAudit", audit);
+                    assistance = event.toString();
+                }
+            }
         }
         // 业务成果及其交互序号与续步 CAS 共用短事务。
         TrainingCallBudget.retire(tasks, executions, task, locked.get().execution());

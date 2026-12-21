@@ -147,6 +147,14 @@
           AND request_id = #{requestId,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler}
     </select>
 
+    <select id="findGeneralAuthorization" resultMap="execution">
+        SELECT * FROM training_execution
+        WHERE owner_user_id=#{owner} AND task_id=#{taskId} AND status='SUCCESS'
+          AND action IN ('AUTHORIZE_GENERAL','REVOKE_GENERAL')
+          AND result #>> '{generalAuthorization,pointKey}' = #{pointKey}
+        ORDER BY expected_state_version DESC, id DESC LIMIT 1
+    </select>
+
     <select id="findExecutionCandidates" resultMap="execution">
         SELECT * FROM training_execution WHERE task_id = #{taskId} AND owner_user_id = #{owner}
           AND last_interaction_sequence &gt; #{after} AND first_interaction_sequence &lt;= #{upper}

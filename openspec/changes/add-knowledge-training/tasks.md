@@ -1128,6 +1128,18 @@ openspec.cmd validate add-knowledge-training --strict
 - 复用已验收的定向回归证据，覆盖计划协议/迁移、动态决策与推进守卫、题目目标绑定/阻塞解除、辅助交付/重答、导航/跳过、完成候选，以及既有原子性、取消和迟到写回保护。OpenSpec Strict Validation、Git diff --check 和候选一致性检查通过；未运行全量 Maven、前端或真实模型调用。
 - 工程候选 SHA-256：`e738f7290e057604ca1796f2fac7b1bbf47a90443e27693c7222c06907401f7d`。B.4 承接 LOCAL 来源补证、显式降级及受限交互闭环；B.5 承接恢复/放弃生命周期与生产开放门禁。B.3 ACCEPTANCE：PASS。
 
+### TR-04B.4 · LOCAL 动态补证与来源保护实施交接（2026-12-21）
+
+- Change `add-knowledge-training`；分支 `feature/p6-knowledge-training`；Base SHA `fbf5816e7aa19cf56207b741ab85dde08ca419d9`，开工工作区 CLEAN。G1～G3 APPROVED，G4 NOT STARTED；本轮用户授权 B4-01～B4-07、定向验证及本地候选 Commit。沿用 ENG-01 Commit-based Review；审查对象为包含本段的本地候选提交，相对 Base 使用 `git diff <BASE> <CANDIDATE>`；Candidate SHA 由最终 Git 提交及交接报告提供。
+- B4-01：在 TrainingLocalContext 中复用稳定知识点及实际题目/评价 Evidence，按节点范围有限补查；区分检索匹配标识、实际注入、真实引用及派生依赖。继续使用原 RetrievalService、策略快照、Gateway、逻辑链及 Task 账本；补证后 Chat 使用独立序号，共享原节点重试和结构修复额度，必要输入超限拒绝。Intent/Java-only 路径不主动检索。
+- B4-02：Assessing 优先实际题目 Evidence，系统证据不足时有限补证再评价；合法评价仍由原子 Checkpoint 写入。证据不足、技术失败、撤权、发布快照变化等不能形成虚假 Assessment Revision 或负向 Mastery；原答及正式计量保持。
+- B4-03/B4-04：内部动态 Questioning 与 Explaining 支持 LOCAL；继承实际题目、评价、Focus 及阻塞验证目标的真实来源，按点与范围复用或补查；拒绝非法引用及无依据输出，保留旧题/评价。辅助交付的 Evidence 审计与 Assistance Fact 同事务保存，历史答题资格不重写。
+- B4-05/B4-06：Java 确定引用及实际来源依赖，包括未展示引用的受限正文及派生内容；调用前、提交前复查同一发布快照及来源，沿用 Task/Execution 代次、取消、版本和锁序。历史已发布版本在仍授权时可回查，重新注入须符合当前发布版本。内部评价、辅助正文的读投影对失权整体隐藏，保留原答、正式计量、历史辅助事实及 Mastery。LOCAL 导航、重答和可信 Intent 继续受来源及位置守卫，重答继承原计划来源。
+- B4-07：内部 AUTHORIZE_GENERAL / REVOKE_GENERAL 回执按 Task、稳定 point_key、语义范围及状态版本保存。显式 GENERAL 评价使用原题和合法必要输入，禁止引用本地 Evidence；仍使用受限题目/计划时保持 requiresLocalAccess，用户同意不能代替访问权限。任务声明 LOCAL；不创建新问题评价旧原答。来源恢复、对已阻断答卷的显式恢复/放弃受理及生产开放由 B.5 承接。
+- 定向验证：首轮 78 项全部通过（46 单元、32 真实 PostgreSQL）；集中回归 124 项全部通过（80 单元、44 真实 PostgreSQL），包含原 M1 实际检索/Embedding/Rerank HTTP Stub、预算、取消、生产开放守卫及 B.1～B.3 路径；各轮存在重叠，不能相加当作独立测试总数。追加候选回归 69 项全部通过（31 单元、38 真实 PostgreSQL），覆盖补证、撤权、显式降级、实际 LOCAL 题目/讲解及历史发布版本回查。最终增量回归 37 项真实 PostgreSQL 全部通过，覆盖 LOCAL 自由文本策略固定且零检索、旧题重答来源继承、失权后跨点检索仅注入新点合法 Evidence、授权撤销、原答和辅助事实保护及既有导航/重答/生产受理守卫。全部通过轮均 0 失败、0 错误、0 跳过。测试使用 `mvn.cmd -Dmaven.repo.local=D:\develop\repository -DskipFrontend` 和实际影响范围内 `-Dtest` 选择。最终增量 `spotless:apply spotless:check test-compile test` PASS。
+- 实际问题修正：动态节点和自由文本同链后继固定检索策略；补证独立调用序号与原节点尝试上限；真实引用及派生依赖守卫、历史/当前发布条件区分、受限辅助事实读回、重答来源继承。中间测试发现旧夹具非法难度及局部编译问题，已修正并复测。中间 81 项回归曾有 1 项 LOCAL 追问夹具难度不合法导致失败，修正后集中及增量回归均通过；新增换版夹具的局部变量名称冲突和创建路径参数缺失也已修正并通过编译。
+- 阶段边界：4.1 未勾选，正式进度 4/15；生产动态 Action/Step 仍关闭。B.5、TR-05～09 未开始，未运行全量 Maven verify、前端构建或真实模型调用；冻结 Design/Proposal/Delta/Main Specs、迁移、依赖及 Evaluation 样本未修改。Git diff --check、候选新增行凭据格式筛查和 OpenSpec Strict Validation PASS。TR-04B.4 IMPLEMENTATION COMPLETE，REQUIRED VERIFICATION PASS，TARGETED REGRESSION PASS，PRODUCTION EXPOSURE GUARD PASS，OPENSPEC STRICT VALIDATION PASS，READY FOR B.4 REVIEW YES。独立 Code Review 和人工 B.4 验收尚待进行。下一步由人工授权独立 B.4 Review，审查同一候选 Commit；B.5 尚未授权。
+
 ## 5. M2 · TR-05 知识掌握与薄弱点管理
 
 - [ ] 5.1 依赖 TR-04。实现有效成果计算、薄弱点、历史纠正和成果版本。验证 COMPLETED 纠正、无伪造答题、直接、间接及全部失效、跨点重建、替代、竞态、重复纠正、事务失败回滚及辅助作答的有效证据资格，准备 Mastery Gold。承接 AC-13/14、REL-15、INV-05/06、E2E-05。

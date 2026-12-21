@@ -31,7 +31,9 @@ final class TrainingInteraction {
         CHALLENGE,
         HINT,
         EXPLAIN,
-        QUESTION
+        QUESTION,
+        AUTHORIZE_GENERAL,
+        REVOKE_GENERAL
     }
 
     record Command(
@@ -42,6 +44,8 @@ final class TrainingInteraction {
     private final TrainingTurnRepository turns;
     private final TrainingExecutionRepository executions;
     private final TrainingPlanRepository plans;
+    private final TrainingPlanService planService;
+    private final java.util.Optional<TrainingLocalContext> local;
     private final TrainingLocalAccess access;
     private final TrainingAssessmentAllowance allowance;
     private final TrainingMasteryRepository mastery;
@@ -53,6 +57,8 @@ final class TrainingInteraction {
             TrainingTurnRepository turns,
             TrainingExecutionRepository executions,
             TrainingPlanRepository plans,
+            TrainingPlanService planService,
+            java.util.Optional<TrainingLocalContext> local,
             TrainingLocalAccess access,
             TrainingAssessmentAllowance allowance,
             TrainingMasteryRepository mastery,
@@ -62,6 +68,8 @@ final class TrainingInteraction {
         this.turns = turns;
         this.executions = executions;
         this.plans = plans;
+        this.planService = planService;
+        this.local = local;
         this.access = access;
         this.allowance = allowance;
         this.mastery = mastery;
@@ -82,10 +90,27 @@ final class TrainingInteraction {
                     throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.REQUEST_CONFLICT);
                 return prior;
             }
+            if (java.util.Set.of(Action.AUTHORIZE_GENERAL, Action.REVOKE_GENERAL)
+                    .contains(command.action())) {
+                if (!"LOCAL".equals(task.sourceMode())
+                        || task.stateVersion() != command.stateVersion()
+                        || executions.findActive(owner, task.id()).isPresent()
+                        || !TrainingStateRules.canTrain(task, null)
+                        || command.pointId() == null) throw TrainingPlanService.ineligible();
+                TrainingKnowledgePoint point = plans.findKnowledgePoint(owner, command.pointId())
+                        .filter(item -> task.id().equals(item.taskId())
+                                && task.activePlanVersion().equals(item.planVersion()))
+                        .orElseThrow(TrainingPlanService::ineligible);
+                ObjectNode result = JSON.createObjectNode().put("schemaVersion", 1);
+                result.set(
+                        "generalAuthorization",
+                        TrainingGeneralAuthorization.receipt(point, command.action() == Action.AUTHORIZE_GENERAL));
+                tasks.advanceStateVersion(task);
+                return receipt(task, requestId, command.action(), null, identity, result, task.stateVersion() + 1);
+            }
             if (!locked.sourceAvailable()
                     || task.stateVersion() != command.stateVersion()
-                    || executions.findActive(owner, task.id()).isPresent()
-                    || !"GENERAL".equals(task.sourceMode())) throw TrainingPlanService.ineligible();
+                    || executions.findActive(owner, task.id()).isPresent()) throw TrainingPlanService.ineligible();
             if (command.action() == Action.CHALLENGE) return challenge(task, requestId, command, identity);
             if (!TrainingStateRules.canTrain(task, null) || turns.hasUnprocessedAnswer(owner, task.id()))
                 throw TrainingPlanService.ineligible();
@@ -97,11 +122,13 @@ final class TrainingInteraction {
                     throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.BUDGET_EXCEEDED);
                 TrainingTurn turn =
                         turns.lockOwned(owner, task.id(), currentId).orElseThrow(TrainingPlanService::ineligible);
-                if (!"GENERAL".equals(turn.actualSourceMode())
+                if (!task.sourceMode().equals(turn.actualSourceMode())
                         || !java.util.Set.of(TrainingTurnStatus.WAITING_ANSWER, TrainingTurnStatus.ASSESSED)
                                 .contains(turn.status())) throw TrainingPlanService.ineligible();
+                requireQuestion(task, turn);
                 ObjectNode pending =
                         JSON.createObjectNode().put("schemaVersion", 1).put("continuationSchemaVersion", 2);
+                pending.put("requiresLocalAccess", "LOCAL".equals(task.sourceMode()));
                 pending.set(
                         "continuation",
                         JSON.valueToTree(new TrainingContinuation(
@@ -267,10 +294,10 @@ final class TrainingInteraction {
     private Movement prepareMovement(TrainingTask task, Command command) {
         long owner = task.ownerUserId();
         if (!TrainingStateRules.canTrain(task, null)
-                || !"GENERAL".equals(task.sourceMode())
                 || turns.hasUnprocessedAnswer(owner, task.id())
                 || TrainingDraftContinuation.resolve(task, executions, plans, turns) != null)
             throw TrainingPlanService.ineligible();
+        planService.requirePlanSource(task, task.activePlanVersion(), true);
         TrainingPlanRepository.Aggregate plan = plans.aggregate(owner, task.id(), task.activePlanVersion())
                 .orElseThrow(TrainingPlanService::ineligible);
         if (plan.plan().status() != TrainingPlanStatus.CONFIRMED) throw TrainingPlanService.ineligible();
@@ -323,11 +350,22 @@ final class TrainingInteraction {
                     .orElseThrow(TrainingPlanService::ineligible);
             if (!source.pointKey().equals(target.pointKey())
                     || source.status() != TrainingTurnStatus.ASSESSED
-                    || !"GENERAL".equals(source.actualSourceMode())) throw TrainingPlanService.ineligible();
+                    || !task.sourceMode().equals(source.actualSourceMode())) throw TrainingPlanService.ineligible();
+            requireQuestion(task, source);
             allowance.require(task, target.pointKey());
             ObjectNode question = (ObjectNode) JSON.readTree(source.question());
             question.put("generationMode", "REANSWER");
             if (question.path("schemaVersion").asInt() == 2) question.putArray("verificationTargets");
+            String selectedEvidence = source.evidence();
+            if ("LOCAL".equals(task.sourceMode())) {
+                java.util.List<TrainingLocalContext.Evidence> inherited =
+                        new java.util.ArrayList<>(planService.requirePlanSource(task, source.planVersion(), true));
+                inherited.addAll(local.orElseThrow().questionDependencies(task, source));
+                ObjectNode audit = (ObjectNode) JSON.readTree(selectedEvidence);
+                audit.set(
+                        "derivedDependencies", JSON.valueToTree(TrainingLocalContext.distinctDependencies(inherited)));
+                selectedEvidence = audit.toString();
+            }
             selected = new TrainingTurn(
                     tasks.nextId(),
                     task.id(),
@@ -347,7 +385,7 @@ final class TrainingInteraction {
                     null,
                     null,
                     null,
-                    source.evidence(),
+                    selectedEvidence,
                     null,
                     null,
                     null,
@@ -360,10 +398,11 @@ final class TrainingInteraction {
                     : history.stream()
                             .filter(turn -> turn.pointKey().equals(target.pointKey())
                                     && turn.status() == TrainingTurnStatus.WAITING_ANSWER
-                                    && "GENERAL".equals(turn.actualSourceMode()))
+                                    && task.sourceMode().equals(turn.actualSourceMode()))
                             .max(java.util.Comparator.comparing(TrainingTurn::sequence))
                             .orElse(null);
         }
+        if (selected != null) requireQuestion(task, selected);
         boolean needsQuestion = selected == null && !lastSkip;
         boolean canGenerate =
                 allowance.canAssess(task, target.pointKey()) && hasModelBudget(task, TrainingBudget.Node.QUESTIONING);
@@ -425,6 +464,8 @@ final class TrainingInteraction {
                                             owner, task.id(), 0, locked.lastInteractionSequence()))
                                     || turns.hasUnprocessedAnswer(owner, task.id()))
                                 throw TrainingPlanService.ineligible();
+                            planService.requirePlanSource(locked, locked.activePlanVersion(), true);
+                            if (selected != null) requireQuestion(locked, selected);
                             if (skip) {
                                 if (currentId != null)
                                     turns.findTurn(owner, currentId)
@@ -436,6 +477,13 @@ final class TrainingInteraction {
                             if (repeat) turns.insertQuestion(owner, selected);
                             tasks.moveTrainingPosition(locked, target.moduleId(), target.id(), physical, skip);
                         }));
+    }
+
+    private void requireQuestion(TrainingTask task, TrainingTurn turn) {
+        if ("LOCAL".equals(task.sourceMode())) {
+            planService.requirePlanSource(task, turn.planVersion(), true);
+            local.orElseThrow().verifyQuestionSource(task, turn.evidence());
+        }
     }
 
     private boolean processed(TrainingTask task, TrainingKnowledgePoint point) {
@@ -478,12 +526,16 @@ final class TrainingInteraction {
         TrainingTurn turn = turns.lockOwned(task.ownerUserId(), task.id(), Objects.requireNonNull(command.turnId()))
                 .orElseThrow(TrainingPlanService::ineligible);
         if (!TrainingStateRules.canCorrectHistory(task, null, turn)
-                || !"GENERAL".equals(turn.actualSourceMode())
+                || !task.sourceMode().equals(turn.actualSourceMode())
                 || turn.assessment() == null
                 || command.revisionId() == null) throw TrainingPlanService.ineligible();
+        requireQuestion(task, turn);
         boolean found = false;
         for (JsonNode revision : JSON.readTree(turn.assessment()).path("revisions")) {
-            if (command.revisionId().equals(revision.path("revisionId").asText())) found = true;
+            if (command.revisionId().equals(revision.path("revisionId").asText())) {
+                if ("LOCAL".equals(task.sourceMode())) local.orElseThrow().revisionDependencies(task, revision);
+                found = true;
+            }
         }
         if (!found) throw TrainingPlanService.ineligible();
         ObjectNode result = JSON.createObjectNode().put("schemaVersion", 1);

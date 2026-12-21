@@ -4,6 +4,7 @@ import com.lnjecit.knowledge.assistant.knowledge.entity.KnowledgeBase;
 import com.lnjecit.knowledge.assistant.knowledge.repository.KnowledgeBaseRepository;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecutionStatus;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTaskStatus;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
@@ -211,7 +212,8 @@ public class TrainingAdmission {
                 tasks.insertTask(task);
                 TrainingRequestIdentity.Canonical initial = TrainingRequestIdentity.canonical(
                         "initial-execution", new InitialExecution(taskId, Action.GENERATE_PLAN, 0L, request));
-                return persist(tasks.findTask(owner, taskId).orElseThrow(), key, Action.GENERATE_PLAN, null, initial);
+                return persist(
+                        tasks.findTask(owner, taskId).orElseThrow(), key, Action.GENERATE_PLAN, null, initial, source);
             });
         } catch (RuntimeException ex) {
             return switch (constraint(ex)) {
@@ -259,11 +261,19 @@ public class TrainingAdmission {
                 if (!internal) {
                     throw new Rejected(Rejection.INELIGIBLE);
                 }
+                String actualMode = task.sourceMode();
+                if (request.allowGeneral() && "LOCAL".equals(task.sourceMode())) {
+                    if (request.action() != Action.ANSWER) throw new Rejected(Rejection.INELIGIBLE);
+                    TrainingKnowledgePoint point = plans.findKnowledgePoint(owner, task.currentPointId())
+                            .orElseThrow(TrainingPlanService::ineligible);
+                    TrainingGeneralAuthorization.require(executions, task, point);
+                    actualMode = "GENERAL";
+                }
                 if (request.action() == Action.ANSWER) {
                     tasks.advanceOutcome(task);
                     task = tasks.findTask(owner, task.id()).orElseThrow();
                 }
-                Accepted accepted = persist(task, key, request.action(), request.turnId(), identity);
+                Accepted accepted = persist(task, key, request.action(), request.turnId(), identity, actualMode);
                 if (request.action() == Action.ANSWER) {
                     TrainingTurn turn =
                             turns.lockOwned(owner, task.id(), request.turnId()).orElseThrow();
@@ -322,7 +332,12 @@ public class TrainingAdmission {
     }
 
     private Accepted persist(
-            TrainingTask task, UUID key, Action action, Long turnId, TrainingRequestIdentity.Canonical identity) {
+            TrainingTask task,
+            UUID key,
+            Action action,
+            Long turnId,
+            TrainingRequestIdentity.Canonical identity,
+            String actualMode) {
         long id = tasks.nextId();
         OffsetDateTime now = executions.databaseTime();
         TrainingExecution row = new TrainingExecution(
@@ -338,7 +353,7 @@ public class TrainingAdmission {
                 action.name(),
                 0L,
                 null,
-                task.sourceMode(),
+                actualMode,
                 identity.input(),
                 TrainingLocalAccess.initial(task),
                 null,
