@@ -185,6 +185,8 @@ final class TrainingInteraction {
                         now,
                         null,
                         null);
+                // 用户显式请求新的辅助动作，替代旧的未交付评价续步。
+                executions.supersedeAssessmentContinuations(task);
                 TrainingAdmission.insertContinuation(executions, run);
                 dispatch.afterCommit(id);
                 return run;

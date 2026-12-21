@@ -77,6 +77,20 @@ public class TrainingCheckpoint {
             return Optional.empty();
         }
         TrainingTask task = locked.get().task();
+        // 已裁决续步的提交只能交付该动作，不能用另一份裁决或评价覆盖原事实。
+        TrainingExecution current = locked.get().execution();
+        if (current.result() != null) {
+            tools.jackson.databind.JsonNode decision =
+                    JSON.readTree(current.result()).path("decisionContinuation");
+            if (decision.hasNonNull("sourceRevisionId")) {
+                ObjectNode delivered = ((ObjectNode) decision).deepCopy().put("status", "DELIVERED");
+                if (!result.finished()
+                        || result.patch() == null
+                        || !delivered.equals(JSON.readTree(result.patch()).path("decisionContinuation"))) {
+                    throw TrainingPlanService.ineligible();
+                }
+            }
+        }
         String assistance = null;
         if (kind != null) {
             if (generation.turnId() == null || !locked.get().localSourceAvailable())

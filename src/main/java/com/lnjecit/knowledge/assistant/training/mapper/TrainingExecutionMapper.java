@@ -20,6 +20,9 @@ public interface TrainingExecutionMapper {
 
     TrainingExecution findLatest(@Param("owner") long owner, @Param("taskId") long taskId);
 
+    TrainingExecution findLatestPendingContinuation(
+            @Param("owner") long owner, @Param("taskId") long taskId, @Param("outcomeVersion") long outcomeVersion);
+
     TrainingExecution findPlanSource(
             @Param("owner") long owner, @Param("taskId") long taskId, @Param("version") int version);
 
@@ -31,11 +34,23 @@ public interface TrainingExecutionMapper {
 
     boolean continuesAnswer(@Param("row") TrainingExecution row, @Param("answerId") long answerId);
 
-    int deliverContinuation(
-            @Param("row") TrainingExecution row, @Param("sourceId") long sourceId, @Param("revision") String revision);
+    int closeContinuation(
+            @Param("row") TrainingExecution row,
+            @Param("sourceId") long sourceId,
+            @Param("revision") String revision,
+            @Param("status") String status);
 
-    int supersedeAssessmentContinuations(
-            @Param("owner") long owner, @Param("taskId") long taskId, @Param("outcomeVersion") long outcomeVersion);
+    int closeContinuationCopies(
+            @Param("row") TrainingExecution row,
+            @Param("sourceId") long sourceId,
+            @Param("revision") String revision,
+            @Param("status") String status);
+
+    int closeAssessmentContinuations(
+            @Param("owner") long owner,
+            @Param("taskId") long taskId,
+            @Param("outcomeVersion") long outcomeVersion,
+            @Param("status") String status);
 
     boolean hasRetry(@Param("row") TrainingExecution row);
 

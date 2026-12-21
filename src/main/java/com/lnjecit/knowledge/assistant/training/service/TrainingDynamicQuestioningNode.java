@@ -49,6 +49,7 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
         return ("ANSWER".equals(action)
                         || "FREE_TEXT".equals(action)
                         || "RESUME_ASSESSMENT".equals(action)
+                        || "RESUME_CONTINUATION".equals(action)
                         || java.util.Set.of("CONTINUE", "SKIP", "NAVIGATE").contains(action))
                 && ("GENERATING_FOLLOW_UP".equals(step) || "GENERATING_QUESTION".equals(step));
     }

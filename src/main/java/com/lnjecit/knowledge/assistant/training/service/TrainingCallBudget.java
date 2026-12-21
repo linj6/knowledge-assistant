@@ -62,7 +62,7 @@ public class TrainingCallBudget {
         this.assessmentAllowance = assessmentAllowance;
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, noRollbackFor = TrainingBudget.Exhausted.class)
     public Optional<Permit> reserve(TrainingExecution generation, Call call) {
         TrainingCheckpoint.Locked locked = checkpoint.lock(generation).orElseThrow(CancellationException::new);
         if (call.node() == TrainingBudget.Node.QUESTIONING) {
@@ -86,8 +86,32 @@ public class TrainingCallBudget {
             }
         }
         long tokens = Math.addExact(call.input(), call.output());
-        task.require(call.resource(), tokens);
-        chain.require(call.resource(), tokens);
+        try {
+            task.require(call.resource(), tokens);
+            chain.require(call.resource(), tokens);
+        } catch (TrainingBudget.Exhausted exhausted) {
+            // 记录实际未获预占的必要调用，让续步恢复区分资源耗尽与普通节点失败。
+            // 补证、修复和瞬时重试不证明下一次普通调用一定无法执行。
+            if (row.result() != null
+                    && call.attempt() == Attempt.NORMAL
+                    && (call.resource() == Resource.CHAT ? call.sequence() == 0 : call.sequence() < 100)
+                    && tools.jackson.databind.json.JsonMapper.builder()
+                            .build()
+                            .readTree(row.result())
+                            .path("decisionContinuation")
+                            .hasNonNull("sourceRevisionId")) {
+                chain.data
+                        .putObject("blockedContinuationCall")
+                        .put("schemaVersion", 1)
+                        .put("executionId", row.id())
+                        .put("runVersion", row.runVersion())
+                        .put("step", row.currentStep())
+                        .put("resource", call.resource().name())
+                        .put("tokens", tokens);
+                executions.writeBudget(row, chain.data.toString());
+            }
+            throw exhausted;
+        }
 
         OffsetDateTime now = executions.databaseTime();
         OffsetDateTime end = row.runDeadlineAt().isBefore(row.deadlineAt()) ? row.runDeadlineAt() : row.deadlineAt();

@@ -245,6 +245,7 @@ final class TrainingIntentNode implements TrainingWorker.Node {
                     if (!dependencies.equals(targets.dependencies(execution, actual)))
                         throw TrainingPlanService.ineligible();
                     if (next != null) next.write().accept(task);
+                    else if (explain) executions.supersedeAssessmentContinuations(task);
                 });
     }
 

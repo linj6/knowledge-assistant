@@ -41,6 +41,11 @@ public class TrainingExecutionRepository {
         return Optional.ofNullable(executionMapper.findLatest(owner, taskId));
     }
 
+    public Optional<TrainingExecution> findLatestPendingContinuation(TrainingTask task) {
+        return Optional.ofNullable(
+                executionMapper.findLatestPendingContinuation(task.ownerUserId(), task.id(), task.outcomeVersion()));
+    }
+
     public Optional<TrainingExecution> findDraftIdentity(long owner, long taskId, int version, long revision) {
         return Optional.ofNullable(executionMapper.findDraftIdentity(owner, taskId, version, revision));
     }
@@ -54,11 +59,22 @@ public class TrainingExecutionRepository {
     }
 
     public void deliverContinuation(TrainingExecution row, long sourceId, String revision) {
-        TrainingWrites.requireWrite(executionMapper.deliverContinuation(row, sourceId, revision));
+        TrainingWrites.requireWrite(executionMapper.closeContinuation(row, sourceId, revision, "DELIVERED"));
+        executionMapper.closeContinuationCopies(row, sourceId, revision, "DELIVERED");
+    }
+
+    public void abandonContinuation(TrainingExecution row, long sourceId, String revision) {
+        TrainingWrites.requireWrite(executionMapper.closeContinuation(row, sourceId, revision, "ABANDONED"));
+        executionMapper.closeContinuationCopies(row, sourceId, revision, "ABANDONED");
     }
 
     public void supersedeAssessmentContinuations(TrainingTask task) {
-        executionMapper.supersedeAssessmentContinuations(task.ownerUserId(), task.id(), task.outcomeVersion());
+        executionMapper.closeAssessmentContinuations(
+                task.ownerUserId(), task.id(), task.outcomeVersion(), "SUPERSEDED");
+    }
+
+    public void abandonAssessmentContinuations(TrainingTask task) {
+        executionMapper.closeAssessmentContinuations(task.ownerUserId(), task.id(), task.outcomeVersion(), "ABANDONED");
     }
 
     public boolean hasRetry(TrainingExecution row) {
@@ -114,7 +130,8 @@ public class TrainingExecutionRepository {
                                 "REANSWER",
                                 "CHALLENGE",
                                 "AUTHORIZE_GENERAL",
-                                "REVOKE_GENERAL")
+                                "REVOKE_GENERAL",
+                                "ABANDON_CONTINUATION")
                         .contains(row.action())) {
             throw new IllegalArgumentException("Invalid synchronous training result");
         }

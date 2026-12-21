@@ -90,6 +90,7 @@ public class TrainingReportCheckpoint {
                     turns.finishUnanswered(owner, taskId, turn.id(), TrainingTurnStatus.CLOSED);
                 }
             }
+            executions.abandonAssessmentContinuations(task);
             tasks.beginReport(task, request.completionReason());
             task = tasks.findTask(owner, taskId).orElseThrow();
         } else if (task.status() != TrainingTaskStatus.COMPLETED

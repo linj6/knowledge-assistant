@@ -379,6 +379,7 @@ public class TrainingQuestionCheckpoint {
         }
         if (waiting && retained == null) turns.finishUnanswered(owner, taskId, turn.id(), TrainingTurnStatus.CLOSED);
         plans.confirm(owner, taskId, request.planVersion(), request.draftRevision());
+        executions.supersedeAssessmentContinuations(task);
         tasks.activateRevision(task, request.planVersion(), target.moduleId(), target.id());
         return confirmation(task, requestId, identity, action, target, retained, priorBinding, inherited);
     }

@@ -302,27 +302,46 @@
           </if>
           AND EXISTS (SELECT 1 FROM training_task WHERE id = #{row.taskId} AND state_version = #{version})
     </update>
-    <update id="deliverContinuation">
+    <update id="closeContinuation">
         UPDATE training_execution
-        SET result = jsonb_set(result, '{decisionContinuation,status}', '"DELIVERED"'::jsonb)
+        SET result = jsonb_set(result, '{decisionContinuation,status}', to_jsonb(CAST(#{status} AS text)))
         WHERE task_id = #{row.taskId} AND owner_user_id = #{row.ownerUserId} AND id = #{sourceId}
           AND result->'decisionContinuation'->>'status' = 'PENDING'
           AND result->'decisionContinuation'->>'sourceRevisionId' = #{revision}
+          AND result->'decisionContinuation'->>'sourceExecutionId' = CAST(#{sourceId} AS text)
+          AND #{status} IN ('DELIVERED', 'ABANDONED')
     </update>
-    <update id="supersedeAssessmentContinuations">
+    <update id="closeContinuationCopies">
         UPDATE training_execution
-        SET result = jsonb_set(result, '{decisionContinuation,status}', '"SUPERSEDED"'::jsonb)
+        SET result = jsonb_set(result, '{decisionContinuation,status}', to_jsonb(CAST(#{status} AS text)))
+        WHERE task_id = #{row.taskId} AND owner_user_id = #{row.ownerUserId}
+          AND id != #{sourceId} AND status IN ('FAILED', 'CANCELLED')
+          AND result->'decisionContinuation'->>'status' = 'PENDING'
+          AND result->'decisionContinuation'->>'sourceRevisionId' = #{revision}
+          AND result->'decisionContinuation'->>'sourceExecutionId' = CAST(#{sourceId} AS text)
+          AND #{status} IN ('DELIVERED', 'ABANDONED')
+    </update>
+    <update id="closeAssessmentContinuations">
+        UPDATE training_execution AS candidate
+        SET result = jsonb_set(result, '{decisionContinuation,status}', to_jsonb(CAST(#{status} AS text)))
         WHERE task_id = #{taskId} AND owner_user_id = #{owner}
           AND status IN ('FAILED', 'CANCELLED')
           AND result->'decisionContinuation'->>'status' = 'PENDING'
           AND result->'decisionContinuation'->>'sourceRevisionId' IS NOT NULL
           AND result->'decisionContinuation'->>'outcomeVersion' = CAST(#{outcomeVersion} AS text)
+          AND EXISTS (SELECT 1 FROM training_execution root
+            WHERE root.task_id = candidate.task_id AND root.owner_user_id = candidate.owner_user_id
+              AND CAST(root.id AS text) = candidate.result->'decisionContinuation'->>'sourceExecutionId'
+              AND root.result->'decisionContinuation'->>'status' = 'PENDING'
+              AND root.result->'decisionContinuation'->>'sourceRevisionId' = candidate.result->'decisionContinuation'->>'sourceRevisionId')
+          AND #{status} IN ('SUPERSEDED', 'ABANDONED')
     </update>
     <select id="hasRetry" resultType="boolean" flushCache="true" useCache="false">
         SELECT EXISTS (SELECT 1 FROM training_execution
             WHERE task_id = #{row.taskId} AND owner_user_id = #{row.ownerUserId}
               AND (retry_of_execution_id = #{row.id}
-                OR (action = 'RESUME_ASSESSMENT' AND result->'assessmentResume'->>'sourceExecutionId' = CAST(#{row.id} AS text))))
+                OR (action = 'RESUME_ASSESSMENT' AND result->'assessmentResume'->>'sourceExecutionId' = CAST(#{row.id} AS text))
+                OR (action = 'RESUME_CONTINUATION' AND result->'continuationResume'->>'sourceExecutionId' = CAST(#{row.id} AS text))))
     </select>
     <select id="continuesAnswer" resultType="boolean">
         WITH RECURSIVE predecessors(id, retry_of_execution_id, result, action) AS (
@@ -332,7 +351,9 @@
             SELECT e.id, e.retry_of_execution_id, e.result, e.action FROM predecessors p
             JOIN training_execution e ON (e.id = p.retry_of_execution_id
                 OR (p.retry_of_execution_id IS NULL AND p.action = 'RESUME_ASSESSMENT'
-                    AND p.result->'assessmentResume'->>'sourceExecutionId' = CAST(e.id AS text)))
+                    AND p.result->'assessmentResume'->>'sourceExecutionId' = CAST(e.id AS text))
+                OR (p.retry_of_execution_id IS NULL AND p.action = 'RESUME_CONTINUATION'
+                    AND p.result->'continuationResume'->>'sourceExecutionId' = CAST(e.id AS text)))
               AND e.task_id = #{row.taskId} AND e.owner_user_id = #{row.ownerUserId}
         )
         SELECT EXISTS (SELECT 1 FROM predecessors WHERE id = #{answerId})
@@ -350,6 +371,22 @@
             OR (action='EDIT_PLAN_DRAFT' AND result->>'planVersion'=CAST(#{version} AS text)))
           AND result->>'draftRevision'=CAST(#{revision} AS text)
         ORDER BY id DESC LIMIT 1
+    </select>
+    <select id="findLatestPendingContinuation" resultMap="execution" useCache="false" flushCache="true">
+        SELECT candidate.* FROM training_execution candidate
+        JOIN training_execution root ON root.task_id = candidate.task_id AND root.owner_user_id = candidate.owner_user_id
+          AND CAST(root.id AS text) = candidate.result->'decisionContinuation'->>'sourceExecutionId'
+        WHERE candidate.task_id = #{taskId} AND candidate.owner_user_id = #{owner}
+          AND candidate.result->'decisionContinuation'->>'status' = 'PENDING'
+          AND root.result->'decisionContinuation'->>'status' = 'PENDING'
+          AND candidate.result->'decisionContinuation'->>'sourceRevisionId' = root.result->'decisionContinuation'->>'sourceRevisionId'
+          AND candidate.result->'decisionContinuation'->>'outcomeVersion' = CAST(#{outcomeVersion} AS text)
+          AND NOT EXISTS (SELECT 1 FROM training_execution successor
+            WHERE successor.task_id = candidate.task_id AND successor.owner_user_id = candidate.owner_user_id
+              AND (successor.retry_of_execution_id = candidate.id
+                OR (successor.action = 'RESUME_CONTINUATION'
+                    AND successor.result->'continuationResume'->>'sourceExecutionId' = CAST(candidate.id AS text))))
+        ORDER BY candidate.created_at DESC, candidate.id DESC LIMIT 1
     </select>
     <select id="findLatest" resultMap="execution" useCache="false" flushCache="true">
         SELECT * FROM training_execution WHERE task_id = #{taskId} AND owner_user_id = #{owner}

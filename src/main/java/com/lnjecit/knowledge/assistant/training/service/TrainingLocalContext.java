@@ -498,7 +498,8 @@ public class TrainingLocalContext {
     // FREE_TEXT 后继实际承接本链已提交的意图裁决。依赖参与来源保护，不进入 Evidence 引用集合。
     List<Evidence> intentDependencies(TrainingTask task, TrainingExecution execution) {
         if (!"FREE_TEXT".equals(execution.action())
-                && !("RESUME_ASSESSMENT".equals(execution.action())
+                && !(java.util.Set.of("RESUME_ASSESSMENT", "RESUME_CONTINUATION")
+                                .contains(execution.action())
                         && execution.result() != null
                         && JSON.readTree(execution.result()).has("intentRecognition"))) return List.of();
         if (execution.result() == null) throw rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);

@@ -161,7 +161,7 @@ public class TrainingPendingQueue {
                             && TrainingStateRules.canTrain(task, null)
                             && TrainingContinuation.matches(task, row, null)
                             && !turns.hasUnprocessedAnswer(task.ownerUserId(), task.id()))
-                    || (java.util.Set.of("ANSWER", "FREE_TEXT", "RESUME_ASSESSMENT")
+                    || (java.util.Set.of("ANSWER", "FREE_TEXT", "RESUME_ASSESSMENT", "RESUME_CONTINUATION")
                                     .contains(row.action()))
                             && TrainingContinuation.matches(task, row, turns.currentTurnId(task))
                             && TrainingStateRules.canTrain(task, null)
@@ -171,7 +171,14 @@ public class TrainingPendingQueue {
                                     .filter(turn -> executions.continuesAnswer(row, turn.answerExecutionId()))
                                     .isPresent();
             case "EXPLAINING" -> TrainingStateRules.canTrain(task, null)
-                    && java.util.Set.of("ANSWER", "FREE_TEXT", "RESUME_ASSESSMENT", "HINT", "EXPLAIN", "QUESTION")
+                    && java.util.Set.of(
+                                    "ANSWER",
+                                    "FREE_TEXT",
+                                    "RESUME_ASSESSMENT",
+                                    "RESUME_CONTINUATION",
+                                    "HINT",
+                                    "EXPLAIN",
+                                    "QUESTION")
                             .contains(row.action())
                     && row.turnId() != null
                     && TrainingContinuation.matches(task, row, turns.currentTurnId(task))
@@ -181,7 +188,8 @@ public class TrainingPendingQueue {
                                     && turns.isCurrent(task, turn, turn.status()))
                             .isPresent()
                     && !turns.hasUnprocessedAnswer(task.ownerUserId(), task.id());
-            case "GENERATING_FOLLOW_UP" -> (java.util.Set.of("ANSWER", "FREE_TEXT", "RESUME_ASSESSMENT")
+            case "GENERATING_FOLLOW_UP" -> (java.util.Set.of(
+                                    "ANSWER", "FREE_TEXT", "RESUME_ASSESSMENT", "RESUME_CONTINUATION")
                             .contains(row.action()))
                     && TrainingContinuation.matches(task, row, turns.currentTurnId(task))
                     && currentAnswer(task, row, TrainingTurnStatus.ASSESSED);
@@ -193,25 +201,41 @@ public class TrainingPendingQueue {
 
     // 已评价续步只能承接仍有效的原评价修订，源回执终态不可复活。
     private boolean assessmentContinuationEligible(TrainingTask task, TrainingExecution row) {
-        if (row.result() == null) return true;
+        if (row.result() == null) return !"RESUME_CONTINUATION".equals(row.action());
         tools.jackson.databind.json.JsonMapper json =
                 tools.jackson.databind.json.JsonMapper.builder().build();
         tools.jackson.databind.JsonNode decision = json.readTree(row.result()).path("decisionContinuation");
-        if (!decision.hasNonNull("sourceRevisionId")) return true;
+        if (!decision.hasNonNull("sourceRevisionId")) return !"RESUME_CONTINUATION".equals(row.action());
         String revision = decision.path("sourceRevisionId").asText();
         long sourceId = decision.path("sourceExecutionId").asLong(-1);
         long turnId = decision.path("sourceTurnId").asLong(-1);
-        return "PENDING".equals(decision.path("status").asText())
+        return decision.path("schemaVersion").asInt(-1) == 1
+                && Objects.equals(row.turnId(), turnId)
+                && Objects.equals(task.sourceMode(), row.actualSourceMode())
+                && decision.path("outcomeVersion").asLong(-1) == task.outcomeVersion()
+                && switch (decision.path("action").asText()) {
+                    case "FOLLOW_UP" -> "GENERATING_FOLLOW_UP".equals(row.currentStep());
+                    case "NEW_QUESTION", "NEXT_POINT", "NEXT_MODULE" -> "GENERATING_QUESTION".equals(row.currentStep());
+                    case "EXPLAIN" -> "EXPLAINING".equals(row.currentStep());
+                    default -> false;
+                }
+                && "PENDING".equals(decision.path("status").asText())
                 && executions
                         .lockOwned(task.ownerUserId(), task.id(), sourceId)
                         .filter(source -> source.result() != null)
-                        .map(source -> json.readTree(source.result()).path("decisionContinuation"))
-                        .filter(source -> "PENDING".equals(source.path("status").asText())
-                                && revision.equals(
-                                        source.path("sourceRevisionId").asText()))
+                        .filter(source -> Objects.equals(source.turnId(), row.turnId())
+                                && Objects.equals(source.actualSourceMode(), row.actualSourceMode()))
+                        .filter(source -> {
+                            tools.jackson.databind.JsonNode stored = json.readTree(source.result());
+                            return decision.equals(stored.path("decisionContinuation"))
+                                    && json.readTree(row.result())
+                                            .path("continuation")
+                                            .equals(stored.path("continuation"));
+                        })
                         .isPresent()
                 && turns.lockOwned(task.ownerUserId(), task.id(), turnId)
                         .filter(turn -> turn.status() == TrainingTurnStatus.ASSESSED && turn.assessment() != null)
+                        .filter(turn -> executions.continuesAnswer(row, turn.answerExecutionId()))
                         .filter(turn -> {
                             tools.jackson.databind.JsonNode assessment = json.readTree(turn.assessment());
                             tools.jackson.databind.JsonNode revisions = assessment.path("revisions");

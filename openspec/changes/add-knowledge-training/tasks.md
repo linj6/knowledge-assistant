@@ -1152,6 +1152,14 @@ openspec.cmd validate add-knowledge-training --strict
 - 验证：真实 PostgreSQL 定向回归 13 项 PASS（`target/b51-final.log`），最终增量回归 20 项 PASS（`target/b51-final-increment.log`），生命周期专项 8 项 PASS（`target/b51-lifecycle.log`）。各轮有重叠，不累计为独立场景数，均 0 失败、0 错误、0 跳过。覆盖期限/单链预算耗尽、Task 预算阻断、请求重放、原答及资格快照、真实评估模型 HTTP Stub 跨链恢复、取消与原链 Retry、源续步交付与合法替代、生产领取限制与派发回退。首次新增测试因旧夹具缺少 Task 预算账本失败，补齐账本后复测通过。Spotless Apply/Check、编译、Git diff --check、OpenSpec Strict Validate PASS。候选标识为包含本记录的 B.5.1 本地 Commit。
 - 本轮为 B.5 子任务，Task 4.1 保持未勾选，正式进度 4/15。`RESUME_CONTINUATION`、`ABANDON_ASSESSMENT`、其他合法替代/处置出口与生产 Action/Step 开放矩阵、完整 B.5 验收及 TR-04C、TR-05～09 待后续授权范围实施。冻结 Design/Proposal/Delta/Main Specs、迁移、依赖及 Evaluation 样本未修改。未执行独立 Code Review、正式阶段验收、全量 Maven verify、真实供应商调用、推送或合并。
 
+### TR-04B.5.2 · 已评估续步的跨链恢复与处置（2026-12-21）
+
+- Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，Base `47e6e51c6486d6d32086ea108feb9f5f3e468e40`，工作区 CLEAN。用户明确授权 B.5.2 实施、必要定向验证及本地 Commit。B.5.1 交接连续，B.5 Apply 授权有效。
+- 实施：`RESUME_CONTINUATION` 以真实未交付裁决、源修订、当前业务绑定、终态及唯一后继为受理依据，原链仍合法时沿 Retry，原链期限或必要预算实际耗尽时创建独立预算及期限的新链。实际预占遭拒的普通续步资源及额度事实保存于原 Execution 账本，恢复按 Task 和原链账本分别重验。新链仅衔接已裁决 Questioning/Explaining，保留 LOCAL 源依赖、实际来源、运行代次和取消守卫，不重新受理答卷、评估、裁决或更新 Mastery 及成果版本。
+- 生命周期：PENDING 失败和取消后保留，真实交付及所有待交付副本原子 DELIVERED，合法位置/辅助动作和计划替代同事务 SUPERSEDED，显式续步放弃服务及合法提前结束置 ABANDONED。显式放弃同步 SUCCESS 回执且仅更新业务状态版本，保留已提交评价及正式考察事实；重复请求幂等，旧源、活跃执行、终态及迟到提交均由现有 Task 锁、来源及 Checkpoint CAS 保护。原链续步恢复沿真实持久绑定，不因无关历史质疑回执抢占原目标。无新业务表、Migration 或依赖变更。
+- 验证：首轮真实 PostgreSQL 16 项 PASS（`target/b52-first.log`），LOCAL/交互及既有回归 49 项 PASS（`target/b52-local.log`），最终增量 26 项 PASS（`target/b52-final.log`），各轮 0 失败、0 错误、0 跳过；场景有重叠，不累计为独立测试总数。最终覆盖原链优先、跨天期限与调用/检索预算耗尽、Task 预算阻断、重放、跨点评估后已裁决 Questioning、LOCAL Questioning/Explaining 实际源依赖失权及恢复、合法替代、放弃与恢复竞争、处置事务回滚、取消及迟到提交、原答/评价/Mastery/正式考察及 outcome_version 保护，以及既有预算、换版、报告和生产领取守卫。HTTP 仅本地 Stub。Spotless Apply/Check、编译、Git diff --check、OpenSpec Strict Validate PASS。候选标识为包含本记录的 B.5.2 本地 Commit。
+- 阶段边界：正式进度 4/15，Task 4.1 未勾选。`ABANDON_ASSESSMENT`、完整生产 Action/Step 支持矩阵、B.5 完整联验/70 Gold 及 TR-04C、TR-05～09 待后续实施。未进行独立 Code Review、正式阶段验收、真实供应商调用、全量 Maven verify、推送或合并；冻结 Design/Proposal/Delta/Main Specs 及 Evaluation 样本未修改。
+
 ### TR-04B.4-R1 · 跨节点来源依赖与补证去重定向整改交接（2026-12-21）
 
 - 人工裁决来源为本轮用户明确告知的独立 STANDARD Code Review FAIL，接受 B4-F01（P1）、B4-F02（P2）及 V01～V03 必要验证缺口。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`；原始 B.4 Base SHA `fbf5816e7aa19cf56207b741ab85dde08ca419d9`，已审查 Candidate / R1 Base SHA `4faa04e68530b31be66833306ba28e48261637b4`，开工 CLEAN。本轮仅授权两项整改、必要验证及新本地 Commit，原候选保留。

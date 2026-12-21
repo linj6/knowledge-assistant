@@ -10,10 +10,15 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 public class TrainingRetry {
     public record Request(long executionId, long stateVersion) {}
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final TrainingTaskRepository tasks;
     private final TrainingLocalAccess localAccess;
@@ -98,14 +103,72 @@ public class TrainingRetry {
                 || !assessmentBudgetAvailable(TrainingBudget.readTask(task.budget()))) {
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE);
         }
+        return createResume(
+                task,
+                requestId,
+                identity,
+                source,
+                now,
+                "RESUME_ASSESSMENT",
+                "ASSESSING_FORMAL_ANSWER",
+                "assessmentResume");
+    }
+
+    // 新链只能接续已持久化的实际裁决，保留原评价和 Task 的累计资源。
+    @Transactional
+    public TrainingExecution resumeContinuation(long owner, long taskId, UUID requestId, Request request) {
+        Objects.requireNonNull(requestId);
+        TrainingLocalAccess.Locked locked = localAccess.lock(owner, taskId).orElseThrow();
+        TrainingTask task = locked.task();
+        TrainingRequestIdentity.Canonical identity = TrainingRequestIdentity.canonical("RESUME_CONTINUATION", request);
+        TrainingExecution existing = replay(task, requestId, identity);
+        if (existing != null) return existing;
+        TrainingExecution source = requirePendingContinuation(task, request);
+        OffsetDateTime now = executions.databaseTime();
+        TrainingBudget.Node node = continuationNode(source);
+        if (!locked.permits(source)
+                || !chainExhausted(source, now, node)
+                || !TrainingBudget.hasLedger(task.budget())
+                || !continuationBudgetAvailable(source, TrainingBudget.readTask(task.budget()), node)) {
+            throw TrainingPlanService.ineligible();
+        }
+        return createResume(
+                task,
+                requestId,
+                identity,
+                source,
+                now,
+                "RESUME_CONTINUATION",
+                source.currentStep(),
+                "continuationResume");
+    }
+
+    // 显式放弃已评估后的续步是纯业务处置，不提交评价、不消耗模型资源。
+    @Transactional
+    public TrainingExecution abandonContinuation(long owner, long taskId, UUID requestId, Request request) {
+        Objects.requireNonNull(requestId);
+        TrainingTask task = localAccess.lock(owner, taskId).orElseThrow().task();
+        TrainingRequestIdentity.Canonical identity = TrainingRequestIdentity.canonical("ABANDON_CONTINUATION", request);
+        TrainingExecution existing = replay(task, requestId, identity);
+        if (existing != null) return existing;
+        TrainingExecution source = requirePendingContinuation(task, request);
+        JsonNode decision = JSON.readTree(source.result()).path("decisionContinuation");
         TrainingCallBudget.retire(tasks, executions, task, source);
+        executions.abandonContinuation(
+                source,
+                decision.path("sourceExecutionId").asLong(),
+                decision.path("sourceRevisionId").asText());
+        tasks.advanceStateVersion(task);
         long id = tasks.nextId();
-        tools.jackson.databind.json.JsonMapper json =
-                tools.jackson.databind.json.JsonMapper.builder().build();
-        tools.jackson.databind.node.ObjectNode result = source.result() == null
-                ? (tools.jackson.databind.node.ObjectNode) json.readTree(TrainingLocalAccess.initial(task))
-                : (tools.jackson.databind.node.ObjectNode) json.readTree(retryResult(source));
-        result.putObject("assessmentResume").put("schemaVersion", 1).put("sourceExecutionId", source.id());
+        OffsetDateTime now = executions.databaseTime();
+        ObjectNode result = JSON.createObjectNode().put("schemaVersion", 1);
+        result.putObject("continuationDisposition")
+                .put("schemaVersion", 1)
+                .put("status", "ABANDONED")
+                .put("sourceExecutionId", decision.path("sourceExecutionId").asLong())
+                .put("sourceRevisionId", decision.path("sourceRevisionId").asText())
+                .put("sourceTurnId", decision.path("sourceTurnId").asLong())
+                .put("stateVersion", task.stateVersion() + 1);
         TrainingExecution row = new TrainingExecution(
                 id,
                 taskId,
@@ -113,10 +176,86 @@ public class TrainingRetry {
                 source.turnId(),
                 requestId,
                 identity.fingerprint(),
-                "RESUME_ASSESSMENT",
+                "ABANDON_CONTINUATION",
+                TrainingExecutionStatus.SUCCESS,
+                task.stateVersion() + 1,
+                "FINISHED",
+                0L,
+                null,
+                source.actualSourceMode(),
+                identity.input(),
+                result.toString(),
+                null,
+                TrainingBudget.initialExecution(id),
+                0,
+                0,
+                now.plusSeconds(900),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                now,
+                now,
+                now,
+                now);
+        executions.insertSynchronousResult(row);
+        return executions.findExecution(owner, id).orElseThrow();
+    }
+
+    private TrainingExecution replay(TrainingTask task, UUID requestId, TrainingRequestIdentity.Canonical identity) {
+        TrainingExecution existing = executions.findRequest(task.ownerUserId(), task.id(), requestId);
+        if (existing != null && !identity.fingerprint().equals(existing.requestFingerprint())) {
+            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.REQUEST_CONFLICT);
+        }
+        return existing;
+    }
+
+    private TrainingExecution requirePendingContinuation(TrainingTask task, Request request) {
+        TrainingExecution source = executions
+                .lockOwned(task.ownerUserId(), task.id(), request.executionId())
+                .orElseThrow(TrainingPlanService::ineligible);
+        // 当前业务绑定、原评价修订及后继身份共同决定资格，历史质疑等无关回执不抢占目标。
+        if (task.stateVersion() != request.stateVersion()
+                || !terminal(source)
+                || !decisionPending(task, source)
+                || continuationNode(source) == null
+                || executions.findActive(task.ownerUserId(), task.id()).isPresent()
+                || executions.hasRetry(source)
+                || !queue.eligible(task, source)) {
+            throw TrainingPlanService.ineligible();
+        }
+        return source;
+    }
+
+    private TrainingExecution createResume(
+            TrainingTask task,
+            UUID requestId,
+            TrainingRequestIdentity.Canonical identity,
+            TrainingExecution source,
+            OffsetDateTime now,
+            String action,
+            String step,
+            String relation) {
+        TrainingCallBudget.retire(tasks, executions, task, source);
+        long id = tasks.nextId();
+        ObjectNode result = source.result() == null
+                ? (ObjectNode) JSON.readTree(TrainingLocalAccess.initial(task))
+                : (ObjectNode) JSON.readTree(retryResult(source));
+        result.putObject(relation).put("schemaVersion", 1).put("sourceExecutionId", source.id());
+        TrainingExecution row = new TrainingExecution(
+                id,
+                task.id(),
+                task.ownerUserId(),
+                source.turnId(),
+                requestId,
+                identity.fingerprint(),
+                action,
                 TrainingExecutionStatus.PENDING,
                 task.stateVersion(),
-                "ASSESSING_FORMAL_ANSWER",
+                step,
                 0L,
                 null,
                 source.actualSourceMode(),
@@ -166,15 +305,48 @@ public class TrainingRetry {
                         && "ASSESSING_FORMAL_ANSWER".equals(source.currentStep()));
     }
 
+    private static TrainingBudget.Node continuationNode(TrainingExecution source) {
+        return switch (source.currentStep()) {
+            case "EXPLAINING" -> TrainingBudget.Node.EXPLAINING;
+            case "GENERATING_QUESTION", "GENERATING_FOLLOW_UP" -> TrainingBudget.Node.QUESTIONING;
+            default -> null;
+        };
+    }
+
     private static boolean chainExhausted(TrainingExecution source, OffsetDateTime now) {
+        return chainExhausted(source, now, TrainingBudget.Node.ASSESSING);
+    }
+
+    private static boolean chainExhausted(TrainingExecution source, OffsetDateTime now, TrainingBudget.Node node) {
         return !now.isBefore(source.deadlineAt())
                 || (source.budget() != null
                         && TrainingBudget.hasLedger(source.budget())
-                        && !assessmentBudgetAvailable(TrainingBudget.readExecution(source.budget())));
+                        && !continuationBudgetAvailable(source, TrainingBudget.readExecution(source.budget()), node));
     }
 
     private static boolean assessmentBudgetAvailable(TrainingBudget budget) {
         return modelBudgetAvailable(budget, TrainingBudget.Node.ASSESSING);
+    }
+
+    private static boolean continuationBudgetAvailable(
+            TrainingExecution source, TrainingBudget budget, TrainingBudget.Node node) {
+        if (!modelBudgetAvailable(budget, node)) return false;
+        if (source.budget() == null
+                || !TrainingBudget.hasLedger(source.budget())
+                || !"BUDGET_EXCEEDED".equals(source.errorCode())) return true;
+        JsonNode blocked = TrainingBudget.readExecution(source.budget()).data.path("blockedContinuationCall");
+        if (blocked.path("schemaVersion").asInt(-1) != 1
+                || blocked.path("executionId").asLong(-1) != source.id()
+                || blocked.path("runVersion").asLong(-1) != source.runVersion()
+                || !source.currentStep().equals(blocked.path("step").asText())) return true;
+        TrainingBudget.Resource resource =
+                TrainingBudget.Resource.valueOf(blocked.path("resource").asText());
+        try {
+            budget.require(resource, blocked.path("tokens").asLong());
+            return true;
+        } catch (TrainingBudget.Exhausted exhausted) {
+            return false;
+        }
     }
 
     private static boolean modelBudgetAvailable(TrainingBudget budget, TrainingBudget.Node node) {
@@ -184,6 +356,8 @@ public class TrainingRetry {
 
     void continueIfEligibleAfterResume(TrainingTask task, boolean sourceAvailable) {
         TrainingExecution latest = questions.firstQuestionSource(task);
+        if (latest == null)
+            latest = executions.findLatestPendingContinuation(task).orElse(null);
         if (latest == null)
             latest = executions.findLatest(task.ownerUserId(), task.id()).orElse(null);
         if (latest != null) {
@@ -227,6 +401,7 @@ public class TrainingRetry {
                         && source.status() != TrainingExecutionStatus.CANCELLED)
                 || executions.findActive(owner, taskId).isPresent()
                 || (!inheritedFirst
+                        && !decisionPending(task, source)
                         && executions
                                 .findLatest(owner, taskId)
                                 .filter(latest -> latest.id().equals(source.id()))
@@ -248,12 +423,11 @@ public class TrainingRetry {
             return null;
         }
         if (decisionPending(task, source) && source.budget() != null && TrainingBudget.hasLedger(source.budget())) {
-            TrainingBudget.Node node = "EXPLAINING".equals(source.currentStep())
-                    ? TrainingBudget.Node.EXPLAINING
-                    : TrainingBudget.Node.QUESTIONING;
-            if (!modelBudgetAvailable(TrainingBudget.readExecution(source.budget()), node)
+            TrainingBudget.Node node = continuationNode(source);
+            if (!continuationBudgetAvailable(source, TrainingBudget.readExecution(source.budget()), node)
                     || (TrainingBudget.hasLedger(task.budget())
-                            && !modelBudgetAvailable(TrainingBudget.readTask(task.budget()), node))) return null;
+                            && !continuationBudgetAvailable(source, TrainingBudget.readTask(task.budget()), node)))
+                return null;
         }
         if (TrainingPlanService.isPlanning(source)
                 && TrainingBudget.hasLedger(source.budget())
