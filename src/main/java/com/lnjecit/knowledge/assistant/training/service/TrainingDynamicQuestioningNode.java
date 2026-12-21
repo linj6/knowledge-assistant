@@ -105,6 +105,7 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
         List<TrainingLocalContext.Evidence> dependencies = new ArrayList<>();
         List<TrainingLocalContext.Evidence> reuse = new ArrayList<>();
         if (grounded) {
+            dependencies.addAll(local.orElseThrow().intentDependencies(task, generation));
             dependencies.addAll(plans.requirePlanSource(task, task.activePlanVersion(), false));
             if (continuation.has("sourceDependencies"))
                 dependencies.addAll(local.orElseThrow().revisionDependencies(task, continuation));

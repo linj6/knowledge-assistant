@@ -82,15 +82,15 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
 
     private Basis read(TrainingExecution generation) {
         return transaction.execute(status -> {
-            TrainingTask task = fence.lock(generation)
-                    .orElseThrow(TrainingPlanService::ineligible)
-                    .task();
+            TrainingCheckpoint.Locked locked = fence.lock(generation).orElseThrow(TrainingPlanService::ineligible);
+            TrainingTask task = locked.task();
             TrainingTurn turn = turns.findTurn(task.ownerUserId(), generation.turnId())
                     .orElseThrow(TrainingPlanService::ineligible);
             if (!turns.isCurrent(task, turn, TrainingTurnStatus.ANSWERED)) throw TrainingPlanService.ineligible();
             List<TrainingLocalContext.Evidence> evidence = List.of();
             List<TrainingLocalContext.Evidence> dependencies = new ArrayList<>();
             if ("LOCAL".equals(task.sourceMode()) && "LOCAL".equals(turn.actualSourceMode())) {
+                dependencies.addAll(local.orElseThrow().intentDependencies(task, locked.execution()));
                 dependencies.addAll(planService.requirePlanSource(task, turn.planVersion(), true));
                 if (!Objects.equals(task.activePlanVersion(), turn.planVersion()))
                     dependencies.addAll(planService.requirePlanSource(task, task.activePlanVersion(), true));

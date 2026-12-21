@@ -120,22 +120,9 @@ public class TrainingLocalContext {
                             body));
             }
         }
-        if (supplement && distinctDependencies(matched).equals(distinctDependencies(reuse)))
-            throw rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE);
         List<Evidence> injected = new ArrayList<>();
         ObjectNode payload = (ObjectNode) JSON.readTree(input);
-        List<Evidence> selected = distinctDependencies(matched);
-        if (supplement && selected.size() > 8) {
-            // 不能把补查结果全部挤出实际注入集合。
-            List<Evidence> prior = distinctDependencies(reuse);
-            Evidence fresh = selected.stream()
-                    .filter(item -> !prior.contains(item))
-                    .findFirst()
-                    .orElseThrow();
-            selected = new ArrayList<>(selected.subList(0, 7));
-            selected.add(fresh);
-        }
-        for (Evidence item : selected.stream().limit(8).toList()) {
+        for (Evidence item : selectEvidence(matched, reuse, supplement)) {
             injected.add(new Evidence(
                     "E" + (injected.size() + 1),
                     item.knowledgeBaseId(),
@@ -467,18 +454,57 @@ public class TrainingLocalContext {
         return dependencies;
     }
 
-    // 短引用仅在单次调用内有意义；历史依赖按实际发布片段去重。
+    // 短引用仅在单次调用内有意义；按真实发布片段身份去重，同一身份正文冲突时拒绝。
     static List<Evidence> distinctDependencies(List<Evidence> evidence) {
-        return evidence.stream()
-                .map(item -> new Evidence(
-                        "",
-                        item.knowledgeBaseId(),
-                        item.documentId(),
-                        item.indexVersionId(),
-                        item.chunkId(),
-                        item.content()))
-                .distinct()
-                .toList();
+        java.util.Map<Matched, Evidence> unique = new java.util.LinkedHashMap<>();
+        for (Evidence item : evidence) {
+            Evidence normalized = new Evidence(
+                    "",
+                    item.knowledgeBaseId(),
+                    item.documentId(),
+                    item.indexVersionId(),
+                    item.chunkId(),
+                    item.content());
+            Evidence previous = unique.putIfAbsent(identity(item), normalized);
+            if (previous != null && !Objects.equals(previous.content(), item.content()))
+                throw rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
+        }
+        return List.copyOf(unique.values());
+    }
+
+    private static Matched identity(Evidence item) {
+        return new Matched(item.knowledgeBaseId(), item.documentId(), item.indexVersionId(), item.chunkId());
+    }
+
+    static List<Evidence> selectEvidence(List<Evidence> matched, List<Evidence> reuse, boolean supplement) {
+        List<Evidence> ordered = distinctDependencies(matched);
+        List<Evidence> selected = new ArrayList<>(ordered.stream().limit(8).toList());
+        if (supplement) {
+            java.util.Set<Matched> prior =
+                    reuse.stream().map(TrainingLocalContext::identity).collect(java.util.stream.Collectors.toSet());
+            // 前八片已有新增证据则保留原顺序，只有完全被旧证据占满时才替换最后一片。
+            if (selected.stream().allMatch(item -> prior.contains(identity(item)))) {
+                Evidence fresh = ordered.stream()
+                        .filter(item -> !prior.contains(identity(item)))
+                        .findFirst()
+                        .orElseThrow(() -> rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE));
+                if (selected.size() == 8) selected.set(7, fresh);
+                else selected.add(fresh);
+            }
+        }
+        return List.copyOf(selected);
+    }
+
+    // FREE_TEXT 后继实际承接本链已提交的意图裁决。依赖参与来源保护，不进入 Evidence 引用集合。
+    List<Evidence> intentDependencies(TrainingTask task, TrainingExecution execution) {
+        if (!"FREE_TEXT".equals(execution.action())) return List.of();
+        if (execution.result() == null) throw rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
+        JsonNode intent = JSON.readTree(execution.result()).path("intentRecognition");
+        if (intent.path("schemaVersion").asInt(-1) != 1
+                || !java.util.Set.of("ANSWER_ACCEPTED", "RECOGNIZED")
+                        .contains(intent.path("status").asText()))
+            throw rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
+        return revisionDependencies(task, intent);
     }
 
     List<Evidence> verifyQuestionSource(TrainingTask task, String stored) {

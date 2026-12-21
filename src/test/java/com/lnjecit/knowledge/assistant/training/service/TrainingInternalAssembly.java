@@ -93,47 +93,81 @@ public final class TrainingInternalAssembly {
     }
 
     public static void registerAssessing(AnnotationConfigApplicationContext app) {
+        registerAssessing(app, execution -> {});
+    }
+
+    public static void registerAssessing(
+            AnnotationConfigApplicationContext app, java.util.function.Consumer<TrainingExecution> before) {
         app.register(TrainingModelGateway.class);
         app.registerBean(
                 "dynamicQuestioning",
                 TrainingWorker.Node.class,
-                () -> new TrainingDynamicQuestioningNode(
-                        app.getBean(TrainingModelGateway.class),
-                        app.getBean(com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository.class),
-                        app.getBean(TrainingTurnRepository.class),
-                        app.getBean(TrainingExecutionRepository.class),
-                        app.getBean(TrainingQuestionCheckpoint.class),
-                        app.getBean(TrainingPlanService.class),
-                        java.util.Optional.ofNullable(
-                                app.getBeanProvider(TrainingLocalContext.class).getIfAvailable())));
+                () -> beforeNode(
+                        new TrainingDynamicQuestioningNode(
+                                app.getBean(TrainingModelGateway.class),
+                                app.getBean(
+                                        com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository
+                                                .class),
+                                app.getBean(TrainingTurnRepository.class),
+                                app.getBean(TrainingExecutionRepository.class),
+                                app.getBean(TrainingQuestionCheckpoint.class),
+                                app.getBean(TrainingPlanService.class),
+                                java.util.Optional.ofNullable(app.getBeanProvider(TrainingLocalContext.class)
+                                        .getIfAvailable())),
+                        before));
         app.registerBean(
                 "explaining",
                 TrainingWorker.Node.class,
-                () -> new TrainingExplainingNode(
-                        app.getBean(TrainingModelGateway.class),
-                        app.getBean(com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository.class),
-                        app.getBean(TrainingTurnRepository.class),
-                        app.getBean(TrainingPlanRepository.class),
-                        app.getBean(TrainingPlanService.class),
-                        java.util.Optional.ofNullable(
-                                app.getBeanProvider(TrainingLocalContext.class).getIfAvailable())));
+                () -> beforeNode(
+                        new TrainingExplainingNode(
+                                app.getBean(TrainingModelGateway.class),
+                                app.getBean(
+                                        com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository
+                                                .class),
+                                app.getBean(TrainingTurnRepository.class),
+                                app.getBean(TrainingPlanRepository.class),
+                                app.getBean(TrainingPlanService.class),
+                                java.util.Optional.ofNullable(app.getBeanProvider(TrainingLocalContext.class)
+                                        .getIfAvailable())),
+                        before));
         app.registerBean(
                 "assessing",
                 TrainingWorker.Node.class,
-                () -> new TrainingAssessingNode(
-                        app.getBean(TrainingCheckpoint.class),
-                        app.getBean(TrainingAssessmentCheckpoint.class),
-                        app.getBean(TrainingModelGateway.class),
-                        app.getBean(TrainingTurnRepository.class),
-                        app.getBean(TrainingExecutionRepository.class),
-                        app.getBean(TrainingPlanRepository.class),
-                        app.getBean(
-                                com.lnjecit.knowledge.assistant.training.repository.TrainingMasteryRepository.class),
-                        app.getBean(TrainingAnswerQualification.class),
-                        app.getBean(PlatformTransactionManager.class),
-                        app.getBean(TrainingPlanService.class),
-                        java.util.Optional.ofNullable(
-                                app.getBeanProvider(TrainingLocalContext.class).getIfAvailable())));
+                () -> beforeNode(
+                        new TrainingAssessingNode(
+                                app.getBean(TrainingCheckpoint.class),
+                                app.getBean(TrainingAssessmentCheckpoint.class),
+                                app.getBean(TrainingModelGateway.class),
+                                app.getBean(TrainingTurnRepository.class),
+                                app.getBean(TrainingExecutionRepository.class),
+                                app.getBean(TrainingPlanRepository.class),
+                                app.getBean(
+                                        com.lnjecit.knowledge.assistant.training.repository.TrainingMasteryRepository
+                                                .class),
+                                app.getBean(TrainingAnswerQualification.class),
+                                app.getBean(PlatformTransactionManager.class),
+                                app.getBean(TrainingPlanService.class),
+                                java.util.Optional.ofNullable(app.getBeanProvider(TrainingLocalContext.class)
+                                        .getIfAvailable())),
+                        before));
+    }
+
+    private static TrainingWorker.Node beforeNode(
+            TrainingWorker.Node delegate, java.util.function.Consumer<TrainingExecution> before) {
+        return new TrainingWorker.Node() {
+            public boolean supports(String action, String step) {
+                return delegate.supports(action, step);
+            }
+
+            public boolean supports(TrainingExecution execution) {
+                return delegate.supports(execution);
+            }
+
+            public TrainingWorker.StepResult execute(TrainingWorker.ExecutionContext context) {
+                before.accept(context.generation());
+                return delegate.execute(context);
+            }
+        };
     }
 
     public static void runAssessing(AnnotationConfigApplicationContext app, TrainingExecution generation) {

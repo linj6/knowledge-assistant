@@ -109,6 +109,7 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
         java.util.List<TrainingLocalContext.Evidence> dependencies = new java.util.ArrayList<>();
         java.util.List<TrainingLocalContext.Evidence> reuse = new java.util.ArrayList<>();
         if (grounded) {
+            dependencies.addAll(local.orElseThrow().intentDependencies(task, row));
             dependencies.addAll(planService.requirePlanSource(task, task.activePlanVersion(), false));
             if (continuation.has("sourceDependencies"))
                 dependencies.addAll(local.orElseThrow().revisionDependencies(task, continuation));

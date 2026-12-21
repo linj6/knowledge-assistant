@@ -1140,6 +1140,16 @@ openspec.cmd validate add-knowledge-training --strict
 - 实际问题修正：动态节点和自由文本同链后继固定检索策略；补证独立调用序号与原节点尝试上限；真实引用及派生依赖守卫、历史/当前发布条件区分、受限辅助事实读回、重答来源继承。中间测试发现旧夹具非法难度及局部编译问题，已修正并复测。中间 81 项回归曾有 1 项 LOCAL 追问夹具难度不合法导致失败，修正后集中及增量回归均通过；新增换版夹具的局部变量名称冲突和创建路径参数缺失也已修正并通过编译。
 - 阶段边界：4.1 未勾选，正式进度 4/15；生产动态 Action/Step 仍关闭。B.5、TR-05～09 未开始，未运行全量 Maven verify、前端构建或真实模型调用；冻结 Design/Proposal/Delta/Main Specs、迁移、依赖及 Evaluation 样本未修改。Git diff --check、候选新增行凭据格式筛查和 OpenSpec Strict Validation PASS。TR-04B.4 IMPLEMENTATION COMPLETE，REQUIRED VERIFICATION PASS，TARGETED REGRESSION PASS，PRODUCTION EXPOSURE GUARD PASS，OPENSPEC STRICT VALIDATION PASS，READY FOR B.4 REVIEW YES。独立 Code Review 和人工 B.4 验收尚待进行。下一步由人工授权独立 B.4 Review，审查同一候选 Commit；B.5 尚未授权。
 
+### TR-04B.4-R1 · 跨节点来源依赖与补证去重定向整改交接（2026-12-21）
+
+- 人工裁决来源为本轮用户明确告知的独立 STANDARD Code Review FAIL，接受 B4-F01（P1）、B4-F02（P2）及 V01～V03 必要验证缺口。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`；原始 B.4 Base SHA `fbf5816e7aa19cf56207b741ab85dde08ca419d9`，已审查 Candidate / R1 Base SHA `4faa04e68530b31be66833306ba28e48261637b4`，开工 CLEAN。本轮仅授权两项整改、必要验证及新本地 Commit，原候选保留。
+- B4-F01：根因是 Intent 实际消费依赖仅保存在已提交 `intentRecognition.sourceDependencies`，后继节点没有读取。复用该持久化 Java 权威记录，在同一 FREE_TEXT 逻辑 Execution 的 Assessing、动态 Questioning、Explaining 后继读取并校验，纳入现有调用前和 Checkpoint 提交前的来源复核，以及合法评价修订、问题及辅助内容的来源依赖/审计。继承依赖不加入实际注入 Evidence，不赋予短引用资格；缺失非法记录保守阻断。保留已提交 Intent、正式答卷/计数、位置、评价、辅助事实、Mastery 及原有来源模式与守卫。
+- B4-F02：根因是补证候选超过八片时无条件替换末片，可能重复已入选新增片段。按知识库、文档、索引版本及 Chunk 的真实身份保持首次顺序并去重，同一身份正文冲突拒绝；前八片已含新增片段则维持原集合，只有其完全为复用片段才替换末片。HTTP 实际短引用、Injected Evidence 及派生依赖同源；检索策略及参数不变。
+- V01：`TrainingPersistenceTests#intentSuccessorsInheritActualSourceDependencies` 真实 PG/HTTP Stub 参数场景覆盖 Intent→Assessing、Intent→导航 Questioning、Intent→Explaining 各自调用前撤权、调用中换版、合法提交及伪造继承依赖短引用。验证 Intent 已提交且后继自身资料仍合法，失权时阻断后继发送或提交、原答/计量/位置等已提交事实保留，合法成果记录真实上游依赖，继承依赖不进入实际注入，未消费的历史来源排除。
+- V02/V03：`supplementalEvidenceIdentityAndSharedAttempts` 真实 PG/HTTP Stub 复用五片加新增四片、八片复用加新增片、重复物理来源候选，检查 HTTP 实际顺序、短引用、持久注入身份和依赖；补证前/后瞬时重试、结构修复、双方重复尝试拒绝、逻辑链与 Task 累计额度，核对实际请求次数、调用序号及账本，失败保持合法原答、正式计量及待评估状态。
+- 首次 V01 夹具轮因历史题和当前题序号重复失败，修复夹具后有效定向回归 58 项通过（31 单元、27 真实 PG），0 失败、0 错误、0 跳过。包含 V01/V02/V03、B.1 Intent 历史目标、动态导航、有限修复及跨代次尝试额度守卫。最终候选回归 56 项真实 PG 全部通过，0 失败、0 错误、0 跳过。包含 V01 12 项、V02/V03 10 项、原 B.4 评价与动态 LOCAL 31 项、M1 实际检索/Embedding/Rerank 1 项及生产受理边界 2 项；覆盖未消费历史的排除、调用序号 0/1/2/10/11/12 适用组合、Intent 后继链 4 Chat 上限及 Task 300 Chat 上限、Task/Execution Token 和检索账本与失败保留事实。测试各轮重叠不累计为独立测试总数。实际命令使用 `mvn.cmd -Dmaven.repo.local=D:\develop\repository -DskipFrontend` 及定向 `-Dtest`，最终 Spotless Apply/Check、test-compile、test PASS。
+- 阶段边界：正式进度 4/15、4.1 未勾选，G4 NOT STARTED；冻结 Design/Proposal/Delta/Main Specs、Migration、依赖与 Evaluation 样本不变；不开放生产动态节点/action，不开始 B.5 或 TR-05～09。Git diff --check、候选新增行敏感信息筛查、OpenSpec Strict Validation PASS；未执行全量 Maven verify、前端构建或真实模型调用。B4-F01/F02 REMEDIATION COMPLETE，V01/V02/V03 PASS，READY FOR B.4 RE-REVIEW YES。独立复审及人工验收尚待进行。本轮候选为包含本段的新增本地 Commit，最终 SHA 见提交报告，复审差异以 `git diff 4faa04e68530b31be66833306ba28e48261637b4 <NEW_CANDIDATE>` 及相对原始 B.4 Base 的必要整体影响确定。
+
 ## 5. M2 · TR-05 知识掌握与薄弱点管理
 
 - [ ] 5.1 依赖 TR-04。实现有效成果计算、薄弱点、历史纠正和成果版本。验证 COMPLETED 纠正、无伪造答题、直接、间接及全部失效、跨点重建、替代、竞态、重复纠正、事务失败回滚及辅助作答的有效证据资格，准备 Mastery Gold。承接 AC-13/14、REL-15、INV-05/06、E2E-05。

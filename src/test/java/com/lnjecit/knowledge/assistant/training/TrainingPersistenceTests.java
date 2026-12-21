@@ -2955,6 +2955,532 @@ class TrainingPersistenceTests {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "ANSWER_BEFORE", "ANSWER_DURING", "ANSWER_SUCCESS", "ANSWER_FORGED",
+                "NAVIGATE_BEFORE", "NAVIGATE_DURING", "NAVIGATE_SUCCESS", "NAVIGATE_FORGED",
+                "EXPLAIN_BEFORE", "EXPLAIN_DURING", "EXPLAIN_SUCCESS", "EXPLAIN_FORGED"
+            })
+    void intentSuccessorsInheritActualSourceDependencies(String scenario) throws Exception {
+        seedTraining();
+        prepareR1LocalTask();
+        r1Document(9001, List.of("fact"));
+        r1Document(9011, List.of("upstream history"));
+        r1Document(9021, List.of("new point fact"));
+        r1Document(9031, List.of("unconsumed history"));
+        r1PlanSource(r1Audit(9001, List.of("fact")));
+        addTurn(52, 1);
+        jdbc.update(
+                "UPDATE training_turn SET status='CLOSED',question='{\"schemaVersion\":1,\"question\":\"consumed historical question\"}'::jsonb,evidence=CAST(? AS jsonb) WHERE id=52",
+                r1Audit(9011, List.of("upstream history")));
+        jdbc.update(
+                "INSERT INTO training_knowledge_point(id,task_id,plan_version,module_id,point_key,title,objective,recommended_difficulty,sort_order) VALUES (33,11,1,21,?,'unrelated point','other goal','D2',3)",
+                UUID.randomUUID());
+        addTurn(53, 2);
+        jdbc.update(
+                "UPDATE training_turn SET status='CLOSED',point_id=33,point_key=(SELECT point_key FROM training_knowledge_point WHERE id=33),question='{\"schemaVersion\":1,\"question\":\"unconsumed historical question\"}'::jsonb,evidence=CAST(? AS jsonb) WHERE id=53",
+                r1Audit(9031, List.of("unconsumed history")));
+        jdbc.update("UPDATE training_task SET last_interaction_sequence=2 WHERE id=11");
+        assessmentQuestion(51, "current question", null, true);
+        jdbc.update(
+                "INSERT INTO training_knowledge_point(id,task_id,plan_version,module_id,point_key,title,objective,recommended_difficulty,sort_order) VALUES (32,11,1,21,?,'point 2','goal 2','D2',2)",
+                UUID.randomUUID());
+
+        String action = scenario.split("_")[0];
+        boolean before = scenario.endsWith("BEFORE");
+        boolean during = scenario.endsWith("DURING");
+        boolean forged = scenario.endsWith("FORGED");
+        boolean success = scenario.endsWith("SUCCESS");
+        java.util.concurrent.atomic.AtomicInteger sends = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicReference<String> laterPayload =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        com.sun.net.httpserver.HttpServer stub =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/v1/chat/completions", exchange -> {
+            String payload =
+                    new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            int call = sends.incrementAndGet();
+            if (call == 1) {
+                String target = action.equals("NAVIGATE")
+                        ? "{\"type\":\"KNOWLEDGE_POINT\",\"selector\":\"CANDIDATE\",\"candidateRef\":\"P2\"}"
+                        : "{\"type\":\"TURN\",\"selector\":\"CURRENT\"}";
+                respondLocal(
+                        exchange,
+                        chatReply(
+                                "{\"schemaVersion\":1,\"intent\":\"" + action
+                                        + "\",\"secondaryIntents\":[],\"reason\":\"stub\",\"clarificationQuestion\":null,\"target\":"
+                                        + target + "}",
+                                "stop"));
+                return;
+            }
+            laterPayload.set(payload);
+            if (during) {
+                // 上游文档换版，当前题和新点的实际证据仍然有效。
+                jdbc.update(
+                        "INSERT INTO document_index_version(id,document_id,chunking_config,status,expected_chunk_count,published_at) VALUES(9019,9011,'{}','PUBLISHED',1,now())");
+                jdbc.update("UPDATE document SET active_version_id=9019 WHERE id=9011");
+                jdbc.update(
+                        "INSERT INTO document_chunk(id,knowledge_base_id,document_id,index_version_id,chunk_order,content,source_start,source_end) VALUES(9018,3,9011,9019,0,'replacement',0,11)");
+            }
+            String ref = forged ? "E2" : "E1";
+            String response =
+                    switch (action) {
+                        case "ANSWER" -> assessmentCandidate(
+                                "CORRECT",
+                                "GOOD",
+                                "[]",
+                                "{\"basis\":\"LOCAL_EVIDENCE\",\"evidenceIds\":[\"" + ref + "\"]}");
+                        case "NAVIGATE" -> "{\"schemaVersion\":2,\"question\":\"new question\",\"expectedKeyPoints\":[\"snapshot\"],\"commonMisconceptions\":[],\"referenceExplanation\":\"reference\",\"evidenceIds\":[\""
+                                + ref + "\"],\"verificationTargetRefs\":[]}";
+                        default -> "{\"schemaVersion\":1,\"content\":\"local explanation\",\"contentKind\":\"HINT\",\"impact\":\"PARTIAL\",\"basis\":\"LOCAL_EVIDENCE\",\"evidenceIds\":[\""
+                                + ref + "\"]}";
+                    };
+            respondLocal(exchange, chatReply(response, "stop"));
+        });
+        stub.start();
+        try (AnnotationConfigApplicationContext context =
+                r1Context(stub, List.of(r1Chunk(9021, 0, "new point fact")), true, generation -> {
+                    if (before) jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9011");
+                })) {
+            TrainingExecution pending = TrainingInternalAssembly.accept(
+                            context.getBean(TrainingAdmission.class),
+                            1,
+                            UUID.randomUUID(),
+                            new TrainingAdmission.Command(
+                                    TrainingAdmission.Action.FREE_TEXT,
+                                    11,
+                                    51L,
+                                    0,
+                                    action.equals("NAVIGATE") ? "navigate point 2" : "answer",
+                                    null,
+                                    false,
+                                    null,
+                                    null))
+                    .execution();
+            TrainingExecution run = context.getBean(TrainingPendingQueue.class)
+                    .claim(pending.id(), TEST_NODE_SUPPORT)
+                    .orElseThrow();
+            try {
+                TrainingInternalAssembly.runAssessing(context, run);
+            } catch (TrainingAdmission.Rejected failure) {
+                assertThat(during).isTrue();
+                assertThat(failure.reason()).isEqualTo(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
+            }
+            TrainingExecution done = context.getBean(TrainingExecutionRepository.class)
+                    .findExecution(1, run.id())
+                    .orElseThrow();
+            tools.jackson.databind.JsonNode result = r1Json(done.result());
+            assertThat(r1ChunkIds(result.path("intentRecognition").path("sourceDependencies")))
+                    .contains(9013L, 9003L)
+                    .doesNotContain(9033L);
+            assertThat(done.actualSourceMode()).isEqualTo("LOCAL");
+            assertThat(done.status())
+                    .as("error=%s", done.errorCode())
+                    .isEqualTo(success ? TrainingExecutionStatus.SUCCESS : TrainingExecutionStatus.FAILED);
+            if (before || during) assertThat(done.errorCode()).isEqualTo("LOCAL_SOURCE_UNAVAILABLE");
+            assertThat(sends.get()).isEqualTo(before ? 1 : 2);
+            if (before) org.mockito.Mockito.verifyNoInteractions(context.getBean(RetrievalService.class));
+            TrainingTurnRepository turns = context.getBean(TrainingTurnRepository.class);
+            TrainingTurn original = turns.findTurn(1, 51L).orElseThrow();
+            if (!before) {
+                tools.jackson.databind.JsonNode input = r1Json(r1Json(laterPayload.get())
+                        .path("messages")
+                        .get(1)
+                        .path("content")
+                        .asText());
+                assertThat(input.path("evidence").size()).isOne();
+                assertThat(input.path("evidence").get(0).path("id").asText()).isEqualTo("E1");
+                assertThat(input.path("evidence").get(0).path("content").asText())
+                        .isEqualTo(action.equals("NAVIGATE") ? "new point fact" : "fact");
+            }
+            if (action.equals("ANSWER")) {
+                assertThat(original.userAnswer()).isEqualTo("answer");
+                assertThat(turns.countFormalAssessments(1, 11, original.pointKey()))
+                        .isOne();
+                assertThat(original.status())
+                        .isEqualTo(success ? TrainingTurnStatus.ASSESSED : TrainingTurnStatus.ANSWERED);
+                assertThat(original.answerSnapshot()).isNotNull();
+                assertThat(jdbc.queryForObject("SELECT outcome_version FROM training_task WHERE id=11", Long.class))
+                        .isEqualTo(success ? 2 : 1);
+                assertThat(context.getBean(TrainingMasteryRepository.class)
+                                .findMastery(1, 11L, original.pointKey())
+                                .isPresent())
+                        .isEqualTo(success);
+                if (success)
+                    assertThat(r1ChunkIds(r1Json(original.assessment())
+                                    .path("revisions")
+                                    .get(0)
+                                    .path("sourceDependencies")))
+                            .contains(9013L, 9003L);
+                else assertThat(original.assessment()).isNull();
+            } else if (action.equals("NAVIGATE")) {
+                assertThat(original.status()).isEqualTo(TrainingTurnStatus.WAITING_ANSWER);
+                assertThat(jdbc.queryForObject("SELECT current_point_id FROM training_task WHERE id=11", Long.class))
+                        .isEqualTo(32L);
+                Long newTurn = jdbc.queryForObject("SELECT current_turn_id FROM training_task WHERE id=11", Long.class);
+                if (success) {
+                    assertThat(newTurn).isNotNull();
+                    tools.jackson.databind.JsonNode audit =
+                            r1Json(turns.findTurn(1, newTurn).orElseThrow().evidence());
+                    assertThat(r1ChunkIds(audit.path("derivedDependencies"))).contains(9013L, 9003L);
+                    assertThat(r1ChunkIds(audit.path("actualEvidence"))).containsExactly(9023L);
+                } else assertThat(newTurn).isNull();
+            } else {
+                assertThat(original.status()).isEqualTo(TrainingTurnStatus.WAITING_ANSWER);
+                assertThat(result.has("explanationEvidence")).isEqualTo(success);
+                if (success)
+                    assertThat(r1ChunkIds(result.path("explanationEvidence").path("derivedDependencies")))
+                            .contains(9013L, 9003L);
+                assertThat(context.getBean(TrainingQuestionCheckpoint.class).assistanceContent(1, 11, run.id()))
+                        .hasSize(success ? 1 : 0);
+            }
+            if (!action.equals("ANSWER")) {
+                assertThat(original.assessment()).isNull();
+                assertThat(original.userAnswer()).isNull();
+                assertThat(context.getBean(TrainingMasteryRepository.class).findMastery(1, 11L, original.pointKey()))
+                        .isEmpty();
+                assertThat(jdbc.queryForObject("SELECT outcome_version FROM training_task WHERE id=11", Long.class))
+                        .isZero();
+            }
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM training_turn WHERE task_id=11", Long.class))
+                    .isEqualTo(action.equals("NAVIGATE") && success ? 4 : 3);
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "FIVE_PLUS_FOUR",
+                "EIGHT_PLUS_TWO",
+                "RETRY_BEFORE",
+                "RETRY_AFTER",
+                "RETRY_BOTH",
+                "REPAIR_BEFORE",
+                "REPAIR_AFTER",
+                "REPAIR_BOTH",
+                "CHAIN_LIMIT",
+                "TASK_LIMIT"
+            })
+    void supplementalEvidenceIdentityAndSharedAttempts(String scenario) throws Exception {
+        seedTraining();
+        prepareR1LocalTask();
+        boolean eight = scenario.equals("EIGHT_PLUS_TWO");
+        boolean chainLimit = scenario.equals("CHAIN_LIMIT");
+        List<String> oldBodies =
+                eight ? List.of("A", "B", "C", "D", "E", "F", "G", "H") : List.of("A", "B", "C", "D", "E");
+        List<String> newBodies = eight ? List.of("I", "J") : List.of("F", "G", "H", "I");
+        r1Document(9001, oldBodies);
+        r1Document(9011, newBodies);
+        r1PlanSource(r1Audit(9001, List.of("A")));
+        assessmentQuestion(51, "current question", null, true);
+        jdbc.update("UPDATE training_turn SET evidence=CAST(? AS jsonb) WHERE id=51", r1Audit(9001, oldBodies));
+        List<com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk> chunks = new java.util.ArrayList<>();
+        // 检索返回同一旧片段及重复新片段，不能占用第二个短引用。
+        chunks.add(r1Chunk(9001, 0, "A"));
+        for (int index = 0; index < newBodies.size(); index++) {
+            chunks.add(r1Chunk(9011, index, newBodies.get(index)));
+            if (index == 0) chunks.add(r1Chunk(9011, index, newBodies.get(index)));
+        }
+        if (scenario.equals("TASK_LIMIT"))
+            jdbc.update("UPDATE training_task SET budget=jsonb_set(budget,'{known,CHAT}','298') WHERE id=11");
+        String insufficient = assessmentCandidate(
+                "INSUFFICIENT", "GOOD", "[]", "{\"basis\":\"INSUFFICIENT_EVIDENCE\",\"evidenceIds\":[]}");
+        String good =
+                assessmentCandidate("CORRECT", "GOOD", "[]", "{\"basis\":\"LOCAL_EVIDENCE\",\"evidenceIds\":[\"E8\"]}");
+        List<String> replies =
+                switch (scenario) {
+                    case "RETRY_BEFORE" -> List.of("503", insufficient, good);
+                    case "RETRY_AFTER" -> List.of(insufficient, "503", good);
+                    case "RETRY_BOTH" -> List.of("503", insufficient, "503");
+                    case "REPAIR_BEFORE" -> List.of("{bad", insufficient, good);
+                    case "REPAIR_AFTER" -> List.of(insufficient, "{bad", good);
+                    case "REPAIR_BOTH" -> List.of("{bad", insufficient, "{bad");
+                    case "CHAIN_LIMIT" -> List.of(
+                            "{\"schemaVersion\":1,\"intent\":\"ANSWER\",\"secondaryIntents\":[],\"reason\":\"stub\",\"clarificationQuestion\":null,\"target\":{\"type\":\"TURN\",\"selector\":\"CURRENT\"}}",
+                            "503",
+                            insufficient,
+                            "{bad");
+                    case "TASK_LIMIT" -> List.of(insufficient, "503");
+                    default -> List.of(insufficient, good);
+                };
+        List<tools.jackson.databind.JsonNode> requests = new java.util.concurrent.CopyOnWriteArrayList<>();
+        com.sun.net.httpserver.HttpServer stub =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/v1/chat/completions", exchange -> {
+            tools.jackson.databind.JsonNode request = r1Json(
+                    new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            requests.add(r1Json(request.path("messages").get(1).path("content").asText()));
+            int index = requests.size() - 1;
+            String response = index < replies.size() ? replies.get(index) : good;
+            if (response.equals("503")) {
+                exchange.sendResponseHeaders(503, -1);
+                exchange.close();
+            } else respondLocal(exchange, chatReply(response, "stop"));
+        });
+        stub.start();
+        try (AnnotationConfigApplicationContext context = r1Context(stub, chunks, chainLimit, row -> {})) {
+            TrainingExecution run;
+            if (chainLimit) {
+                TrainingExecution pending = TrainingInternalAssembly.accept(
+                                context.getBean(TrainingAdmission.class),
+                                1,
+                                UUID.randomUUID(),
+                                answerCommand(TrainingAdmission.Action.FREE_TEXT, 51, 0))
+                        .execution();
+                run = context.getBean(TrainingPendingQueue.class)
+                        .claim(pending.id(), TEST_NODE_SUPPORT)
+                        .orElseThrow();
+            } else run = claimAssessment(context, 51);
+            TrainingInternalAssembly.runAssessing(context, run);
+            TrainingExecution done = context.getBean(TrainingExecutionRepository.class)
+                    .findExecution(1, run.id())
+                    .orElseThrow();
+            boolean failed = scenario.endsWith("BOTH") || scenario.endsWith("LIMIT");
+            assertThat(done.status())
+                    .as("error=%s", done.errorCode())
+                    .isEqualTo(failed ? TrainingExecutionStatus.FAILED : TrainingExecutionStatus.SUCCESS);
+            if (failed) assertThat(done.errorCode()).isEqualTo("BUDGET_EXCEEDED");
+            if (chainLimit)
+                assertThat(r1Json(done.result())
+                                .path("intentRecognition")
+                                .path("status")
+                                .asText())
+                        .isEqualTo("ANSWER_ACCEPTED");
+            assertThat(requests).hasSize(replies.size());
+            List<Integer> sequences = new java.util.ArrayList<>();
+            for (tools.jackson.databind.JsonNode call : r1Json(done.budget()).path("calls"))
+                if ("CHAT".equals(call.path("resource").asText()))
+                    sequences.add(call.path("sequence").asInt());
+            List<Integer> expectedSequences =
+                    switch (scenario) {
+                        case "RETRY_BEFORE", "RETRY_BOTH" -> List.of(0, 1, 10);
+                        case "RETRY_AFTER" -> List.of(0, 10, 11);
+                        case "REPAIR_BEFORE", "REPAIR_BOTH" -> List.of(0, 2, 10);
+                        case "REPAIR_AFTER" -> List.of(0, 10, 12);
+                        case "CHAIN_LIMIT" -> List.of(0, 0, 1, 10);
+                        default -> List.of(0, 10);
+                    };
+            assertThat(sequences).containsExactlyInAnyOrderElementsOf(expectedSequences);
+            assertThat(budgetValue("training_execution", run.id(), "known", "CHAT")
+                            + budgetValue("training_execution", run.id(), "unknown", "CHAT"))
+                    .isEqualTo(requests.size());
+            assertThat(budgetValue("training_task", 11, "known", "CHAT")
+                            + budgetValue("training_task", 11, "unknown", "CHAT"))
+                    .isEqualTo(requests.size() + (scenario.equals("TASK_LIMIT") ? 298 : 0));
+            assertThat(budgetValue("training_execution", run.id(), "known", "RETRIEVAL"))
+                    .isOne();
+            assertThat(budgetValue("training_task", 11, "known", "RETRIEVAL")).isOne();
+            assertThat(budgetValue("training_execution", run.id(), "pending", "CHAT"))
+                    .isZero();
+            long tokens = budgetValue("training_execution", run.id(), "known", "TOKENS")
+                    + budgetValue("training_execution", run.id(), "unknown", "TOKENS");
+            assertThat(tokens).isPositive().isLessThanOrEqualTo(64000);
+            assertThat(budgetValue("training_task", 11, "known", "TOKENS")
+                            + budgetValue("training_task", 11, "unknown", "TOKENS"))
+                    .isEqualTo(tokens);
+            TrainingTurn turn = context.getBean(TrainingTurnRepository.class)
+                    .findTurn(1, 51L)
+                    .orElseThrow();
+            assertThat(turn.userAnswer()).isEqualTo("answer");
+            assertThat(turn.status()).isEqualTo(failed ? TrainingTurnStatus.ANSWERED : TrainingTurnStatus.ASSESSED);
+            if (failed) {
+                assertThat(turn.assessment()).isNull();
+                assertThat(context.getBean(TrainingMasteryRepository.class).findMastery(1, 11L, turn.pointKey()))
+                        .isEmpty();
+                assertThat(jdbc.queryForObject("SELECT outcome_version FROM training_task WHERE id=11", Long.class))
+                        .isOne();
+            } else {
+                tools.jackson.databind.JsonNode sent = requests.getLast();
+                if (sent.has("request")) sent = sent.path("request");
+                tools.jackson.databind.JsonNode evidence = sent.path("evidence");
+                List<String> bodies = new java.util.ArrayList<>();
+                List<String> ids = new java.util.ArrayList<>();
+                for (tools.jackson.databind.JsonNode item : evidence) {
+                    bodies.add(item.path("content").asText());
+                    ids.add(item.path("id").asText());
+                }
+                assertThat(bodies)
+                        .containsExactlyElementsOf(
+                                eight
+                                        ? List.of("A", "B", "C", "D", "E", "F", "G", "I")
+                                        : List.of("A", "B", "C", "D", "E", "F", "G", "H"));
+                assertThat(ids).containsExactly("E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8");
+                tools.jackson.databind.JsonNode revision =
+                        r1Json(turn.assessment()).path("revisions").get(0);
+                tools.jackson.databind.JsonNode injected =
+                        revision.path("evidenceAudit").path("actualEvidence");
+                for (int index = 0; index < 8; index++) {
+                    assertThat(injected.get(index).path("id").asText()).isEqualTo(ids.get(index));
+                    assertThat(injected.get(index).path("content").asText()).isEqualTo(bodies.get(index));
+                }
+                assertThat(r1ChunkIds(injected))
+                        .containsExactlyElementsOf(
+                                eight
+                                        ? List.of(9003L, 9004L, 9005L, 9006L, 9007L, 9008L, 9009L, 9013L)
+                                        : List.of(9003L, 9004L, 9005L, 9006L, 9007L, 9013L, 9014L, 9015L));
+                assertThat(r1ChunkIds(revision.path("sourceDependencies")))
+                        .doesNotHaveDuplicates()
+                        .containsAll(r1ChunkIds(injected));
+                assertThat(revision.path("grounding").path("evidenceIds").get(0).asText())
+                        .isEqualTo("E8");
+            }
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    private void prepareR1LocalTask() {
+        jdbc.update(
+                "UPDATE training_task SET initial_difficulty='D2',budget=CAST(? AS jsonb),active_plan_version=1,current_module_id=21,current_point_id=31 WHERE id=11",
+                TrainingInternalAssembly.budget());
+        jdbc.update("UPDATE training_plan SET status='CONFIRMED',confirmed_at=now() WHERE task_id=11");
+        jdbc.update("UPDATE training_knowledge_point SET recommended_difficulty='D2' WHERE id=31");
+    }
+
+    private void r1Document(long document, List<String> bodies) {
+        jdbc.update(
+                "INSERT INTO document(id,knowledge_base_id,filename,content_hash,object_key) VALUES(?,3,'source.md',?,'stub')",
+                document,
+                "r1-" + document);
+        jdbc.update(
+                "INSERT INTO document_index_version(id,document_id,chunking_config,status,expected_chunk_count,published_at) VALUES(?,?,'{}','PUBLISHED',?,now())",
+                document + 1,
+                document,
+                bodies.size());
+        jdbc.update("UPDATE document SET active_version_id=? WHERE id=?", document + 1, document);
+        for (int index = 0; index < bodies.size(); index++) {
+            String body = bodies.get(index);
+            jdbc.update(
+                    "INSERT INTO document_chunk(id,knowledge_base_id,document_id,index_version_id,chunk_order,content,source_start,source_end) VALUES(?,3,?,?,?,?,0,?)",
+                    document + 2 + index,
+                    document,
+                    document + 1,
+                    index,
+                    body,
+                    body.length());
+        }
+    }
+
+    private static String r1Audit(long document, List<String> bodies) {
+        tools.jackson.databind.node.ObjectNode audit = tools.jackson.databind.json.JsonMapper.builder()
+                .build()
+                .createObjectNode()
+                .put("schemaVersion", 1)
+                .put("snapshotHash", "fixture");
+        audit.putArray("derivedDependencies");
+        for (int index = 0; index < bodies.size(); index++)
+            audit.withArray("actualEvidence")
+                    .addObject()
+                    .put("id", "E" + (index + 1))
+                    .put("knowledgeBaseId", 3)
+                    .put("documentId", document)
+                    .put("indexVersionId", document + 1)
+                    .put("chunkId", document + 2 + index)
+                    .put("content", bodies.get(index));
+        return audit.toString();
+    }
+
+    private void r1PlanSource(String audit) {
+        addExecution(80, 11, "SUCCESS");
+        jdbc.update(
+                "UPDATE training_execution SET action='GENERATE_PLAN',result=CAST(? AS jsonb) WHERE id=80",
+                "{\"schemaVersion\":1,\"draftPlanVersion\":1,\"planningEvidence\":" + audit + "}");
+    }
+
+    private static tools.jackson.databind.JsonNode r1Json(String raw) {
+        return tools.jackson.databind.json.JsonMapper.builder().build().readTree(raw);
+    }
+
+    private static List<Long> r1ChunkIds(tools.jackson.databind.JsonNode evidence) {
+        List<Long> result = new java.util.ArrayList<>();
+        for (tools.jackson.databind.JsonNode item : evidence)
+            result.add(item.path("chunkId").asLong());
+        return result;
+    }
+
+    private static com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk r1Chunk(
+            long document, int index, String body) {
+        return new com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk(
+                document + 2 + index,
+                document,
+                document + 1,
+                3L,
+                body,
+                0,
+                body.length(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                index + 1);
+    }
+
+    private AnnotationConfigApplicationContext r1Context(
+            com.sun.net.httpserver.HttpServer stub,
+            List<com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk> chunks,
+            boolean intent,
+            java.util.function.Consumer<TrainingExecution> before)
+            throws Exception {
+        TrainingDispatch.Worker idle = new TrainingDispatch.Worker() {
+            public boolean available() {
+                return false;
+            }
+
+            public void execute(TrainingExecution execution) {
+                throw new AssertionError("Unexpected dispatch");
+            }
+        };
+        return repositoryContext(idle, null, null, app -> {
+            ModelProperties settings = new ModelProperties();
+            settings.setEnabled(true);
+            settings.setApiKey("offline-assessment-fixture");
+            settings.setChatModel("stub");
+            settings.setBaseUrl("http://127.0.0.1:" + stub.getAddress().getPort() + "/v1");
+            app.registerBean(org.springframework.ai.chat.model.ChatModel.class, () -> new ModelConfiguration()
+                    .chatModel(settings));
+            app.registerBean(JdbcTemplate.class, () -> jdbc);
+            app.registerBean(RetrievalService.class, () -> {
+                RetrievalService service = org.mockito.Mockito.mock(RetrievalService.class);
+                org.mockito.Mockito.when(service.searchWithSnapshot(
+                                org.mockito.ArgumentMatchers.anyLong(),
+                                org.mockito.ArgumentMatchers.anyString(),
+                                org.mockito.ArgumentMatchers.anyList(),
+                                org.mockito.ArgumentMatchers.any(),
+                                org.mockito.ArgumentMatchers.any()))
+                        .thenAnswer(invocation -> {
+                            com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot snapshot =
+                                    invocation.getArgument(4);
+                            List<com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy> strategies =
+                                    invocation.getArgument(2);
+                            return List.of(new com.lnjecit.knowledge.assistant.retrieval.model.RetrievalResult(
+                                    chunks,
+                                    new com.lnjecit.knowledge.assistant.retrieval.model.RetrievalDiagnostics(
+                                            strategies.getFirst(),
+                                            strategies.getFirst(),
+                                            false,
+                                            com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus.SUCCESS,
+                                            snapshot.snapshotHash(),
+                                            invocation.getArgument(3),
+                                            List.of(),
+                                            null)));
+                        });
+                return service;
+            });
+            app.register(
+                    PublishedVersionSnapshotRepository.class,
+                    PublishedVersionSnapshotService.class,
+                    TrainingLocalContext.class);
+            if (intent) TrainingInternalAssembly.registerIntent(app, true);
+            TrainingInternalAssembly.registerAssessing(app, before);
+        });
+    }
+
     private void assessmentQuestion(long id, String question, String targets, boolean local) {
         long sequence =
                 jdbc.queryForObject("SELECT last_interaction_sequence FROM training_task WHERE id=11", Long.class) + 1;
