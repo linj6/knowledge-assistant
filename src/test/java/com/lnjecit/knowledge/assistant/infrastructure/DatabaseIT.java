@@ -718,7 +718,7 @@ class DatabaseIT {
                             .current()
                             .getVersion()
                             .getVersion())
-                    .isEqualTo("22");
+                    .isEqualTo("23");
             assertThat(jdbc.queryForList("SELECT memory_enabled FROM app_user ORDER BY id", Boolean.class))
                     .containsExactly(false, false);
             assertThat(jdbc.queryForList(
@@ -1700,7 +1700,7 @@ class DatabaseIT {
                             .current()
                             .getVersion()
                             .getVersion())
-                    .isEqualTo("22");
+                    .isEqualTo("23");
             assertThat(jdbc.queryForList(
                             "SELECT contype::text FROM pg_constraint WHERE conrelid = 'rag_trace'::regclass",
                             String.class))

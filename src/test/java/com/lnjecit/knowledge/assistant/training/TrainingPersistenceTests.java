@@ -137,10 +137,18 @@ class TrainingPersistenceTests {
                 TrainingExecution run =
                         queue.claim(pending.id(), TEST_NODE_SUPPORT).orElseThrow();
                 boolean auxiliary = kind != TrainingAnswerQualification.DeliveredContent.QUESTION_CLARIFICATION;
+                // 已交付辅助事实后仍需模拟合法运行中的后继，才能验证失败或取消保留既有成果。
+                String continuation = auxiliary
+                        ? """
+                        {"continuationSchemaVersion":2,"continuation":{"planVersion":1,"moduleId":21,"pointId":31,"turnId":51},
+                         "decisionContinuation":{"schemaVersion":1,"status":"PENDING","action":"EXPLAIN","focus":"remaining explanation"}}
+                        """
+                        : "{}";
                 TrainingExecution committed = TrainingInternalAssembly.deliver(
                                 checkpoint,
                                 run,
-                                new TrainingWorker.StepResult("FINISHED", "{}", !auxiliary, task -> {}),
+                                new TrainingWorker.StepResult(
+                                        auxiliary ? "EXPLAINING" : "FINISHED", continuation, !auxiliary, task -> {}),
                                 kind)
                         .orElseThrow();
                 if (auxiliary) {
@@ -148,6 +156,11 @@ class TrainingPersistenceTests {
                         context.getBean(TrainingCancellation.class).cancel(1, 11, committed.id());
                         context.getBean(TrainingCancellation.class).acknowledge(committed);
                     } else checkpoint.fail(committed, "TEST_FAILURE");
+                    assertThat(executions
+                                    .findExecution(1, committed.id())
+                                    .orElseThrow()
+                                    .status())
+                            .isEqualTo(expose ? TrainingExecutionStatus.CANCELLED : TrainingExecutionStatus.FAILED);
                     assertThat(TrainingInternalAssembly.deliver(
                                     checkpoint,
                                     run,
@@ -1339,7 +1352,8 @@ class TrainingPersistenceTests {
     void recoversExpiredGenerationOnceAndPreservesLogicalDeadline() throws Exception {
         seedTraining();
         addExecution(41, 12, "PENDING");
-        jdbc.update("UPDATE training_execution SET action = 'GENERATE_PLAN' WHERE id = 41");
+        jdbc.update(
+                "UPDATE training_execution SET action = 'GENERATE_PLAN', current_step = 'GENERATE_PLAN' WHERE id = 41");
         try (AnnotationConfigApplicationContext context = repositoryContext()) {
             TrainingPendingQueue queue = context.getBean(TrainingPendingQueue.class);
             TrainingRecovery recovery = context.getBean(TrainingRecovery.class);
@@ -1388,7 +1402,8 @@ class TrainingPersistenceTests {
     void commitsWorkerStepAndCancellationFencesLateResults() throws Exception {
         seedTraining();
         addExecution(41, 12, "PENDING");
-        jdbc.update("UPDATE training_execution SET action = 'GENERATE_PLAN' WHERE id = 41");
+        jdbc.update(
+                "UPDATE training_execution SET action = 'GENERATE_PLAN', current_step = 'GENERATE_PLAN' WHERE id = 41");
         try (AnnotationConfigApplicationContext context = repositoryContext()) {
             TrainingPendingQueue queue = context.getBean(TrainingPendingQueue.class);
             TrainingCancellation cancellation = context.getBean(TrainingCancellation.class);
@@ -1416,7 +1431,7 @@ class TrainingPersistenceTests {
             addExecution(42, 12, "PENDING");
             jdbc.update(
                     """
-                    UPDATE training_execution SET action = 'GENERATE_PLAN', expected_state_version = 1
+                    UPDATE training_execution SET action = 'GENERATE_PLAN', current_step = 'GENERATE_PLAN', expected_state_version = 1
                     WHERE id = 42
                     """);
             TrainingExecution second = queue.claim(42, TEST_NODE_SUPPORT).orElseThrow();
@@ -4303,7 +4318,8 @@ class TrainingPersistenceTests {
     void redisCancelsOnlyTheMatchingWorkerGeneration() throws Exception {
         seedTraining();
         addExecution(41, 12, "PENDING");
-        jdbc.update("UPDATE training_execution SET action = 'GENERATE_PLAN' WHERE id = 41");
+        jdbc.update(
+                "UPDATE training_execution SET action = 'GENERATE_PLAN', current_step = 'GENERATE_PLAN' WHERE id = 41");
         try (org.testcontainers.containers.GenericContainer<?> redis =
                 new org.testcontainers.containers.GenericContainer<>("redis:7.4.11").withExposedPorts(6379)) {
             redis.start();
@@ -4356,7 +4372,8 @@ class TrainingPersistenceTests {
     void checkpointCasFailureRollsBackVersionAndEventSequence() throws Exception {
         seedTraining();
         addExecution(41, 12, "PENDING");
-        jdbc.update("UPDATE training_execution SET action = 'GENERATE_PLAN' WHERE id = 41");
+        jdbc.update(
+                "UPDATE training_execution SET action = 'GENERATE_PLAN', current_step = 'GENERATE_PLAN' WHERE id = 41");
         try (AnnotationConfigApplicationContext context = repositoryContext()) {
             TrainingPendingQueue queue = context.getBean(TrainingPendingQueue.class);
             TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);

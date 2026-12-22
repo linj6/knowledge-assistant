@@ -1200,6 +1200,15 @@ openspec.cmd validate add-knowledge-training --strict
 - 修正后最终定向轮 21 项 PASS（`target/c-r3-final.log`），V04 9 项及受共同模式选择改动影响的 V02 12 项。首轮的 8 项恢复/放弃/提交互斥及非法、分叉后继回归已 PASS，首轮兼容的 7 项 PASS 保留。成功轮 0 失败、0 错误、0 跳过，各轮重叠不累计为独立场景数。Spotless Apply/Check、必要编译、Git diff --check、OpenSpec Strict Validate PASS。候选标识为包含本记录的新本地 Commit，READY FOR TR-04C-R4 = YES。
 - 阶段边界：正式进度 4/15，Task 4.1 未勾选，dynamic-enabled=false。冻结 Design/Proposal/Delta/Main Specs、Gold 保持；无新增业务表、独立状态机、依赖、分布式锁或额外架构。未进行独立 Code Review、正式验收、真实供应商调用、全量 Maven verify、生产开放、推送或合并。R4 承接本轮候选独立复核与 Finding 闭合裁决。
 
+### TR-04C-REGRESSION-FIX · 阶段工程验收回归整改（2026-12-22）
+
+- Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，M1 Base `77a7c44ed38b5becdc5e1cbf7522237df4d6ce45`、已独立审查 Candidate / 本轮 Base `97736a553cad090dac763c4606d3b2f53a12ea62`，开工 CLEAN。用户确认 TR-04C-R4 REVIEW PASS，B.4 F01/F02 和 TR-04C F01/F02/F03 均 CLOSED，V01～V04 PASS，D1～D8、K1～K8 及适用 AC/REL/INV/指定工程场景覆盖充分。本轮授权最小回归整改、定向复测、累计证据验收与本地整改 Commit。
+- 原正式验收实际执行一次 `mvn -B verify`，Surefire 1150 项（1133 通过、0 失败、5 错误、12 跳过），BUILD FAILURE，27:49（`target/tr04c-acceptance-verify.log`）。独立补齐打包（`target/tr04c-acceptance-package.log`）PASS，含 npm ci、Vite build、JAR、Spring Boot repackage；补齐 Failsafe 66 项（64 通过、2 失败、0 错误、0 跳过），BUILD FAILURE，12:06（`target/tr04c-acceptance-failsafe.log`）。12 项跳过源于离线清单未指定（2）及历史重放/可选专项实验未启用（10）。此前 1197 项通过及已完成 Gold 70、矩阵、生产门禁验证证据保留。
+- 整改仅修改两个测试文件。 `TrainingPersistenceTests` 的四项规划领取/恢复、Worker 提交与取消、Redis 代次取消、Checkpoint CAS 回滚用例将夹具 Step 从历史占位 ASSESS 调整为合法 GENERATE_PLAN，保留原断言。辅助交付资格用例使用合法 EXPLAINING/PENDING 承接事实代替 RUNNING/FINISHED 矛盾夹具，保留辅助事实、冻结资格、迟到提交及回滚断言，并明确断言失败/取消终态。`DatabaseIT` 两项 V19/V8 升级测试将最终 Flyway 版本断言从 22 修正为实际 23，原兼容性断言全部保留并执行。
+- 定向 Surefire 6 项 PASS（`target/tr04c-regression-fix-surefire.log`，原 5 错误及同一参数化测试的另一分支）；定向 Failsafe 2 项 PASS（`target/tr04c-regression-fix-failsafe.log`，原 2 失败）。两轮均 0 失败、0 错误、0 跳过。按用户调整后的验收策略，累计 Surefire 1138 通过/12 合理跳过、Failsafe 66 通过，共 1204 通过/12 跳过，原 7 个未通过项全部关闭，已通过的重复参数分支只计一次。原始完整 Maven verify 失败记录保留，未重新执行完整 verify、全量 Surefire/Failsafe、前端构建、打包或 Gold 测试。
+- 本轮无生产代码、迁移、配置、冻结设计、Spec、Gold 变更；编译、Spotless Apply/Check、Git diff --check、OpenSpec Strict Validate PASS。复用 R4 独立审查及已通过的阶段工程证据，累计工程验收 PASS，无新增必要验证缺口。READY FOR PRODUCTION EXPOSURE = YES，READY FOR TR-04C-CLOSEOUT = YES；实际生产开放和正式收尾仍须人工授权。候选标识为包含本记录的本地整改 Commit。
+- 正式进度保持 4/15，Task 4.1 未勾选，dynamic-enabled=false。未进行独立 Code Review、真实模型调用、生产开放、收尾 Commit、推送或合并。TR-05～TR-09 按原规划承接。
+
 ### TR-04B.4-R1 · 跨节点来源依赖与补证去重定向整改交接（2026-12-21）
 
 - 人工裁决来源为本轮用户明确告知的独立 STANDARD Code Review FAIL，接受 B4-F01（P1）、B4-F02（P2）及 V01～V03 必要验证缺口。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`；原始 B.4 Base SHA `fbf5816e7aa19cf56207b741ab85dde08ca419d9`，已审查 Candidate / R1 Base SHA `4faa04e68530b31be66833306ba28e48261637b4`，开工 CLEAN。本轮仅授权两项整改、必要验证及新本地 Commit，原候选保留。
