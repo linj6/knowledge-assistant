@@ -44,51 +44,61 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
 
     @Override
     public boolean supports(String action, String step) {
-        return java.util.Set.of(
-                                "ANSWER",
-                                "FREE_TEXT",
-                                "RESUME_ASSESSMENT",
-                                "RESUME_CONTINUATION",
-                                "HINT",
-                                "EXPLAIN",
-                                "QUESTION")
-                        .contains(action)
-                && "EXPLAINING".equals(step);
+        return TrainingActionMatrix.explaining(action, step);
     }
 
     @Override
     public boolean supports(TrainingExecution row) {
         return supports(row.action(), row.currentStep())
-                && ("GENERAL".equals(row.actualSourceMode())
-                        || "LOCAL".equals(row.actualSourceMode()) && local.isPresent());
+                && model.available()
+                && TrainingActionMatrix.sources(row, local.isPresent())
+                && TrainingActionMatrix.pendingDecision(row);
     }
 
     @Override
     public TrainingWorker.StepResult execute(TrainingWorker.ExecutionContext context) {
         TrainingExecution row = context.generation();
         TrainingTask task = tasks.findTask(row.ownerUserId(), row.taskId()).orElseThrow();
-        TrainingTurn turn = turns.findTurn(row.ownerUserId(), row.turnId()).orElseThrow();
+        TrainingTurn turn = row.turnId() == null
+                ? null
+                : turns.findTurn(row.ownerUserId(), row.turnId()).orElseThrow();
         JsonNode continuation = JSON.readTree(row.result()).path("decisionContinuation");
         if (!supports(row)
                 || !task.sourceMode().equals(row.actualSourceMode())
-                || !task.sourceMode().equals(turn.actualSourceMode())
-                || !"PENDING".equals(continuation.path("status").asText())
-                || !turns.isCurrent(task, turn, turn.status())) throw TrainingPlanService.ineligible();
+                || !java.util.Objects.equals(turns.currentTurnId(task), row.turnId())
+                || (turn != null
+                        && (!task.sourceMode().equals(turn.actualSourceMode())
+                                || !turns.isCurrent(task, turn, turn.status())))
+                || !"PENDING".equals(continuation.path("status").asText())) throw TrainingPlanService.ineligible();
         String action = continuation.path("action").asText();
         ObjectNode input = JSON.createObjectNode()
                 .put("focus", continuation.path("focus").asText())
                 .put("action", action);
         String targetType = continuation.path("targetType").asText();
         long targetId = continuation.path("targetId").asLong();
+        TrainingTurn targetTurn = "TURN".equals(targetType)
+                ? turns.findTurn(row.ownerUserId(), targetId)
+                        .filter(item -> task.id().equals(item.taskId())
+                                && task.sourceMode().equals(item.actualSourceMode()))
+                        .orElseThrow(TrainingPlanService::ineligible)
+                : turn;
         boolean related;
-        if ("KNOWLEDGE_POINT".equals(targetType)) {
+        if ("TURN".equals(targetType)) {
+            com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint point = plans.findKnowledgePoint(
+                            task.ownerUserId(), targetTurn.pointId())
+                    .filter(item -> task.id().equals(item.taskId())
+                            && targetTurn.planVersion().equals(item.planVersion()))
+                    .orElseThrow(TrainingPlanService::ineligible);
+            input.put("target", point.title()).put("objective", point.objective());
+            related = targetTurn.equals(turn);
+        } else if ("KNOWLEDGE_POINT".equals(targetType)) {
             com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint point = plans.findKnowledgePoint(
                             task.ownerUserId(), targetId)
                     .filter(item -> task.id().equals(item.taskId())
                             && task.activePlanVersion().equals(item.planVersion()))
                     .orElseThrow(TrainingPlanService::ineligible);
             input.put("target", point.title()).put("objective", point.objective());
-            related = point.pointKey().equals(turn.pointKey());
+            related = turn != null && point.pointKey().equals(turn.pointKey());
         } else if ("MODULE".equals(targetType)) {
             com.lnjecit.knowledge.assistant.training.entity.TrainingModule module = plans.findModule(
                             task.ownerUserId(), targetId)
@@ -96,7 +106,7 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
                             && task.activePlanVersion().equals(item.planVersion()))
                     .orElseThrow(TrainingPlanService::ineligible);
             input.put("target", module.title()).put("objective", module.description());
-            related = module.id().equals(task.currentModuleId());
+            related = turn != null && module.id().equals(task.currentModuleId());
         } else {
             com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint point = plans.findKnowledgePoint(
                             task.ownerUserId(), task.currentPointId())
@@ -104,13 +114,15 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
                             && task.activePlanVersion().equals(item.planVersion()))
                     .orElseThrow(TrainingPlanService::ineligible);
             input.put("target", point.title()).put("objective", point.objective());
-            related = true;
+            related = turn != null;
         }
-        if (related) {
-            ObjectNode promptQuestion = (ObjectNode) JSON.readTree(turn.question());
+        if ("HINT".equals(action) && !related) throw TrainingPlanService.ineligible();
+        boolean includesTurn = related || "TURN".equals(targetType);
+        if (includesTurn) {
+            ObjectNode promptQuestion = (ObjectNode) JSON.readTree(targetTurn.question());
             promptQuestion.remove(java.util.List.of("evidenceIds", "verificationTargets"));
             input.set("question", promptQuestion);
-            input.put("answer", turn.userAnswer());
+            input.put("answer", targetTurn.userAnswer());
         }
         boolean grounded = "LOCAL".equals(task.sourceMode());
         java.util.List<TrainingLocalContext.Evidence> dependencies = new java.util.ArrayList<>();
@@ -120,11 +132,13 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
             dependencies.addAll(planService.requirePlanSource(task, task.activePlanVersion(), false));
             if (continuation.has("sourceDependencies"))
                 dependencies.addAll(local.orElseThrow().revisionDependencies(task, continuation));
-            if (related) {
-                dependencies.addAll(local.orElseThrow().questionDependencies(task, turn));
-                reuse.addAll(local.orElseThrow().verifyQuestionSource(task, turn.evidence()));
-                if (turn.assessment() != null) {
-                    JsonNode revision = TrainingLocalContext.effectiveRevision(turn);
+            if (includesTurn) {
+                if (!targetTurn.planVersion().equals(task.activePlanVersion()))
+                    dependencies.addAll(planService.requirePlanSource(task, targetTurn.planVersion(), false));
+                dependencies.addAll(local.orElseThrow().questionDependencies(task, targetTurn));
+                reuse.addAll(local.orElseThrow().verifyQuestionSource(task, targetTurn.evidence()));
+                if (targetTurn.assessment() != null) {
+                    JsonNode revision = TrainingLocalContext.effectiveRevision(targetTurn);
                     dependencies.addAll(local.orElseThrow().revisionDependencies(task, revision));
                     reuse.addAll(local.orElseThrow().revisionEvidence(task, revision));
                     input.set("assessment", revision.path("assessment"));
@@ -133,8 +147,12 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
         }
         input.put("sourceMode", row.actualSourceMode()).put("goal", task.trainingGoal());
         Runnable verifyBasis = () -> {
-            if (!turn.equals(turns.findTurn(row.ownerUserId(), row.turnId()).orElseThrow()))
-                throw TrainingPlanService.ineligible();
+            if ((turn != null
+                            && !turn.equals(
+                                    turns.findTurn(row.ownerUserId(), turn.id()).orElseThrow()))
+                    || (includesTurn
+                            && !targetTurn.equals(turns.findTurn(row.ownerUserId(), targetTurn.id())
+                                    .orElseThrow()))) throw TrainingPlanService.ineligible();
         };
         String scope =
                 input.path("target").asText() + " " + input.path("objective").asText() + " "

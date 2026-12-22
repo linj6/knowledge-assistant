@@ -91,6 +91,8 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
     private final List<Node> nodes;
     private final TrainingBudgetedCall calls;
     private final TrainingLocalDependency dependencies;
+    private final TrainingExecutionPolicy policy;
+    private final boolean dynamicChain;
 
     @Autowired
     TrainingWorker(
@@ -99,13 +101,20 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
             TrainingCancellationSignals signals,
             ObjectProvider<Node> nodes,
             TrainingBudgetedCall calls,
-            TrainingLocalDependency dependencies) {
+            TrainingLocalDependency dependencies,
+            TrainingExecutionPolicy policy) {
         this.checkpoint = checkpoint;
         this.cancellation = cancellation;
         this.signals = signals;
         this.nodes = nodes.orderedStream().toList();
         this.calls = calls;
         this.dependencies = dependencies;
+        this.policy = policy;
+        this.dynamicChain = TrainingActionMatrix.dynamicCombinations().stream()
+                .allMatch(combo -> this.nodes.stream()
+                                .filter(node -> node.supports(combo.action(), combo.step()))
+                                .count()
+                        == 1);
         this.step = null;
     }
 
@@ -122,6 +131,8 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
         this.nodes = List.of();
         this.calls = null;
         this.dependencies = null;
+        this.policy = null;
+        this.dynamicChain = false;
     }
 
     @Override
@@ -130,11 +141,19 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
     }
 
     @Override
+    public boolean supportsDynamicChain() {
+        return dynamicChain;
+    }
+
+    @Override
     public boolean supports(TrainingExecution execution) {
         if (step != null) {
             return true;
         }
-        return nodes.stream().anyMatch(node -> node.supports(execution));
+        return TrainingActionMatrix.worker(execution.action(), execution.currentStep())
+                && (!TrainingActionMatrix.dynamic(execution.action(), execution.currentStep())
+                        || (policy.permitsDynamic() && (policy.internal() || dynamicChain)))
+                && nodes.stream().filter(node -> node.supports(execution)).count() == 1;
     }
 
     @Override
@@ -163,6 +182,22 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
             StepResult result;
             try {
                 result = executeStep(context);
+                if (step == null
+                        && !result.finished()
+                        && (!TrainingActionMatrix.next(
+                                        context.generation().action(),
+                                        context.generation().currentStep(),
+                                        result.nextStep())
+                                || (!policy.internal()
+                                        && nodes.stream()
+                                                        .filter(node -> node.supports(
+                                                                context.generation()
+                                                                        .action(),
+                                                                result.nextStep()))
+                                                        .count()
+                                                != 1))) {
+                    throw TrainingPlanService.ineligible();
+                }
             } catch (CancellationException ex) {
                 return;
             } catch (TrainingAdmission.Rejected ex) {
@@ -209,6 +244,7 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
                 throw new CancellationException();
             }
             ModelCallCancellation.checkpoint();
+            if (!supports(generation)) throw TrainingPlanService.ineligible();
             Node node = nodes.stream()
                     .filter(candidate -> candidate.supports(generation))
                     .findFirst()

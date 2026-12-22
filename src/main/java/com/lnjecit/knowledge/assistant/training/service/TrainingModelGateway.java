@@ -66,7 +66,8 @@ public class TrainingModelGateway {
     }
 
     boolean available() {
-        return models.getIfAvailable() != null;
+        ChatModel model = models.getIfAvailable();
+        return model != null && model.getOptions() instanceof OpenAiChatOptions;
     }
 
     Reply call(

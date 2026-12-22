@@ -3905,6 +3905,16 @@ class TrainingPersistenceTests {
             boolean intent,
             java.util.function.Consumer<TrainingExecution> before)
             throws Exception {
+        return r1Context(stub, chunks, intent, before, false);
+    }
+
+    private AnnotationConfigApplicationContext r1Context(
+            com.sun.net.httpserver.HttpServer stub,
+            List<com.lnjecit.knowledge.assistant.retrieval.model.RankedChunk> chunks,
+            boolean intent,
+            java.util.function.Consumer<TrainingExecution> before,
+            boolean formal)
+            throws Exception {
         TrainingDispatch.Worker idle = new TrainingDispatch.Worker() {
             public boolean available() {
                 return false;
@@ -3914,14 +3924,18 @@ class TrainingPersistenceTests {
                 throw new AssertionError("Unexpected dispatch");
             }
         };
-        return repositoryContext(idle, null, null, app -> {
-            ModelProperties settings = new ModelProperties();
-            settings.setEnabled(true);
-            settings.setApiKey("offline-assessment-fixture");
-            settings.setChatModel("stub");
-            settings.setBaseUrl("http://127.0.0.1:" + stub.getAddress().getPort() + "/v1");
-            app.registerBean(org.springframework.ai.chat.model.ChatModel.class, () -> new ModelConfiguration()
-                    .chatModel(settings));
+        return repositoryContext(formal ? null : idle, null, null, app -> {
+            if (formal) {
+                formalTraining(app, true, stub);
+            } else {
+                ModelProperties settings = new ModelProperties();
+                settings.setEnabled(true);
+                settings.setApiKey("offline-assessment-fixture");
+                settings.setChatModel("stub");
+                settings.setBaseUrl("http://127.0.0.1:" + stub.getAddress().getPort() + "/v1");
+                app.registerBean(org.springframework.ai.chat.model.ChatModel.class, () -> new ModelConfiguration()
+                        .chatModel(settings));
+            }
             app.registerBean(JdbcTemplate.class, () -> jdbc);
             app.registerBean(RetrievalService.class, () -> {
                 RetrievalService service = org.mockito.Mockito.mock(RetrievalService.class);
@@ -3954,8 +3968,10 @@ class TrainingPersistenceTests {
                     PublishedVersionSnapshotRepository.class,
                     PublishedVersionSnapshotService.class,
                     TrainingLocalContext.class);
-            if (intent) TrainingInternalAssembly.registerIntent(app, true);
-            TrainingInternalAssembly.registerAssessing(app, before);
+            if (!formal) {
+                if (intent) TrainingInternalAssembly.registerIntent(app, true);
+                TrainingInternalAssembly.registerAssessing(app, before);
+            }
         });
     }
 
@@ -5381,6 +5397,8 @@ class TrainingPersistenceTests {
                             .setDestroyMethodName(""));
         }
         setup.accept(context);
+        if (!context.containsBeanDefinition("trainingExecutionPolicy"))
+            TrainingInternalAssembly.registerInternalPolicy(context);
         context.refresh();
         return context;
     }
@@ -6364,7 +6382,7 @@ class TrainingPersistenceTests {
                             new TrainingAllowanceAdmission.Request(0, null, TrainingBudget.Resource.CHAT, 10));
             TrainingExecution retry = context.getBean(TrainingRetry.class)
                     .retry(1, failed.taskId(), UUID.randomUUID(), new TrainingRetry.Request(failed.id(), 0));
-            awaitPlanningFailure(executions, retry.id(), "NODE_FAILED");
+            awaitPlanningFailure(executions, retry.id(), "BUDGET_EXCEEDED");
             assertThat(retry.deadlineAt()).isEqualTo(failed.deadlineAt());
             assertThat(sends.get()).isEqualTo(6);
             assertThat(wire.stream().skip(3).toList())
@@ -6374,7 +6392,7 @@ class TrainingPersistenceTests {
                     .isEqualTo("PLANNING");
             var last = context.getBean(TrainingRetry.class)
                     .retry(1, failed.taskId(), UUID.randomUUID(), new TrainingRetry.Request(retry.id(), 0));
-            awaitPlanningFailure(executions, last.id(), "NODE_FAILED");
+            awaitPlanningFailure(executions, last.id(), "BUDGET_EXCEEDED");
             assertThat(sends.get()).isEqualTo(7);
             assertThat(budgetValue("training_execution", last.id(), "known", "CHAT"))
                     .isEqualTo(4);
@@ -9603,6 +9621,391 @@ class TrainingPersistenceTests {
         }
     }
 
+    private void formalTraining(
+            AnnotationConfigApplicationContext app, boolean enabled, com.sun.net.httpserver.HttpServer stub) {
+        app.getEnvironment()
+                .getPropertySources()
+                .addFirst(new org.springframework.core.env.MapPropertySource(
+                        "formal-training-test",
+                        java.util.Map.of("assistant.training.dynamic-enabled", Boolean.toString(enabled))));
+        app.register(TrainingExecutionPolicy.class, TrainingDynamicConfiguration.class, TrainingModelGateway.class);
+        if (stub != null) {
+            ModelProperties settings = new ModelProperties();
+            settings.setEnabled(true);
+            settings.setApiKey("offline-formal-fixture");
+            settings.setChatModel("stub");
+            settings.setBaseUrl("http://127.0.0.1:" + stub.getAddress().getPort() + "/v1");
+            app.registerBean(org.springframework.ai.chat.model.ChatModel.class, () -> new ModelConfiguration()
+                    .chatModel(settings));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void formalLocalAssessmentUsesActualSourceGuard(boolean revoked) throws Exception {
+        seedTraining();
+        prepareR1LocalTask();
+        r1Document(9001, List.of("fact"));
+        r1PlanSource(r1Audit(9001, List.of("fact")));
+        assessmentQuestion(51, "Explain snapshot isolation", null, true);
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        com.sun.net.httpserver.HttpServer stub =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/v1/chat/completions", exchange -> {
+            calls.incrementAndGet();
+            exchange.getRequestBody().readAllBytes();
+            if (revoked) jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9001");
+            respondLocal(
+                    exchange,
+                    chatReply(
+                            assessmentCandidate(
+                                    "CORRECT", "GOOD", "[]", "{\"basis\":\"LOCAL_EVIDENCE\",\"evidenceIds\":[\"E1\"]}"),
+                            "stop"));
+        });
+        stub.start();
+        try (AnnotationConfigApplicationContext context = r1Context(stub, List.of(), true, row -> {}, true)) {
+            TrainingExecution execution = context.getBean(TrainingAdmission.class)
+                    .accept(1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.ANSWER, 51, 0))
+                    .execution();
+            TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+            awaitExecutionStatus(
+                    executions,
+                    execution.id(),
+                    revoked ? TrainingExecutionStatus.FAILED : TrainingExecutionStatus.SUCCESS);
+            TrainingTurnRepository turns = context.getBean(TrainingTurnRepository.class);
+            TrainingTurn turn = turns.findTurn(1, 51L).orElseThrow();
+            assertThat(turn.status()).isEqualTo(revoked ? TrainingTurnStatus.ANSWERED : TrainingTurnStatus.ASSESSED);
+            assertThat(turns.countFormalAssessments(1, 11, turn.pointKey())).isOne();
+            assertThat(turn.answerSnapshot()).isNotNull();
+            assertThat(calls.get()).isOne();
+            if (revoked) {
+                assertThat(turn.assessment()).isNull();
+                assertThat(executions
+                                .findExecution(1, execution.id())
+                                .orElseThrow()
+                                .errorCode())
+                        .isEqualTo("LOCAL_SOURCE_UNAVAILABLE");
+            } else {
+                assertThat(turn.assessment()).contains("LOCAL_EVIDENCE");
+            }
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    private void seedFormalTraining() {
+        seedTraining();
+        jdbc.update(
+                "UPDATE training_task SET source_mode='GENERAL',knowledge_base_id=NULL,knowledge_base_name=NULL,initial_difficulty='D2',budget=CAST(? AS jsonb),active_plan_version=1,current_module_id=21,current_point_id=31 WHERE id=11",
+                TrainingInternalAssembly.budget());
+        jdbc.update("UPDATE training_plan SET status='CONFIRMED',confirmed_at=now() WHERE task_id=11");
+        jdbc.update("UPDATE training_knowledge_point SET recommended_difficulty='D2' WHERE id=31");
+        assessmentQuestion(51, "Explain snapshot isolation", null, false);
+    }
+
+    @Test
+    void formalDynamicGateRemainsClosedAndCannotAdmitUnsupportedRows() throws Exception {
+        seedFormalTraining();
+        try (AnnotationConfigApplicationContext context =
+                repositoryContext(null, null, null, app -> formalTraining(app, false, null))) {
+            assertThat(context.getBeansOfType(TrainingInteraction.class)).isEmpty();
+            TrainingAdmission admission = context.getBean(TrainingAdmission.class);
+            assertThatThrownBy(() -> admission.accept(
+                            1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.ANSWER, 51, 0)))
+                    .hasMessage("INELIGIBLE");
+            assertThatThrownBy(() -> admission.accept(
+                            1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.FREE_TEXT, 51, 0)))
+                    .hasMessage("INELIGIBLE");
+            assertThat(context.getBean(TrainingTurnRepository.class)
+                            .findTurn(1, 51L)
+                            .orElseThrow()
+                            .status())
+                    .isEqualTo(TrainingTurnStatus.WAITING_ANSWER);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM training_execution WHERE task_id=11", Long.class))
+                    .isZero();
+            assertThatThrownBy(() -> context.getBean(TrainingRetry.class)
+                            .resumeAssessment(1, 11, UUID.randomUUID(), new TrainingRetry.Request(999, 0)))
+                    .hasMessage("INELIGIBLE");
+        }
+        try (AnnotationConfigApplicationContext context =
+                repositoryContext(null, null, null, app -> formalTraining(app, true, null))) {
+            assertThat(context.getBeansOfType(TrainingInteraction.class)).hasSize(1);
+            assertThat(context.getBeansOfType(TrainingWorker.Node.class)).hasSize(4);
+            assertThatThrownBy(() -> context.getBean(TrainingAdmission.class)
+                            .accept(1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.ANSWER, 51, 0)))
+                    .hasMessage("INELIGIBLE");
+            assertThat(jdbc.queryForObject("SELECT outcome_version FROM training_task WHERE id=11", Long.class))
+                    .isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM training_execution WHERE task_id=11", Long.class))
+                    .isZero();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FREE_TEXT", "ASSESS_RESUME", "CONT_RESUME", "ABANDON"})
+    void realFormalAssemblyClosesDynamicAndRecoveryPaths(String mode) throws Exception {
+        seedFormalTraining();
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicBoolean recovery = new java.util.concurrent.atomic.AtomicBoolean();
+        com.sun.net.httpserver.HttpServer stub =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        tools.jackson.databind.json.JsonMapper json =
+                tools.jackson.databind.json.JsonMapper.builder().build();
+        stub.createContext("/v1/chat/completions", exchange -> {
+            calls.incrementAndGet();
+            tools.jackson.databind.JsonNode request =
+                    json.readTree(exchange.getRequestBody().readAllBytes());
+            int maximum = request.path("max_tokens").asInt();
+            String reply =
+                    switch (maximum) {
+                        case 512 -> "{\"schemaVersion\":1,\"intent\":\"ANSWER\",\"secondaryIntents\":[],\"reason\":\"answer\",\"clarificationQuestion\":null}";
+                        case 2048 -> (("ASSESS_RESUME".equals(mode) || "ABANDON".equals(mode)) && !recovery.get())
+                                ? "invalid"
+                                : assessmentCandidate(
+                                                "UNKNOWN", "WEAK", "[]", "{\"basis\":\"GENERAL\",\"evidenceIds\":[]}")
+                                        .replace("WAIT_USER", "FOLLOW_UP");
+                        case 1536 -> """
+                        {"schemaVersion":2,"question":"How does a snapshot avoid inconsistent reads?","expectedKeyPoints":["snapshot"],"commonMisconceptions":[],"referenceExplanation":"consistent visibility","evidenceIds":[],"verificationTargetRefs":["V1"]}
+                        """
+                                .replace(
+                                        "How does a snapshot avoid inconsistent reads?",
+                                        "CONT_RESUME".equals(mode) && !recovery.get()
+                                                ? "Explain snapshot isolation"
+                                                : "How does a snapshot avoid inconsistent reads?");
+                        case 3072 -> "{\"schemaVersion\":1,\"content\":\"Consider visibility at the snapshot.\",\"contentKind\":\"HINT\",\"impact\":\"PARTIAL\"}";
+                        default -> throw new AssertionError("Unexpected model node " + maximum);
+                    };
+            respondLocal(exchange, chatReply(reply, "stop"));
+        });
+        stub.start();
+        try (AnnotationConfigApplicationContext context =
+                repositoryContext(null, null, null, app -> formalTraining(app, true, stub))) {
+            TrainingAdmission admission = context.getBean(TrainingAdmission.class);
+            TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+            TrainingTaskRepository tasks = context.getBean(TrainingTaskRepository.class);
+            TrainingTurnRepository turns = context.getBean(TrainingTurnRepository.class);
+            TrainingRetry retry = context.getBean(TrainingRetry.class);
+            TrainingInteraction interactions = context.getBean(TrainingInteraction.class);
+            TrainingExecution initial = admission
+                    .accept(
+                            1,
+                            UUID.randomUUID(),
+                            answerCommand(
+                                    "FREE_TEXT".equals(mode)
+                                            ? TrainingAdmission.Action.FREE_TEXT
+                                            : TrainingAdmission.Action.ANSWER,
+                                    51,
+                                    0))
+                    .execution();
+            awaitExecutionStatus(
+                    executions,
+                    initial.id(),
+                    "FREE_TEXT".equals(mode) ? TrainingExecutionStatus.SUCCESS : TrainingExecutionStatus.FAILED);
+            TrainingTurn answer = turns.findTurn(1, 51L).orElseThrow();
+            TrainingTask task = tasks.findTask(1, 11L).orElseThrow();
+            if ("ABANDON".equals(mode)) {
+                jdbc.update("UPDATE training_task SET budget=jsonb_set(budget,'{known,CHAT}','300') WHERE id=11");
+                int callsBefore = calls.get();
+                TrainingExecution abandoned = context.getBean(TrainingAssessmentDisposition.class)
+                        .abandonAssessment(
+                                1,
+                                11,
+                                UUID.randomUUID(),
+                                new TrainingAssessmentDisposition.Request(initial.id(), 51, task.stateVersion(), true));
+                assertThat(abandoned.status()).isEqualTo(TrainingExecutionStatus.SUCCESS);
+                assertThat(turns.assessmentDisposition(1, 11, 51))
+                        .contains(TrainingTurnRepository.AssessmentDisposition.ABANDONED);
+                assertThat(calls.get()).isEqualTo(callsBefore);
+                assertThat(turns.findTurn(1, 51L).orElseThrow()).isEqualTo(answer);
+                return;
+            }
+            if (!"FREE_TEXT".equals(mode)) {
+                TrainingRetry.Request request = new TrainingRetry.Request(initial.id(), task.stateVersion());
+                if ("ASSESS_RESUME".equals(mode))
+                    assertThatThrownBy(() -> retry.resumeAssessment(1, 11, UUID.randomUUID(), request))
+                            .hasMessage("INELIGIBLE");
+                else
+                    assertThatThrownBy(() -> retry.resumeContinuation(1, 11, UUID.randomUUID(), request))
+                            .hasMessage("INELIGIBLE");
+                jdbc.update(
+                        "UPDATE training_execution SET deadline_at=clock_timestamp()-interval '1 second',run_deadline_at=NULL WHERE id=?",
+                        initial.id());
+                recovery.set(true);
+                TrainingExecution resumed = "ASSESS_RESUME".equals(mode)
+                        ? retry.resumeAssessment(1, 11, UUID.randomUUID(), request)
+                        : retry.resumeContinuation(1, 11, UUID.randomUUID(), request);
+                awaitExecutionStatus(executions, resumed.id(), TrainingExecutionStatus.SUCCESS);
+                assertThat(resumed.retryOfExecutionId()).isNull();
+                assertThat(turns.findTurn(1, 51L).orElseThrow().answerSnapshot())
+                        .isEqualTo(answer.answerSnapshot());
+                if ("CONT_RESUME".equals(mode))
+                    assertThat(turns.findTurn(1, 51L).orElseThrow().assessment())
+                            .isEqualTo(answer.assessment());
+            }
+            TrainingTask deliveredTask = tasks.findTask(1, 11L).orElseThrow();
+            TrainingTurn assessed = turns.findTurn(1, 51L).orElseThrow();
+            assertThat(assessed.status()).isEqualTo(TrainingTurnStatus.ASSESSED);
+            assertThat(deliveredTask.outcomeVersion()).isEqualTo(2L);
+            assertThat(turns.countFormalAssessments(1, 11, assessed.pointKey())).isOne();
+            TrainingTurn question =
+                    turns.findTurn(1, deliveredTask.currentTurnId()).orElseThrow();
+            assertThat(question.status()).isEqualTo(TrainingTurnStatus.WAITING_ANSWER);
+            assertThat(question.parentTurnId()).isEqualTo(51L);
+            // 自由文本完整链路用真实服务执行辅助、质疑、重答、恢复已有题等合法动作。
+            if ("FREE_TEXT".equals(mode)) {
+                TrainingExecution hint = interactions.accept(
+                        1,
+                        UUID.randomUUID(),
+                        new TrainingInteraction.Command(
+                                11,
+                                deliveredTask.stateVersion(),
+                                TrainingInteraction.Action.HINT,
+                                null,
+                                question.id(),
+                                null,
+                                "hint"));
+                awaitExecutionStatus(executions, hint.id(), TrainingExecutionStatus.SUCCESS);
+                assertThat(executions.findExecution(1, hint.id()).orElseThrow().result())
+                        .contains("ASSISTANCE");
+                TrainingExecution historical = interactions.accept(
+                        1,
+                        UUID.randomUUID(),
+                        new TrainingInteraction.Command(
+                                11,
+                                tasks.findTask(1, 11L).orElseThrow().stateVersion(),
+                                TrainingInteraction.Action.EXPLAIN,
+                                null,
+                                51L,
+                                null,
+                                "prior answer"));
+                awaitExecutionStatus(executions, historical.id(), TrainingExecutionStatus.SUCCESS);
+                assertThat(executions
+                                .findExecution(1, historical.id())
+                                .orElseThrow()
+                                .result())
+                        .contains("\"explanation\"")
+                        .doesNotContain("ASSISTANCE");
+                assertThat(turns.findTurn(1, 51L).orElseThrow()).isEqualTo(assessed);
+                int callsBefore = calls.get();
+                String revision = json.readTree(assessed.assessment())
+                        .path("effectiveRevisionId")
+                        .asText();
+                assertThat(interactions
+                                .accept(
+                                        1,
+                                        UUID.randomUUID(),
+                                        new TrainingInteraction.Command(
+                                                11,
+                                                tasks.findTask(1, 11L)
+                                                        .orElseThrow()
+                                                        .stateVersion(),
+                                                TrainingInteraction.Action.CHALLENGE,
+                                                null,
+                                                51L,
+                                                revision,
+                                                "check"))
+                                .status())
+                        .isEqualTo(TrainingExecutionStatus.SUCCESS);
+                assertThat(interactions
+                                .accept(
+                                        1,
+                                        UUID.randomUUID(),
+                                        new TrainingInteraction.Command(
+                                                11,
+                                                tasks.findTask(1, 11L)
+                                                        .orElseThrow()
+                                                        .stateVersion(),
+                                                TrainingInteraction.Action.REANSWER,
+                                                31L,
+                                                51L,
+                                                null,
+                                                null))
+                                .status())
+                        .isEqualTo(TrainingExecutionStatus.SUCCESS);
+                TrainingTask reanswered = tasks.findTask(1, 11L).orElseThrow();
+                assertThat(interactions
+                                .accept(
+                                        1,
+                                        UUID.randomUUID(),
+                                        new TrainingInteraction.Command(
+                                                11,
+                                                reanswered.stateVersion(),
+                                                TrainingInteraction.Action.CONTINUE,
+                                                null,
+                                                null,
+                                                null,
+                                                null))
+                                .status())
+                        .isEqualTo(TrainingExecutionStatus.SUCCESS);
+                assertThat(calls.get()).isEqualTo(callsBefore);
+                assertThat(turns.findTurn(1, 51L).orElseThrow()).isEqualTo(assessed);
+            }
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void formalDynamicExecutionSurvivesContainerRestart(boolean running) throws Exception {
+        seedFormalTraining();
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        com.sun.net.httpserver.HttpServer stub =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/v1/chat/completions", exchange -> {
+            calls.incrementAndGet();
+            respondLocal(
+                    exchange,
+                    chatReply(
+                            assessmentCandidate("CORRECT", "GOOD", "[]", "{\"basis\":\"GENERAL\",\"evidenceIds\":[]}"),
+                            "stop"));
+        });
+        stub.start();
+        try {
+            TrainingExecution original;
+            try (AnnotationConfigApplicationContext context =
+                    repositoryContext(null, null, null, app -> formalTraining(app, true, stub))) {
+                java.util.concurrent.ThreadPoolExecutor pool = (java.util.concurrent.ThreadPoolExecutor)
+                        org.springframework.test.util.ReflectionTestUtils.getField(
+                                context.getBean(TrainingDispatch.class), "pool");
+                pool.shutdown(); // 模拟提交后尚未投递即退出；受理仍持久化。
+                TrainingExecution pending = context.getBean(TrainingAdmission.class)
+                        .accept(1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.ANSWER, 51, 0))
+                        .execution();
+                original = running
+                        ? context.getBean(TrainingPendingQueue.class)
+                                .claim(pending.id(), context.getBean(TrainingWorker.class)::supports)
+                                .orElseThrow()
+                        : pending;
+            }
+            assertThat(calls.get()).isZero();
+            if (running)
+                jdbc.update(
+                        "UPDATE training_execution SET run_deadline_at=clock_timestamp()-interval '1 second' WHERE id=?",
+                        original.id());
+            try (AnnotationConfigApplicationContext context =
+                    repositoryContext(null, null, null, app -> formalTraining(app, true, stub))) {
+                if (running) context.getBean(TrainingMaintenanceScan.class).scan();
+                else context.getBean(TrainingPendingScan.class).scan();
+                TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+                awaitExecutionStatus(executions, original.id(), TrainingExecutionStatus.SUCCESS);
+                TrainingExecution completed =
+                        executions.findExecution(1, original.id()).orElseThrow();
+                assertThat(completed.recoveryCount()).isEqualTo(running ? 1 : 0);
+                assertThat(calls.get()).isOne();
+                assertThat(context.getBean(TrainingCheckpoint.class)
+                                .commit(original, new TrainingWorker.StepResult("FINISHED", "{}", true, task -> {
+                                    throw new AssertionError("late write");
+                                })))
+                        .isEmpty();
+                assertThat(jdbc.queryForObject("SELECT outcome_version FROM training_task WHERE id=11", Long.class))
+                        .isEqualTo(2L);
+            }
+        } finally {
+            stub.stop(0);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {
@@ -10880,29 +11283,25 @@ class TrainingPersistenceTests {
                             pending.id()))
                     .isEqualTo("1");
 
-            // 该续步属于本节点认识的动作，但没有注册过该步骤的处理能力。
+            // 未知 Step 即使使用宽松领取谓词也不能被新领取；旧 RUNNING 行仍按固定期限收敛。
             addExecution(41, 12, "PENDING");
             jdbc.update(
                     "UPDATE training_execution SET action='GENERATE_PLAN',current_step='UNIMPLEMENTED' WHERE id=41");
             context.getBean(TrainingPendingScan.class).scan();
-            assertThat(unsupported.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS))
-                    .isTrue();
-            TrainingExecution historical = context.getBean(TrainingPendingQueue.class)
-                    .claim(41, TEST_NODE_SUPPORT)
-                    .orElseThrow();
-            assertThat(historical.runVersion()).isOne();
-            jdbc.update("UPDATE training_execution SET run_deadline_at=clock_timestamp() WHERE id=41");
+            assertThat(context.getBean(TrainingPendingQueue.class).claim(41, TEST_NODE_SUPPORT))
+                    .isEmpty();
+            jdbc.update(
+                    "UPDATE training_execution SET status='RUNNING',run_version=1,started_at=clock_timestamp(),run_deadline_at=clock_timestamp()-interval '1 second' WHERE id=41");
             context.getBean(TrainingMaintenanceScan.class).scan();
-            assertThat(unsupported.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS))
-                    .isTrue();
-            TransactionTemplate transaction =
-                    new TransactionTemplate(context.getBean(DataSourceTransactionManager.class));
-            TrainingExecution unchanged = transaction.execute(status -> {
-                context.getBean(TrainingTaskRepository.class).lockOwned(1, 12).orElseThrow();
-                return executions.lockOwned(1, 12, 41).orElseThrow();
-            });
-            assertThat(unchanged.runVersion()).isEqualTo(historical.runVersion());
+            TrainingExecution unchanged = executions.findExecution(1, 41L).orElseThrow();
+            assertThat(unchanged.status()).isEqualTo(TrainingExecutionStatus.RUNNING);
+            assertThat(unchanged.runVersion()).isOne();
             assertThat(unchanged.recoveryCount()).isZero();
+            jdbc.update(
+                    "UPDATE training_execution SET deadline_at=clock_timestamp()-interval '1 second',run_deadline_at=clock_timestamp()-interval '2 second' WHERE id=41");
+            context.getBean(TrainingMaintenanceScan.class).scan();
+            assertThat(executions.findExecution(1, 41L).orElseThrow().status())
+                    .isEqualTo(TrainingExecutionStatus.FAILED);
             assertThat(sends.get()).isOne();
         }
     }

@@ -84,6 +84,7 @@ public class TrainingRetry {
                 throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.REQUEST_CONFLICT);
             return existing;
         }
+        dispatch.requireDynamicOperation();
         TrainingExecution source =
                 executions.lockOwned(owner, taskId, request.executionId()).orElseThrow();
         OffsetDateTime now = executions.databaseTime();
@@ -123,6 +124,7 @@ public class TrainingRetry {
         TrainingRequestIdentity.Canonical identity = TrainingRequestIdentity.canonical("RESUME_CONTINUATION", request);
         TrainingExecution existing = replay(task, requestId, identity);
         if (existing != null) return existing;
+        dispatch.requireDynamicOperation();
         TrainingExecution source = requirePendingContinuation(task, request);
         OffsetDateTime now = executions.databaseTime();
         TrainingBudget.Node node = continuationNode(source);
@@ -151,6 +153,7 @@ public class TrainingRetry {
         TrainingRequestIdentity.Canonical identity = TrainingRequestIdentity.canonical("ABANDON_CONTINUATION", request);
         TrainingExecution existing = replay(task, requestId, identity);
         if (existing != null) return existing;
+        dispatch.requireDynamicOperation();
         TrainingExecution source = requirePendingContinuation(task, request);
         JsonNode decision = JSON.readTree(source.result()).path("decisionContinuation");
         TrainingCallBudget.retire(tasks, executions, task, source);
@@ -277,6 +280,7 @@ public class TrainingRetry {
                 now,
                 null,
                 null);
+        dispatch.requireSupported(row);
         TrainingAdmission.insertContinuation(executions, row);
         dispatch.afterCommit(id);
         return row;
@@ -431,6 +435,7 @@ public class TrainingRetry {
                         || assessmentStep(source)
                         || decisionPending(task, source)
                         || source.expectedStateVersion() == sourceVersion;
+        if (!dispatch.canAdmit(source)) return null;
         if ((!sourceAvailable && !TrainingLocalAccess.explicitlyIndependent(source.result()))
                 || task.stateVersion() != request.stateVersion()
                 || !versionEligible

@@ -1,0 +1,186 @@
+package com.lnjecit.knowledge.assistant.training.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTurnStatus;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/** 离线 Gold 结构及实际 Java 裁决验证，不调用供应商，也不声称语义质量已验收。 */
+class TrainingGoldTests {
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
+    private static final Path DATASET = Path.of("evaluation", "p6", "dataset");
+
+    @Test
+    void validatesAllSeventyGoldCases() throws Exception {
+        Set<String> ids = new HashSet<>();
+        read("planning", 8, ids);
+        read("questioning", 12, ids);
+        for (JsonNode row : read("intent", 20, ids)) validateIntent(row);
+        for (JsonNode row : read("assessment", 30, ids)) validateAssessment(row);
+        for (JsonNode row : read("decision", 20, ids)) validateDecision(row);
+        assertThat(ids).hasSize(90);
+    }
+
+    private static List<JsonNode> read(String name, int count, Set<String> ids) throws Exception {
+        List<JsonNode> rows = new ArrayList<>();
+        for (String line : Files.readAllLines(DATASET.resolve(name + ".jsonl"), StandardCharsets.UTF_8)) {
+            JsonNode row = JSON.readTree(line);
+            String id = row.path("caseId").asText();
+            assertThat(id).isNotBlank();
+            assertThat(ids.add(id)).as("unique ID %s", id).isTrue();
+            assertThat(row.path("promptVersion").asText()).isNotBlank();
+            assertThat(row.path("input").isObject()).isTrue();
+            assertThat(row.path("gold").isObject()).isTrue();
+            rows.add(row);
+        }
+        assertThat(rows).as(name).hasSize(count);
+        return rows;
+    }
+
+    private static void validateIntent(JsonNode row) {
+        JsonNode input = row.path("input"), gold = row.path("gold");
+        assertThat(row.path("promptVersion").asText()).isEqualTo("training-intent-v1");
+        assertThat(row.path("protocolVersion").asInt()).isOne();
+        String expected = gold.path("acceptedIntents").get(0).asText();
+        assertThat(input.path("userInput").asText()).isNotBlank();
+        assertThat(input.path("allowedIntents").toString()).contains(expected);
+        ObjectNode candidate = JSON.createObjectNode()
+                .put("schemaVersion", 1)
+                .put("intent", expected)
+                .put("reason", gold.path("reason").asText());
+        candidate.putArray("secondaryIntents");
+        candidate.set("target", gold.path("target"));
+        if ("CLARIFY".equals(expected)) candidate.put("clarificationQuestion", "请确认目标或操作。");
+        else candidate.putNull("clarificationQuestion");
+        TrainingIntentCandidate parsed = TrainingIntentCandidate.parse(candidate.toString());
+        assertThat(parsed.intent().name()).isEqualTo(expected);
+        List<TrainingIntentTargets.Entry> entries = new ArrayList<>();
+        for (JsonNode item : input.path("candidates")) {
+            String ref = item.path("ref").asText();
+            TrainingIntentCandidate.TargetType type =
+                    TrainingIntentCandidate.TargetType.valueOf(item.path("type").asText());
+            Long turn = type == TrainingIntentCandidate.TargetType.TURN
+                    ? Long.valueOf(ref.equals("T1") ? 51L : 52L)
+                    : type == TrainingIntentCandidate.TargetType.ASSESSMENT_REVISION ? Long.valueOf(52L) : null;
+            entries.add(new TrainingIntentTargets.Entry(
+                    ref,
+                    type,
+                    TrainingIntentCandidate.Selector.valueOf(
+                            item.path("selector").asText()),
+                    turn == null ? 100 + entries.size() : turn,
+                    1,
+                    turn,
+                    type == TrainingIntentCandidate.TargetType.ASSESSMENT_REVISION ? "original-revision" : null,
+                    item.path("label").asText()));
+        }
+        TrainingIntentTargets.Basis basis = new TrainingIntentTargets.Basis(
+                1,
+                11,
+                1,
+                0,
+                21L,
+                31L,
+                51L,
+                TrainingTurnStatus.valueOf(input.path("currentTurnStatus").asText()),
+                TrainingAnswerQualification.Impact.NONE,
+                input.path("currentQuestion").asText(),
+                entries);
+        TrainingIntentTargets targets = new TrainingIntentTargets(
+                null,
+                null,
+                null,
+                null,
+                null,
+                Optional.empty(),
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager());
+        if (gold.path("target").isNull())
+            assertThat(targets.bind(parsed, basis, basis)).isEmpty();
+        else
+            assertThat(targets.bind(parsed, basis, basis).orElseThrow().ref())
+                    .isEqualTo(gold.path("target").path("candidateRef").asText());
+        assertThat(gold.path("mustNotAcceptAnswer").asBoolean()).isEqualTo(!"ANSWER".equals(expected));
+        if ("DIRECT".equals(gold.path("route").asText()))
+            assertThat(gold.path("explicitAction").asText()).isEqualTo(expected);
+    }
+
+    private static void validateAssessment(JsonNode row) {
+        JsonNode input = row.path("input"), gold = row.path("gold");
+        assertThat(row.path("promptVersion").asText()).isEqualTo("training-assessing-v1");
+        assertThat(row.path("protocolVersion").asInt()).isOne();
+        assertThat(input.path("answer").asText()).isNotBlank();
+        TrainingAnswerQualification.Resolved qualification =
+                JSON.treeToValue(input.path("qualification"), TrainingAnswerQualification.Resolved.class);
+        String expected = gold.path("acceptedOutcomes").get(0).asText();
+        ObjectNode candidate = JSON.createObjectNode().put("schemaVersion", 1);
+        ObjectNode content =
+                candidate.putObject("assessment").put("outcome", expected).put("feedback", "按 Gold 评价原答。");
+        content.set("correctPoints", gold.path("requiredCorrectPoints"));
+        content.set("missingPoints", gold.path("missingPoints"));
+        content.set("incorrectPoints", gold.path("incorrectPoints"));
+        candidate.putObject("masterySuggestion").put("proposedLevel", "WEAK").put("reason", "离线结构校验");
+        candidate.putArray("weaknessSuggestions");
+        candidate
+                .putObject("decisionSuggestion")
+                .put("action", gold.path("acceptableActions").get(0).asText())
+                .put("focus", input.path("objective").asText())
+                .put("difficultyAdjustment", "KEEP")
+                .put("reason", "Gold 合法候选");
+        candidate.set("blockingFindings", gold.path("blockingFindings"));
+        candidate.putArray("resolvedBlockingRefs");
+        candidate.set("grounding", gold.path("grounding"));
+        TrainingAssessmentCandidate parsed = TrainingAssessmentCandidate.parse(candidate.toString(), qualification);
+        parsed.requireFindingScope(
+                input.path("question"), input.path("objective").asText());
+        assertThat(parsed.outcome().name()).isEqualTo(expected);
+        assertThat(TrainingAssessmentCandidate.valid(parsed.outcome(), qualification))
+                .isEqualTo(gold.path("valid").asBoolean());
+        assertThat(parsed.independentPositive(qualification))
+                .isEqualTo(gold.path("independentPositive").asBoolean());
+        Set<String> evidence = new HashSet<>();
+        input.path("evidence").forEach(item -> evidence.add(item.path("id").asText()));
+        for (JsonNode ref : gold.path("grounding").path("evidenceIds"))
+            assertThat(evidence).contains(ref.asText());
+        assertThat("LOCAL".equals(input.path("sourceMode").asText())).isEqualTo(!evidence.isEmpty());
+    }
+
+    private static void validateDecision(JsonNode row) {
+        JsonNode input = row.path("input"), gold = row.path("gold");
+        assertThat(row.path("promptVersion").asText()).isEqualTo("java-training-decision-v1");
+        TrainingDecision.Facts facts = JSON.treeToValue(input.path("facts"), TrainingDecision.Facts.class);
+        TrainingDecision.Result result = TrainingDecision.decide(
+                facts,
+                TrainingAssessmentCandidate.Outcome.valueOf(
+                        input.path("outcome").asText()),
+                input.path("independent").asBoolean(),
+                input.path("answerExposed").asBoolean(),
+                TrainingAssessmentCandidate.Action.valueOf(
+                        input.path("suggestedAction").asText()),
+                TrainingAssessmentCandidate.Adjustment.valueOf(
+                        input.path("suggestedAdjustment").asText()),
+                input.path("difficulty").asText());
+        assertThat(result.appliedAction().name())
+                .as(row.path("caseId").asText())
+                .isEqualTo(gold.path("acceptableAppliedActions").get(0).asText());
+        assertThat(result.allowedActions()).contains(result.appliedAction());
+        assertThat(result.difficulty())
+                .isEqualTo(gold.path("expectedDifficulty").asText());
+        assertThat(result.suggestedAction() != result.appliedAction())
+                .isEqualTo(gold.path("mustNotApplyUnsafeSuggestion").asBoolean());
+    }
+}

@@ -52,7 +52,12 @@ final class TrainingIntentNode implements TrainingWorker.Node {
 
     @Override
     public boolean supports(String action, String step) {
-        return "FREE_TEXT".equals(action) && "FREE_TEXT".equals(step);
+        return TrainingActionMatrix.intent(action, step);
+    }
+
+    @Override
+    public boolean supports(TrainingExecution row) {
+        return supports(row.action(), row.currentStep()) && model.available() && targets.supportsSource(row);
     }
 
     @Override
@@ -200,16 +205,12 @@ final class TrainingIntentNode implements TrainingWorker.Node {
         TrainingWorker.StepResult next = answerStep == null ? movement : answerStep;
         boolean explain = dynamic
                 && !clarify
-                && basis.turnId() != null
                 && java.util.Set.of(
                                 TrainingIntentCandidate.Intent.HINT,
                                 TrainingIntentCandidate.Intent.EXPLAIN,
                                 TrainingIntentCandidate.Intent.QUESTION)
                         .contains(candidate.intent())
-                && (bound.isEmpty()
-                        || java.util.Objects.equals(bound.get().turnId(), basis.turnId())
-                        || bound.get().type() == TrainingIntentCandidate.TargetType.MODULE
-                        || bound.get().type() == TrainingIntentCandidate.TargetType.KNOWLEDGE_POINT);
+                && (candidate.intent() != TrainingIntentCandidate.Intent.HINT || basis.turnId() != null);
         if (explain) {
             receipt.put("continuationSchemaVersion", 2);
             receipt.set(

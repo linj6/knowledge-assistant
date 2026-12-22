@@ -21,6 +21,10 @@ public final class TrainingInternalAssembly {
         return admission.acceptInternal(owner, key, command);
     }
 
+    public static void registerInternalPolicy(AnnotationConfigApplicationContext app) {
+        app.registerBean(TrainingExecutionPolicy.class, () -> new TrainingExecutionPolicy(false, true));
+    }
+
     public static String budget() {
         return TrainingBudget.initialTask();
     }
@@ -177,7 +181,8 @@ public final class TrainingInternalAssembly {
                         app.getBean(TrainingCancellationSignals.class),
                         app.getBeanProvider(TrainingWorker.Node.class),
                         app.getBean(TrainingBudgetedCall.class),
-                        app.getBean(TrainingLocalDependency.class))
+                        app.getBean(TrainingLocalDependency.class),
+                        app.getBean(TrainingExecutionPolicy.class))
                 .execute(generation);
     }
 

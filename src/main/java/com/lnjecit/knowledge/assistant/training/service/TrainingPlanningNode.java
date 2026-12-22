@@ -43,9 +43,7 @@ public class TrainingPlanningNode implements TrainingWorker.Node {
 
     @Override
     public boolean supports(String action, String step) {
-        return ("GENERATE_PLAN".equals(action) && "GENERATE_PLAN".equals(step))
-                || (("REGENERATE_PLAN".equals(action) || "REPLAN".equals(action))
-                        && "GENERATING_PLAN_CANDIDATE".equals(step));
+        return TrainingActionMatrix.planning(action, step);
     }
 
     @Override

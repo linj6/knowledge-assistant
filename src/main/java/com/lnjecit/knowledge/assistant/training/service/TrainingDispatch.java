@@ -19,6 +19,7 @@ public class TrainingDispatch {
     private static final Logger LOG = LoggerFactory.getLogger(TrainingDispatch.class);
     private final ObjectProvider<Worker> workers;
     private final TrainingPendingQueue queue;
+    private final TrainingExecutionPolicy policy;
 
     enum OfferResult {
         SUBMITTED,
@@ -58,15 +59,42 @@ public class TrainingDispatch {
             return true;
         }
 
+        default boolean supportsDynamicChain() {
+            return false;
+        }
+
         default boolean supports(TrainingExecution execution) {
             // 正式受理与领取必须由 Worker 显式声明支持的 Action/Step。
             return false;
         }
     }
 
-    public TrainingDispatch(ObjectProvider<Worker> workers, TrainingPendingQueue queue) {
+    public TrainingDispatch(
+            ObjectProvider<Worker> workers, TrainingPendingQueue queue, TrainingExecutionPolicy policy) {
         this.workers = workers;
         this.queue = queue;
+        this.policy = policy;
+    }
+
+    boolean formalDynamicEnabled() {
+        return policy.enabled();
+    }
+
+    void requireDynamicOperation() {
+        if (!policy.permitsDynamic()) throw TrainingPlanService.ineligible();
+    }
+
+    boolean canAdmit(TrainingExecution row) {
+        if (!TrainingActionMatrix.business(row.action(), row.currentStep())) return false;
+        if (!TrainingActionMatrix.dynamic(row.action(), row.currentStep())) return true;
+        if (policy.internal()) return true;
+        if (!policy.enabled()) return false;
+        Worker worker = workers.getIfAvailable();
+        return worker != null && worker.available() && worker.supportsDynamicChain() && worker.supports(row);
+    }
+
+    void requireSupported(TrainingExecution row) {
+        if (!canAdmit(row)) throw TrainingPlanService.ineligible();
     }
 
     boolean hasWorker() {

@@ -24,6 +24,7 @@ public class TrainingPendingQueue {
     private final TrainingLocalAccess localAccess;
     private final TrainingExecutionRepository executions;
     private final TrainingTurnRepository turns;
+    private final TrainingExecutionPolicy policy;
     private final RetrievalStrategy strategy;
 
     public TrainingPendingQueue(
@@ -31,11 +32,13 @@ public class TrainingPendingQueue {
             TrainingLocalAccess localAccess,
             TrainingExecutionRepository executions,
             TrainingTurnRepository turns,
+            TrainingExecutionPolicy policy,
             @Value("${assistant.training.retrieval.strategy:HYBRID_RRF}") RetrievalStrategy strategy) {
         this.tasks = tasks;
         this.localAccess = localAccess;
         this.executions = executions;
         this.turns = turns;
+        this.policy = policy;
         this.strategy = TrainingBudget.requireTrainingStrategy(strategy);
     }
 
@@ -134,7 +137,13 @@ public class TrainingPendingQueue {
                 .orElse(null);
     }
 
+    boolean permitsExecution(TrainingExecution row) {
+        return TrainingActionMatrix.business(row.action(), row.currentStep())
+                && (!TrainingActionMatrix.dynamic(row.action(), row.currentStep()) || policy.permitsDynamic());
+    }
+
     boolean eligible(TrainingTask task, TrainingExecution row) {
+        if (!permitsExecution(row)) return false;
         if (!assessmentContinuationEligible(task, row)) return false;
         return switch (row.currentStep()) {
             case "GENERATING_PLAN_CANDIDATE" -> ("REPLAN".equals(row.action())
@@ -180,14 +189,15 @@ public class TrainingPendingQueue {
                                     "EXPLAIN",
                                     "QUESTION")
                             .contains(row.action())
-                    && row.turnId() != null
                     && TrainingContinuation.matches(task, row, turns.currentTurnId(task))
-                    && turns.lockOwned(task.ownerUserId(), task.id(), row.turnId())
-                            .filter(turn -> (turn.status() == TrainingTurnStatus.WAITING_ANSWER
-                                            || turn.status() == TrainingTurnStatus.ASSESSED
-                                            || turns.isAbandonedAssessment(task.ownerUserId(), turn))
-                                    && turns.isCurrent(task, turn, turn.status()))
-                            .isPresent()
+                    && (row.turnId() == null
+                            ? TrainingContinuation.contextExplanation(row) && turns.currentTurnId(task) == null
+                            : turns.lockOwned(task.ownerUserId(), task.id(), row.turnId())
+                                    .filter(turn -> (turn.status() == TrainingTurnStatus.WAITING_ANSWER
+                                                    || turn.status() == TrainingTurnStatus.ASSESSED
+                                                    || turns.isAbandonedAssessment(task.ownerUserId(), turn))
+                                            && turns.isCurrent(task, turn, turn.status()))
+                                    .isPresent())
                     && !turns.hasUnprocessedAnswer(task.ownerUserId(), task.id());
             case "GENERATING_FOLLOW_UP" -> (java.util.Set.of(
                                     "ANSWER", "FREE_TEXT", "RESUME_ASSESSMENT", "RESUME_CONTINUATION")
@@ -196,7 +206,8 @@ public class TrainingPendingQueue {
                     && currentAnswer(task, row, TrainingTurnStatus.ASSESSED);
             case "REPORTING" -> TrainingStateRules.canGenerateReport(task, null)
                     && TrainingContinuation.matches(task, row, turns.currentTurnId(task));
-            default -> eligibleAdmission(task, row);
+            case "GENERATE_PLAN", "ANSWER", "FREE_TEXT" -> eligibleAdmission(task, row);
+            default -> false;
         };
     }
 

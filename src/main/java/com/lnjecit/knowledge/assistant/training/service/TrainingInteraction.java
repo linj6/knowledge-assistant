@@ -22,8 +22,8 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /** 内部训练交互，持久化用户主动操作回执。 */
-final class TrainingInteraction {
-    enum Action {
+public final class TrainingInteraction {
+    public enum Action {
         CONTINUE,
         SKIP,
         NAVIGATE,
@@ -36,7 +36,7 @@ final class TrainingInteraction {
         REVOKE_GENERAL
     }
 
-    record Command(
+    public record Command(
             long taskId, long stateVersion, Action action, Long pointId, Long turnId, String revisionId, String text) {}
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -77,7 +77,7 @@ final class TrainingInteraction {
         this.transaction = new TransactionTemplate(manager);
     }
 
-    TrainingExecution accept(long owner, UUID requestId, Command command) {
+    public TrainingExecution accept(long owner, UUID requestId, Command command) {
         return transaction.execute(status -> {
             TrainingLocalAccess.Locked locked =
                     access.lock(owner, command.taskId()).orElseThrow(TrainingPlanService::ineligible);
@@ -90,6 +90,7 @@ final class TrainingInteraction {
                     throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.REQUEST_CONFLICT);
                 return prior;
             }
+            dispatch.requireDynamicOperation();
             if (java.util.Set.of(Action.AUTHORIZE_GENERAL, Action.REVOKE_GENERAL)
                     .contains(command.action())) {
                 if (!"LOCAL".equals(task.sourceMode())
@@ -116,17 +117,31 @@ final class TrainingInteraction {
                 throw TrainingPlanService.ineligible();
             if (java.util.Set.of(Action.HINT, Action.EXPLAIN, Action.QUESTION).contains(command.action())) {
                 Long currentId = turns.currentTurnId(task);
-                if (currentId == null || !Objects.equals(command.turnId(), currentId))
+                boolean hint = command.action() == Action.HINT;
+                if (hint && (currentId == null || !Objects.equals(command.turnId(), currentId)))
                     throw TrainingPlanService.ineligible();
+                if (command.turnId() != null
+                        && command.pointId() != null
+                        && !Objects.equals(command.turnId(), currentId)) throw TrainingPlanService.ineligible();
                 if (!hasModelBudget(task, TrainingBudget.Node.EXPLAINING))
                     throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.BUDGET_EXCEEDED);
-                TrainingTurn turn =
-                        turns.lockOwned(owner, task.id(), currentId).orElseThrow(TrainingPlanService::ineligible);
-                if (!task.sourceMode().equals(turn.actualSourceMode())
-                        || (!java.util.Set.of(TrainingTurnStatus.WAITING_ANSWER, TrainingTurnStatus.ASSESSED)
-                                        .contains(turn.status())
-                                && !turns.isAbandonedAssessment(owner, turn))) throw TrainingPlanService.ineligible();
-                requireQuestion(task, turn);
+                TrainingTurn turn = currentId == null
+                        ? null
+                        : turns.lockOwned(owner, task.id(), currentId).orElseThrow(TrainingPlanService::ineligible);
+                TrainingTurn targetTurn = command.turnId() == null
+                        ? null
+                        : turns.lockOwned(owner, task.id(), command.turnId())
+                                .orElseThrow(TrainingPlanService::ineligible);
+                if (turn != null) requireAssistanceTurn(task, turn);
+                if (targetTurn != null && !Objects.equals(currentId, targetTurn.id())) {
+                    if (!task.sourceMode().equals(targetTurn.actualSourceMode()))
+                        throw TrainingPlanService.ineligible();
+                    requireQuestion(task, targetTurn);
+                }
+                if ("LOCAL".equals(task.sourceMode()))
+                    planService.requirePlanSource(task, task.activePlanVersion(), true);
+                if (task.currentPointId() == null && command.pointId() == null && targetTurn == null)
+                    throw TrainingPlanService.ineligible();
                 ObjectNode pending =
                         JSON.createObjectNode().put("schemaVersion", 1).put("continuationSchemaVersion", 2);
                 pending.put("requiresLocalAccess", "LOCAL".equals(task.sourceMode()));
@@ -148,9 +163,11 @@ final class TrainingInteraction {
                             .filter(item -> task.id().equals(item.taskId())
                                     && task.activePlanVersion().equals(item.planVersion()))
                             .orElseThrow(TrainingPlanService::ineligible);
-                    if (command.action() == Action.HINT && !target.pointKey().equals(turn.pointKey()))
+                    if (hint && (turn == null || !target.pointKey().equals(turn.pointKey())))
                         throw TrainingPlanService.ineligible();
                     explanation.put("targetType", "KNOWLEDGE_POINT").put("targetId", target.id());
+                } else if (targetTurn != null) {
+                    explanation.put("targetType", "TURN").put("targetId", targetTurn.id());
                 }
                 long id = tasks.nextId();
                 OffsetDateTime now = executions.databaseTime();
@@ -188,6 +205,7 @@ final class TrainingInteraction {
                         null);
                 // 用户显式请求新的辅助动作，替代旧的未交付评价续步。
                 executions.supersedeAssessmentContinuations(task);
+                dispatch.requireSupported(run);
                 TrainingAdmission.insertContinuation(executions, run);
                 dispatch.afterCommit(id);
                 return run;
@@ -238,6 +256,7 @@ final class TrainingInteraction {
                     now,
                     null,
                     null);
+            dispatch.requireSupported(run);
             TrainingAdmission.insertContinuation(executions, run);
             dispatch.afterCommit(id);
             return run;
@@ -482,6 +501,15 @@ final class TrainingInteraction {
                             executions.supersedeAssessmentContinuations(locked);
                             tasks.moveTrainingPosition(locked, target.moduleId(), target.id(), physical, skip);
                         }));
+    }
+
+    private void requireAssistanceTurn(TrainingTask task, TrainingTurn turn) {
+        if (!task.sourceMode().equals(turn.actualSourceMode())
+                || (!java.util.Set.of(TrainingTurnStatus.WAITING_ANSWER, TrainingTurnStatus.ASSESSED)
+                                .contains(turn.status())
+                        && !turns.isAbandonedAssessment(task.ownerUserId(), turn)))
+            throw TrainingPlanService.ineligible();
+        requireQuestion(task, turn);
     }
 
     private void requireQuestion(TrainingTask task, TrainingTurn turn) {

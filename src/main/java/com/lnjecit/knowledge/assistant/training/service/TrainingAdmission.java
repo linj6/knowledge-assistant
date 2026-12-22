@@ -258,7 +258,7 @@ public class TrainingAdmission {
                     throw new Rejected(Rejection.TASK_BUSY);
                 }
                 checkNewCommand(task, request);
-                if (!internal) {
+                if (!internal && !dispatch.formalDynamicEnabled()) {
                     throw new Rejected(Rejection.INELIGIBLE);
                 }
                 String actualMode = task.sourceMode();
@@ -273,7 +273,8 @@ public class TrainingAdmission {
                     tasks.advanceOutcome(task);
                     task = tasks.findTask(owner, task.id()).orElseThrow();
                 }
-                Accepted accepted = persist(task, key, request.action(), request.turnId(), identity, actualMode);
+                Accepted accepted =
+                        persist(task, key, request.action(), request.turnId(), identity, actualMode, !internal);
                 if (request.action() == Action.ANSWER) {
                     TrainingTurn turn =
                             turns.lockOwned(owner, task.id(), request.turnId()).orElseThrow();
@@ -338,6 +339,17 @@ public class TrainingAdmission {
             Long turnId,
             TrainingRequestIdentity.Canonical identity,
             String actualMode) {
+        return persist(task, key, action, turnId, identity, actualMode, false);
+    }
+
+    private Accepted persist(
+            TrainingTask task,
+            UUID key,
+            Action action,
+            Long turnId,
+            TrainingRequestIdentity.Canonical identity,
+            String actualMode,
+            boolean formalDynamic) {
         long id = tasks.nextId();
         OffsetDateTime now = executions.databaseTime();
         TrainingExecution row = new TrainingExecution(
@@ -372,6 +384,7 @@ public class TrainingAdmission {
                 now,
                 null,
                 null);
+        if (formalDynamic) dispatch.requireSupported(row);
         executions.insertPending(row);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override

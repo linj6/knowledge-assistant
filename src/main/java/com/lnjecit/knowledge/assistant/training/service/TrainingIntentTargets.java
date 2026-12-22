@@ -72,6 +72,10 @@ final class TrainingIntentTargets {
         this.transaction = new TransactionTemplate(manager);
     }
 
+    boolean supportsSource(TrainingExecution row) {
+        return TrainingActionMatrix.sources(row, local.isPresent());
+    }
+
     Basis read(TrainingExecution execution, String raw) {
         return transaction.execute(status -> {
             TrainingCheckpoint.Locked locked = checkpoint.lock(execution).orElseThrow(TrainingPlanService::ineligible);

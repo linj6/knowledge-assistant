@@ -27,6 +27,15 @@ record TrainingContinuation(Integer planVersion, Long moduleId, Long pointId, Lo
                                 .asText());
     }
 
+    static boolean contextExplanation(TrainingExecution execution) {
+        if (!"EXPLAINING".equals(execution.currentStep()) || execution.result() == null) return false;
+        JsonNode decision = JSON.readTree(execution.result()).path("decisionContinuation");
+        return !decision.hasNonNull("sourceRevisionId")
+                && java.util.Set.of("EXPLAIN", "QUESTION")
+                        .contains(decision.path("action").asText())
+                && "PENDING".equals(decision.path("status").asText());
+    }
+
     static boolean matches(TrainingTask task, TrainingExecution execution, Long currentTurnId) {
         if (execution.result() == null) {
             return false;

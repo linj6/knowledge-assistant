@@ -1168,6 +1168,16 @@ openspec.cmd validate add-knowledge-training --strict
 - 验证：首轮真实 PostgreSQL 既有守卫 5 项 PASS（`target/b53-baseline.log`），核心 7 项 PASS（`target/b53-core.log`），并发与回执协议 7 项 PASS（`target/b53-concurrency.log`），最终重跑 24 项 PASS（`target/b53-final-retry.log`），各成功轮 0 失败、0 错误、0 跳过；轮次存在重叠，不累计为独立场景数。最终覆盖显式确认、合法暂停/失权/证据不足/Task Chat 与检索额度、真实 LOCAL 模型 HTTP Stub、源恢复重验、原 Retry/跨链评估最新叶、竞争/取消/迟到评价、有效及无效评价提交互斥、异常/重复回执、事务回滚、原答/资格/正式次数/Mastery/成果版本保护、后续额度/来源/继续/换版及 B.5.1 守卫回归。中间最终轮测试代码局部变量命名冲突及 MyBatis 跨命名空间嵌套 SQL 片段解析问题已修正，最终重跑全部通过。Spotless Apply/Check、编译、Git diff --check、OpenSpec Strict Validate PASS。候选标识为包含本记录的 B.5.3 本地 Commit。
 - 阶段边界：正式进度 4/15，Task 4.1 未勾选。B.5.4 完整生产 Action/Step 支持矩阵及 B.5 整体联验/70 Gold、TR-04C、TR-05～09 待后续实施。本轮未新增业务表、迁移、依赖、状态机、分布式锁或调度机制；冻结 Design/Proposal/Delta/Main Specs 及 Evaluation 样本未修改。未进行独立 Code Review、正式阶段验收、真实供应商调用、全量 Maven verify、推送或合并。
 
+### TR-04B.5.4 · 正式动态链路装配与 B.5 定向联验（2026-12-22）
+
+- Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，Base `d54224328a725efd028876b925c16c1b38fa216f`，开工 CLEAN。B.5 Apply 已授权；本次范围为 D8 正式服务/Worker 装配、B.5 整体定向联验、70 Gold 与本地候选提交。
+- 将 Action/Step 支持集中到 `TrainingActionMatrix`，共 22 个动态组合。M1 的 Planning/Replanning 和首题保持已有处理器；Intent、Assessing、动态 Questioning、Explaining 统一由 `TrainingDynamicConfiguration` 装配。受理、Retry、Resume、领取、恢复共用支持判定，Worker 校验唯一处理器及合法后继，检查实际模型与 LOCAL 依赖可用性；未知历史 Step 沿固定期限收敛。M1 REPORTING 保留基础回执及维护协议，完整报告处理器归 TR-07。
+- `assistant.training.dynamic-enabled=false` 为默认生产配置，正式开放仍待 TR-04C 授权。门禁开启的测试装配通过实际 Spring 服务、Worker、PG 和本地 HTTP Stub 验证，原链 Retry、独立恢复及 Java-only 操作保留已冻结的资格和事务；合法历史题讲解使用目标题的实际来源及上下文，独立讲解结果不改变当前答题辅助资格。
+- Gold 新增 Intent 20、Assessment 30、Decision 20，M1 Planning 8、Questioning 12 原文件未改。见 `evaluation/p6/README.md` 的执行入口、评分口径与 SHA-256，以及 `TrainingGoldTests` 对 90 个唯一 ID 和 70 条新样本的逐条确定性校验。真实模型语义评分及最终 116 样本冻结归 TR-09。
+- 验证中修复 Gold 夹具 Long 装箱问题、用户主动生成新题的合法决策支持条件；M1 结构修复额度耗尽断言同步既有 Worker 的 BUDGET_EXCEEDED 契约，实际调用数、链预算及 Task 额度断言保留。首轮 25 项 PASS（`target/b54-first.log`）；正式装配/兼容联验 28 项中的 23 项通过，5 项失败随后在修正轮重跑；修正轮 18 项 PASS（`target/b54-corrected.log`），包含 12 个跨节点 LOCAL 依赖、M1 Planning 及 4 个正式恢复/交互场景、Gold。正式 LOCAL 来源有效及调用中失权、22 组合矩阵共 3 项 PASS（`target/b54-local-matrix.log`）。各轮有重叠；此前 B.5.1～B.5.3、B.1～B.4 已充分验证的独立场景沿用原证据。
+- 最后一轮 M1 答卷守卫、取消/恢复、首题、计划换版互斥、跨不支持批次扫描和预算继承 11 项 PASS（`target/b54-m1-guards.log`）。成功轮均为 0 失败、0 错误、0 跳过；Spotless Apply/Check、编译、Git diff --check、OpenSpec Strict Validate PASS。候选标识为包含本记录的本地 Commit，READY FOR TR-04C = YES。
+- 阶段边界为正式进度 4/15，Task 4.1 未勾选。B.4 F01/F02 独立复核及 TR-04 整体独立审查、正式验收和开放授权留 TR-04C；TR-05～09 待实施。本轮无新增业务表、迁移、依赖、状态机、分布式锁或调度机制；未修改冻结 Design/Proposal/Delta/Main Specs。未进行独立 Code Review、正式验收、真实供应商调用、全量 Maven verify、推送或合并。
+
 ### TR-04B.4-R1 · 跨节点来源依赖与补证去重定向整改交接（2026-12-21）
 
 - 人工裁决来源为本轮用户明确告知的独立 STANDARD Code Review FAIL，接受 B4-F01（P1）、B4-F02（P2）及 V01～V03 必要验证缺口。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`；原始 B.4 Base SHA `fbf5816e7aa19cf56207b741ab85dde08ca419d9`，已审查 Candidate / R1 Base SHA `4faa04e68530b31be66833306ba28e48261637b4`，开工 CLEAN。本轮仅授权两项整改、必要验证及新本地 Commit，原候选保留。

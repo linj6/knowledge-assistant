@@ -67,6 +67,8 @@ assistant:
     scan-interval: 60s
     chat-timeout: 180s
   training:
+    # TR-04C 验收前保持关闭；仅在获得正式开放授权后启用完整动态训练链路。
+    dynamic-enabled: false
     retrieval:
       strategy: HYBRID_RRF
   retrieval:

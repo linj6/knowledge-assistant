@@ -35,6 +35,7 @@ public class TrainingAssessmentDisposition {
     private final TrainingPlanRepository plans;
     private final TrainingPlanService planService;
     private final Optional<TrainingLocalContext> local;
+    private final TrainingDispatch dispatch;
 
     TrainingAssessmentDisposition(
             TrainingLocalAccess access,
@@ -43,7 +44,8 @@ public class TrainingAssessmentDisposition {
             TrainingTurnRepository turns,
             TrainingPlanRepository plans,
             TrainingPlanService planService,
-            Optional<TrainingLocalContext> local) {
+            Optional<TrainingLocalContext> local,
+            TrainingDispatch dispatch) {
         this.access = access;
         this.tasks = tasks;
         this.executions = executions;
@@ -51,6 +53,7 @@ public class TrainingAssessmentDisposition {
         this.plans = plans;
         this.planService = planService;
         this.local = local;
+        this.dispatch = dispatch;
     }
 
     @Transactional
@@ -65,6 +68,7 @@ public class TrainingAssessmentDisposition {
                 throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.REQUEST_CONFLICT);
             return existing;
         }
+        dispatch.requireDynamicOperation();
         if (!request.userConfirmed()
                 || task.stateVersion() != request.stateVersion()
                 || (task.status() != TrainingTaskStatus.TRAINING && task.status() != TrainingTaskStatus.PAUSED)

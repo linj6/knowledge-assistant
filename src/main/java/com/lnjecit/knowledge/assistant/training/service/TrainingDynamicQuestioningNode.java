@@ -46,24 +46,15 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
 
     @Override
     public boolean supports(String action, String step) {
-        return ("ANSWER".equals(action)
-                        || "FREE_TEXT".equals(action)
-                        || "RESUME_ASSESSMENT".equals(action)
-                        || "RESUME_CONTINUATION".equals(action)
-                        || java.util.Set.of("CONTINUE", "SKIP", "NAVIGATE").contains(action))
-                && ("GENERATING_FOLLOW_UP".equals(step) || "GENERATING_QUESTION".equals(step));
+        return TrainingActionMatrix.questioning(action, step);
     }
 
     @Override
     public boolean supports(TrainingExecution row) {
         return supports(row.action(), row.currentStep())
-                && ("GENERAL".equals(row.actualSourceMode())
-                        || "LOCAL".equals(row.actualSourceMode()) && local.isPresent())
-                && JSON.readTree(row.result())
-                        .path("decisionContinuation")
-                        .path("status")
-                        .asText()
-                        .equals("PENDING");
+                && model.available()
+                && TrainingActionMatrix.sources(row, local.isPresent())
+                && TrainingActionMatrix.pendingDecision(row);
     }
 
     @Override

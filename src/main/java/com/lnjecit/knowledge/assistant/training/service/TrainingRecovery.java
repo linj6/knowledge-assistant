@@ -76,6 +76,9 @@ public class TrainingRecovery {
         } else if (row.recoveryCount() >= 1) {
             TrainingCallBudget.retire(tasks, executions, task, row);
             executions.fail(row, "RECOVERY_EXHAUSTED");
+        } else if (!queue.permitsExecution(row)) {
+            // 无处理器的历史组合不消耗恢复次数，沿原固定期限收敛。
+            return Optional.empty();
         } else if (!row.expectedStateVersion().equals(task.stateVersion()) || !queue.eligible(task, row)) {
             TrainingCallBudget.retire(tasks, executions, task, row);
             executions.fail(row, "CONTINUATION_INVALID");
