@@ -41,6 +41,12 @@ public class TrainingExecutionRepository {
         return Optional.ofNullable(executionMapper.findLatest(owner, taskId));
     }
 
+    public Optional<TrainingExecution> findAssessmentLeaf(TrainingTask task, long turnId, long answerId) {
+        List<TrainingExecution> leaves =
+                executionMapper.findAssessmentLeaves(task.ownerUserId(), task.id(), turnId, answerId);
+        return leaves.size() == 1 ? Optional.of(leaves.getFirst()) : Optional.empty();
+    }
+
     public Optional<TrainingExecution> findLatestPendingContinuation(TrainingTask task) {
         return Optional.ofNullable(
                 executionMapper.findLatestPendingContinuation(task.ownerUserId(), task.id(), task.outcomeVersion()));

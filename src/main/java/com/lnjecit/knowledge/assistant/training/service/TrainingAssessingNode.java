@@ -117,7 +117,15 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                             && row.planVersion().equals(task.activePlanVersion()))
                     .orElseThrow(TrainingPlanService::ineligible);
             if ("LOCAL".equals(task.sourceMode()) && "GENERAL".equals(generation.actualSourceMode())) {
-                TrainingGeneralAuthorization.require(executions, task, point);
+                TrainingGeneralAuthorization.requireAssessmentScope(executions, task, turn, plans);
+                TrainingGeneralAuthorization.requireInheritedIntent(executions, turn, locked.execution());
+                if (locked.execution().result() == null
+                        || !JSON.readTree(locked.execution().result())
+                                .path("requiresLocalAccess")
+                                .isBoolean()
+                        || !JSON.readTree(locked.execution().result())
+                                .path("requiresLocalAccess")
+                                .asBoolean()) throw TrainingPlanService.ineligible();
                 evidence = List.of();
             } else if (!task.sourceMode().equals(generation.actualSourceMode())) throw TrainingPlanService.ineligible();
             List<TrainingVerificationTargets.Target> targets =

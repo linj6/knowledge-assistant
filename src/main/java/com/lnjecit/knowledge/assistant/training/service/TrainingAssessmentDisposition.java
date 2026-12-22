@@ -92,8 +92,11 @@ public class TrainingAssessmentDisposition {
                 || turn.assessment() != null
                 || turn.answerSnapshot() == null
                 || turn.userAnswer() == null
-                || !executions.continuesAnswer(source, turn.answerExecutionId()))
-            throw TrainingPlanService.ineligible();
+                || !executions.continuesAnswer(source, turn.answerExecutionId())
+                || executions
+                        .findAssessmentLeaf(task, turn.id(), turn.answerExecutionId())
+                        .filter(leaf -> leaf.id().equals(source.id()))
+                        .isEmpty()) throw TrainingPlanService.ineligible();
         Block block = blocker(locked, source, turn);
         if (block == null) throw TrainingPlanService.ineligible();
 

@@ -343,6 +343,47 @@
                 OR (action = 'RESUME_ASSESSMENT' AND result->'assessmentResume'->>'sourceExecutionId' = CAST(#{row.id} AS text))
                 OR (action = 'RESUME_CONTINUATION' AND result->'continuationResume'->>'sourceExecutionId' = CAST(#{row.id} AS text))))
     </select>
+    <!-- 从正式原答开始遍历全部继承边；异常后继也占据链末端，不能跳过后重新激活旧链。 -->
+    <select id="findAssessmentLeaves" resultMap="execution" useCache="false" flushCache="true">
+        WITH RECURSIVE chain(id, valid) AS (
+            SELECT id, ((action = 'ANSWER' AND current_step = 'ANSWER')
+                        OR (action = 'FREE_TEXT' AND current_step = 'ASSESSING_FORMAL_ANSWER'))
+            FROM training_execution
+            WHERE id = #{answerId} AND task_id = #{taskId} AND owner_user_id = #{owner} AND turn_id = #{turnId}
+            UNION
+            SELECT child.id, chain.valid AND child.turn_id IS NOT DISTINCT FROM parent.turn_id
+                AND parent.status IN ('FAILED', 'CANCELLED')
+                AND (child.actual_source_mode = parent.actual_source_mode
+                    OR (parent.actual_source_mode = 'LOCAL' AND child.actual_source_mode = 'GENERAL'
+                        AND child.input->>'kind' IN ('RETRY_ASSESSMENT_GENERAL', 'RESUME_ASSESSMENT_GENERAL')
+                        AND child.result->'requiresLocalAccess' = 'true'::jsonb))
+                AND ((child.retry_of_execution_id = parent.id AND child.action = parent.action
+                        AND child.current_step = parent.current_step)
+                    OR (child.retry_of_execution_id IS NULL AND child.action = 'RESUME_ASSESSMENT'
+                        AND child.current_step = 'ASSESSING_FORMAL_ANSWER'
+                        AND child.result->'assessmentResume'->'schemaVersion' = '1'::jsonb
+                        AND child.result->'assessmentResume'->'sourceExecutionId' = to_jsonb(parent.id)))
+            FROM chain JOIN training_execution parent ON parent.id = chain.id
+            JOIN training_execution child
+              ON child.task_id = #{taskId} AND child.owner_user_id = #{owner}
+              AND (child.retry_of_execution_id = parent.id
+                OR (child.retry_of_execution_id IS NULL AND child.action = 'RESUME_ASSESSMENT'
+                    AND child.result->'assessmentResume'->>'sourceExecutionId' = CAST(parent.id AS text))
+                OR (child.retry_of_execution_id IS NULL AND child.action = 'RESUME_CONTINUATION'
+                    AND child.result->'continuationResume'->>'sourceExecutionId' = CAST(parent.id AS text)))
+        ), leaves AS (
+            SELECT chain.id, chain.valid FROM chain
+            WHERE NOT EXISTS (SELECT 1 FROM training_execution child
+                WHERE child.task_id = #{taskId} AND child.owner_user_id = #{owner}
+                  AND (child.retry_of_execution_id = chain.id
+                    OR (child.retry_of_execution_id IS NULL AND child.action = 'RESUME_ASSESSMENT'
+                        AND child.result->'assessmentResume'->>'sourceExecutionId' = CAST(chain.id AS text))
+                    OR (child.retry_of_execution_id IS NULL AND child.action = 'RESUME_CONTINUATION'
+                        AND child.result->'continuationResume'->>'sourceExecutionId' = CAST(chain.id AS text))))
+        )
+        SELECT candidate.* FROM leaves JOIN training_execution candidate ON candidate.id = leaves.id
+        WHERE leaves.valid AND (SELECT count(*) FROM leaves) = 1
+    </select>
     <select id="continuesAnswer" resultType="boolean">
         WITH RECURSIVE predecessors(id, retry_of_execution_id, result, action) AS (
             SELECT id, retry_of_execution_id, result, action FROM training_execution

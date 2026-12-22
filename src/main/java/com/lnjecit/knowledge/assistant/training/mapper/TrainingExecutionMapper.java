@@ -20,6 +20,12 @@ public interface TrainingExecutionMapper {
 
     TrainingExecution findLatest(@Param("owner") long owner, @Param("taskId") long taskId);
 
+    List<TrainingExecution> findAssessmentLeaves(
+            @Param("owner") long owner,
+            @Param("taskId") long taskId,
+            @Param("turnId") long turnId,
+            @Param("answerId") long answerId);
+
     TrainingExecution findLatestPendingContinuation(
             @Param("owner") long owner, @Param("taskId") long taskId, @Param("outcomeVersion") long outcomeVersion);
 

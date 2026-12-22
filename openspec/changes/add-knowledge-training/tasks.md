@@ -1178,6 +1178,17 @@ openspec.cmd validate add-knowledge-training --strict
 - 最后一轮 M1 答卷守卫、取消/恢复、首题、计划换版互斥、跨不支持批次扫描和预算继承 11 项 PASS（`target/b54-m1-guards.log`）。成功轮均为 0 失败、0 错误、0 跳过；Spotless Apply/Check、编译、Git diff --check、OpenSpec Strict Validate PASS。候选标识为包含本记录的本地 Commit，READY FOR TR-04C = YES。
 - 阶段边界为正式进度 4/15，Task 4.1 未勾选。B.4 F01/F02 独立复核及 TR-04 整体独立审查、正式验收和开放授权留 TR-04C；TR-05～09 待实施。本轮无新增业务表、迁移、依赖、状态机、分布式锁或调度机制；未修改冻结 Design/Proposal/Delta/Main Specs。未进行独立 Code Review、正式验收、真实供应商调用、全量 Maven verify、推送或合并。
 
+### TR-04C-R1 · 正式答卷恢复资格与显式 GENERAL 恢复集中整改（2026-12-22）
+
+- Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，已审查 Candidate / R1 Base `5e9379705767d1fcc62708c506266de276028be3`，开工 CLEAN。用户告知 TR-04C 集中独立审查 FAIL，接受 F01（P1）、F02（P2）并授权本轮 Apply、V01/V02 定向验证及新本地 Commit。B.4 F01/F02 独立复核已通过并 CLOSED，沿用其证据；V03 完整候选独立复核留 R2。
+- F01：`TrainingExecutionMapper.findAssessmentLeaves` 从当前正式答卷的 answerExecutionId 在同 Task/owner 内沿原 Retry 和版本化跨链继承边遍历，识别唯一合法链末端。非法或分叉后继不能被跳过、选为合法恢复来源或令旧链重新激活。 `TrainingRetry` 的普通 Retry、显式 Resume 及暂停恢复共享该目标；其他业务续步继续使用原最新事实守卫。Task 锁内仍保留请求及业务版本、终态、活跃执行、处置 PENDING、后继、原链优先、预算与期限守卫；`TrainingAssessmentDisposition` 同步重验唯一末端。
+- F02：新增 `TrainingRetry.retryAssessmentGeneral` 与 `resumeAssessmentGeneral` 显式服务入口。采用独立请求身份表达模式选择，实际 Action/Step 按既有 Retry/RESUME_ASSESSMENT 协议保存，实际来源为 GENERAL。原链仍有适用 Chat/Token 额度及期限时，沿原 Retry 继承全部账本、期限和恢复次数；原链适用资源或期限耗尽才可新建独立链预算，Task 累计资源不重置。GENERAL 无需 LOCAL 检索，实际调用继续经过完整预算预占。既有默认恢复保留原模式。
+- `TrainingGeneralAuthorization` 复用稳定点授权回执，核对原题语义与授权范围、原答输入、原及当前计划、原题证据、Intent 继承身份与实际依赖、验证目标来源。GENERAL 仍消费受限原题及上下文，因此 requiresLocalAccess 保持 true；模型不注入 LOCAL Evidence 短引用，实际依赖保留在评价修订中。受理、执行及提交反复复核来源与授权，失权拒绝成果，无隐式降级或新题评价旧答；保留原答、资格、计数和合法成果版本。
+- V01：实际 Spring 服务、Worker、PG 与 HTTP Stub 验证历史质疑后原 Retry、授权后新链、撤销后暂停恢复；同键重复、旧链、已评价答卷、非法或分叉后继拒绝。V02：真实 PG/HTTP Stub 验证显式 GENERAL 原链、新链（期限及 Chat 耗尽）、未授权、授权撤销、原题/计划/Intent 来源失权、语义范围不符、非法原题、Task 预算耗尽及调用中失权。核对实际输入、空注入证据、继承依赖、原答/资格/计数、Mastery、评价修订、成果版本及 Task/Execution 账本。
+- 验证：首轮兼容 5 项 PASS（`target/c-r1-baseline.log`）；初次集中 18 项中 17 项通过，异常后继夹具缺失外层 schemaVersion 导致数据库约束拒绝，修复夹具后最终集中轮 25 项 PASS（`target/c-r1-final.log`），含 V01 3、V02 12、恢复及放弃互斥、暂停与门禁兼容 10。各轮存在重叠，最终轮 0 失败、0 错误、0 跳过。B.4 F01/F02 不重复整改。
+- 直接答题兼容补测 3 项 PASS（`target/c-r1-direct-compat.log`），包括 LOCAL 成功、调用中失权及经授权直接 GENERAL 答题，0 失败、0 错误、0 跳过。Spotless Apply/Check、编译、Git diff --check、OpenSpec Strict Validate PASS。候选标识为包含本记录的新本地整改 Commit，READY FOR TR-04C-R2 = YES。
+- 阶段边界：正式进度 4/15，Task 4.1 未勾选，dynamic-enabled=false。冻结 Design/Proposal/Delta/Main Specs、M1 及专项 Gold 不变。未新增业务表、状态机、分布式锁、调度机制或依赖。未进行独立 Code Review、正式验收、真实供应商调用、全量 Maven verify、生产开放、推送或合并。R2 承接 V03 完整候选独立复核与 Finding 闭合裁决。
+
 ### TR-04B.4-R1 · 跨节点来源依赖与补证去重定向整改交接（2026-12-21）
 
 - 人工裁决来源为本轮用户明确告知的独立 STANDARD Code Review FAIL，接受 B4-F01（P1）、B4-F02（P2）及 V01～V03 必要验证缺口。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`；原始 B.4 Base SHA `fbf5816e7aa19cf56207b741ab85dde08ca419d9`，已审查 Candidate / R1 Base SHA `4faa04e68530b31be66833306ba28e48261637b4`，开工 CLEAN。本轮仅授权两项整改、必要验证及新本地 Commit，原候选保留。

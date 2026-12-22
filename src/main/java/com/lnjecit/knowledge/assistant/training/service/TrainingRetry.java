@@ -3,10 +3,15 @@ package com.lnjecit.knowledge.assistant.training.service;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecutionStatus;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTurnStatus;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingExecutionRepository;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingPlanRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingTurnRepository;
 import java.time.OffsetDateTime;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +32,9 @@ public class TrainingRetry {
     private final TrainingPendingQueue queue;
     private final TrainingQuestionCheckpoint questions;
     private final TrainingPlanService plans;
+    private final TrainingTurnRepository turns;
+    private final TrainingPlanRepository planRepository;
+    private final Optional<TrainingLocalContext> local;
 
     TrainingRetry(
             TrainingTaskRepository tasks,
@@ -35,7 +43,10 @@ public class TrainingRetry {
             TrainingPendingQueue queue,
             TrainingDispatch dispatch,
             TrainingQuestionCheckpoint questions,
-            TrainingPlanService plans) {
+            TrainingPlanService plans,
+            TrainingTurnRepository turns,
+            TrainingPlanRepository planRepository,
+            Optional<TrainingLocalContext> local) {
         this.tasks = tasks;
         this.localAccess = localAccess;
         this.executions = executions;
@@ -43,6 +54,9 @@ public class TrainingRetry {
         this.queue = queue;
         this.questions = questions;
         this.plans = plans;
+        this.turns = turns;
+        this.planRepository = planRepository;
+        this.local = local;
     }
 
     @Transactional
@@ -64,20 +78,48 @@ public class TrainingRetry {
             }
             return existing;
         }
-        TrainingExecution continued = continueLocked(task, requestId, request, identity, resuming, sourceAvailable);
+        TrainingExecution continued =
+                continueLocked(task, requestId, request, identity, resuming, sourceAvailable, false);
         if (continued == null) {
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE);
         }
         return continued;
     }
 
-    // 显式跨链恢复仅承接已受理的原答卷，不重新受理答案或消耗考察次数。
     @Transactional
-    public TrainingExecution resumeAssessment(long owner, long taskId, UUID requestId, Request request) {
+    public TrainingExecution retryAssessmentGeneral(long owner, long taskId, UUID requestId, Request request) {
         Objects.requireNonNull(requestId);
         TrainingLocalAccess.Locked locked = localAccess.lock(owner, taskId).orElseThrow();
         TrainingTask task = locked.task();
-        TrainingRequestIdentity.Canonical identity = TrainingRequestIdentity.canonical("RESUME_ASSESSMENT", request);
+        TrainingRequestIdentity.Canonical identity =
+                TrainingRequestIdentity.canonical("RETRY_ASSESSMENT_GENERAL", request);
+        TrainingExecution existing = replay(task, requestId, identity);
+        if (existing != null) return existing;
+        dispatch.requireDynamicOperation();
+        TrainingExecution row =
+                continueLocked(task, requestId, request, identity, false, locked.sourceAvailable(), true);
+        if (row == null) throw TrainingPlanService.ineligible();
+        return row;
+    }
+
+    // 显式跨链恢复仅承接已受理的原答卷，不重新受理答案或消耗考察次数。
+    @Transactional
+    public TrainingExecution resumeAssessment(long owner, long taskId, UUID requestId, Request request) {
+        return resumeAssessment(owner, taskId, requestId, request, false);
+    }
+
+    @Transactional
+    public TrainingExecution resumeAssessmentGeneral(long owner, long taskId, UUID requestId, Request request) {
+        return resumeAssessment(owner, taskId, requestId, request, true);
+    }
+
+    private TrainingExecution resumeAssessment(
+            long owner, long taskId, UUID requestId, Request request, boolean general) {
+        Objects.requireNonNull(requestId);
+        TrainingLocalAccess.Locked locked = localAccess.lock(owner, taskId).orElseThrow();
+        TrainingTask task = locked.task();
+        TrainingRequestIdentity.Canonical identity =
+                TrainingRequestIdentity.canonical(general ? "RESUME_ASSESSMENT_GENERAL" : "RESUME_ASSESSMENT", request);
         TrainingExecution existing = executions.findRequest(owner, taskId, requestId);
         if (existing != null) {
             if (!identity.fingerprint().equals(existing.requestFingerprint()))
@@ -91,19 +133,18 @@ public class TrainingRetry {
         if (!locked.sourceAvailable()
                 || task.stateVersion() != request.stateVersion()
                 || !assessmentStep(source)
+                || source.expectedStateVersion() > task.stateVersion()
                 || !terminal(source)
                 || executions.findActive(owner, taskId).isPresent()
-                || executions
-                        .findLatest(owner, taskId)
-                        .filter(row -> row.id().equals(source.id()))
-                        .isEmpty()
+                || !isAssessmentLeaf(task, source)
                 || executions.hasRetry(source)
                 || !queue.eligible(task, source)
-                || !chainExhausted(source, now)
+                || !assessmentChainExhausted(source, now, general)
                 || !TrainingBudget.hasLedger(task.budget())
-                || !assessmentBudgetAvailable(TrainingBudget.readTask(task.budget()), source)) {
+                || !assessmentBudgetAvailable(TrainingBudget.readTask(task.budget()), source, general)) {
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE);
         }
+        if (general || isLocalGeneralAssessment(task, source)) requireGeneralAssessment(task, source);
         return createResume(
                 task,
                 requestId,
@@ -112,7 +153,8 @@ public class TrainingRetry {
                 now,
                 "RESUME_ASSESSMENT",
                 "ASSESSING_FORMAL_ANSWER",
-                "assessmentResume");
+                "assessmentResume",
+                general);
     }
 
     // 新链只能接续已持久化的实际裁决，保留原评价和 Task 的累计资源。
@@ -142,7 +184,8 @@ public class TrainingRetry {
                 now,
                 "RESUME_CONTINUATION",
                 source.currentStep(),
-                "continuationResume");
+                "continuationResume",
+                false);
     }
 
     // 显式放弃已评估后的续步是纯业务处置，不提交评价、不消耗模型资源。
@@ -241,13 +284,15 @@ public class TrainingRetry {
             OffsetDateTime now,
             String action,
             String step,
-            String relation) {
+            String relation,
+            boolean general) {
         TrainingCallBudget.retire(tasks, executions, task, source);
         long id = tasks.nextId();
         ObjectNode result = source.result() == null
                 ? (ObjectNode) JSON.readTree(TrainingLocalAccess.initial(task))
                 : (ObjectNode) JSON.readTree(retryResult(source));
         result.putObject(relation).put("schemaVersion", 1).put("sourceExecutionId", source.id());
+        if (general) result.put("requiresLocalAccess", true);
         TrainingExecution row = new TrainingExecution(
                 id,
                 task.id(),
@@ -261,7 +306,7 @@ public class TrainingRetry {
                 step,
                 0L,
                 null,
-                source.actualSourceMode(),
+                general ? "GENERAL" : source.actualSourceMode(),
                 identity.input(),
                 result.toString(),
                 null,
@@ -315,10 +360,6 @@ public class TrainingRetry {
             case "GENERATING_QUESTION", "GENERATING_FOLLOW_UP" -> TrainingBudget.Node.QUESTIONING;
             default -> null;
         };
-    }
-
-    private static boolean chainExhausted(TrainingExecution source, OffsetDateTime now) {
-        return chainExhausted(source, now, TrainingBudget.Node.ASSESSING);
     }
 
     private static boolean chainExhausted(TrainingExecution source, OffsetDateTime now, TrainingBudget.Node node) {
@@ -395,8 +436,63 @@ public class TrainingRetry {
                 && budget.remaining(TrainingBudget.Resource.TOKENS) > node.output;
     }
 
+    private TrainingExecution assessmentLeaf(TrainingTask task) {
+        Long id = turns.currentTurnId(task);
+        if (id == null) return null;
+        TrainingTurn turn = turns.findTurn(task.ownerUserId(), id).orElse(null);
+        if (turn == null
+                || !turns.isCurrent(task, turn, TrainingTurnStatus.ANSWERED)
+                || !turns.canEvaluatePending(task.ownerUserId(), turn)
+                || turn.answerExecutionId() == null) return null;
+        return executions.findAssessmentLeaf(task, id, turn.answerExecutionId()).orElse(null);
+    }
+
+    private boolean isAssessmentLeaf(TrainingTask task, TrainingExecution source) {
+        TrainingExecution leaf = assessmentLeaf(task);
+        return leaf != null && leaf.id().equals(source.id());
+    }
+
+    private static boolean isLocalGeneralAssessment(TrainingTask task, TrainingExecution source) {
+        return "LOCAL".equals(task.sourceMode())
+                && "GENERAL".equals(source.actualSourceMode())
+                && assessmentStep(source);
+    }
+
+    private void requireGeneralAssessment(TrainingTask task, TrainingExecution source) {
+        if (!"LOCAL".equals(task.sourceMode())
+                || !assessmentStep(source)
+                || !TrainingBudget.hasLedger(task.budget())
+                || !TrainingBudget.hasLedger(source.budget())
+                || TrainingLocalAccess.explicitlyIndependent(source.result())) throw TrainingPlanService.ineligible();
+        TrainingTurn turn = turns.lockOwned(task.ownerUserId(), task.id(), source.turnId())
+                .orElseThrow(TrainingPlanService::ineligible);
+        TrainingGeneralAuthorization.requireAssessment(
+                executions,
+                task,
+                turn,
+                source,
+                planRepository,
+                plans,
+                turns,
+                local.orElseThrow(TrainingPlanService::ineligible));
+    }
+
+    private static boolean assessmentChainExhausted(TrainingExecution source, OffsetDateTime now, boolean general) {
+        return !now.isBefore(source.deadlineAt())
+                || (TrainingBudget.hasLedger(source.budget())
+                        && !assessmentBudgetAvailable(TrainingBudget.readExecution(source.budget()), source, general));
+    }
+
+    private static boolean assessmentBudgetAvailable(TrainingBudget budget, TrainingExecution source, boolean general) {
+        if (!general || "GENERAL".equals(source.actualSourceMode())) return assessmentBudgetAvailable(budget, source);
+        // GENERAL 不执行检索；仍需继承原链 Chat/Token 及 Task 累计消耗。
+        return modelBudgetAvailable(budget, TrainingBudget.Node.ASSESSING);
+    }
+
     void continueIfEligibleAfterResume(TrainingTask task, boolean sourceAvailable) {
-        TrainingExecution latest = questions.firstQuestionSource(task);
+        TrainingExecution latest = assessmentLeaf(task);
+        if (latest == null && turns.hasUnprocessedAnswer(task.ownerUserId(), task.id())) return;
+        if (latest == null) latest = questions.firstQuestionSource(task);
         if (latest == null)
             latest = executions.findLatestPendingContinuation(task).orElse(null);
         if (latest == null)
@@ -409,7 +505,8 @@ public class TrainingRetry {
                     request,
                     TrainingRequestIdentity.canonical("RETRY", request),
                     true,
-                    sourceAvailable);
+                    sourceAvailable,
+                    false);
         }
     }
 
@@ -419,7 +516,8 @@ public class TrainingRetry {
             Request request,
             TrainingRequestIdentity.Canonical identity,
             boolean resuming,
-            boolean sourceAvailable) {
+            boolean sourceAvailable,
+            boolean general) {
         long owner = task.ownerUserId();
         long taskId = task.id();
         TrainingExecution source =
@@ -435,28 +533,32 @@ public class TrainingRetry {
                         || assessmentStep(source)
                         || decisionPending(task, source)
                         || source.expectedStateVersion() == sourceVersion;
-        if (!dispatch.canAdmit(source)) return null;
+        if (!dispatch.canAdmit(source) || (general && (!sourceAvailable || !assessmentStep(source)))) return null;
         if ((!sourceAvailable && !TrainingLocalAccess.explicitlyIndependent(source.result()))
                 || task.stateVersion() != request.stateVersion()
                 || !versionEligible
+                || (assessmentStep(source) && source.expectedStateVersion() > task.stateVersion())
                 || (source.status() != TrainingExecutionStatus.FAILED
                         && source.status() != TrainingExecutionStatus.CANCELLED)
                 || executions.findActive(owner, taskId).isPresent()
-                || (!inheritedFirst
-                        && !decisionPending(task, source)
-                        && executions
-                                .findLatest(owner, taskId)
-                                .filter(latest -> latest.id().equals(source.id()))
-                                .isEmpty())
+                || (assessmentStep(source)
+                        ? !isAssessmentLeaf(task, source)
+                        : (!inheritedFirst
+                                && !decisionPending(task, source)
+                                && executions
+                                        .findLatest(owner, taskId)
+                                        .filter(latest -> latest.id().equals(source.id()))
+                                        .isEmpty()))
                 || executions.hasRetry(source)
                 || !queue.eligible(task, source)) {
             return null;
         }
         OffsetDateTime now = executions.databaseTime();
         if ((assessmentStep(source)
-                        && (chainExhausted(source, now)
+                        && (assessmentChainExhausted(source, now, general)
                                 || (TrainingBudget.hasLedger(task.budget())
-                                        && !assessmentBudgetAvailable(TrainingBudget.readTask(task.budget()), source))))
+                                        && !assessmentBudgetAvailable(
+                                                TrainingBudget.readTask(task.budget()), source, general))))
                 || !now.isBefore(source.deadlineAt())
                 || ("FINISH_TRAINING".equals(source.action())
                         && source.budget() != null
@@ -479,6 +581,22 @@ public class TrainingRetry {
         if (TrainingQuestionCheckpoint.isFirstQuestion(source) && !questions.canRetry(task, source)) {
             return null;
         }
+        if (general || isLocalGeneralAssessment(task, source)) {
+            try {
+                requireGeneralAssessment(task, source);
+            } catch (TrainingAdmission.Rejected rejected) {
+                if (resuming) return null;
+                throw rejected;
+            }
+        }
+        String result = retryResult(source);
+        if (general) {
+            ObjectNode retained = result == null
+                    ? (ObjectNode) JSON.readTree(TrainingLocalAccess.initial(task))
+                    : (ObjectNode) JSON.readTree(result);
+            retained.put("requiresLocalAccess", true);
+            result = retained.toString();
+        }
         TrainingExecution row = new TrainingExecution(
                 tasks.nextId(),
                 taskId,
@@ -492,9 +610,9 @@ public class TrainingRetry {
                 source.currentStep(),
                 0L,
                 source.id(),
-                source.actualSourceMode(),
+                general ? "GENERAL" : source.actualSourceMode(),
                 identity.input(),
-                retryResult(source),
+                result,
                 source.modelUsage(),
                 TrainingCallBudget.retire(tasks, executions, task, source),
                 0,
@@ -511,6 +629,7 @@ public class TrainingRetry {
                 now,
                 null,
                 null);
+        dispatch.requireSupported(row);
         TrainingAdmission.insertContinuation(executions, row);
         dispatch.afterCommit(row.id());
         return row;

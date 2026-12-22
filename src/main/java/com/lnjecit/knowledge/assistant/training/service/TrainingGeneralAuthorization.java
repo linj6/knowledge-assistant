@@ -3,7 +3,10 @@ package com.lnjecit.knowledge.assistant.training.service;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingExecutionRepository;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingPlanRepository;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingTurnRepository;
 import java.util.List;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -35,6 +38,77 @@ final class TrainingGeneralAuthorization {
                 || !authorization.path("allowed").isBoolean()
                 || !authorization.path("allowed").asBoolean()
                 || !scope(point).equals(authorization.path("scope").asText())) throw TrainingPlanService.ineligible();
+    }
+
+    static void requireAssessmentScope(
+            TrainingExecutionRepository executions,
+            TrainingTask task,
+            TrainingTurn turn,
+            TrainingPlanRepository plans) {
+        TrainingKnowledgePoint current = plans.findKnowledgePoint(task.ownerUserId(), task.currentPointId())
+                .filter(point -> point.pointKey().equals(turn.pointKey()))
+                .orElseThrow(TrainingPlanService::ineligible);
+        TrainingKnowledgePoint original = plans.findKnowledgePoint(task.ownerUserId(), turn.pointId())
+                .filter(point -> point.taskId().equals(task.id())
+                        && point.planVersion().equals(turn.planVersion())
+                        && point.pointKey().equals(turn.pointKey()))
+                .orElseThrow(TrainingPlanService::ineligible);
+        require(executions, task, current);
+        // 授权适用于原题语义及当前稳定点，而非仅仅相同的 pointKey。
+        if (!scope(current).equals(scope(original)) || !"LOCAL".equals(turn.actualSourceMode()))
+            throw TrainingPlanService.ineligible();
+        JsonNode question = JSON.readTree(turn.question());
+        if (!question.isObject()
+                || !question.path("question").isTextual()
+                || question.path("question").asText().isBlank()
+                || !question.path("expectedKeyPoints").isArray()
+                || question.path("expectedKeyPoints").isEmpty()
+                || turn.userAnswer() == null
+                || turn.userAnswer().isBlank()
+                || turn.answerSnapshot() == null) throw TrainingPlanService.ineligible();
+    }
+
+    static void requireInheritedIntent(
+            TrainingExecutionRepository executions, TrainingTurn turn, TrainingExecution source) {
+        TrainingExecution root = executions
+                .findExecution(source.ownerUserId(), turn.answerExecutionId())
+                .filter(row -> row.taskId().equals(source.taskId()) && turn.id().equals(row.turnId()))
+                .orElseThrow(TrainingPlanService::ineligible);
+        if ("FREE_TEXT".equals(root.action())) {
+            if (root.result() == null
+                    || source.result() == null
+                    || !JSON.readTree(root.result()).path("intentRecognition").isObject()
+                    || !JSON.readTree(root.result())
+                            .path("intentRecognition")
+                            .equals(JSON.readTree(source.result()).path("intentRecognition")))
+                throw TrainingPlanService.ineligible();
+        }
+    }
+
+    static void requireAssessment(
+            TrainingExecutionRepository executions,
+            TrainingTask task,
+            TrainingTurn turn,
+            TrainingExecution source,
+            TrainingPlanRepository plans,
+            TrainingPlanService planService,
+            TrainingTurnRepository turns,
+            TrainingLocalContext local) {
+        requireAssessmentScope(executions, task, turn, plans);
+        requireInheritedIntent(executions, turn, source);
+        // GENERAL 仍使用原题、计划及实际继承的受限上下文，不能因授权清除来源依赖。
+        local.intentDependencies(task, source);
+        planService.requirePlanSource(task, turn.planVersion(), true);
+        if (!task.activePlanVersion().equals(turn.planVersion()))
+            planService.requirePlanSource(task, task.activePlanVersion(), true);
+        local.questionDependencies(task, turn);
+        for (TrainingVerificationTargets.Target target :
+                TrainingVerificationTargets.read(turn, task.ownerUserId(), turns)) {
+            TrainingTurn basis = turns.findTurn(task.ownerUserId(), target.sourceTurnId())
+                    .orElseThrow(TrainingPlanService::ineligible);
+            local.questionDependencies(task, basis);
+            local.revisionDependencies(task, TrainingLocalContext.effectiveRevision(basis));
+        }
     }
 
     private static String scope(TrainingKnowledgePoint point) {
