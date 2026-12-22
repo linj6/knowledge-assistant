@@ -10141,6 +10141,323 @@ class TrainingPersistenceTests {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "RETRY",
+                "RESUME_DEADLINE",
+                "RESUME_BUDGET",
+                "SOURCE_UNAVAILABLE",
+                "INTENT_UNAVAILABLE",
+                "INVALID_QUESTION",
+                "INSUFFICIENT",
+                "CANCEL",
+                "DURING"
+            })
+    void explicitLocalRecoveryAfterGeneralRevocation(String mode) throws Exception {
+        seedTraining();
+        prepareR1LocalTask();
+        r1Document(9001, List.of("fact"));
+        r1Document(9011, List.of("intent history fact"));
+        r1Document(9021, List.of("planning fact"));
+        if ("INSUFFICIENT".equals(mode)) r1Document(9031, List.of("supplement fact"));
+        r1PlanSource(r1Audit(9021, List.of("planning fact")));
+        addTurn(52, 1);
+        jdbc.update(
+                "UPDATE training_turn SET status='CLOSED',question='{\"schemaVersion\":1,\"question\":\"prior question\"}'::jsonb,evidence=CAST(? AS jsonb) WHERE id=52",
+                r1Audit(9011, List.of("intent history fact")));
+        jdbc.update("UPDATE training_task SET last_interaction_sequence=1 WHERE id=11");
+        assessmentQuestion(51, "Explain snapshot isolation", null, true);
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicBoolean recover = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.atomic.AtomicBoolean hold =
+                new java.util.concurrent.atomic.AtomicBoolean("CANCEL".equals(mode));
+        java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<tools.jackson.databind.JsonNode> wire =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        com.sun.net.httpserver.HttpServer stub =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/v1/chat/completions", exchange -> {
+            calls.incrementAndGet();
+            tools.jackson.databind.JsonNode request = r1Json(
+                    new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            if (request.path("max_tokens").asInt() == 512) {
+                respondLocal(
+                        exchange,
+                        chatReply(
+                                "{\"schemaVersion\":1,\"intent\":\"ANSWER\",\"secondaryIntents\":[],\"reason\":\"answer\",\"clarificationQuestion\":null,\"target\":{\"type\":\"TURN\",\"selector\":\"CURRENT\"}}",
+                                "stop"));
+                return;
+            }
+            tools.jackson.databind.JsonNode input =
+                    r1Json(request.path("messages").get(1).path("content").asText());
+            wire.set(input);
+            if (!recover.get()) {
+                // 非正常完成不触发结构修复，保留原链预算用于后续合法模式切换。
+                respondLocal(exchange, chatReply("incomplete", "length"));
+                return;
+            }
+            if (hold.getAndSet(false)) {
+                started.countDown();
+                try {
+                    release.await(15, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            if ("DURING".equals(mode)) jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9011");
+            String grounding = "INSUFFICIENT".equals(mode)
+                    ? "{\"basis\":\"INSUFFICIENT_EVIDENCE\",\"evidenceIds\":[]}"
+                    : "{\"basis\":\"LOCAL_EVIDENCE\",\"evidenceIds\":[\"E1\"]}";
+            respondLocal(
+                    exchange,
+                    chatReply(
+                            assessmentCandidate(
+                                    "INSUFFICIENT".equals(mode) ? "UNKNOWN" : "CORRECT", "GOOD", "[]", grounding),
+                            "stop"));
+        });
+        stub.start();
+        try (AnnotationConfigApplicationContext context = r1Context(
+                stub,
+                "INSUFFICIENT".equals(mode) ? List.of(r1Chunk(9031, 0, "supplement fact")) : List.of(),
+                true,
+                row -> {},
+                true)) {
+            TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+            TrainingTurnRepository turns = context.getBean(TrainingTurnRepository.class);
+            TrainingTaskRepository tasks = context.getBean(TrainingTaskRepository.class);
+            TrainingRetry retry = context.getBean(TrainingRetry.class);
+            TrainingInteraction interactions = context.getBean(TrainingInteraction.class);
+            TrainingAssessmentDisposition disposition = context.getBean(TrainingAssessmentDisposition.class);
+            TrainingExecution original = context.getBean(TrainingAdmission.class)
+                    .accept(1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.FREE_TEXT, 51, 0))
+                    .execution();
+            awaitExecutionStatus(executions, original.id(), TrainingExecutionStatus.FAILED);
+            TrainingTurn answer = turns.findTurn(1, 51L).orElseThrow();
+            Optional<TrainingMastery> priorMastery =
+                    context.getBean(TrainingMasteryRepository.class).findMastery(1, 11L, answer.pointKey());
+            assertThat(calls.get()).isEqualTo(2);
+            assertThat(answer.status()).isEqualTo(TrainingTurnStatus.ANSWERED);
+            assertThat(wire.get().path("sourceMode").asText()).isEqualTo("LOCAL");
+            long version = tasks.findTask(1, 11L).orElseThrow().stateVersion();
+            interactions.accept(
+                    1,
+                    UUID.randomUUID(),
+                    new TrainingInteraction.Command(
+                            11, version, TrainingInteraction.Action.AUTHORIZE_GENERAL, 31L, null, null, null));
+            long authorizedVersion = tasks.findTask(1, 11L).orElseThrow().stateVersion();
+            TrainingExecution general = retry.retryAssessmentGeneral(
+                    1, 11, UUID.randomUUID(), new TrainingRetry.Request(original.id(), authorizedVersion));
+            awaitExecutionStatus(executions, general.id(), TrainingExecutionStatus.FAILED);
+            assertThat(wire.get().path("sourceMode").asText()).isEqualTo("GENERAL");
+            assertThat(wire.get().path("evidence").isEmpty()).isTrue();
+            if ("RESUME_BUDGET".equals(mode)) {
+                TrainingExecution continued = retry.retry(
+                        1, 11, UUID.randomUUID(), new TrainingRetry.Request(general.id(), authorizedVersion));
+                awaitExecutionStatus(executions, continued.id(), TrainingExecutionStatus.FAILED);
+                assertThat(continued.actualSourceMode()).isEqualTo("GENERAL");
+                general = continued;
+            }
+            if ("RESUME_DEADLINE".equals(mode)) {
+                // 已授权的 GENERAL 同模式跨链恢复仍然合法。
+                jdbc.update(
+                        "UPDATE training_execution SET deadline_at=clock_timestamp()-interval '1 second',run_deadline_at=NULL WHERE id=?",
+                        general.id());
+                TrainingExecution continued = retry.resumeAssessment(
+                        1, 11, UUID.randomUUID(), new TrainingRetry.Request(general.id(), authorizedVersion));
+                awaitExecutionStatus(executions, continued.id(), TrainingExecutionStatus.FAILED);
+                assertThat(continued.actualSourceMode()).isEqualTo("GENERAL");
+                assertThat(continued.retryOfExecutionId()).isNull();
+                general = continued;
+            }
+            long leafId = general.id();
+            int priorCalls = calls.get();
+            assertThat(executions.findAssessmentLeaf(tasks.findTask(1, 11L).orElseThrow(), 51, original.id()))
+                    .get()
+                    .extracting(TrainingExecution::id)
+                    .isEqualTo(leafId);
+            interactions.accept(
+                    1,
+                    UUID.randomUUID(),
+                    new TrainingInteraction.Command(
+                            11, authorizedVersion, TrainingInteraction.Action.REVOKE_GENERAL, 31L, null, null, null));
+            long revokedVersion = tasks.findTask(1, 11L).orElseThrow().stateVersion();
+            TrainingRetry.Request request = new TrainingRetry.Request(leafId, revokedVersion);
+            assertThatThrownBy(() -> retry.retry(1, 11, UUID.randomUUID(), request))
+                    .hasMessage("INELIGIBLE");
+            assertThatThrownBy(() -> retry.retryAssessmentGeneral(1, 11, UUID.randomUUID(), request))
+                    .hasMessage("INELIGIBLE");
+            boolean newChain = java.util.Set.of("RESUME_DEADLINE", "RESUME_BUDGET", "INSUFFICIENT", "CANCEL")
+                    .contains(mode);
+            if (newChain && !"RESUME_BUDGET".equals(mode))
+                jdbc.update(
+                        "UPDATE training_execution SET deadline_at=clock_timestamp()-interval '1 second',run_deadline_at=NULL WHERE id=?",
+                        leafId);
+            assertThatThrownBy(() -> retry.resumeAssessment(1, 11, UUID.randomUUID(), request))
+                    .hasMessage("INELIGIBLE");
+            assertThatThrownBy(() -> retry.resumeAssessmentGeneral(1, 11, UUID.randomUUID(), request))
+                    .hasMessage("INELIGIBLE");
+            TrainingAssessmentDisposition.Request abandon =
+                    new TrainingAssessmentDisposition.Request(leafId, 51, revokedVersion, true);
+            if ("RETRY".equals(mode)) {
+                jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9001");
+                assertThatThrownBy(() -> retry.retryAssessmentLocal(1, 11, UUID.randomUUID(), request))
+                        .isInstanceOf(TrainingAdmission.Rejected.class);
+                jdbc.update("UPDATE document SET deleted_at=NULL WHERE id=9001");
+            }
+            // 授权撤销自身不能当成 LOCAL 失权或放弃理由。
+            assertThatThrownBy(() -> disposition.abandonAssessment(1, 11, UUID.randomUUID(), abandon))
+                    .hasMessage("INELIGIBLE");
+            if (java.util.Set.of("SOURCE_UNAVAILABLE", "INTENT_UNAVAILABLE", "INVALID_QUESTION")
+                    .contains(mode)) {
+                if ("SOURCE_UNAVAILABLE".equals(mode))
+                    jdbc.update("UPDATE knowledge_base SET deleted_at=now() WHERE id=3");
+                if ("INTENT_UNAVAILABLE".equals(mode))
+                    jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9011");
+                if ("INVALID_QUESTION".equals(mode))
+                    jdbc.update("UPDATE training_turn SET question=question-'expectedKeyPoints' WHERE id=51");
+                assertThatThrownBy(() -> retry.retryAssessmentLocal(1, 11, UUID.randomUUID(), request))
+                        .isInstanceOf(TrainingAdmission.Rejected.class);
+                jdbc.update(
+                        "UPDATE training_execution SET deadline_at=clock_timestamp()-interval '1 second',run_deadline_at=NULL WHERE id=?",
+                        leafId);
+                assertThatThrownBy(() -> retry.resumeAssessmentLocal(1, 11, UUID.randomUUID(), request))
+                        .isInstanceOf(TrainingAdmission.Rejected.class);
+                assertThat(calls.get()).isEqualTo(priorCalls);
+                if (!"INVALID_QUESTION".equals(mode)) {
+                    TrainingExecution abandoned = disposition.abandonAssessment(1, 11, UUID.randomUUID(), abandon);
+                    assertThat(r1Json(abandoned.result())
+                                    .path("assessmentDisposition")
+                                    .path("reasonCode")
+                                    .asText())
+                            .isEqualTo("LOCAL_SOURCE_UNAVAILABLE");
+                    jdbc.update("UPDATE knowledge_base SET deleted_at=NULL WHERE id=3");
+                    jdbc.update("UPDATE document SET deleted_at=NULL WHERE id=9011");
+                    assertThatThrownBy(() -> retry.resumeAssessmentLocal(
+                                    1, 11, UUID.randomUUID(), new TrainingRetry.Request(leafId, revokedVersion + 1)))
+                            .hasMessage("INELIGIBLE");
+                    assertThat(turns.findTurn(1, 51L).orElseThrow()).isEqualTo(answer);
+                }
+                assertThat(context.getBean(TrainingMasteryRepository.class).findMastery(1, 11L, answer.pointKey()))
+                        .isEqualTo(priorMastery);
+                return;
+            }
+            if (newChain)
+                assertThatThrownBy(() -> retry.retryAssessmentLocal(1, 11, UUID.randomUUID(), request))
+                        .hasMessage("INELIGIBLE");
+            else
+                assertThatThrownBy(() -> retry.resumeAssessmentLocal(1, 11, UUID.randomUUID(), request))
+                        .hasMessage("INELIGIBLE");
+            recover.set(true);
+            UUID key = UUID.randomUUID();
+            TrainingExecution local = newChain
+                    ? retry.resumeAssessmentLocal(1, 11, key, request)
+                    : retry.retryAssessmentLocal(1, 11, key, request);
+            assertThat(local.actualSourceMode()).isEqualTo("LOCAL");
+            assertThat(r1Json(local.result()).path("requiresLocalAccess").asBoolean())
+                    .isTrue();
+            assertThat(local.retryOfExecutionId()).isEqualTo(newChain ? null : leafId);
+            assertThat(r1Json(local.budget()).path("known").path("CHAT").asLong())
+                    .isEqualTo(newChain ? 0 : priorCalls);
+            if (!newChain) assertThat(local.deadlineAt()).isEqualTo(general.deadlineAt());
+            assertThat(
+                            newChain
+                                    ? retry.resumeAssessmentLocal(1, 11, key, request)
+                                            .id()
+                                    : retry.retryAssessmentLocal(1, 11, key, request)
+                                            .id())
+                    .isEqualTo(local.id());
+            assertThatThrownBy(() -> retry.resumeAssessmentLocal(1, 11, UUID.randomUUID(), request))
+                    .hasMessage("INELIGIBLE");
+            assertThatThrownBy(() -> retry.retryAssessmentLocal(
+                            1, 11, UUID.randomUUID(), new TrainingRetry.Request(original.id(), revokedVersion)))
+                    .hasMessage("INELIGIBLE");
+            if ("CANCEL".equals(mode)) {
+                assertThat(started.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                        .isTrue();
+                assertThat(executions.findAssessmentLeaf(tasks.findTask(1, 11L).orElseThrow(), 51, original.id()))
+                        .get()
+                        .extracting(TrainingExecution::id)
+                        .isEqualTo(local.id());
+                assertThatThrownBy(() -> disposition.abandonAssessment(
+                                1,
+                                11,
+                                UUID.randomUUID(),
+                                new TrainingAssessmentDisposition.Request(local.id(), 51, revokedVersion, true)))
+                        .hasMessage("INELIGIBLE");
+                context.getBean(TrainingCancellation.class).cancel(1, 11, local.id());
+                release.countDown();
+                awaitExecutionStatus(executions, local.id(), TrainingExecutionStatus.CANCELLED);
+                assertThat(turns.findTurn(1, 51L).orElseThrow()).isEqualTo(answer);
+                TrainingExecution retried =
+                        retry.retry(1, 11, UUID.randomUUID(), new TrainingRetry.Request(local.id(), revokedVersion));
+                assertThat(retried.actualSourceMode()).isEqualTo("LOCAL");
+                assertThat(retried.retryOfExecutionId()).isEqualTo(local.id());
+                awaitExecutionStatus(executions, retried.id(), TrainingExecutionStatus.SUCCESS);
+            } else {
+                awaitExecutionStatus(
+                        executions,
+                        local.id(),
+                        java.util.Set.of("DURING", "INSUFFICIENT").contains(mode)
+                                ? TrainingExecutionStatus.FAILED
+                                : TrainingExecutionStatus.SUCCESS);
+            }
+            assertThat(wire.get().path("sourceMode").asText()).isEqualTo("LOCAL");
+            assertThat(wire.get().path("question").path("question").asText()).isEqualTo("Explain snapshot isolation");
+            assertThat(wire.get().path("answer").asText()).isEqualTo(answer.userAnswer());
+            assertThat(wire.get().path("evidence").get(0).path("content").asText())
+                    .isEqualTo("fact");
+            assertThat(wire.get().toString()).doesNotContain("intent history fact", "planning fact");
+            TrainingTurn actual = turns.findTurn(1, 51L).orElseThrow();
+            assertThat(actual.answerSnapshot()).isEqualTo(answer.answerSnapshot());
+            assertThat(actual.userAnswer()).isEqualTo(answer.userAnswer());
+            assertThat(actual.answerExecutionId()).isEqualTo(original.id());
+            assertThat(turns.countFormalAssessments(1, 11, answer.pointKey())).isOne();
+            assertThat(executions.findExecution(1, leafId).orElseThrow().actualSourceMode())
+                    .isEqualTo("GENERAL");
+            if (java.util.Set.of("DURING", "INSUFFICIENT").contains(mode)) {
+                assertThat(actual).isEqualTo(answer);
+                assertThat(context.getBean(TrainingMasteryRepository.class).findMastery(1, 11L, actual.pointKey()))
+                        .isEqualTo(priorMastery);
+                assertThat(tasks.findTask(1, 11L).orElseThrow().outcomeVersion())
+                        .isOne();
+                TrainingExecution failedLocal =
+                        executions.findExecution(1, local.id()).orElseThrow();
+                assertThat(failedLocal.errorCode())
+                        .isEqualTo("DURING".equals(mode) ? "LOCAL_SOURCE_UNAVAILABLE" : "LOCAL_INSUFFICIENT_EVIDENCE");
+            } else {
+                assertThat(actual.status()).isEqualTo(TrainingTurnStatus.ASSESSED);
+                tools.jackson.databind.JsonNode revision =
+                        r1Json(actual.assessment()).path("revisions").get(0);
+                assertThat(r1Json(actual.assessment()).path("revisions").size()).isOne();
+                assertThat(revision.path("actualSourceMode").asText()).isEqualTo("LOCAL");
+                assertThat(r1ChunkIds(revision.path("sourceDependencies"))).contains(9003L, 9013L, 9023L);
+                assertThat(tasks.findTask(1, 11L).orElseThrow().outcomeVersion())
+                        .isEqualTo(2);
+                assertThat(context.getBean(TrainingMasteryRepository.class)
+                                .findMastery(1, 11L, actual.pointKey())
+                                .orElseThrow()
+                                .assessmentCount())
+                        .isEqualTo(priorMastery
+                                        .map(TrainingMastery::assessmentCount)
+                                        .orElse(0L)
+                                + 1);
+                long finalVersion = tasks.findTask(1, 11L).orElseThrow().stateVersion();
+                assertThatThrownBy(() -> retry.resumeAssessmentLocal(
+                                1, 11, UUID.randomUUID(), new TrainingRetry.Request(local.id(), finalVersion)))
+                        .hasMessage("INELIGIBLE");
+            }
+            if (!java.util.Set.of("CANCEL", "INSUFFICIENT").contains(mode)) {
+                assertThat(budgetValue("training_task", 11, "known", "CHAT")).isEqualTo(priorCalls + 1);
+                assertThat(budgetValue("training_task", 11, "known", "TOKENS")).isEqualTo(40L * (priorCalls + 1));
+            }
+        } finally {
+            release.countDown();
+            stub.stop(0);
+        }
+    }
+
     private void seedFormalTraining() {
         seedTraining();
         jdbc.update(

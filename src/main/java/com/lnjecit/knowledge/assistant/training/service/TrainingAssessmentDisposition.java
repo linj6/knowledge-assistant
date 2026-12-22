@@ -2,13 +2,11 @@ package com.lnjecit.knowledge.assistant.training.service;
 
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecutionStatus;
-import com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTaskStatus;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurnStatus;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingExecutionRepository;
-import com.lnjecit.knowledge.assistant.training.repository.TrainingPlanRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTurnRepository;
 import java.time.OffsetDateTime;
@@ -32,7 +30,6 @@ public class TrainingAssessmentDisposition {
     private final TrainingTaskRepository tasks;
     private final TrainingExecutionRepository executions;
     private final TrainingTurnRepository turns;
-    private final TrainingPlanRepository plans;
     private final TrainingPlanService planService;
     private final Optional<TrainingLocalContext> local;
     private final TrainingDispatch dispatch;
@@ -42,7 +39,6 @@ public class TrainingAssessmentDisposition {
             TrainingTaskRepository tasks,
             TrainingExecutionRepository executions,
             TrainingTurnRepository turns,
-            TrainingPlanRepository plans,
             TrainingPlanService planService,
             Optional<TrainingLocalContext> local,
             TrainingDispatch dispatch) {
@@ -50,7 +46,6 @@ public class TrainingAssessmentDisposition {
         this.tasks = tasks;
         this.executions = executions;
         this.turns = turns;
-        this.plans = plans;
         this.planService = planService;
         this.local = local;
         this.dispatch = dispatch;
@@ -197,19 +192,7 @@ public class TrainingAssessmentDisposition {
             if (rejected.reason() == TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) return true;
             // 不把非法结构、计划或其他技术异常当作资料失权。
         }
-        if ("GENERAL".equals(source.actualSourceMode())) {
-            TrainingKnowledgePoint point = plans.findKnowledgePoint(task.ownerUserId(), task.currentPointId())
-                    .filter(row -> row.taskId().equals(task.id())
-                            && row.planVersion().equals(task.activePlanVersion())
-                            && row.pointKey().equals(turn.pointKey()))
-                    .orElseThrow(TrainingPlanService::ineligible);
-            try {
-                TrainingGeneralAuthorization.require(executions, task, point);
-            } catch (TrainingAdmission.Rejected rejected) {
-                if (rejected.reason() == TrainingAdmission.Rejection.INELIGIBLE) return true;
-                throw rejected;
-            }
-        }
+        // GENERAL 授权撤销仅限制 GENERAL 消费，不代表原题和 LOCAL 来源不可访问。
         return false;
     }
 }

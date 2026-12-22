@@ -45,17 +45,28 @@ final class TrainingGeneralAuthorization {
             TrainingTask task,
             TrainingTurn turn,
             TrainingPlanRepository plans) {
+        requireAssessmentInput(executions, task, turn, plans, true);
+    }
+
+    static void requireAssessmentInput(
+            TrainingExecutionRepository executions,
+            TrainingTask task,
+            TrainingTurn turn,
+            TrainingPlanRepository plans,
+            boolean general) {
         TrainingKnowledgePoint current = plans.findKnowledgePoint(task.ownerUserId(), task.currentPointId())
-                .filter(point -> point.pointKey().equals(turn.pointKey()))
+                .filter(point -> point.taskId().equals(task.id())
+                        && point.planVersion().equals(task.activePlanVersion())
+                        && point.pointKey().equals(turn.pointKey()))
                 .orElseThrow(TrainingPlanService::ineligible);
         TrainingKnowledgePoint original = plans.findKnowledgePoint(task.ownerUserId(), turn.pointId())
                 .filter(point -> point.taskId().equals(task.id())
                         && point.planVersion().equals(turn.planVersion())
                         && point.pointKey().equals(turn.pointKey()))
                 .orElseThrow(TrainingPlanService::ineligible);
-        require(executions, task, current);
+        if (general) require(executions, task, current);
         // 授权适用于原题语义及当前稳定点，而非仅仅相同的 pointKey。
-        if (!scope(current).equals(scope(original)) || !"LOCAL".equals(turn.actualSourceMode()))
+        if ((general && !scope(current).equals(scope(original))) || !"LOCAL".equals(turn.actualSourceMode()))
             throw TrainingPlanService.ineligible();
         JsonNode question = JSON.readTree(turn.question());
         if (!question.isObject()
@@ -93,10 +104,11 @@ final class TrainingGeneralAuthorization {
             TrainingPlanRepository plans,
             TrainingPlanService planService,
             TrainingTurnRepository turns,
-            TrainingLocalContext local) {
-        requireAssessmentScope(executions, task, turn, plans);
+            TrainingLocalContext local,
+            boolean general) {
+        requireAssessmentInput(executions, task, turn, plans, general);
         requireInheritedIntent(executions, turn, source);
-        // GENERAL 仍使用原题、计划及实际继承的受限上下文，不能因授权清除来源依赖。
+        // 两种模式均使用原题、计划及实际继承的受限上下文。
         local.intentDependencies(task, source);
         planService.requirePlanSource(task, turn.planVersion(), true);
         if (!task.activePlanVersion().equals(turn.planVersion()))

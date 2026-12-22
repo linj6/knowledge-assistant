@@ -1189,6 +1189,17 @@ openspec.cmd validate add-knowledge-training --strict
 - 直接答题兼容补测 3 项 PASS（`target/c-r1-direct-compat.log`），包括 LOCAL 成功、调用中失权及经授权直接 GENERAL 答题，0 失败、0 错误、0 跳过。Spotless Apply/Check、编译、Git diff --check、OpenSpec Strict Validate PASS。候选标识为包含本记录的新本地整改 Commit，READY FOR TR-04C-R2 = YES。
 - 阶段边界：正式进度 4/15，Task 4.1 未勾选，dynamic-enabled=false。冻结 Design/Proposal/Delta/Main Specs、M1 及专项 Gold 不变。未新增业务表、状态机、分布式锁、调度机制或依赖。未进行独立 Code Review、正式验收、真实供应商调用、全量 Maven verify、生产开放、推送或合并。R2 承接 V03 完整候选独立复核与 Finding 闭合裁决。
 
+### TR-04C-R3 · GENERAL 失败后恢复 LOCAL 的评估出口（2026-12-22）
+
+- Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，已审查 Candidate / R3 Base `a489437a158db5c09f0ef3f7664b14592c23f644`，开工 CLEAN。用户告知 B.4 F01/F02、TR-04C F01/F02 均已独立复核 CLOSED；R2 唯一确认阻塞 F03（P2），本轮授权定向 Apply、V04 与必要兼容性验证及新本地 Commit。
+- F03：`TrainingRetry.retryAssessmentLocal`、`resumeAssessmentLocal` 显式选择 LOCAL，和已有 GENERAL 入口共用受理与预算判定。默认 Retry/Resume 保持原实际模式；显式 GENERAL 继续验证有效授权。GENERAL → LOCAL 必须属于 LOCAL Task、复核真实当前源和同一原答，继承原始答卷及业务绑定。原链可用时继承期限、Chat/Token、检索账本及恢复次数；期限或适用逻辑资源耗尽后才允许新链，Task 累计预算不变。
+- `TrainingExecutionMapper.findAssessmentLeaves` 识别具备可信显式 LOCAL 请求身份及 requiresLocalAccess=true 的 GENERAL → LOCAL 继承边，保留原链、跨链、状态和唯一末端校验。历史 Execution 的实际模式不改写。 `TrainingGeneralAuthorization` 复用共同原题、计划、Intent 身份及源依赖校验；`TrainingAssessingNode` 切回 LOCAL 时重验原题及 Intent，在实际注入与提交前沿既有 LOCAL 守卫验证权限与文档。GENERAL 授权失效仍拒未经授权的 GENERAL 恢复。
+- `TrainingAssessmentDisposition.localSourceUnavailable` 删除将 GENERAL 授权失效归类为 LOCAL 失权的分支，仍按真实 LOCAL 来源、原题/计划/实际依赖、已执行 LOCAL 证据不足事实及 Task 累计预算判断放弃阻断。可合法恢复 LOCAL 时授权撤销本身不构成放弃依据；真实失权或不足仍沿既有 K6 合法处置。保留 Task 锁、原答、资格、正式考察计数、成果版本及评估/恢复/放弃/取消互斥。
+- V04：真实 Spring 服务、Worker、PostgreSQL 与本地 HTTP Stub 验证 GENERAL 失败及授权撤销后，源恢复的原链 LOCAL Retry、期限/Chat 耗尽的新链 LOCAL 恢复；核对 LOCAL→LOCAL、LOCAL→GENERAL、GENERAL→GENERAL、GENERAL→LOCAL，源仍失权、Intent 依赖失权、非法原题、有限补证仍不足、取消后原链恢复、调用中撤权、合法放弃及已处置拒绝。对实际 HTTP 输入、原始题答、短引用及来源依赖、资格/正式计数、账本、Mastery、修订及成果版本作定向断言。
+- 首轮兼容 7 项 PASS（`target/c-r3-compat-first.log`）；首轮 V04 与必要互斥回归 17 项中 16 项通过（`target/c-r3-v04.log`），资料不足夹具的空结果错误标记为成功，正确触发了检索故障分类，随后改用实际合法补证片段及持续不足的模型 Stub。
+- 修正后最终定向轮 21 项 PASS（`target/c-r3-final.log`），V04 9 项及受共同模式选择改动影响的 V02 12 项。首轮的 8 项恢复/放弃/提交互斥及非法、分叉后继回归已 PASS，首轮兼容的 7 项 PASS 保留。成功轮 0 失败、0 错误、0 跳过，各轮重叠不累计为独立场景数。Spotless Apply/Check、必要编译、Git diff --check、OpenSpec Strict Validate PASS。候选标识为包含本记录的新本地 Commit，READY FOR TR-04C-R4 = YES。
+- 阶段边界：正式进度 4/15，Task 4.1 未勾选，dynamic-enabled=false。冻结 Design/Proposal/Delta/Main Specs、Gold 保持；无新增业务表、独立状态机、依赖、分布式锁或额外架构。未进行独立 Code Review、正式验收、真实供应商调用、全量 Maven verify、生产开放、推送或合并。R4 承接本轮候选独立复核与 Finding 闭合裁决。
+
 ### TR-04B.4-R1 · 跨节点来源依赖与补证去重定向整改交接（2026-12-21）
 
 - 人工裁决来源为本轮用户明确告知的独立 STANDARD Code Review FAIL，接受 B4-F01（P1）、B4-F02（P2）及 V01～V03 必要验证缺口。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`；原始 B.4 Base SHA `fbf5816e7aa19cf56207b741ab85dde08ca419d9`，已审查 Candidate / R1 Base SHA `4faa04e68530b31be66833306ba28e48261637b4`，开工 CLEAN。本轮仅授权两项整改、必要验证及新本地 Commit，原候选保留。

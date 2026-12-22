@@ -79,7 +79,7 @@ public class TrainingRetry {
             return existing;
         }
         TrainingExecution continued =
-                continueLocked(task, requestId, request, identity, resuming, sourceAvailable, false);
+                continueLocked(task, requestId, request, identity, resuming, sourceAvailable, null);
         if (continued == null) {
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE);
         }
@@ -88,16 +88,26 @@ public class TrainingRetry {
 
     @Transactional
     public TrainingExecution retryAssessmentGeneral(long owner, long taskId, UUID requestId, Request request) {
+        return retryAssessmentInMode(owner, taskId, requestId, request, "GENERAL");
+    }
+
+    @Transactional
+    public TrainingExecution retryAssessmentLocal(long owner, long taskId, UUID requestId, Request request) {
+        return retryAssessmentInMode(owner, taskId, requestId, request, "LOCAL");
+    }
+
+    private TrainingExecution retryAssessmentInMode(
+            long owner, long taskId, UUID requestId, Request request, String requestedMode) {
         Objects.requireNonNull(requestId);
         TrainingLocalAccess.Locked locked = localAccess.lock(owner, taskId).orElseThrow();
         TrainingTask task = locked.task();
         TrainingRequestIdentity.Canonical identity =
-                TrainingRequestIdentity.canonical("RETRY_ASSESSMENT_GENERAL", request);
+                TrainingRequestIdentity.canonical("RETRY_ASSESSMENT_" + requestedMode, request);
         TrainingExecution existing = replay(task, requestId, identity);
         if (existing != null) return existing;
         dispatch.requireDynamicOperation();
         TrainingExecution row =
-                continueLocked(task, requestId, request, identity, false, locked.sourceAvailable(), true);
+                continueLocked(task, requestId, request, identity, false, locked.sourceAvailable(), requestedMode);
         if (row == null) throw TrainingPlanService.ineligible();
         return row;
     }
@@ -105,21 +115,26 @@ public class TrainingRetry {
     // 显式跨链恢复仅承接已受理的原答卷，不重新受理答案或消耗考察次数。
     @Transactional
     public TrainingExecution resumeAssessment(long owner, long taskId, UUID requestId, Request request) {
-        return resumeAssessment(owner, taskId, requestId, request, false);
+        return resumeAssessment(owner, taskId, requestId, request, null);
     }
 
     @Transactional
     public TrainingExecution resumeAssessmentGeneral(long owner, long taskId, UUID requestId, Request request) {
-        return resumeAssessment(owner, taskId, requestId, request, true);
+        return resumeAssessment(owner, taskId, requestId, request, "GENERAL");
+    }
+
+    @Transactional
+    public TrainingExecution resumeAssessmentLocal(long owner, long taskId, UUID requestId, Request request) {
+        return resumeAssessment(owner, taskId, requestId, request, "LOCAL");
     }
 
     private TrainingExecution resumeAssessment(
-            long owner, long taskId, UUID requestId, Request request, boolean general) {
+            long owner, long taskId, UUID requestId, Request request, String requestedMode) {
         Objects.requireNonNull(requestId);
         TrainingLocalAccess.Locked locked = localAccess.lock(owner, taskId).orElseThrow();
         TrainingTask task = locked.task();
-        TrainingRequestIdentity.Canonical identity =
-                TrainingRequestIdentity.canonical(general ? "RESUME_ASSESSMENT_GENERAL" : "RESUME_ASSESSMENT", request);
+        TrainingRequestIdentity.Canonical identity = TrainingRequestIdentity.canonical(
+                requestedMode == null ? "RESUME_ASSESSMENT" : "RESUME_ASSESSMENT_" + requestedMode, request);
         TrainingExecution existing = executions.findRequest(owner, taskId, requestId);
         if (existing != null) {
             if (!identity.fingerprint().equals(existing.requestFingerprint()))
@@ -139,12 +154,13 @@ public class TrainingRetry {
                 || !isAssessmentLeaf(task, source)
                 || executions.hasRetry(source)
                 || !queue.eligible(task, source)
-                || !assessmentChainExhausted(source, now, general)
+                || !assessmentChainExhausted(source, now, requestedMode)
                 || !TrainingBudget.hasLedger(task.budget())
-                || !assessmentBudgetAvailable(TrainingBudget.readTask(task.budget()), source, general)) {
+                || !assessmentBudgetAvailable(TrainingBudget.readTask(task.budget()), source, requestedMode)) {
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE);
         }
-        if (general || isLocalGeneralAssessment(task, source)) requireGeneralAssessment(task, source);
+        if (requestedMode != null || isLocalGeneralAssessment(task, source))
+            requireAssessmentMode(task, source, requestedMode);
         return createResume(
                 task,
                 requestId,
@@ -154,7 +170,7 @@ public class TrainingRetry {
                 "RESUME_ASSESSMENT",
                 "ASSESSING_FORMAL_ANSWER",
                 "assessmentResume",
-                general);
+                requestedMode);
     }
 
     // 新链只能接续已持久化的实际裁决，保留原评价和 Task 的累计资源。
@@ -185,7 +201,7 @@ public class TrainingRetry {
                 "RESUME_CONTINUATION",
                 source.currentStep(),
                 "continuationResume",
-                false);
+                null);
     }
 
     // 显式放弃已评估后的续步是纯业务处置，不提交评价、不消耗模型资源。
@@ -285,14 +301,14 @@ public class TrainingRetry {
             String action,
             String step,
             String relation,
-            boolean general) {
+            String requestedMode) {
         TrainingCallBudget.retire(tasks, executions, task, source);
         long id = tasks.nextId();
         ObjectNode result = source.result() == null
                 ? (ObjectNode) JSON.readTree(TrainingLocalAccess.initial(task))
                 : (ObjectNode) JSON.readTree(retryResult(source));
         result.putObject(relation).put("schemaVersion", 1).put("sourceExecutionId", source.id());
-        if (general) result.put("requiresLocalAccess", true);
+        if (requestedMode != null) result.put("requiresLocalAccess", true);
         TrainingExecution row = new TrainingExecution(
                 id,
                 task.id(),
@@ -306,7 +322,7 @@ public class TrainingRetry {
                 step,
                 0L,
                 null,
-                general ? "GENERAL" : source.actualSourceMode(),
+                requestedMode == null ? source.actualSourceMode() : requestedMode,
                 identity.input(),
                 result.toString(),
                 null,
@@ -458,7 +474,7 @@ public class TrainingRetry {
                 && assessmentStep(source);
     }
 
-    private void requireGeneralAssessment(TrainingTask task, TrainingExecution source) {
+    private void requireAssessmentMode(TrainingTask task, TrainingExecution source, String requestedMode) {
         if (!"LOCAL".equals(task.sourceMode())
                 || !assessmentStep(source)
                 || !TrainingBudget.hasLedger(task.budget())
@@ -474,17 +490,22 @@ public class TrainingRetry {
                 planRepository,
                 plans,
                 turns,
-                local.orElseThrow(TrainingPlanService::ineligible));
+                local.orElseThrow(TrainingPlanService::ineligible),
+                !"LOCAL".equals(requestedMode));
     }
 
-    private static boolean assessmentChainExhausted(TrainingExecution source, OffsetDateTime now, boolean general) {
+    private static boolean assessmentChainExhausted(
+            TrainingExecution source, OffsetDateTime now, String requestedMode) {
         return !now.isBefore(source.deadlineAt())
                 || (TrainingBudget.hasLedger(source.budget())
-                        && !assessmentBudgetAvailable(TrainingBudget.readExecution(source.budget()), source, general));
+                        && !assessmentBudgetAvailable(
+                                TrainingBudget.readExecution(source.budget()), source, requestedMode));
     }
 
-    private static boolean assessmentBudgetAvailable(TrainingBudget budget, TrainingExecution source, boolean general) {
-        if (!general || "GENERAL".equals(source.actualSourceMode())) return assessmentBudgetAvailable(budget, source);
+    private static boolean assessmentBudgetAvailable(
+            TrainingBudget budget, TrainingExecution source, String requestedMode) {
+        if (!"GENERAL".equals(requestedMode) || "GENERAL".equals(source.actualSourceMode()))
+            return assessmentBudgetAvailable(budget, source);
         // GENERAL 不执行检索；仍需继承原链 Chat/Token 及 Task 累计消耗。
         return modelBudgetAvailable(budget, TrainingBudget.Node.ASSESSING);
     }
@@ -506,7 +527,7 @@ public class TrainingRetry {
                     TrainingRequestIdentity.canonical("RETRY", request),
                     true,
                     sourceAvailable,
-                    false);
+                    null);
         }
     }
 
@@ -517,7 +538,7 @@ public class TrainingRetry {
             TrainingRequestIdentity.Canonical identity,
             boolean resuming,
             boolean sourceAvailable,
-            boolean general) {
+            String requestedMode) {
         long owner = task.ownerUserId();
         long taskId = task.id();
         TrainingExecution source =
@@ -533,7 +554,8 @@ public class TrainingRetry {
                         || assessmentStep(source)
                         || decisionPending(task, source)
                         || source.expectedStateVersion() == sourceVersion;
-        if (!dispatch.canAdmit(source) || (general && (!sourceAvailable || !assessmentStep(source)))) return null;
+        if (!dispatch.canAdmit(source) || (requestedMode != null && (!sourceAvailable || !assessmentStep(source))))
+            return null;
         if ((!sourceAvailable && !TrainingLocalAccess.explicitlyIndependent(source.result()))
                 || task.stateVersion() != request.stateVersion()
                 || !versionEligible
@@ -555,10 +577,10 @@ public class TrainingRetry {
         }
         OffsetDateTime now = executions.databaseTime();
         if ((assessmentStep(source)
-                        && (assessmentChainExhausted(source, now, general)
+                        && (assessmentChainExhausted(source, now, requestedMode)
                                 || (TrainingBudget.hasLedger(task.budget())
                                         && !assessmentBudgetAvailable(
-                                                TrainingBudget.readTask(task.budget()), source, general))))
+                                                TrainingBudget.readTask(task.budget()), source, requestedMode))))
                 || !now.isBefore(source.deadlineAt())
                 || ("FINISH_TRAINING".equals(source.action())
                         && source.budget() != null
@@ -581,16 +603,16 @@ public class TrainingRetry {
         if (TrainingQuestionCheckpoint.isFirstQuestion(source) && !questions.canRetry(task, source)) {
             return null;
         }
-        if (general || isLocalGeneralAssessment(task, source)) {
+        if (requestedMode != null || isLocalGeneralAssessment(task, source)) {
             try {
-                requireGeneralAssessment(task, source);
+                requireAssessmentMode(task, source, requestedMode);
             } catch (TrainingAdmission.Rejected rejected) {
                 if (resuming) return null;
                 throw rejected;
             }
         }
         String result = retryResult(source);
-        if (general) {
+        if (requestedMode != null) {
             ObjectNode retained = result == null
                     ? (ObjectNode) JSON.readTree(TrainingLocalAccess.initial(task))
                     : (ObjectNode) JSON.readTree(result);
@@ -610,7 +632,7 @@ public class TrainingRetry {
                 source.currentStep(),
                 0L,
                 source.id(),
-                general ? "GENERAL" : source.actualSourceMode(),
+                requestedMode == null ? source.actualSourceMode() : requestedMode,
                 identity.input(),
                 result,
                 source.modelUsage(),

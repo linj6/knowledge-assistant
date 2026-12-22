@@ -356,6 +356,9 @@
                 AND (child.actual_source_mode = parent.actual_source_mode
                     OR (parent.actual_source_mode = 'LOCAL' AND child.actual_source_mode = 'GENERAL'
                         AND child.input->>'kind' IN ('RETRY_ASSESSMENT_GENERAL', 'RESUME_ASSESSMENT_GENERAL')
+                        AND child.result->'requiresLocalAccess' = 'true'::jsonb)
+                    OR (parent.actual_source_mode = 'GENERAL' AND child.actual_source_mode = 'LOCAL'
+                        AND child.input->>'kind' IN ('RETRY_ASSESSMENT_LOCAL', 'RESUME_ASSESSMENT_LOCAL')
                         AND child.result->'requiresLocalAccess' = 'true'::jsonb))
                 AND ((child.retry_of_execution_id = parent.id AND child.action = parent.action
                         AND child.current_step = parent.current_step)

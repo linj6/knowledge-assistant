@@ -94,6 +94,23 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                     .orElseThrow(TrainingPlanService::ineligible);
             if (!turns.isCurrent(task, turn, TrainingTurnStatus.ANSWERED)
                     || !turns.canEvaluatePending(task.ownerUserId(), turn)) throw TrainingPlanService.ineligible();
+            // 显式切回 LOCAL 后，发送及提交前仍核验原答、原题语义和实际继承的 Intent。
+            String requestKind =
+                    JSON.readTree(locked.execution().input()).path("kind").asText();
+            if (java.util.Set.of("RETRY_ASSESSMENT_LOCAL", "RESUME_ASSESSMENT_LOCAL")
+                    .contains(requestKind)) {
+                if (!"LOCAL".equals(task.sourceMode())
+                        || !"LOCAL".equals(generation.actualSourceMode())
+                        || locked.execution().result() == null
+                        || !JSON.readTree(locked.execution().result())
+                                .path("requiresLocalAccess")
+                                .isBoolean()
+                        || !JSON.readTree(locked.execution().result())
+                                .path("requiresLocalAccess")
+                                .asBoolean()) throw TrainingPlanService.ineligible();
+                TrainingGeneralAuthorization.requireAssessmentInput(executions, task, turn, plans, false);
+                TrainingGeneralAuthorization.requireInheritedIntent(executions, turn, locked.execution());
+            }
             List<TrainingLocalContext.Evidence> evidence = List.of();
             List<TrainingLocalContext.Evidence> dependencies = new ArrayList<>();
             if ("LOCAL".equals(task.sourceMode()) && "LOCAL".equals(turn.actualSourceMode())) {
