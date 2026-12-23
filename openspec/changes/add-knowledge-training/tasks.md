@@ -974,7 +974,7 @@ openspec.cmd validate add-knowledge-training --strict
 
 ## 4. M2 · TR-04 回答评估与动态训练
 
-- [ ] 4.1 依赖 TR-03。完成意图、评估、动态决策、提示讲解、追问及历史质疑入口，验证独立与辅助作答、答案复述、讲解后新题、UNKNOWN、跳过及导航恢复，覆盖正式考察计数及其与有效评估的区别，使用结构校验和允许动作测试。准备 Intent、Assessment、Decision Gold。承接 AC-05～07 和 E2E-04。
+- [x] 4.1 依赖 TR-03。完成意图、评估、动态决策、提示讲解、追问及历史质疑入口，验证独立与辅助作答、答案复述、讲解后新题、UNKNOWN、跳过及导航恢复，覆盖正式考察计数及其与有效评估的区别，使用结构校验和允许动作测试。准备 Intent、Assessment、Decision Gold。承接 AC-05～07 和 E2E-04。
 
 ### TR-04A.2 · 正式设计同步与实施前门禁（2026-12-19，历史记录）
 
@@ -1208,6 +1208,13 @@ openspec.cmd validate add-knowledge-training --strict
 - 定向 Surefire 6 项 PASS（`target/tr04c-regression-fix-surefire.log`，原 5 错误及同一参数化测试的另一分支）；定向 Failsafe 2 项 PASS（`target/tr04c-regression-fix-failsafe.log`，原 2 失败）。两轮均 0 失败、0 错误、0 跳过。按用户调整后的验收策略，累计 Surefire 1138 通过/12 合理跳过、Failsafe 66 通过，共 1204 通过/12 跳过，原 7 个未通过项全部关闭，已通过的重复参数分支只计一次。原始完整 Maven verify 失败记录保留，未重新执行完整 verify、全量 Surefire/Failsafe、前端构建、打包或 Gold 测试。
 - 本轮无生产代码、迁移、配置、冻结设计、Spec、Gold 变更；编译、Spotless Apply/Check、Git diff --check、OpenSpec Strict Validate PASS。复用 R4 独立审查及已通过的阶段工程证据，累计工程验收 PASS，无新增必要验证缺口。READY FOR PRODUCTION EXPOSURE = YES，READY FOR TR-04C-CLOSEOUT = YES；实际生产开放和正式收尾仍须人工授权。候选标识为包含本记录的本地整改 Commit。
 - 正式进度保持 4/15，Task 4.1 未勾选，dynamic-enabled=false。未进行独立 Code Review、真实模型调用、生产开放、收尾 Commit、推送或合并。TR-05～TR-09 按原规划承接。
+
+### TR-04C-CLOSEOUT · 正式阶段验收与收尾（2026-12-23）
+
+- 用户正式确认累计工程验收 PASS，授权 TR-04 收尾及功能分支推送。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，独立审查 Candidate `97736a553cad090dac763c4606d3b2f53a12ea62`，最终验收 Candidate `b2f119dc9ea004da76f10b907f09e7f0e93068b9`，开工 HEAD 一致、工作区 CLEAN。
+- 五项历史 Finding（B.4 F01/F02、TR-04C F01/F02/F03）和七项工程回归问题均 CLOSED，累计 1204 项通过、12 项合理跳过，无剩余阻塞。原始完整 verify 失败、独立打包与 Failsafe 证据、定向整改和累计验收策略保留，详见 [TR-04 阶段工程验收归档](../../../docs/archive/p6-tr04-acceptance.md)。
+- TR-04 具备生产开放资格，默认 `assistant.training.dynamic-enabled=false`，目标环境可经授权显式启用。Task 4.1 正式完成，OpenSpec 5/15；READY FOR TR-05 = YES。TR-05 实施仍须独立授权，整个 Change 保持在办。
+- 本轮仅更新任务及阶段归档文档，复用全部已有验证证据；不重复测试、构建或调用真实模型，不修改生产代码、测试、迁移、配置及冻结设计，不独立审查、不合并 main、不归档整个 Change。Git diff 检查与 OpenSpec Strict Validate 作为收尾验证，最终 Commit 及远端一致性以本轮 Git 核验为准。
 
 ### TR-04B.4-R1 · 跨节点来源依赖与补证去重定向整改交接（2026-12-21）
 
