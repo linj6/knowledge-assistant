@@ -130,12 +130,12 @@ final class TrainingVerificationTargets {
                             .equals(TrainingPlanCandidate.key(
                                     question.path("question").asText()))) throw TrainingPlanService.ineligible();
             JsonNode assessment = JSON.readTree(source.assessment());
-            if (!revisionId.equals(assessment.path("effectiveRevisionId").asText()))
-                throw TrainingPlanService.ineligible();
+            boolean effective =
+                    revisionId.equals(assessment.path("effectiveRevisionId").asText());
             boolean found = false;
             for (JsonNode revision : assessment.path("revisions")) {
                 if (!revisionId.equals(revision.path("revisionId").asText())
-                        || !revision.path("valid").asBoolean()
+                        || revision.path("valid").asBoolean() != effective
                         || ("GENERAL".equals(answer.actualSourceMode())
                                 && !revision.path("sourceDependencies").isEmpty())) continue;
                 for (JsonNode finding : revision.path("blockingFindings")) {
@@ -150,18 +150,20 @@ final class TrainingVerificationTargets {
                                         .equals(finding.path("taskId").asText()))
                             throw TrainingPlanService.ineligible();
                         found = true;
-                        result.add(new Target(
-                                ref,
-                                key,
-                                sourceId,
-                                revisionId,
-                                findingRef,
-                                required(finding, "content"),
-                                required(finding, "focus")));
+                        if (effective)
+                            result.add(new Target(
+                                    ref,
+                                    key,
+                                    sourceId,
+                                    revisionId,
+                                    findingRef,
+                                    required(finding, "content"),
+                                    required(finding, "focus")));
                     }
                 }
             }
             if (!found) throw TrainingPlanService.ineligible();
+            if (!effective) continue;
             Target resolved = result.getLast();
             if (!identities.add(resolved.identity())) throw TrainingPlanService.ineligible();
             // 已有合法验证事实保持不可变，不能把同一阻塞重复当作新的验证成果。

@@ -50,6 +50,10 @@ public class TrainingTaskRepository {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
+    public void correctOutcome(TrainingTask task, boolean invalidateSummary) {
+        TrainingWrites.requireWrite(taskMapper.correctOutcome(task, invalidateSummary));
+    }
+
     public void advanceOutcome(TrainingTask locked) {
         TrainingWrites.requireWrite(taskMapper.advanceOutcome(locked));
     }

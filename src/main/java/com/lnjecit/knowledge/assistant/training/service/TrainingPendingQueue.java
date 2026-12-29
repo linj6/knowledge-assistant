@@ -104,6 +104,7 @@ public class TrainingPendingQueue {
                                 "ANSWER",
                                 "FREE_TEXT",
                                 "ASSESSING_FORMAL_ANSWER",
+                                "REVIEWING_HISTORICAL_ASSESSMENT",
                                 "GENERATING_QUESTION",
                                 "GENERATING_FOLLOW_UP",
                                 "EXPLAINING")
@@ -206,6 +207,7 @@ public class TrainingPendingQueue {
                     && currentAnswer(task, row, TrainingTurnStatus.ASSESSED);
             case "REPORTING" -> TrainingStateRules.canGenerateReport(task, null)
                     && TrainingContinuation.matches(task, row, turns.currentTurnId(task));
+            case "REVIEWING_HISTORICAL_ASSESSMENT" -> TrainingChallengeReview.eligible(task, row, executions, turns);
             case "GENERATE_PLAN", "ANSWER", "FREE_TEXT" -> eligibleAdmission(task, row);
             default -> false;
         };

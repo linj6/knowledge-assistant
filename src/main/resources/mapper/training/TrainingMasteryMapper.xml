@@ -64,6 +64,18 @@
         WHERE EXISTS (SELECT 1 FROM training_knowledge_point
                       WHERE task_id = #{row.taskId} AND point_key = #{row.pointKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler})
     </insert>
+    <update id="rebuild">
+        UPDATE training_mastery r SET mastery_level = #{row.masteryLevel}, assessment_count = #{row.assessmentCount},
+            latest_assessment_turn_id = #{row.latestAssessmentTurnId,jdbcType=BIGINT},
+            latest_assessment_revision_id = #{row.latestAssessmentRevisionId,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler},
+            effective_basis = CAST(#{row.effectiveBasis} AS jsonb), strengths = CAST(#{row.strengths} AS jsonb),
+            weaknesses = CAST(#{row.weaknesses} AS jsonb), assessment_summary = #{row.assessmentSummary,jdbcType=VARCHAR},
+            last_assessed_at = #{row.lastAssessedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE}, updated_at = clock_timestamp()
+        WHERE r.task_id = #{row.taskId} AND r.point_key = #{row.pointKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler}
+          AND r.updated_at = #{previous.updatedAt} AND r.assessment_count = #{previous.assessmentCount}
+          AND r.effective_basis = CAST(#{previous.effectiveBasis} AS jsonb)
+          AND EXISTS (SELECT 1 FROM training_task WHERE id = r.task_id AND owner_user_id = #{owner})
+    </update>
     <update id="updateAssessment">
         UPDATE training_mastery SET training_status = #{row.trainingStatus}, mastery_level = #{row.masteryLevel},
             assessment_count = assessment_count + 1, latest_assessment_turn_id = #{row.latestAssessmentTurnId},
@@ -75,6 +87,11 @@
         WHERE task_id = #{row.taskId}
           AND point_key = #{row.pointKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler}
           AND assessment_count = #{previousCount}
+    </update>
+    <update id="updateWeaknesses">
+        UPDATE training_mastery SET weaknesses = CAST(#{weaknesses} AS jsonb), updated_at = clock_timestamp()
+        WHERE task_id = #{row.taskId} AND point_key = #{row.pointKey,jdbcType=OTHER,typeHandler=com.lnjecit.knowledge.assistant.training.mapper.TrainingUuidTypeHandler}
+          AND weaknesses = CAST(#{row.weaknesses} AS jsonb)
     </update>
     <insert id="addAllowance">
         INSERT INTO training_mastery (task_id, point_key, additional_assessment_allowance, effective_basis, strengths, weaknesses)

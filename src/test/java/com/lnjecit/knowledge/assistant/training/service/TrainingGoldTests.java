@@ -27,14 +27,70 @@ class TrainingGoldTests {
     private static final Path DATASET = Path.of("evaluation", "p6", "dataset");
 
     @Test
-    void validatesAllSeventyGoldCases() throws Exception {
+    void validatesAllTrainingGoldCases() throws Exception {
         Set<String> ids = new HashSet<>();
         read("planning", 8, ids);
         read("questioning", 12, ids);
         for (JsonNode row : read("intent", 20, ids)) validateIntent(row);
         for (JsonNode row : read("assessment", 30, ids)) validateAssessment(row);
         for (JsonNode row : read("decision", 20, ids)) validateDecision(row);
-        assertThat(ids).hasSize(90);
+        for (JsonNode row : read("mastery", 12, ids)) validateMastery(row);
+        assertThat(ids).hasSize(102);
+    }
+
+    private static void validateMastery(JsonNode row) {
+        JsonNode gold = row.path("gold");
+        JsonNode history = row.path("input").path("history");
+        assertThat(row.path("protocolVersion").asInt()).isOne();
+        assertThat(row.path("promptVersion").asText())
+                .isIn("training-assessing-v1", "training-historical-assessment-v1");
+        assertThat(history.isArray() && !history.isEmpty()).isTrue();
+        Set<String> refs = new HashSet<>();
+        List<String> effective = new ArrayList<>();
+        List<String> positive = new ArrayList<>();
+        for (JsonNode item : history) {
+            String ref = item.path("ref").asText();
+            assertThat(ref).isNotBlank();
+            assertThat(refs.add(ref)).isTrue();
+            assertThat(item.path("question").asText()).isNotBlank();
+            assertThat(item.path("answer").asText()).isNotBlank();
+            TrainingAssessmentCandidate.Outcome outcome = TrainingAssessmentCandidate.Outcome.valueOf(
+                    item.path("result").asText());
+            TrainingAnswerQualification.Resolved qualification = new TrainingAnswerQualification.Resolved(
+                    TrainingAnswerQualification.Resolution.SNAPSHOT,
+                    TrainingAnswerQualification.Qualification.valueOf(
+                            item.path("qualification").asText()));
+            boolean valid = TrainingAssessmentCandidate.valid(outcome, qualification) && !item.has("invalidatedBy");
+            assertThat(item.path("valid").booleanValue()).isEqualTo(valid);
+            if (item.has("replaces")) {
+                assertThat(refs).contains(item.path("replaces").asText());
+                assertThat(effective).doesNotContain(item.path("replaces").asText());
+            }
+            for (JsonNode dependency : item.path("contentRefs")) {
+                assertThat(refs).contains(dependency.asText());
+                if (!effective.contains(dependency.asText()))
+                    assertThat(item.path("rechecked").asText()).isEqualTo("CONFIRMED");
+            }
+            if (!valid) continue;
+            effective.add(ref);
+            if (outcome == TrainingAssessmentCandidate.Outcome.CORRECT
+                    && qualification.qualification() == TrainingAnswerQualification.Qualification.INDEPENDENT)
+                positive.add(ref);
+        }
+        assertThat(gold.path("effectiveRefs")).isEqualTo(JSON.valueToTree(effective));
+        assertThat(gold.path("positiveRefs")).isEqualTo(JSON.valueToTree(positive));
+        assertThat(gold.path("reason").asText()).isNotBlank();
+        assertThat(gold.path("acceptedLevels").isEmpty()).isFalse();
+        for (JsonNode value : gold.path("acceptedLevels")) {
+            TrainingAssessmentCandidate.Level level = TrainingAssessmentCandidate.Level.valueOf(value.asText());
+            assertThat(level == TrainingAssessmentCandidate.Level.UNASSESSED).isEqualTo(effective.isEmpty());
+            if (positive.isEmpty()) assertThat(level).isLessThanOrEqualTo(TrainingAssessmentCandidate.Level.PARTIAL);
+        }
+        if (gold.has("weaknessKey")) {
+            assertThat(row.path("input").path("weaknesses").get(0).path("weaknessKey"))
+                    .isEqualTo(gold.path("weaknessKey"));
+            assertThat(gold.path("status").asText()).isEqualTo("OPEN");
+        }
     }
 
     private static List<JsonNode> read(String name, int count, Set<String> ids) throws Exception {

@@ -16,6 +16,45 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ConditionalOnProperty(prefix = "assistant.training", name = "dynamic-enabled", havingValue = "true")
 public class TrainingDynamicConfiguration {
     @Bean
+    TrainingChallengeReview trainingChallengeReview(
+            TrainingLocalAccess access,
+            TrainingTaskRepository tasks,
+            TrainingExecutionRepository executions,
+            TrainingTurnRepository turns,
+            TrainingDispatch dispatch) {
+        return new TrainingChallengeReview(access, tasks, executions, turns, dispatch);
+    }
+
+    @Bean
+    TrainingHistoricalAssessmentNode trainingHistoricalAssessmentNode(
+            TrainingCheckpoint checkpoint,
+            TrainingModelGateway model,
+            TrainingTurnRepository turns,
+            TrainingExecutionRepository executions,
+            TrainingPlanRepository plans,
+            TrainingMasteryRepository mastery,
+            TrainingAnswerQualification qualifications,
+            TrainingTaskRepository tasks,
+            TrainingPlanService planService,
+            Optional<TrainingLocalContext> local,
+            PlatformTransactionManager manager,
+            TrainingPendingQueue queue) {
+        return new TrainingHistoricalAssessmentNode(
+                checkpoint,
+                model,
+                turns,
+                executions,
+                plans,
+                mastery,
+                qualifications,
+                tasks,
+                planService,
+                local,
+                manager,
+                queue);
+    }
+
+    @Bean
     TrainingInteraction trainingInteraction(
             TrainingTaskRepository tasks,
             TrainingTurnRepository turns,
@@ -96,11 +135,12 @@ public class TrainingDynamicConfiguration {
     @Bean
     TrainingExplainingNode trainingExplainingNode(
             TrainingModelGateway model,
+            TrainingMasteryRepository mastery,
             TrainingTaskRepository tasks,
             TrainingTurnRepository turns,
             TrainingPlanRepository plans,
             TrainingPlanService planService,
             Optional<TrainingLocalContext> local) {
-        return new TrainingExplainingNode(model, tasks, turns, plans, planService, local);
+        return new TrainingExplainingNode(model, mastery, tasks, turns, plans, planService, local);
     }
 }

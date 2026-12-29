@@ -125,6 +125,12 @@ public class TrainingTurnRepository {
         TrainingWrites.requireWrite(turnMapper.saveAssessment(owner, taskId, turnId, previous, sequence, assessment));
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void invalidate(long owner, TrainingTurn row, String revision) {
+        long sequence = TrainingWrites.allocateInteraction(taskMapper, owner, row.taskId());
+        TrainingWrites.requireWrite(turnMapper.invalidate(owner, row, revision, sequence));
+    }
+
     public List<TrainingTurn> findRecentIntentTurns(long owner, long taskId, List<UUID> pointKeys, Long currentTurnId) {
         return pointKeys.isEmpty()
                 ? List.of()

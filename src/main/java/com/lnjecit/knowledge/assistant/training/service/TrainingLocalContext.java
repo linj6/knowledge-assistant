@@ -191,11 +191,11 @@ public class TrainingLocalContext {
     static JsonNode effectiveRevision(TrainingTurn turn) {
         if (turn.assessment() == null) return JSON.createObjectNode();
         JsonNode assessment = JSON.readTree(turn.assessment());
-        for (JsonNode revision : assessment.path("revisions"))
-            if (revision.path("revisionId")
-                    .asText()
-                    .equals(assessment.path("effectiveRevisionId").asText())) return revision;
-        if (assessment.path("revisions").size() == 1 && !assessment.hasNonNull("effectiveRevisionId"))
+        JsonNode effective = TrainingAssessmentOutcome.effective(assessment);
+        if (effective != null) return effective;
+        if (assessment.path("revisions").size() == 1
+                && !assessment.hasNonNull("effectiveRevisionId")
+                && !assessment.path("revisions").get(0).path("valid").isBoolean())
             return assessment.path("revisions").get(0);
         throw rejected(TrainingAdmission.Rejection.INELIGIBLE);
     }

@@ -213,6 +213,14 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
         input.set("allowedActions", JSON.valueToTree(possible));
         input.put("formalAssessments", formal).put("keyPoint", basis.point().isKeyPoint());
         input.putArray("recentAssessments");
+        List<TrainingLocalContext.Evidence> weaknessSources = new ArrayList<>();
+        if ("LOCAL".equals(generation.actualSourceMode()))
+            input.set(
+                    "weaknesses",
+                    TrainingWeakness.authorized(
+                            basis.previous(), basis.task(), turns, local.orElseThrow(), weaknessSources));
+        else if ("GENERAL".equals(basis.task().sourceMode()))
+            input.set("weaknesses", TrainingWeakness.candidates(basis.previous()));
         for (TrainingTurn old : basis.history()) {
             if (old.assessment() == null || !"GENERAL".equals(old.actualSourceMode())) continue;
             tools.jackson.databind.JsonNode history = JSON.readTree(old.assessment());
@@ -223,9 +231,10 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                                 .equals(history.path("effectiveRevisionId").asText())
                         || !revision.path("sourceDependencies").isEmpty()) continue;
                 ObjectNode summary = input.withArray("recentAssessments").addObject();
+                summary.put("ref", "R" + input.path("recentAssessments").size());
                 summary.set("result", revision.path("result"));
                 if (revision.has("assessment")) summary.set("assessment", revision.path("assessment"));
-                if (revision.has("mastery")) summary.set("mastery", revision.path("mastery"));
+                // 历史等级是当时的裁决，当前等级只来自已核验的 Mastery 投影。
                 if (revision.has("blockingFindings"))
                     summary.set("blockingFindings", revision.path("blockingFindings"));
             }
@@ -237,7 +246,10 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
         com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot snapshot =
                 "LOCAL".equals(basis.task().sourceMode()) ? local.orElseThrow().snapshot(generation) : null;
         Runnable verify = () -> {
-            if (snapshot != null) local.orElseThrow().verify(generation, snapshot, basis.dependencies());
+            if (snapshot != null) {
+                local.orElseThrow().verify(generation, snapshot, basis.dependencies());
+                local.orElseThrow().verify(generation, snapshot, weaknessSources);
+            }
             Basis current = read(generation);
             if (!Objects.equals(basis.turn(), current.turn())
                     || !Objects.equals(basis.point(), current.point())
@@ -252,6 +264,7 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
         TrainingAssessmentCandidate candidate = assessCandidate(context, input, basis, verify, false);
         List<TrainingLocalContext.Evidence> injected = basis.evidence();
         List<TrainingLocalContext.Evidence> dependencies = new ArrayList<>(basis.dependencies());
+        dependencies.addAll(weaknessSources);
         Runnable commitVerify = verify;
         TrainingLocalContext.Context actualSources =
                 snapshot == null ? null : new TrainingLocalContext.Context(snapshot, injected, input.toString());
@@ -302,6 +315,35 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
         String storedAssessment = result.assessment();
         ObjectNode document = (ObjectNode) JSON.readTree(storedAssessment);
         ((ObjectNode) document.path("revisions").get(0)).put("actualSourceMode", generation.actualSourceMode());
+        ObjectNode stored = (ObjectNode) document.path("revisions").get(0);
+        ObjectNode consumed = stored.putObject("assessmentDependencies").put("schemaVersion", 1);
+        consumed.putArray("content");
+        consumed.putArray("injected");
+        java.util.Set<String> used = new java.util.HashSet<>();
+        for (tools.jackson.databind.JsonNode ref : candidate.document().path("contentRefs")) used.add(ref.asText());
+        int remaining = input.path("recentAssessments").size();
+        for (TrainingTurn old : basis.history()) {
+            if (remaining == 0) break;
+            if (old.assessment() == null || !"GENERAL".equals(old.actualSourceMode())) continue;
+            tools.jackson.databind.JsonNode effective =
+                    TrainingAssessmentOutcome.effective(JSON.readTree(old.assessment()));
+            if (effective == null || !effective.path("sourceDependencies").isEmpty()) continue;
+            String ref = "R" + (input.path("recentAssessments").size() - remaining + 1);
+            ObjectNode dependency = consumed.withArray("injected")
+                    .addObject()
+                    .put("turnId", old.id().toString())
+                    .put("revisionId", effective.path("revisionId").asText());
+            if (!candidate.document().has("contentRefs") || used.remove(ref))
+                consumed.withArray("content").add(dependency.deepCopy());
+            remaining--;
+        }
+        if (!used.isEmpty()) throw TrainingAssessmentCandidate.invalid();
+        if (basis.previous() != null
+                && JSON.readTree(basis.previous().effectiveBasis())
+                        .path("items")
+                        .isArray())
+            consumed.set(
+                    "mastery", JSON.readTree(basis.previous().effectiveBasis()).path("items"));
         if (actualSources != null) {
             List<String> cited = new ArrayList<>();
             candidate.document().path("grounding").path("evidenceIds").forEach(ref -> cited.add(ref.asText()));
@@ -319,8 +361,7 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                 task -> finalVerify.run());
     }
 
-    private static void requireGrounding(
-            TrainingAssessmentCandidate candidate, List<TrainingLocalContext.Evidence> evidence) {
+    static void requireGrounding(TrainingAssessmentCandidate candidate, List<TrainingLocalContext.Evidence> evidence) {
         // 系统证据不足属于执行阻断，不能保存成用户评价。
         tools.jackson.databind.JsonNode grounding = candidate.document().path("grounding");
         String basis = grounding.path("basis").asText();
@@ -381,6 +422,13 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
     private static TrainingAssessmentCandidate validated(String raw, Basis basis) {
         TrainingAssessmentCandidate candidate =
                 parse(new TrainingModelGateway.Reply(raw, "stop", null), basis.qualification());
+        if (TrainingAssessmentCandidate.valid(candidate.outcome(), basis.qualification())) {
+            ObjectNode probe = JSON.createObjectNode()
+                    .put("result", candidate.outcome().name())
+                    .put("independentPositiveEvidence", candidate.independentPositive(basis.qualification()));
+            probe.set("weaknessSuggestions", candidate.document().path("weaknessSuggestions"));
+            TrainingWeakness.apply(basis.previous(), probe);
+        }
         candidate.requireFindingScope(
                 JSON.readTree(basis.turn().question()), basis.point().objective());
         return candidate;

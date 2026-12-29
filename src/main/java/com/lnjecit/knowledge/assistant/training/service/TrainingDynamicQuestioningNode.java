@@ -81,8 +81,9 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                 turns.findTurnCandidates(task.ownerUserId(), task.id(), 0, task.lastInteractionSequence());
         TrainingTurn basis = advance
                 ? history.stream()
-                        .filter(turn ->
-                                turn.pointKey().equals(position.point().pointKey()) && turn.assessment() != null)
+                        .filter(turn -> turn.pointKey().equals(position.point().pointKey())
+                                && turn.assessment() != null
+                                && TrainingAssessmentOutcome.effective(JSON.readTree(turn.assessment())) != null)
                         .max(java.util.Comparator.comparing(TrainingTurn::lastInteractionSequence))
                         .orElse(null)
                 : original;

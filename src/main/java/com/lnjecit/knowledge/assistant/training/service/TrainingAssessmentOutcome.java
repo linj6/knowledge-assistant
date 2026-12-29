@@ -15,6 +15,20 @@ final class TrainingAssessmentOutcome {
 
     record Result(UUID revisionId, String assessment, TrainingMastery mastery) {}
 
+    static JsonNode effective(JsonNode document) {
+        JsonNode effective = null;
+        for (JsonNode revision : document.path("revisions")) {
+            if (!revision.path("valid").asBoolean()) continue;
+            if (effective != null
+                    || !revision.path("revisionId").isTextual()
+                    || !revision.path("revisionId").equals(document.path("effectiveRevisionId")))
+                throw TrainingPlanService.ineligible();
+            effective = revision;
+        }
+        if (effective == null && document.hasNonNull("effectiveRevisionId")) throw TrainingPlanService.ineligible();
+        return effective;
+    }
+
     static Result decide(
             TrainingTask task,
             TrainingTurn turn,
@@ -23,6 +37,19 @@ final class TrainingAssessmentOutcome {
             TrainingAssessmentCandidate candidate,
             List<TrainingLocalContext.Evidence> dependencies,
             List<TrainingVerificationTargets.Target> verified) {
+        return decide(task, turn, previous, qualification, candidate, dependencies, verified, null, null);
+    }
+
+    static Result decide(
+            TrainingTask task,
+            TrainingTurn turn,
+            TrainingMastery previous,
+            TrainingAnswerQualification.Resolved qualification,
+            TrainingAssessmentCandidate candidate,
+            List<TrainingLocalContext.Evidence> dependencies,
+            List<TrainingVerificationTargets.Target> verified,
+            String correctionReason,
+            ObjectNode historicalWeaknesses) {
         boolean valid = TrainingAssessmentCandidate.valid(candidate.outcome(), qualification);
         boolean independent =
                 valid && qualification.qualification() == TrainingAnswerQualification.Qualification.INDEPENDENT;
@@ -48,8 +75,11 @@ final class TrainingAssessmentOutcome {
         ObjectNode document = turn.assessment() == null
                 ? JSON.createObjectNode().put("schemaVersion", 1)
                 : (ObjectNode) JSON.readTree(turn.assessment());
-        if (document.path("revisions").size() != 0 || document.hasNonNull("effectiveRevisionId"))
+        if (correctionReason == null
+                && (document.path("revisions").size() != 0 || document.hasNonNull("effectiveRevisionId")))
             throw TrainingPlanService.ineligible();
+        JsonNode replaced = correctionReason == null ? null : effective(document);
+        if (correctionReason != null && (replaced == null || !valid)) throw TrainingPlanService.ineligible();
         ObjectNode revision = document.withArray("revisions")
                 .addObject()
                 .put("schemaVersion", 2)
@@ -77,6 +107,11 @@ final class TrainingAssessmentOutcome {
                 .put("independentEvidence", independent)
                 .put("independentPositiveEvidence", candidate.independentPositive(qualification))
                 .put("outcomeVersion", task.outcomeVersion() + 1);
+        if (replaced != null) {
+            ((ObjectNode) replaced).put("valid", false);
+            revision.put("replacesRevisionId", replaced.path("revisionId").asText())
+                    .put("correctionReason", correctionReason);
+        }
         revision.set("assessment", candidate.document().path("assessment"));
         revision.set("weaknessSuggestions", candidate.document().path("weaknessSuggestions"));
         revision.set("decisionSuggestion", candidate.document().path("decisionSuggestion"));
@@ -136,8 +171,24 @@ final class TrainingAssessmentOutcome {
         basis.withArray("items")
                 .addObject()
                 .put("turnId", turn.id().toString())
-                .put("revisionId", revisionId.toString());
-        String empty = "{\"schemaVersion\":1}";
+                .put("revisionId", revisionId.toString())
+                .put(
+                        "independentPositiveEvidence",
+                        turn.retryOfTurnId() == null
+                                && revision.path("independentPositiveEvidence").asBoolean());
+        ObjectNode strengths = previous == null
+                ? JSON.createObjectNode().put("schemaVersion", 1)
+                : (ObjectNode) JSON.readTree(previous.strengths());
+        for (JsonNode point : revision.path("assessment").path("correctPoints"))
+            strengths
+                    .withArray("items")
+                    .addObject()
+                    .put("content", point.asText())
+                    .put("revisionId", revisionId.toString())
+                    .put("independent", independent);
+        String weaknesses = historicalWeaknesses == null
+                ? TrainingWeakness.apply(previous, revision)
+                : TrainingWeakness.applyToProjection(historicalWeaknesses, revision, replaced);
         TrainingMastery next = new TrainingMastery(
                 task.id(),
                 turn.pointKey(),
@@ -150,9 +201,9 @@ final class TrainingAssessmentOutcome {
                 turn.id(),
                 revisionId,
                 basis.toString(),
-                previous == null ? empty : previous.strengths(),
-                previous == null ? empty : previous.weaknesses(),
-                previous == null ? null : previous.assessmentSummary(),
+                strengths.toString(),
+                weaknesses,
+                revision.path("mastery").path("reason").asText(),
                 previous == null ? turn.answeredAt() : previous.firstTrainedAt(),
                 null,
                 null);

@@ -88,21 +88,32 @@ public class TrainingModelGateway {
             String user,
             Runnable beforeSend,
             boolean supplemented) {
-        ChatModel model = models.getIfAvailable();
-        if (model == null || !(model.getOptions() instanceof OpenAiChatOptions options)) {
-            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.MODEL_UNAVAILABLE);
-        }
-        long input = inputTokens(system, user);
-        if (input + node.output > node.total) {
-            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.BUDGET_EXCEEDED);
-        }
-        TrainingBudget.Call request = new TrainingBudget.Call(
-                TrainingBudget.Resource.CHAT,
+        return call(
+                context,
                 node,
                 attempt,
-                sequence(attempt) + (supplemented ? SUPPLEMENT_CHAT_SEQUENCE_OFFSET : 0),
-                input,
-                node.output);
+                system,
+                user,
+                beforeSend,
+                sequence(attempt) + (supplemented ? SUPPLEMENT_CHAT_SEQUENCE_OFFSET : 0));
+    }
+
+    Reply call(
+            TrainingWorker.ExecutionContext context,
+            TrainingBudget.Node node,
+            TrainingBudget.Attempt attempt,
+            String system,
+            String user,
+            Runnable beforeSend,
+            int sequence) {
+        ChatModel model = models.getIfAvailable();
+        if (model == null || !(model.getOptions() instanceof OpenAiChatOptions options))
+            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.MODEL_UNAVAILABLE);
+        long input = inputTokens(system, user);
+        if (input + node.output > node.total)
+            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.BUDGET_EXCEEDED);
+        TrainingBudget.Call request =
+                new TrainingBudget.Call(TrainingBudget.Resource.CHAT, node, attempt, sequence, input, node.output);
         Reply reply = context.call(request, timeout -> send(model, options, node, system, user, timeout, beforeSend))
                 .orElseThrow(CancellationException::new);
         ModelCallCancellation.checkpoint();

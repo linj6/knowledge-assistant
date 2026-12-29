@@ -181,6 +181,22 @@
           AND <include refid="com.lnjecit.knowledge.assistant.training.mapper.TrainingTaskMapper.ownedTask"/>
     </update>
 
+    <update id="invalidate">
+        UPDATE training_turn t
+        SET assessment = jsonb_set(jsonb_set(assessment, '{effectiveRevisionId}', 'null'::jsonb),
+                ARRAY['revisions', (idx.ordinality - 1)::text, 'valid'], 'false'::jsonb),
+            last_interaction_sequence = #{sequence}
+        FROM jsonb_array_elements(CAST(#{row.assessment} AS jsonb)->'revisions') WITH ORDINALITY idx(value, ordinality)
+        WHERE t.id = #{row.id} AND t.task_id = #{row.taskId} AND t.status = 'ASSESSED'
+          AND t.answer_execution_id IS NOT NULL AND t.last_interaction_sequence = #{row.lastInteractionSequence}
+          AND t.last_interaction_sequence &lt; #{sequence} AND t.assessment = CAST(#{row.assessment} AS jsonb)
+          AND t.assessment->>'effectiveRevisionId' = #{revision}
+          AND idx.value->>'revisionId' = #{revision} AND idx.value->'valid' = 'true'::jsonb
+          AND (SELECT count(*) FROM jsonb_array_elements(t.assessment->'revisions') r
+               WHERE r->'valid' = 'true'::jsonb) = 1
+          AND EXISTS (SELECT 1 FROM training_task WHERE id = t.task_id AND owner_user_id = #{owner})
+    </update>
+
     <update id="saveAssessment">
         WITH payload AS (
             SELECT CAST(#{assessment} AS jsonb) AS document

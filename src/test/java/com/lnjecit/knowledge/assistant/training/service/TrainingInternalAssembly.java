@@ -126,6 +126,9 @@ public final class TrainingInternalAssembly {
                         new TrainingExplainingNode(
                                 app.getBean(TrainingModelGateway.class),
                                 app.getBean(
+                                        com.lnjecit.knowledge.assistant.training.repository.TrainingMasteryRepository
+                                                .class),
+                                app.getBean(
                                         com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository
                                                 .class),
                                 app.getBean(TrainingTurnRepository.class),

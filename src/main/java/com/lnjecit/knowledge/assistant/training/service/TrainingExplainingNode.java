@@ -21,6 +21,7 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
     private static final String CONTRACT = prompt("training-explaining-v1");
     private static final String REPAIR = prompt("training-explaining-repair-v1");
     private final TrainingModelGateway model;
+    private final com.lnjecit.knowledge.assistant.training.repository.TrainingMasteryRepository mastery;
     private final TrainingTaskRepository tasks;
     private final TrainingTurnRepository turns;
     private final TrainingPlanRepository plans;
@@ -29,12 +30,14 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
 
     TrainingExplainingNode(
             TrainingModelGateway model,
+            com.lnjecit.knowledge.assistant.training.repository.TrainingMasteryRepository mastery,
             TrainingTaskRepository tasks,
             TrainingTurnRepository turns,
             TrainingPlanRepository plans,
             TrainingPlanService planService,
             java.util.Optional<TrainingLocalContext> local) {
         this.model = model;
+        this.mastery = mastery;
         this.tasks = tasks;
         this.turns = turns;
         this.plans = plans;
@@ -145,6 +148,17 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
                 }
             }
         }
+        com.lnjecit.knowledge.assistant.training.entity.TrainingMastery previous =
+                includesTurn && !"HINT".equals(action)
+                        ? mastery.findMastery(task.ownerUserId(), task.id(), targetTurn.pointKey())
+                                .orElse(null)
+                        : null;
+        if (previous != null)
+            input.set(
+                    "weaknesses",
+                    grounded
+                            ? TrainingWeakness.authorized(previous, task, turns, local.orElseThrow(), dependencies)
+                            : TrainingWeakness.candidates(previous));
         input.put("sourceMode", row.actualSourceMode()).put("goal", task.trainingGoal());
         Runnable verifyBasis = () -> {
             if ((turn != null
@@ -212,13 +226,39 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
             patch.set("explanationEvidence", TrainingLocalContext.audit(sources, dependencies, cited));
         }
         patch.set("decisionContinuation", ((ObjectNode) continuation).deepCopy().put("status", "DELIVERED"));
+        JsonNode refs = candidate.path("explainedWeaknessRefs");
+        String projection = null;
+        if (!refs.isMissingNode() && !refs.isEmpty()) {
+            if (previous == null
+                    || !"RELATED_EXPLANATION"
+                                    .equals(candidate.path("contentKind").asText())
+                            && !"COMPLETE_ANSWER"
+                                    .equals(candidate.path("contentKind").asText()))
+                throw TrainingPlanService.ineligible();
+            projection = TrainingWeakness.explained(previous, refs);
+            patch.putObject("weaknessExplanation")
+                    .put("schemaVersion", 1)
+                    .put("pointKey", targetTurn.pointKey().toString())
+                    .set("refs", refs);
+        }
+        String updated = projection;
+        java.util.function.Consumer<TrainingTask> write = current -> {
+            finalVerify.run();
+            if (updated != null) {
+                if (!mastery.findMastery(current.ownerUserId(), current.id(), previous.pointKey())
+                        .filter(previous::equals)
+                        .isPresent()) throw TrainingPlanService.ineligible();
+                mastery.updateWeaknesses(previous, updated);
+                tasks.advanceOutcome(current);
+            }
+        };
         if (!related) {
             patch.putObject("explanation")
                     .put("schemaVersion", 1)
                     .put("content", candidate.path("content").asText())
                     .put("targetType", targetType)
                     .put("targetId", targetId);
-            return new TrainingWorker.StepResult("FINISHED", patch.toString(), true, current -> finalVerify.run());
+            return new TrainingWorker.StepResult("FINISHED", patch.toString(), true, write);
         }
         TrainingAnswerQualification.DeliveredContent contentKind = TrainingAnswerQualification.DeliveredContent.valueOf(
                 candidate.path("contentKind").asText());
@@ -228,7 +268,7 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
                 "FINISHED",
                 patch.toString(),
                 true,
-                current -> finalVerify.run(),
+                write,
                 contentKind,
                 TrainingAnswerQualification.Impact.valueOf(
                         candidate.path("impact").asText()),
@@ -240,7 +280,7 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
         try {
             JsonNode candidate = JSON.readTree(reply.text());
             if (!candidate.isObject()
-                    || candidate.size() != (grounded ? 6 : 4)
+                    || candidate.size() != (grounded ? 6 : 4) + (candidate.has("explainedWeaknessRefs") ? 1 : 0)
                     || (grounded
                             && (!candidate.path("basis").isTextual()
                                     || !candidate.path("evidenceIds").isArray()))
@@ -255,6 +295,14 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
             TrainingAnswerQualification.DeliveredContent.valueOf(
                     candidate.path("contentKind").asText());
             TrainingInput.text(candidate.path("content").asText(), 8000, true, false);
+            if (candidate.has("explainedWeaknessRefs")) {
+                JsonNode refs = candidate.path("explainedWeaknessRefs");
+                if (!refs.isArray()) throw new IllegalArgumentException("INVALID_EXPLANATION");
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                for (JsonNode ref : refs)
+                    if (!ref.isTextual() || !seen.add(ref.asText()))
+                        throw new IllegalArgumentException("INVALID_EXPLANATION");
+            }
             return candidate;
         } catch (tools.jackson.core.JacksonException failure) {
             throw new IllegalArgumentException("INVALID_EXPLANATION");

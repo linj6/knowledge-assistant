@@ -43,6 +43,12 @@ public interface TrainingTurnMapper {
             @Param("snapshot") String snapshot,
             @Param("sequence") long sequence);
 
+    int invalidate(
+            @Param("owner") long owner,
+            @Param("row") TrainingTurn row,
+            @Param("revision") String revision,
+            @Param("sequence") long sequence);
+
     int saveAssessment(
             @Param("owner") long owner,
             @Param("taskId") long taskId,

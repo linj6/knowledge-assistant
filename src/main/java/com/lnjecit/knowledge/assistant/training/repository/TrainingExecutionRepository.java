@@ -52,6 +52,18 @@ public class TrainingExecutionRepository {
                 executionMapper.findLatestPendingContinuation(task.ownerUserId(), task.id(), task.outcomeVersion()));
     }
 
+    public List<TrainingExecution> findReviews(TrainingTask task, long receipt) {
+        return executionMapper.findReviews(task.ownerUserId(), task.id(), receipt);
+    }
+
+    public List<TrainingExecution> pendingDecisions(TrainingTask task) {
+        return executionMapper.pendingDecisions(task.ownerUserId(), task.id());
+    }
+
+    public void correctDecision(TrainingExecution row, String result) {
+        TrainingWrites.requireWrite(executionMapper.correctDecision(row, result));
+    }
+
     public Optional<TrainingExecution> findDraftIdentity(long owner, long taskId, int version, long revision) {
         return Optional.ofNullable(executionMapper.findDraftIdentity(owner, taskId, version, revision));
     }

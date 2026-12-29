@@ -416,6 +416,21 @@
           AND result->>'draftRevision'=CAST(#{revision} AS text)
         ORDER BY id DESC LIMIT 1
     </select>
+    <select id="findReviews" resultMap="execution" useCache="false" flushCache="true">
+        SELECT * FROM training_execution WHERE task_id = #{taskId} AND owner_user_id = #{owner}
+          AND action = 'REVIEW_CHALLENGE' AND result #>> '{reviewTarget,receiptId}' = CAST(#{receipt} AS text)
+        ORDER BY id
+    </select>
+    <select id="pendingDecisions" resultMap="execution" useCache="false" flushCache="true">
+        SELECT * FROM training_execution WHERE task_id = #{taskId} AND owner_user_id = #{owner}
+          AND result #>> '{decisionContinuation,status}' = 'PENDING'
+          AND status IN ('FAILED','CANCELLED') ORDER BY id FOR UPDATE
+    </select>
+    <update id="correctDecision">
+        UPDATE training_execution SET result = CAST(#{result} AS jsonb), updated_at = clock_timestamp()
+        WHERE <include refid="executionSnapshot"/> AND result = CAST(#{row.result} AS jsonb)
+          AND result #>> '{decisionContinuation,status}' = 'PENDING'
+    </update>
     <select id="findLatestPendingContinuation" resultMap="execution" useCache="false" flushCache="true">
         SELECT candidate.* FROM training_execution candidate
         JOIN training_execution root ON root.task_id = candidate.task_id AND root.owner_user_id = candidate.owner_user_id

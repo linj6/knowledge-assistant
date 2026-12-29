@@ -1228,8 +1228,54 @@ openspec.cmd validate add-knowledge-training --strict
 
 ## 5. M2 · TR-05 知识掌握与薄弱点管理
 
-- [ ] 5.1 依赖 TR-04。实现有效成果计算、薄弱点、历史纠正和成果版本。验证 COMPLETED 纠正、无伪造答题、直接、间接及全部失效、跨点重建、替代、竞态、重复纠正、事务失败回滚及辅助作答的有效证据资格，准备 Mastery Gold。承接 AC-13/14、REL-15、INV-05/06、E2E-05。
+- [x] 5.1 依赖 TR-04。实现有效成果计算、薄弱点、历史纠正和成果版本。验证 COMPLETED 纠正、无伪造答题、直接、间接及全部失效、跨点重建、替代、竞态、重复纠正、事务失败回滚及辅助作答的有效证据资格，准备 Mastery Gold。承接 AC-13/14、REL-15、INV-05/06、E2E-05。
 - [ ] 5.2 M2 FULL Review 与集中回归，确认纠正后的有效依据、掌握与版本同事务。
+
+### TR-05B · 实施授权（2026-12-28）
+
+TR-05A 已关闭，人工批准 Design §13 的 K1～K6、D01-A、D02-B 及 ET-01～30。基线 7bd6eb94d292859655904ff3952e1c46759a0f34，授权仅覆盖 5.1 的 B.0～B.3 连续实施及定向验证。保留 5/15，集中独立审查由 TR-05R 承接，M2 验收归 5.2。
+
+### TR-05B · 实施交接（2026-12-28）
+
+- 候选为 feature/p6-knowledge-training 上述 HEAD 的未提交工作区。保留开工前已有的 docs/tr-05a.2-planning-review.md。Task 5.1、5.2 待验收，G4 NOT STARTED，dynamic-enabled=false。原始 L1/L2 逐条追溯 UNVERIFIED。
+- B.1 完成普通评价的弱点身份、讲解待验证、有效依据及实际消费记录。B.2 接入显式 REVIEW_CHALLENGE、合法替代、纯失效、跨点核查及原子重建。D02-B 保留原裁决并记录版本承接，受影响或不可证明的续步置 SUPERSEDED。B.3 新增 Mastery 12 条，累计 102/116，原 90 条摘要一致。
+- ET-01～06 及 ET-14 复用 TrainingAssessmentCandidateTests、TrainingDecisionTests、TrainingWeaknessTests 和普通评价、动态题、辅助交付及来源用例。ET-07～13、14～17、18～29 由 TrainingPersistenceTests.historicalReviewCommitsOnlyCompleteOutcomes、historicalReviewProtectsUnrelatedContinuationAndRechecksDependencies、formalLocalAssessmentUsesActualSourceGuard 及原计划、报告、恢复测试联合验证。ET-30 由 TrainingGoldTests 验证。跨点依赖以受控历史夹具注入，实际核查及提交经 Spring、PostgreSQL 和 HTTP Stub。
+- 定向 Maven test 记录见 target/tr05b1b.log（86）、tr05b2.log（11）、tr05cross.log（5）、tr05final.log（49）、tr05edge.log（24）、tr05confirm.log（19），最后 surefire:test 见 tr05unit.log（3）。各轮均零失败、错误及跳过，存在重复用例。早期格式检查及测试装配编译失败已修正。最后复测覆盖历史纠正、跨点、LOCAL 来源、阻塞两端失效与 Gold。
+- 复用既有换版、恢复、迟到和报告保护证据。纠正与已移除点、待评价答卷恢复、旧报告迟到等组合未分别端到端复测。多点重判受既有四次 Chat 上限约束。真实语义和最终冻结留 TR-09。未运行全量 verify、独立审查或真实供应商请求。无提交，下一步为 TR-05R 集中审查。
+
+### TR-05R-FIX · R1 集中整改与必要验证（2026-12-29）
+
+- 人工接受 TR-05R R1 FAIL，授权 F01（P1）、F02～F05（P2）及 V01～V03。分支 `feature/p6-knowledge-training`，HEAD `7bd6eb94d292859655904ff3952e1c46759a0f34`。整改前 37 个工程文件、39 个完整候选文件及含规划稿的 40 个工作区文件摘要均与授权一致。保留 `docs/tr-05a.2-planning-review.md`。正式进度 5/15，5.1、5.2 待验收，G4 NOT STARTED。
+- F01 以原评价修订交付序号重算答题前反馈曝光，保留冻结资格及辅助序号。F02 仅从目标交付前同点有效弱点事件恢复身份，替代后重放有效解决事件。F03 使用提交时锁定的 Task 账本。F04 对原裁决、计划、题目及实际来源复核，撤权仅终止无资格续步。F05 三种历史用途共用严格整数版本校验。
+- 修改 TrainingAnswerQualification、TrainingAssessmentCandidate、TrainingAssessmentOutcome、TrainingHistoricalAssessmentNode、TrainingWeakness、历史核查 Prompt 和 TrainingPersistenceTests，另追加本交接。相对 R1 新纳入的路径为已跟踪的 TrainingAnswerQualification.java，已跟踪文件由 33 个增至 34 个，新增候选仍为 6 个。工程候选 38 文件 SHA-256 `990b5e839da13d7983c6f43669ec8f01d4af52babdb4624f645ce7499b8e0f2b`，完整候选 40 文件。沿用 Git UTF-8 路径按字节升序、路径加 NUL 及原始字节 SHA-256 二进制摘要的汇总算法，含本交接的完整指纹见本轮报告。
+- 定向验证命令为 `mvn.cmd -B -DskipFrontend '-Dtest=TrainingPersistenceTests#assessmentRecoveryIgnoresUnrelatedReceiptsButProtectsItsLeaf+historicalReviewCommitsOnlyCompleteOutcomes+historicalReviewProtectsUnrelatedContinuationAndRechecksDependencies+historicalReplacementReusesWeaknessIdentity+formalLocalAssessmentUsesActualSourceGuard+assistanceDeliveryAndQualificationFreezeUseCommittedInteractionOrder,TrainingAssessmentCandidateTests,TrainingWeaknessTests' test -l target/tr05r-fix-final.log`。同一工程候选的 Spring、PostgreSQL Testcontainers、HTTP Stub 34 项及普通评价与弱点单测 15 项，共 49 个独立用例均有通过证据。tr05r-fix-final.log 为 48 通过、0 失败、1 错误、0 跳过，INCONCLUSIVE 读取 Task 时 JDBC 报 Address already in use。原候选执行 `mvn.cmd -B -DskipFrontend '-Dtest=TrainingPersistenceTests#historicalReviewCommitsOnlyCompleteOutcomes' test -l target/tr05r-fix-retest.log`，11 项全部通过，零失败、错误及跳过。早期格式及测试编译错误已修复。首轮 tr05r-fix-suite.log 有 48 项通过，V01 第二次 REVIEW 误用 RECHECK 的 Stub 响应，修正后复测。
+- F01 纯失效后 Retry、替代后 Resume 均完成内容评价且无掌握贡献。F02 重复暴露替代后唯一身份，后续独立解决仍为 RESOLVED。F03 最后一次 Chat 用尽后纠正成功且续步 SUPERSEDED，正常预算承接可重试。F04 双文档撤权仅终止受影响续步。F05 REVIEW 字符串、RECHECK 布尔值、REBUILD 小数均拒绝并保留原成果与消费。
+- V01 同键及移除点分别纠正，保留当前计划、位置、待答题及计数。V02 阻塞旧代次重建后换代，旧响应无成果写入，新代次提交一次，账本保留三次已知及一次未知调用。V03 多点重建前四次调用记账，第五次拒绝，三份答卷和两点成果保持。
+- ET-01～17、23～29 具备直接证据，ET-18～22 联合复用原报告迟到守卫和当前 COMPLETED 纠正断言。ET-30 复用原 Gold 离线校验。剩余阶段边界沿 Design §13.3。未执行 M2 集中回归、全量 verify、真实供应商调用或 MCP。正式 Delta、Migration、动态开关及 Gold 保持，原始 L1/L2 追溯仍为 UNVERIFIED。整改自检通过，待 TR-05R R2 独立复审，尚未提交。
+
+### TR-05R-FIX2 · F02 弱点身份继承（2026-12-29）
+
+- 人工接受 TR-05R R2 FAIL，仅授权 F02 整改及定向验证。F01、F03～F05 已关闭，沿用 V01～V03 及 JDBC 复测证据。分支 `feature/p6-knowledge-training`，HEAD `7bd6eb94d292859655904ff3952e1c46759a0f34`。开工核对 38 个工程文件、40 个完整候选文件及含规划稿的 41 个工作区文件，三组指纹均与授权一致。
+- 按 Design §13.1 K3、AC-14，`TrainingAssessmentOutcome` 向 `TrainingWeakness` 传入被替代修订。目标前有效投影未匹配时，仅按同点、同类型和规范化描述继承原键及首次发现信息。原事件不参与重放，解决资格仍依赖有效事实。当前成果只使用合法替代及其他剩余有效事件。
+- 扩展 `TrainingPersistenceTests#historicalReplacementReusesWeaknessIdentity`。首次暴露替代后独立解决仍为 RESOLVED，再次暴露仅保留一个原键。原修订仅有效标记变化，掌握依据排除旧修订。不同缺口分配新键，撤回缺口后投影为空。原重复暴露替代及后续解决两项回归通过。
+- 首轮 `target/tr05r-fix2.log` 7 通过、1 错误。FIRST_REPEATED 夹具遗漏 contentRefs，触发未配置的 RECHECK。显式声明独立评价并断言内容依赖为空后，执行 `mvn.cmd -B -DskipFrontend '-Dtest=TrainingPersistenceTests#historicalReplacementReusesWeaknessIdentity,TrainingWeaknessTests' test -l target/tr05r-fix2-final.log`，6 项 PostgreSQL/HTTP Stub 集成测试及 2 项弱点单测全部通过，0 失败、0 错误、0 跳过。定向 Spotless Apply 及 Maven validate 阶段 Check 通过。
+- 工程候选 38 文件，按 B.3 规则计算 SHA-256 `044ec792fcec95683051cf832b2f8bb61229ee219a768ba09ed2b3bfb69fe466`。完整候选 40 文件，含本交接的摘要见交付报告。正式 Delta、Migration、Gold、动态开关及规划稿保持。未重跑 49 项、全量 verify、真实模型或 MCP。进度 5/15，5.1、5.2 未勾选，G4 NOT STARTED。F02 待最终独立复审，尚未提交。
+
+### TR-05R-FIX3 · F02 历史时序与稳定身份（2026-12-29）
+
+- 人工接受 F02 Final Review FAIL，将同轮再次纠正提前匹配后续弱点的 P2 归入 F02。本轮仅授权 Task 5.1 的 F02 整改及定向验证。分支 `feature/p6-knowledge-training`，HEAD `7bd6eb94d292859655904ff3952e1c46759a0f34`。开工核对工程 38、完整候选 40、含规划稿工作区 41 文件三组指纹均与授权一致，暂存区为空。
+- `TrainingHistoricalAssessmentNode` 从首份修订的 `interactionSequence` 读取原始评价位置。追加 SQL 只给新修订写实际交付序号，旧修订仅允许有效标记变化。身份匹配按双方原始位置筛选同点前序轮次，读取其当前有效修订，保留 FIX2 原修订继承及新键分配顺序。实际反馈曝光仍按各修订交付序号计算。最终重建使用依赖核查后保留的全部有效事件。
+- `TrainingWeakness` 按 Design §7.3、§13.1 K3 的完全重复规则重放。同点同类型且规范化描述相同的后续暴露沿用投影中先出现的有效身份，更新最新证据。后续键仅在本次单点重放中用于定位讲解及合法解决事件。历史修订和原键保留，未见有效暴露的键不能单独解决弱点。
+- `TrainingPersistenceTests#historicalReplacementReusesWeaknessIdentity` 新增 V3、V4。V3 首轮连续替代，第二次改为 visibility 分配新键，首次发现归首轮，后续独立评价原样保留并提供最新证据。V4 首轮较晚替代为 visibility，第二轮替代优先采用该前序身份。两例均核对注入历史、空内容依赖、掌握依赖、旧正文、每次成果版本加一、两份有效依据与唯一 OPEN 投影。`TrainingWeaknessTests` 新增完全重复暴露及后续解决资格断言。
+- 首次 Spotless 筛选未命中，Maven validate 拦截格式问题。修正筛选后仅格式化上述四个 Java 文件。`mvn.cmd -B -DskipFrontend '-Dtest=TrainingPersistenceTests#historicalReplacementReusesWeaknessIdentity,TrainingWeaknessTests' test -l target/tr05r-fix3-final.log` 完成，Spotless Check 通过，8 项 PostgreSQL/HTTP Stub 集成测试和 3 项单测共 11 通过、0 失败、0 错误、0 跳过。沿用 F01、F03～F05 CLOSED 及 V01～V03、原 49 项、Mastery Gold 证据。未重跑这些用例、全量 verify、真实模型或 MCP。
+- 工程候选 38 文件按 B.3 规则计算 SHA-256 `39c22f5cfaa10eb87ea9d44e49588fa4611ce814db31c834f9a12391159e8d2f`。完整候选及含规划稿工作区指纹见交付报告。正式 Delta、Migration、Gold、Prompt、动态开关及规划稿保持。原始 L1/L2 逐条追溯仍为 UNVERIFIED。进度 5/15，5.1、5.2 未勾选，G4 NOT STARTED。F02 保持 OPEN，待独立关闭复审，尚未提交。
+
+### TR-05C · 正式阶段验收与收尾（2026-12-29）
+
+- 用户正式确认 TR-05R FINAL GATE PASS，授权 Task 5.1 验收、阶段归档、提交及功能分支推送。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，基线 `7bd6eb94d292859655904ff3952e1c46759a0f34`。开工暂存区为空，工程 38 文件、完整候选 40 文件及含原规划稿的工作区 41 文件指纹均与独立复审一致。
+- TR-05A 规划及设计冻结完成，TR-05B.0～B.3 全部完成。K1～K6 工程契约满足，D01-A、D02-B 实施及验证完成。F01～F05 全部 CLOSED，V01～V03、F02-V1～V4 全部 PASS。ET-01～30 必需证据完整，REQUIRED VERIFICATION 为 COMPLETE，无剩余阻塞及正式规范修订要求。
+- 最终验收工程候选 SHA-256 为 `39c22f5cfaa10eb87ea9d44e49588fa4611ce814db31c834f9a12391159e8d2f`。收尾仅更新本记录、勾选 5.1 并新增 [TR-05 阶段验收归档](../../../docs/archive/p6-tr05-acceptance.md) 及索引。原规划稿保留在工作区。沿用既有测试及独立复审证据，收尾核验 Git 空白、候选范围、指纹和 OpenSpec Strict Validate。
+- TR-05 ACCEPTANCE 为 PASS，正式进度 6/15。G1～G3 已批准，G4 NOT STARTED，`dynamic-enabled=false`。原始 L1/L2 逐条追溯仍为 UNVERIFIED，真实模型语义验收归 TR-09。Task 5.2 未勾选，M2 FULL 工程审查与集中回归待独立授权。Change 保持在办。
 
 ## 6. M3 · TR-06 Context Engineering、LOCAL 与 Memory V2
 

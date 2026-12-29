@@ -207,6 +207,15 @@
         WHERE id = #{row.id} AND owner_user_id = #{row.ownerUserId}
           AND status = 'TRAINING' AND state_version = #{row.stateVersion}
     </update>
+    <update id="correctOutcome">
+        UPDATE training_task SET state_version = state_version + 1, outcome_version = outcome_version + 1,
+            context_summary = CASE WHEN #{invalidateSummary} THEN NULL ELSE context_summary END,
+            updated_at = clock_timestamp()
+        WHERE id = #{row.id} AND owner_user_id = #{row.ownerUserId} AND status = #{row.status}
+          AND status IN ('TRAINING','COMPLETED') AND state_version = #{row.stateVersion}
+          AND outcome_version = #{row.outcomeVersion}
+          AND context_summary IS NOT DISTINCT FROM CAST(#{row.contextSummary,jdbcType=VARCHAR} AS jsonb)
+    </update>
     <update id="advanceOutcome">
         UPDATE training_task SET state_version = state_version + 1, outcome_version = outcome_version + 1,
             updated_at = clock_timestamp()

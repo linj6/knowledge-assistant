@@ -23,6 +23,16 @@ public class TrainingMasteryRepository {
                         : masteryMapper.updateAssessment(row, previous.assessmentCount()));
     }
 
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void rebuild(long owner, TrainingMastery row, TrainingMastery previous) {
+        TrainingWrites.requireWrite(masteryMapper.rebuild(owner, row, previous));
+    }
+
+    public void updateWeaknesses(TrainingMastery previous, String weaknesses) {
+        TrainingWrites.requireWrite(masteryMapper.updateWeaknesses(previous, weaknesses));
+    }
+
     public void addAllowance(long owner, long taskId, UUID key, long delta) {
         TrainingWrites.requireWrite(masteryMapper.addAllowance(owner, taskId, key, delta));
     }

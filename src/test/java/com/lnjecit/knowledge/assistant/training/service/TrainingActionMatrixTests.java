@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 class TrainingActionMatrixTests {
     @Test
     void onlyImplementedActionsAndStepsAreSupported() {
-        assertThat(TrainingActionMatrix.dynamicCombinations()).hasSize(22);
+        assertThat(TrainingActionMatrix.dynamicCombinations()).hasSize(23);
         for (String action : Set.of("ANSWER", "FREE_TEXT", "RESUME_ASSESSMENT", "RESUME_CONTINUATION")) {
             assertThat(TrainingActionMatrix.worker(action, "GENERATING_FOLLOW_UP"))
                     .isTrue();

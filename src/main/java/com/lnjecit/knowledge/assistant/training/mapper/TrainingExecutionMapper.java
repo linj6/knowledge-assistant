@@ -10,6 +10,13 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface TrainingExecutionMapper {
+    List<TrainingExecution> findReviews(
+            @Param("owner") long owner, @Param("taskId") long taskId, @Param("receipt") long receipt);
+
+    List<TrainingExecution> pendingDecisions(@Param("owner") long owner, @Param("taskId") long taskId);
+
+    int correctDecision(@Param("row") TrainingExecution row, @Param("result") String result);
+
     int writeLocalDependency(
             @Param("row") TrainingExecution row, @Param("required") boolean required, @Param("revision") long revision);
 

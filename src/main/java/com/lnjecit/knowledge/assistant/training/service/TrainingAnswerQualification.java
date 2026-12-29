@@ -187,14 +187,22 @@ public class TrainingAnswerQualification {
                     || !original.pointKey().equals(turn.pointKey())
                     || original.sequence() >= turn.sequence()) throw invalid();
             facts.addAll(facts(owner, original, before));
-            if (original.assessment() != null && original.lastInteractionSequence() < before) {
+            if (original.assessment() != null) {
+                // 纠正会推进 Turn 的最新序号。重答只继承答题前实际交付的最后一份反馈，失效也不能撤销曝光。
                 JsonNode assessment = JSON.readTree(original.assessment());
+                long feedbackSequence = 0;
                 for (JsonNode revision : assessment.path("revisions")) {
-                    if (revision.path("assessment").path("feedback").isTextual()) {
-                        facts.add(new Fact(original.lastInteractionSequence(), Impact.FULL));
-                        break;
-                    }
+                    if (!revision.path("assessment").path("feedback").isTextual()) continue;
+                    JsonNode sequence = revision.path("interactionSequence");
+                    if (original.answerInteractionSequence() == null
+                            || !sequence.isIntegralNumber()
+                            || !sequence.canConvertToLong()
+                            || sequence.longValue() <= original.answerInteractionSequence()
+                            || sequence.longValue() > original.lastInteractionSequence()) throw invalid();
+                    if (sequence.longValue() < before)
+                        feedbackSequence = Math.max(feedbackSequence, sequence.longValue());
                 }
+                if (feedbackSequence > 0) facts.add(new Fact(feedbackSequence, Impact.FULL));
             }
         }
         for (TrainingExecution execution : executions.findExecutionCandidates(

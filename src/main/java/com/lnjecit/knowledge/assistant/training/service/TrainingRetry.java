@@ -370,6 +370,17 @@ public class TrainingRetry {
                         && "ASSESSING_FORMAL_ANSWER".equals(source.currentStep()));
     }
 
+    static boolean canCarry(TrainingTask task, TrainingExecution row, OffsetDateTime now) {
+        TrainingBudget.Node node = continuationNode(row);
+        return node != null
+                && decisionPending(task, row)
+                && now.isBefore(row.deadlineAt())
+                && TrainingBudget.hasLedger(row.budget())
+                && TrainingBudget.hasLedger(task.budget())
+                && continuationBudgetAvailable(row, TrainingBudget.readExecution(row.budget()), node)
+                && continuationBudgetAvailable(row, TrainingBudget.readTask(task.budget()), node);
+    }
+
     private static TrainingBudget.Node continuationNode(TrainingExecution source) {
         return switch (source.currentStep()) {
             case "EXPLAINING" -> TrainingBudget.Node.EXPLAINING;
@@ -518,7 +529,7 @@ public class TrainingRetry {
             latest = executions.findLatestPendingContinuation(task).orElse(null);
         if (latest == null)
             latest = executions.findLatest(task.ownerUserId(), task.id()).orElse(null);
-        if (latest != null) {
+        if (latest != null && !"REVIEW_CHALLENGE".equals(latest.action())) {
             Request request = new Request(latest.id(), task.stateVersion());
             continueLocked(
                     task,
@@ -546,12 +557,14 @@ public class TrainingRetry {
         // 普通续步仍严格检查最新业务事实；首题仅能通过持久承接事实跨越草稿及暂停版本。
         TrainingExecution first = questions.firstQuestionSource(task);
         boolean inheritedFirst = first != null && first.id().equals(source.id());
+        boolean review = TrainingActionMatrix.reviewing(source.action(), source.currentStep());
         long sourceVersion = resuming ? task.stateVersion() - 2 : task.stateVersion();
         // REPLAN 只有原基准与成对暂停恢复版本仍匹配时，才能跨过普通续步的精确版本限制。
         boolean versionEligible = "REPLAN".equals(source.action())
                 ? plans.matchesReplanContinuation(task, source)
                 : inheritedFirst
                         || assessmentStep(source)
+                        || review
                         || decisionPending(task, source)
                         || source.expectedStateVersion() == sourceVersion;
         if (!dispatch.canAdmit(source) || (requestedMode != null && (!sourceAvailable || !assessmentStep(source))))
@@ -566,6 +579,7 @@ public class TrainingRetry {
                 || (assessmentStep(source)
                         ? !isAssessmentLeaf(task, source)
                         : (!inheritedFirst
+                                && !review
                                 && !decisionPending(task, source)
                                 && executions
                                         .findLatest(owner, taskId)
@@ -576,6 +590,10 @@ public class TrainingRetry {
             return null;
         }
         OffsetDateTime now = executions.databaseTime();
+        if (review
+                && (!modelBudgetAvailable(TrainingBudget.readExecution(source.budget()), TrainingBudget.Node.ASSESSING)
+                        || !modelBudgetAvailable(
+                                TrainingBudget.readTask(task.budget()), TrainingBudget.Node.ASSESSING))) return null;
         if ((assessmentStep(source)
                         && (assessmentChainExhausted(source, now, requestedMode)
                                 || (TrainingBudget.hasLedger(task.budget())

@@ -27,6 +27,8 @@ public interface TrainingTaskMapper {
     int abandonAssessment(
             @Param("row") TrainingTask row, @Param("turnId") long turnId, @Param("answerId") long answerId);
 
+    int correctOutcome(@Param("row") TrainingTask row, @Param("invalidateSummary") boolean invalidateSummary);
+
     int advanceOutcome(@Param("row") TrainingTask row);
 
     int advanceTrainingOutcome(

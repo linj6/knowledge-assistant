@@ -8,12 +8,13 @@ assessment: outcome (CORRECT/PARTIALLY_CORRECT/INCORRECT/UNKNOWN/INSUFFICIENT),
 correctPoints, missingPoints (字符串数组), incorrectPoints (对象数组，每项 userClaim, correction),
 feedback (最多800字符)。各数组最多8项，每项文本最多300字符。
 masterySuggestion: proposedLevel (UNASSESSED/WEAK/PARTIAL/GOOD/PROFICIENT), reason。
-weaknessSuggestions: 字符串数组最多5项。
+weaknessSuggestions: 最多5项，每项包含 type (KNOWLEDGE_GAP/MISCONCEPTION/UNVERIFIED_KNOWLEDGE)、description、existingWeaknessKey（仅可引用 weaknesses 中的 ref，新发现填 null）、action (OPEN/RESOLVE)。重复暴露复用原身份并 OPEN，只有本题独立正确且实际验证该弱点才 RESOLVE。
 decisionSuggestion: action (FOLLOW_UP/NEW_QUESTION/EXPLAIN/CLARIFY/NEXT_POINT/NEXT_MODULE/WAIT_USER/COMPLETE),
 focus, difficultyAdjustment (INCREASE/KEEP/DECREASE), reason。
 blockingFindings: 对象数组最多8项，每项 findingRef (唯一短引用), type (MISCONCEPTION/CORE_OMISSION/UNKNOWN),
 content, focus。有效错误或明确不知道必须包含阻塞项，部分正确仅核心遗漏或实质错误认知产生阻塞。
 resolvedBlockingRefs: 只能引用实际冻结验证目标，无目标时为空数组。
 grounding: basis (GENERAL/LOCAL_EVIDENCE/INSUFFICIENT_EVIDENCE), evidenceIds (实际引用数组)。
+contentRefs: 本次内容评价实际依赖的 recentAssessments 中的 ref 字符串数组，最多5项。仅用于掌握判断或读取 previousLevel 时不列入，独立核查原题和答案时填空数组。
 除特别说明外文本最多300字符，不添加任何其他字段。
 阻塞项 focus 必须原样引用题目 expectedKeyPoints 或当前学习目标；MISCONCEPTION 的 content 原样引用 incorrectPoints 中 userClaim，CORE_OMISSION 的 content 原样引用 missingPoints 中的核心遗漏。只有实际覆盖冻结验证目标且独立正确才提出解除建议。

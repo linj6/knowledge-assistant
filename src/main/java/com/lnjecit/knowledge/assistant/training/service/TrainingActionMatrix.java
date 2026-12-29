@@ -18,6 +18,7 @@ final class TrainingActionMatrix {
     static java.util.List<Combination> dynamicCombinations() {
         return Set.of(
                         "ANSWER",
+                        "REVIEW_CHALLENGE",
                         "FREE_TEXT",
                         "RESUME_ASSESSMENT",
                         "RESUME_CONTINUATION",
@@ -32,6 +33,7 @@ final class TrainingActionMatrix {
                                 "ANSWER",
                                 "FREE_TEXT",
                                 "ASSESSING_FORMAL_ANSWER",
+                                "REVIEWING_HISTORICAL_ASSESSMENT",
                                 "GENERATING_FOLLOW_UP",
                                 "GENERATING_QUESTION",
                                 "EXPLAINING")
@@ -71,8 +73,16 @@ final class TrainingActionMatrix {
         return (ASSESSMENT_CHAINS.contains(action) || ASSISTANCE.contains(action)) && "EXPLAINING".equals(step);
     }
 
+    static boolean reviewing(String action, String step) {
+        return "REVIEW_CHALLENGE".equals(action) && "REVIEWING_HISTORICAL_ASSESSMENT".equals(step);
+    }
+
     static boolean dynamic(String action, String step) {
-        return intent(action, step) || assessing(action, step) || questioning(action, step) || explaining(action, step);
+        return reviewing(action, step)
+                || intent(action, step)
+                || assessing(action, step)
+                || questioning(action, step)
+                || explaining(action, step);
     }
 
     static boolean worker(String action, String step) {

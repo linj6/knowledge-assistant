@@ -63,6 +63,11 @@ record TrainingAssessmentCandidate(JsonNode document, Outcome outcome, Level pro
     static TrainingAssessmentCandidate parse(String raw, TrainingAnswerQualification.Resolved qualification) {
         try {
             JsonNode root = JSON.readTree(raw);
+            JsonNode refsUsed = root.path("contentRefs");
+            if (!refsUsed.isMissingNode()) {
+                strings(refsUsed, 5, 64);
+                ((tools.jackson.databind.node.ObjectNode) root).remove("contentRefs");
+            }
             fields(
                     root,
                     "schemaVersion",
@@ -73,9 +78,7 @@ record TrainingAssessmentCandidate(JsonNode document, Outcome outcome, Level pro
                     "blockingFindings",
                     "resolvedBlockingRefs",
                     "grounding");
-            if (!root.path("schemaVersion").isIntegralNumber()
-                    || !root.path("schemaVersion").canConvertToInt()
-                    || root.path("schemaVersion").intValue() != 1) throw invalid();
+            requireVersion(root);
             JsonNode assessment = root.path("assessment");
             fields(assessment, "outcome", "correctPoints", "missingPoints", "incorrectPoints", "feedback");
             Outcome outcome = value(assessment.path("outcome"), Outcome.class);
@@ -91,7 +94,7 @@ record TrainingAssessmentCandidate(JsonNode document, Outcome outcome, Level pro
             fields(mastery, "proposedLevel", "reason");
             Level level = value(mastery.path("proposedLevel"), Level.class);
             text(mastery.path("reason"), 300);
-            strings(root.path("weaknessSuggestions"), 5, 300);
+            TrainingWeakness.validate(array(root.path("weaknessSuggestions"), 5));
             JsonNode decision = root.path("decisionSuggestion");
             fields(decision, "action", "focus", "difficultyAdjustment", "reason");
             value(decision.path("action"), Action.class);
@@ -119,6 +122,7 @@ record TrainingAssessmentCandidate(JsonNode document, Outcome outcome, Level pro
             fields(grounding, "basis", "evidenceIds");
             value(grounding.path("basis"), Grounding.class);
             strings(grounding.path("evidenceIds"), 8, 64);
+            if (!refsUsed.isMissingNode()) ((tools.jackson.databind.node.ObjectNode) root).set("contentRefs", refsUsed);
             return new TrainingAssessmentCandidate(root, outcome, level);
         } catch (JacksonException | IllegalArgumentException failure) {
             throw invalid();
@@ -161,7 +165,12 @@ record TrainingAssessmentCandidate(JsonNode document, Outcome outcome, Level pro
         }
     }
 
-    private static void fields(JsonNode node, String... names) {
+    static void requireVersion(JsonNode root) {
+        JsonNode version = root.path("schemaVersion");
+        if (!version.isIntegralNumber() || !version.canConvertToInt() || version.intValue() != 1) throw invalid();
+    }
+
+    static void fields(JsonNode node, String... names) {
         if (!node.isObject() || node.size() != names.length) throw invalid();
         for (String name : names) if (!node.has(name)) throw invalid();
     }
@@ -178,14 +187,14 @@ record TrainingAssessmentCandidate(JsonNode document, Outcome outcome, Level pro
         }
     }
 
-    private static String text(JsonNode node, int maximum) {
+    static String text(JsonNode node, int maximum) {
         if (!node.isTextual()) throw invalid();
         String raw = node.asText();
         if (raw.codePointCount(0, raw.length()) > maximum) throw invalid();
         return TrainingInput.text(raw, maximum, true, false);
     }
 
-    private static <E extends Enum<E>> E value(JsonNode node, Class<E> type) {
+    static <E extends Enum<E>> E value(JsonNode node, Class<E> type) {
         if (!node.isTextual()) throw invalid();
         return Enum.valueOf(type, node.asText());
     }
