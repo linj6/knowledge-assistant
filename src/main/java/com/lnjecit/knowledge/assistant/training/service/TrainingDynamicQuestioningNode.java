@@ -77,6 +77,7 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                 || !TrainingContinuation.matches(task, generation, advance ? null : original.id())
                 || !task.sourceMode().equals(generation.actualSourceMode())) throw TrainingPlanService.ineligible();
         TrainingQuestionCheckpoint.Position position = questions.position(task);
+        JsonNode originalRevision = original == null ? null : questionRevision(original, continuation);
         List<TrainingTurn> history =
                 turns.findTurnCandidates(task.ownerUserId(), task.id(), 0, task.lastInteractionSequence());
         TrainingTurn basis = advance
@@ -105,15 +106,15 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                 dependencies.addAll(local.orElseThrow().revisionDependencies(task, continuation));
             if (original != null) {
                 dependencies.addAll(local.orElseThrow().questionDependencies(task, original));
-                dependencies.addAll(local.orElseThrow()
-                        .revisionDependencies(task, TrainingLocalContext.effectiveRevision(original)));
+                if (originalRevision != null)
+                    dependencies.addAll(local.orElseThrow().revisionDependencies(task, originalRevision));
             }
             if (basis != null && basis.pointKey().equals(position.point().pointKey())) {
                 reuse.addAll(local.orElseThrow().reusableQuestion(task, basis));
-                if (basis.assessment() != null) {
+                JsonNode basisRevision = advance ? TrainingLocalContext.effectiveRevision(basis) : originalRevision;
+                if (basisRevision != null) {
                     try {
-                        reuse.addAll(local.orElseThrow()
-                                .revisionEvidence(task, TrainingLocalContext.effectiveRevision(basis)));
+                        reuse.addAll(local.orElseThrow().revisionEvidence(task, basisRevision));
                     } catch (TrainingAdmission.Rejected unavailable) {
                         if (!advance || unavailable.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE)
                             throw unavailable;
@@ -133,10 +134,7 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
             promptQuestion.remove(java.util.List.of("evidenceIds", "verificationTargets"));
             input.set("question", promptQuestion);
             input.put("answer", original.userAnswer());
-            if (original.assessment() != null)
-                input.set(
-                        "assessment",
-                        TrainingLocalContext.effectiveRevision(original).path("assessment"));
+            if (originalRevision != null) input.set("assessment", originalRevision.path("assessment"));
         }
         List<TrainingVerificationTargets.Target> candidates = new ArrayList<>();
         for (TrainingVerificationTargets.Target target : targets) {
@@ -314,6 +312,38 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
             finalVerify.run();
             result.write().accept(current);
         });
+    }
+
+    private static JsonNode questionRevision(TrainingTurn original, JsonNode continuation) {
+        if (!"NEW_QUESTION".equals(continuation.path("action").asText()))
+            return TrainingLocalContext.effectiveRevision(original);
+        if (original.assessment() == null) throw TrainingPlanService.ineligible();
+        JsonNode document = JSON.readTree(original.assessment());
+        JsonNode effective = TrainingAssessmentOutcome.effective(document);
+        if (effective != null) return effective;
+
+        // 无效内容评价只提供已裁决的新题控制信息。历史失效的有效评价不能借此恢复续步。
+        JsonNode revisions = document.path("revisions");
+        if (!revisions.isArray() || revisions.size() != 1) throw TrainingPlanService.ineligible();
+        JsonNode revision = revisions.get(0);
+        JsonNode decision = revision.path("decision");
+        if (!revision.path("valid").isBoolean()
+                || revision.path("valid").booleanValue()
+                || !java.util.Set.of("INSUFFICIENT", "ANSWER_EXPOSED", "LEGACY_UNKNOWN")
+                        .contains(revision.path("validityReason").asText())
+                || !original.id().toString().equals(revision.path("turnId").asText())
+                || !original.pointKey()
+                        .toString()
+                        .equals(revision.path("pointKey").asText())
+                || !revision.path("revisionId").isTextual()
+                || !revision.path("revisionId").equals(continuation.path("sourceRevisionId"))
+                || !"NEW_QUESTION".equals(decision.path("appliedAction").asText())
+                || !decision.path("focus").equals(continuation.path("focus"))
+                || !decision.path("difficulty").equals(continuation.path("difficulty"))
+                || !revision.path("sourceDependencies").isArray()
+                || !revision.path("sourceDependencies").equals(continuation.path("sourceDependencies")))
+            throw TrainingPlanService.ineligible();
+        return null;
     }
 
     private Runnable verification(

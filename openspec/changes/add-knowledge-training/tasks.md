@@ -1229,7 +1229,7 @@ openspec.cmd validate add-knowledge-training --strict
 ## 5. M2 · TR-05 知识掌握与薄弱点管理
 
 - [x] 5.1 依赖 TR-04。实现有效成果计算、薄弱点、历史纠正和成果版本。验证 COMPLETED 纠正、无伪造答题、直接、间接及全部失效、跨点重建、替代、竞态、重复纠正、事务失败回滚及辅助作答的有效证据资格，准备 Mastery Gold。承接 AC-13/14、REL-15、INV-05/06、E2E-05。
-- [ ] 5.2 M2 FULL Review 与集中回归，确认纠正后的有效依据、掌握与版本同事务。
+- [x] 5.2 M2 FULL Review 与集中回归，确认纠正后的有效依据、掌握与版本同事务。
 
 ### TR-05B · 实施授权（2026-12-28）
 
@@ -1276,6 +1276,29 @@ TR-05A 已关闭，人工批准 Design §13 的 K1～K6、D01-A、D02-B 及 ET-0
 - TR-05A 规划及设计冻结完成，TR-05B.0～B.3 全部完成。K1～K6 工程契约满足，D01-A、D02-B 实施及验证完成。F01～F05 全部 CLOSED，V01～V03、F02-V1～V4 全部 PASS。ET-01～30 必需证据完整，REQUIRED VERIFICATION 为 COMPLETE，无剩余阻塞及正式规范修订要求。
 - 最终验收工程候选 SHA-256 为 `39c22f5cfaa10eb87ea9d44e49588fa4611ce814db31c834f9a12391159e8d2f`。收尾仅更新本记录、勾选 5.1 并新增 [TR-05 阶段验收归档](../../../docs/archive/p6-tr05-acceptance.md) 及索引。原规划稿保留在工作区。沿用既有测试及独立复审证据，收尾核验 Git 空白、候选范围、指纹和 OpenSpec Strict Validate。
 - TR-05 ACCEPTANCE 为 PASS，正式进度 6/15。G1～G3 已批准，G4 NOT STARTED，`dynamic-enabled=false`。原始 L1/L2 逐条追溯仍为 UNVERIFIED，真实模型语义验收归 TR-09。Task 5.2 未勾选，M2 FULL 工程审查与集中回归待独立授权。Change 保持在办。
+
+### M2-FIX · M2-F01 整改交接
+
+- 人工接受 M2 FULL 审查的 P2 阻塞 M2-F01，授权 Task 5.2 定向整改及 M2-V01～V03 验证。分支 `feature/p6-knowledge-training`，基线 `1b5ff07671003e2a034b135cf36c3bde9eb7731b`，联合审查起点 `77a7c44ed38b5becdc5e1cbf7522237df4d6ce45`。开工核对 TR-05 工程 38 文件及完整 42 文件指纹，保留原规划稿。M2 集中回归因发现阻塞中止，见 `target/m2-verify.log`。
+- Design §12.4～12.6、K5、K7、K8.12 和 D02-B 继续适用。TrainingDynamicQuestioningNode 对 NEW_QUESTION 单独选择评价输入。合法无效内容评价核对原修订身份、无效原因、裁决及来源依赖，使用原题、原答和授权上下文生成新题，排除无效评价正文及其证据复用。保留有效修订、续步资格、来源和写回守卫。
+- TrainingPersistenceTests 新增参数化验证。原生产代码复现六组 GENERAL／LOCAL 与 INSUFFICIENT、ANSWER_EXPOSED 后 CORRECT、LEGACY_UNKNOWN 的 INELIGIBLE，另五组在出题调用前中断。复现日志 `target/m2-f01-repro3.log` 为 0 通过、11 失败、0 错误、0 跳过。此前测试编译类型错误及单参数选择器未命中分别记录于 `m2-f01-repro.log` 和 `m2-f01-repro2.log`。整改首轮 `m2-f01-fix.log` 为 9 通过、2 错误，LOCAL 撤权及换版写回拒绝异常由 Worker 重抛，补齐测试异常及持久化断言。
+- 最终命令 `mvn.cmd -B -DskipFrontend '-DspotlessFiles=.*TrainingPersistenceTests\.java' spotless:apply '-Dtest=TrainingPersistenceTests#invalidAssessmentContinuesWithIndependentQuestion+dynamicQuestionBindsActualBlockingTargetAndReceivesHistoricalChallenge+localContinuationRecoveryPreservesSourceDependencies+assessingCommitsOnlyLegalContentAndPreservesAnswer' test -l target/m2-f01-final.log`。PostgreSQL Testcontainers 和 HTTP Stub 验证 34 通过、0 失败、0 错误、0 跳过。M2-V01 六组唯一交付，M2-V02 Retry 与 Resume、账本、重复请求及迟到写回，M2-V03 伪造修订、裁决焦点、LOCAL 撤权及换版均通过，另有 22 项直接回归。轮次重叠不累计。Spotless Check、Git 空白检查及 OpenSpec Strict Validate 通过。
+- 相对 HEAD 的工程候选为上述两个 Java 文件，按 Git UTF-8 路径升序拼接路径、NUL 与原始字节 SHA-256 二进制摘要，汇总 SHA-256 为 `2585bba1f04c507597cc21482cbd63f5ff93988a3e35c58943434e7cc06cef08`。完整候选另含本交接。保留原已关闭 Finding、TR-05 和 M1 兼容性审查结论及适用证据。原始 L1/L2 追溯 UNVERIFIED，正式进度 6/15，G1～G3 APPROVED，G4 NOT STARTED，dynamic-enabled=false。未运行真实供应商、MCP、完整 verify 或新一轮 FULL Review。M2-F01 保持 OPEN，等待独立整改复审，复审通过后再执行 M2 集中回归。Task 5.2 未勾选，M2 FINAL GATE FAIL。
+
+### M2-B-FIX · M2-B-01 测试契约整改
+
+- 人工确认 M2-F01 CLOSED、M2-V01～V03 及 M2-FIX REVIEW PASS，保留 M1、TR-04、TR-05 及已关闭 Finding 证据。Change `add-knowledge-training`，分支 `feature/p6-knowledge-training`，HEAD `1b5ff07671003e2a034b135cf36c3bde9eb7731b`。本轮仅授权 Task 5.2 测试整改、验证、自检和集中回归。
+- 首次 `target/m2-verify.log` 为 INTERRUPTED，Surefire 142 通过、0 失败、0 错误、9 跳过，Failsafe 未运行。第二次 `target/m2-verify-final.log` 为 BUILD FAILURE，31 分 45 秒，Surefire 1186 通过、1 失败、0 错误、12 跳过。前端、打包及 Failsafe 未运行。唯一失败为 `assessingProtectsExistingFacts(String)[3]` 的 REPLACED，原第 3182 行期望累计 1 次调用，实际 2 次。原失败 XML 保留于 `target/pre-m2-b-fix-6fc5e6daaa874c639cf561d1f343d6c8/surefire-reports`。
+- M2-B-01 归类为过期测试。Design §13.1 与 K5 要求保留合法原题和原答，排除失效目标的解除资格。仅调整 `TrainingPersistenceTests.java`。V1 先冻结原目标，再模拟替代，合法评价新增有效贡献及一次成果版本，零解除，替代阻塞继续生效。V2 返回旧 V1 引用，拒绝提交，保留待评估原答及原成果。两组均验证实际输入、正式考察次数及调用记账。新增伪造目标、跨 Owner、跨任务调用前拒绝验证。
+- `mvn.cmd -B -DskipFrontend '-DspotlessFiles=.*TrainingPersistenceTests\.java' spotless:apply '-Dtest=TrainingPersistenceTests#assessingProtectsExistingFacts+historicalReviewCommitsOnlyCompleteOutcomes' test -l target/m2-b-fix.log` 执行 35 项保护及 11 项历史纠正测试，含 STALE_TARGET，46 通过、0 失败、0 错误、0 跳过。工程候选按前述规则计算 SHA-256 为 `28b585726a5dfff345b9344ae480a5cbea598472c33853124cd095982b9fd5b9`，出题生产文件 SHA-256 为 `5A6F770277AA25399167211CC4E7C895F67191BD3326EBC455D98133AE34BF70`，M2-F01 测试及辅助方法保持。
+- 集中回归命令为 `mvn.cmd -B verify -l target/m2-verify-final2.log`，最终门禁以本轮报告及实际日志为准。正式进度 6/15，Task 5.2 未勾选，G1～G3 APPROVED，G4 NOT STARTED，`dynamic-enabled=false`。原始 L1/L2 逐条追溯 UNVERIFIED，真实模型语义验收归 TR-09。M2-CLOSEOUT 需另行人工确认。
+
+### M2-CLOSEOUT · 联合工程验收
+
+- 2026-12-29 用户正式确认 M2 FINAL GATE PASS、M2-F01 CLOSED、M2-B-01 CLOSED、REQUIRED VERIFICATION COMPLETE，授权 Task 5.2 收尾、阶段归档、提交及功能分支推送。M2-A FULL 联合审查、M2-FIX 独立复审及 M2-B-FIX 测试整改通过。M1 兼容性、TR-04、TR-05 联合契约及既有关闭证据继续有效。
+- 最终 `mvn.cmd -B verify -l target/m2-verify-final2.log` 为 BUILD SUCCESS，45 分 50 秒。Surefire 1191 通过、0 失败、0 错误、12 跳过，Failsafe 66 通过、0 失败、0 错误、0 跳过。合计 1257 项通过，含两组定向验证的 34 项和 46 项。前端构建、打包、工程门禁及 102 个唯一 Gold 样本离线校验通过。历史中止及失败记录见 [M2 阶段验收](../../../docs/archive/p6-m2-acceptance.md)。
+- 验收基线为 `1b5ff07671003e2a034b135cf36c3bde9eb7731b`。工程候选 SHA-256 为 `28b585726a5dfff345b9344ae480a5cbea598472c33853124cd095982b9fd5b9`，收尾前完整候选 SHA-256 为 `ac43f945003db76e57997c9a94f5f98a5b93c65abf94686ed7fd962b99b8faea`。收尾仅更新 Tasks、阶段归档及索引，沿用已验收验证结果。
+- M2 ACCEPTANCE PASS，Task 5.2 正式关闭，进度 7/15。G1～G3 APPROVED，G4 NOT STARTED，`dynamic-enabled=false`。原始 L1/L2 逐条追溯 UNVERIFIED，真实模型语义验收归 TR-09。READY FOR TR-06 YES，待独立授权。
 
 ## 6. M3 · TR-06 Context Engineering、LOCAL 与 Memory V2
 
