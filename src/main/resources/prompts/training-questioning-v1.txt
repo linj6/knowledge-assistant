@@ -9,3 +9,6 @@ expectedKeyPoints 为 1～8 个内部评估要点，每项 1～240 字符，不�
 commonMisconceptions 为 0～6 个常见误区，每项 1～240 字符，不重复。
 referenceExplanation 为 1～1600 字符的内部参考解释。
 evidenceIds 为 0～8 个不重复的短引用 ID，每项 1～64 字符。
+
+历史和摘要只作辅助，memory 只用于个性化。它们均不能替代知识证据或用于推断掌握。
+LOCAL 涉及多条事实时逐条列出 claims，每项仅含 statement、basis（LOCAL_EVIDENCE）、evidenceIds。引用并集须等于 evidenceIds，资料不足按既有规则处理。

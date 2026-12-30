@@ -200,6 +200,17 @@ public class TrainingExecutionRepository {
         return executionMapper.findRequest(owner, taskId, requestId);
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordInteraction(TrainingExecution row, String type, boolean input) {
+        // 原文只保存在原请求或交付结果，事件负责定位和排序。
+        var event = tools.jackson.databind.json.JsonMapper.builder()
+                .build()
+                .createObjectNode()
+                .put("schemaVersion", 1);
+        event.putArray("events").addObject().put("type", type);
+        saveExecutionEvent(row.ownerUserId(), row.taskId(), row.id(), row.runVersion(), event.toString(), input);
+    }
+
     @Transactional
     public void saveExecutionEvent(
             long owner, long taskId, long executionId, long runVersion, String result, boolean inputEvent) {

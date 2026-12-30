@@ -160,6 +160,13 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
                             ? TrainingWeakness.authorized(previous, task, turns, local.orElseThrow(), dependencies)
                             : TrainingWeakness.candidates(previous));
         input.put("sourceMode", row.actualSourceMode()).put("goal", task.trainingGoal());
+        TrainingContextBuilder.Prepared prepared = context.prepare(
+                TrainingBudget.Node.EXPLAINING,
+                CONTRACT,
+                input,
+                includesTurn ? targetTurn.pointKey() : null,
+                includesTurn ? targetTurn : null);
+        dependencies.addAll(prepared.sources());
         Runnable verifyBasis = () -> {
             if ((turn != null
                             && !turn.equals(
@@ -214,6 +221,12 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
         if (grounded) {
             if ("INSUFFICIENT_EVIDENCE".equals(candidate.path("basis").asText()))
                 throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE);
+            TrainingGrounding.require(
+                    candidate,
+                    sources.evidence().stream()
+                            .map(TrainingLocalContext.Evidence::id)
+                            .toList(),
+                    false);
             java.util.List<String> cited = new java.util.ArrayList<>();
             for (JsonNode ref : candidate.path("evidenceIds")) {
                 if (!ref.isTextual() || cited.contains(ref.asText()) || !containsEvidence(sources, ref.asText()))
@@ -223,8 +236,12 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
             if (cited.isEmpty()
                     || !"LOCAL_EVIDENCE".equals(candidate.path("basis").asText()))
                 throw TrainingPlanService.ineligible();
-            patch.set("explanationEvidence", TrainingLocalContext.audit(sources, dependencies, cited));
+            ObjectNode audit = TrainingLocalContext.audit(sources, dependencies, cited);
+            if (candidate.has("claims")) audit.set("claims", candidate.path("claims"));
+            prepared.record(audit);
+            patch.set("explanationEvidence", audit);
         }
+        prepared.record(patch);
         patch.set("decisionContinuation", ((ObjectNode) continuation).deepCopy().put("status", "DELIVERED"));
         JsonNode refs = candidate.path("explainedWeaknessRefs");
         String projection = null;
@@ -280,7 +297,10 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
         try {
             JsonNode candidate = JSON.readTree(reply.text());
             if (!candidate.isObject()
-                    || candidate.size() != (grounded ? 6 : 4) + (candidate.has("explainedWeaknessRefs") ? 1 : 0)
+                    || candidate.size()
+                            != (grounded ? 6 : 4)
+                                    + (candidate.has("explainedWeaknessRefs") ? 1 : 0)
+                                    + (grounded && candidate.has("claims") ? 1 : 0)
                     || (grounded
                             && (!candidate.path("basis").isTextual()
                                     || !candidate.path("evidenceIds").isArray()))

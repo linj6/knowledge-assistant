@@ -1305,6 +1305,19 @@ TR-05A 已关闭，人工批准 Design §13 的 K1～K6、D01-A、D02-B 及 ET-0
 - [ ] 6.1 依赖 TR-02～05。实现稳定历史、压缩、Evidence 复用和回查、删除协调及只读 Memory。验证权限和删除竞态、检索失败、显式降级跨点、换版、重启及撤销，压缩后删除或纠正引起的摘要失效、长历史预算及禁止虚假掌握。准备 Grounding Gold。承接 AC-08/09/11/20、REL-07、E2E-02/03/06。
 - [ ] 6.2 M3 FULL Review 与集中回归，包括 Ingestion、Conversation、Study 删除兼容性与 Memory 回归。
 
+### TR-06B · Task 6.1 实施交接（2026-12-30）
+
+- 授权范围为 B1～B3 连续实施、定向验证和自检。分支 `feature/p6-knowledge-training`，Base `dbe67e917b250b2d1f66f764b0d7600c80f7c01c`。G1～G3 APPROVED，G4 NOT STARTED。Checklist 保持 7/15，6.1、6.2 待验收。原始 L1/L2 逐条追溯 UNVERIFIED。
+- `TrainingHistory` 合并交互序号，`TrainingContextBuilder` 组装节点输入、按稳定前缀压缩、校验摘要水位和来源。模型调用及写回沿用 Worker、Checkpoint 和预算账本。压缩在同一逻辑链内至多尝试一次，保留核心调用额度。纠正沿用原事务失效，资料撤权在读取及注入时排除相关内容。
+- `TrainingLocalContext` 复用合法相关片段并记录匹配、实际注入、引用和派生依赖。`TrainingQuestionCheckpoint` 提供按题目、修订或讲解定位的内部证据回查。Grounding 支持陈述级引用校验，兼容现有单组引用。Memory V2 只读召回，实际 Embedding 通过既有调用控制计量。Intent 保留最小输入，`dynamic-enabled=false`。
+- 主批次 `target/tr06-target.log` 通过 120 项，含 82 项 PostgreSQL 集成及 38 项单元和离线校验。最终增量 `target/tr06-final.log` 通过 32 项，包含同标题跨点降级拒绝、更新后 Gold 校验、Memory 14 项和检索传输超时 16 项。两轮均为 0 失败、0 错误、0 跳过，去重后 151 项。采用 Java 21、Maven 3.9.16、Testcontainers PostgreSQL 和本地 HTTP Stub。两轮均使用 `mvn.cmd -B -ntp -DskipFrontend '-DspotlessFiles=.*Training.*\.java' spotless:apply '-Dtest=…' test`，具体选择器见下方。
+- 主批次选择器 `TrainingContextTests,TrainingGoldTests,TrainingAssessmentCandidateTests,TrainingQuestionCandidateTests,TrainingPlanningBudgetTests,TrainingPersistenceTests#contextUsesStablePrefixAndCountsActualCalls+formalLocalAssessmentUsesActualSourceGuard+historicalReviewCommitsOnlyCompleteOutcomes+formalDynamicExecutionSurvivesContainerRestart+realFormalAssemblyClosesDynamicAndRecoveryPaths+supplementalEvidenceIdentityAndSharedAttempts+freeTextAnswerRollbackAndCancelledGenerationPreserveOriginalWaitingQuestion+localAdmissionLocksBeforeTaskAndDeletionSeesCommittedDependency+localCreationAndDeletionUseTheSamePostgresLock+localDependencyChangesPreserveHistoryAndFenceThePriorSnapshot+localClaimRecoveryRetryAndCancellationRespectSourceLifetime+budgetInheritsAttemptsPendingAndUnknownAcrossRecoveryAndRetry+preservesAssessmentHistoryAndMixedEventOrderThroughSpringTransactions+explicitGeneralAssessmentRecoveryPreservesOriginalLocalFacts+explicitLocalRecoveryAfterGeneralRevocation+localContinuationRecoveryPreservesSourceDependencies+dynamicQuestionBindsActualBlockingTargetAndReceivesHistoricalChallenge+localPlanningUsesRealEmbeddingAndRerankPermitsAndFencesRevokedEvidence`。
+- 最终增量选择器 `TrainingGoldTests,TrainingPersistenceTests#generalAuthorizationDoesNotTransferToAnotherPointWithTheSameTitle,MemoryRecallServiceTests,TrainingRetrievalTimeoutTests`。
+- 初始编译修正 Lambda 捕获和装配参数。自由文本回滚断言按已有受理事件和未写入答卷核验。Memory Stub 补齐 1024 维实际客户端参数。保留前序失败日志 `target/tr06-compile*.log`、`target/tr06-first.log`、`target/tr06-second.log`、`target/tr06-focus.log`、`target/tr06-memory.log`。修正后 `target/tr06-mem2.log` 通过 36 项，重叠结果不累计。
+- Grounding 10 条，累计 112 个唯一 ID，七份 JSONL 与 `evaluation/p6/README.md` 摘要一致。Spotless、Git 空白检查和 OpenSpec Strict Validate 通过。真实模型语义、成本和正式冻结归 TR-09。M3 FULL Review 与集中回归待授权。
+- 未提交工程候选 37 个路径，含 32 个已跟踪修改与 5 个新增文件。范围为 Training 生产 Java、Task Mapper XML、六份训练 Prompt、四个测试文件及 P6 README 和 Grounding JSONL。按 Git 相对路径 UTF-8 升序拼接路径、NUL 和文件原始字节 SHA-256 二进制摘要，汇总 SHA-256 为 `f7f2319b51a73bd58cc331976a78dfb4deab0d3c1eb83456a9b888f4fb9770c0`。交接正文与用户规划稿 `docs/tr-05a.2-planning-review.md` 排除在工程候选外。暂存区为空。
+- READY FOR M3 FULL REVIEW YES。待授权形成候选 Commit，并在独立干净工作树中按 Base 与 Candidate SHA 审查。未执行 Git 提交、推送、合并、真实在线模型、MCP、完整 Maven verify 或 TR-07。
+
 ## 7. M4 · TR-07 训练统计与报告
 
 - [ ] 7.1 依赖 TR-05/06。实现确定性统计、完成报告及 D3 三路径；验证降级、重试、并行纠正拒绝旧报告、旧报告明确过时、纠正结果持久、不采用失效评估派生结果、统计一致及报告来源权限。准备 Report Gold。承接 AC-15/16/18、REL-14/15、INV-10。

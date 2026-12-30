@@ -114,7 +114,12 @@ public class TrainingModelGateway {
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.BUDGET_EXCEEDED);
         TrainingBudget.Call request =
                 new TrainingBudget.Call(TrainingBudget.Resource.CHAT, node, attempt, sequence, input, node.output);
-        Reply reply = context.call(request, timeout -> send(model, options, node, system, user, timeout, beforeSend))
+        Reply reply = context.call(
+                        request,
+                        timeout -> send(model, options, node, system, user, timeout, () -> {
+                            context.verifyContext();
+                            beforeSend.run();
+                        }))
                 .orElseThrow(CancellationException::new);
         ModelCallCancellation.checkpoint();
         if (reply.rejection() != null) throw reply.rejection();

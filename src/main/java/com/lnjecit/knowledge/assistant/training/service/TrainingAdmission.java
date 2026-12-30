@@ -386,6 +386,10 @@ public class TrainingAdmission {
                 null);
         if (formalDynamic) dispatch.requireSupported(row);
         executions.insertPending(row);
+        if (action == Action.FREE_TEXT) {
+            executions.recordInteraction(row, "FREE_TEXT", true);
+            task = tasks.findTask(task.ownerUserId(), task.id()).orElseThrow();
+        }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {

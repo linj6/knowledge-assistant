@@ -50,6 +50,11 @@ public class TrainingTaskRepository {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
+    public void writeSummary(TrainingTask task, String summary) {
+        TrainingWrites.requireWrite(taskMapper.writeSummary(task, summary));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
     public void correctOutcome(TrainingTask task, boolean invalidateSummary) {
         TrainingWrites.requireWrite(taskMapper.correctOutcome(task, invalidateSummary));
     }

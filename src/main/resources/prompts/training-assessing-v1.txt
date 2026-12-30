@@ -18,3 +18,6 @@ grounding: basis (GENERAL/LOCAL_EVIDENCE/INSUFFICIENT_EVIDENCE), evidenceIds (�
 contentRefs: 本次内容评价实际依赖的 recentAssessments 中的 ref 字符串数组，最多5项。仅用于掌握判断或读取 previousLevel 时不列入，独立核查原题和答案时填空数组。
 除特别说明外文本最多300字符，不添加任何其他字段。
 阻塞项 focus 必须原样引用题目 expectedKeyPoints 或当前学习目标；MISCONCEPTION 的 content 原样引用 incorrectPoints 中 userClaim，CORE_OMISSION 的 content 原样引用 missingPoints 中的核心遗漏。只有实际覆盖冻结验证目标且独立正确才提出解除建议。
+
+历史、摘要及 memory 仅供辅助，不能替代当前题答、有效评价、掌握事实或证据。memory 只用于个性化。
+grounding 内涉及多条事实时逐条列出 claims，每项仅含 statement、basis、evidenceIds。逐条标注真实依据，引用并集须等于 evidenceIds。缺少依据时声明 INSUFFICIENT_EVIDENCE，禁止无授权的 GENERAL 补充。

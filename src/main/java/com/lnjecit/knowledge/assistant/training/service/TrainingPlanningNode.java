@@ -82,6 +82,9 @@ public class TrainingPlanningNode implements TrainingWorker.Node {
         planService.requirePlanningBudget(task, row, request);
         String input = request.input();
         String system = request.system();
+        var payload = (tools.jackson.databind.node.ObjectNode) JSON.readTree(input);
+        TrainingContextBuilder.Prepared prepared = context.prepare(node, system, payload, null, null);
+        input = payload.toString();
         boolean usesLocal = "LOCAL".equals(task.sourceMode());
         TrainingLocalContext.Context sources = usesLocal
                 ? local.orElseThrow()
@@ -123,7 +126,7 @@ public class TrainingPlanningNode implements TrainingWorker.Node {
             }
         }
         candidate.requireReferences(baseline);
-        return results.result(context.generation(), candidate, basis, sources, local.orElse(null));
+        return results.result(context.generation(), candidate, basis, sources, local.orElse(null), prepared);
     }
 
     private static TrainingDraftContent parse(TrainingModelGateway.Reply reply, boolean replan) {

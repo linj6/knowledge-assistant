@@ -231,8 +231,10 @@ public class TrainingAssessmentCheckpoint {
                 .put("difficulty", decision.difficulty())
                 .put("status", finished ? "DELIVERED" : "PENDING")
                 .put("outcomeVersion", position.outcomeVersion() + 1);
-        ((ObjectNode) patch.path("decisionContinuation"))
-                .set("sourceDependencies", revision.path("sourceDependencies"));
+        ObjectNode continuation = (ObjectNode) patch.path("decisionContinuation");
+        continuation.set("sourceDependencies", revision.path("sourceDependencies"));
+        JsonNode consumed = revision.path("assessmentDependencies");
+        if (consumed.has("summaryVersion")) continuation.set("summaryVersion", consumed.path("summaryVersion"));
         return new TrainingWorker.StepResult(next, patch.toString(), finished, task -> {
             TrainingTurn current = turns.lockOwned(task.ownerUserId(), task.id(), answer.id())
                     .orElseThrow(TrainingPlanService::ineligible);

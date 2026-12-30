@@ -121,12 +121,8 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                     }
                 }
             }
-            if (basis == null) {
-                history.stream()
-                        .filter(turn -> turn.pointKey().equals(position.point().pointKey()))
-                        .max(java.util.Comparator.comparing(TrainingTurn::lastInteractionSequence))
-                        .ifPresent(turn -> reuse.addAll(local.orElseThrow().reusableQuestion(task, turn)));
-            }
+            if (reuse.isEmpty())
+                reuse.addAll(local.orElseThrow().relatedEvidence(generation, task, position.point(), history, plans));
         }
         input.put("sourceMode", generation.actualSourceMode()).put("goal", task.trainingGoal());
         if (!advance && original != null) {
@@ -174,9 +170,9 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
         for (TrainingTurn row : history.stream()
                 .filter(item -> item.pointKey().equals(position.point().pointKey()))
                 .filter(item -> advance || original == null || !item.id().equals(original.id()))
-                .sorted(java.util.Comparator.comparing(TrainingTurn::lastInteractionSequence)
+                .sorted(java.util.Comparator.comparing(TrainingTurn::questionInteractionSequence)
                         .reversed())
-                .limit(8)
+                .limit(5)
                 .toList()) {
             if ("LOCAL".equals(row.actualSourceMode())) {
                 if (!grounded) continue;
@@ -190,6 +186,13 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
             input.withArray("previousQuestions")
                     .add(JSON.readTree(row.question()).path("question").asText());
         }
+        TrainingContextBuilder.Prepared prepared = context.prepare(
+                TrainingBudget.Node.QUESTIONING,
+                CONTRACT,
+                input,
+                position.point().pointKey(),
+                advance ? null : original);
+        dependencies.addAll(prepared.sources());
         Runnable verifyBasis = () -> {
             TrainingTask current = tasks.findTask(task.ownerUserId(), task.id()).orElseThrow();
             if (!Objects.equals(current.stateVersion(), task.stateVersion())
@@ -273,6 +276,19 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                     .put("sourceRevisionId", target.sourceRevisionId())
                     .put("findingRef", target.findingRef());
         }
+        ObjectNode audit = grounded
+                ? TrainingLocalContext.audit(sources, dependencies, candidate.evidenceIds())
+                : JSON.createObjectNode().put("schemaVersion", 1);
+        if (!grounded) audit.putArray("actualEvidence");
+        prepared.record(audit);
+        if (candidate.claims() != null) audit.set("claims", candidate.claims());
+        if (originalRevision != null && originalRevision.path("valid").asBoolean()) {
+            ObjectNode ref = JSON.createObjectNode()
+                    .put("turnId", original.id().toString())
+                    .put("revisionId", originalRevision.path("revisionId").asText());
+            if (!audit.withArray("contextRevisions").values().contains(ref))
+                audit.withArray("contextRevisions").add(ref);
+        }
         long id = tasks.nextId();
         TrainingTurn turn = new TrainingTurn(
                 id,
@@ -293,10 +309,7 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                 null,
                 null,
                 null,
-                grounded
-                        ? TrainingLocalContext.audit(sources, dependencies, candidate.evidenceIds())
-                                .toString()
-                        : "{\"schemaVersion\":1,\"actualEvidence\":[]}",
+                audit.toString(),
                 null,
                 null,
                 null,

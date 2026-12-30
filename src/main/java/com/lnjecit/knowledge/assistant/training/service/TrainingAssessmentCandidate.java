@@ -119,7 +119,8 @@ record TrainingAssessmentCandidate(JsonNode document, Outcome outcome, Level pro
                     && findings.isEmpty()) throw invalid();
             strings(root.path("resolvedBlockingRefs"), 8, 64);
             JsonNode grounding = root.path("grounding");
-            fields(grounding, "basis", "evidenceIds");
+            if (grounding.has("claims")) fields(grounding, "basis", "evidenceIds", "claims");
+            else fields(grounding, "basis", "evidenceIds");
             value(grounding.path("basis"), Grounding.class);
             strings(grounding.path("evidenceIds"), 8, 64);
             if (!refsUsed.isMissingNode()) ((tools.jackson.databind.node.ObjectNode) root).set("contentRefs", refsUsed);

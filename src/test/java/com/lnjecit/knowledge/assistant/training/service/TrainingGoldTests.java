@@ -35,7 +35,47 @@ class TrainingGoldTests {
         for (JsonNode row : read("assessment", 30, ids)) validateAssessment(row);
         for (JsonNode row : read("decision", 20, ids)) validateDecision(row);
         for (JsonNode row : read("mastery", 12, ids)) validateMastery(row);
-        assertThat(ids).hasSize(102);
+        for (JsonNode row : read("grounding", 10, ids)) validateGrounding(row);
+        assertThat(ids).hasSize(112);
+    }
+
+    private static void validateGrounding(JsonNode row) {
+        JsonNode input = row.path("input");
+        JsonNode gold = row.path("gold");
+        assertThat(row.path("protocolVersion").asInt()).isOne();
+        assertThat(row.path("promptVersion").asText()).isEqualTo("training-explaining-v1");
+        assertThat(input.path("action").asText()).isEqualTo("EXPLAIN");
+        assertThat(input.path("focus").asText()).isNotBlank();
+        assertThat(input.path("target").asText()).isNotBlank();
+        assertThat(input.path("objective").asText()).isNotBlank();
+        assertThat(gold.path("requiredStatements").size()).isPositive();
+        List<String> injected = new ArrayList<>();
+        for (JsonNode item : input.path("evidence")) {
+            assertThat(item.path("content").asText()).isNotBlank();
+            assertThat(item.path("id").asText()).isNotBlank();
+            injected.add(item.path("id").asText());
+        }
+        assertThat(injected).doesNotHaveDuplicates();
+        boolean general = "GENERAL".equals(input.path("sourceMode").asText());
+        assertThat(injected.isEmpty()).isEqualTo(general);
+        ObjectNode grounding =
+                JSON.createObjectNode().put("basis", gold.path("basis").asText());
+        grounding.set("evidenceIds", gold.path("evidenceIds"));
+        if (!gold.path("claims").isEmpty()) {
+            assertThat(gold.path("claims").size())
+                    .isEqualTo(gold.path("requiredStatements").size());
+            grounding.set("claims", gold.path("claims"));
+        }
+        if ("INSUFFICIENT_EVIDENCE".equals(gold.path("basis").asText())) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                            () -> TrainingGrounding.require(grounding, injected, general))
+                    .isInstanceOf(TrainingAdmission.Rejected.class)
+                    .hasMessage("LOCAL_INSUFFICIENT_EVIDENCE");
+        } else TrainingGrounding.require(grounding, injected, general);
+        grounding.withArray("evidenceIds").add("E9");
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> TrainingGrounding.require(grounding, injected, general))
+                .isInstanceOf(TrainingAdmission.Rejected.class);
     }
 
     private static void validateMastery(JsonNode row) {

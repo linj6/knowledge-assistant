@@ -185,7 +185,8 @@ public final class TrainingInternalAssembly {
                         app.getBeanProvider(TrainingWorker.Node.class),
                         app.getBean(TrainingBudgetedCall.class),
                         app.getBean(TrainingLocalDependency.class),
-                        app.getBean(TrainingExecutionPolicy.class))
+                        app.getBean(TrainingExecutionPolicy.class),
+                        app.getBeanProvider(TrainingContextBuilder.class))
                 .execute(generation);
     }
 

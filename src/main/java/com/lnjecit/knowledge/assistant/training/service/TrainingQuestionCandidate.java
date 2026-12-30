@@ -16,14 +16,15 @@ record TrainingQuestionCandidate(
         List<String> commonMisconceptions,
         String referenceExplanation,
         List<String> evidenceIds,
-        List<String> verificationTargetRefs) {
+        List<String> verificationTargetRefs,
+        JsonNode claims) {
     TrainingQuestionCandidate(
             String question,
             List<String> expectedKeyPoints,
             List<String> commonMisconceptions,
             String referenceExplanation,
             List<String> evidenceIds) {
-        this(question, expectedKeyPoints, commonMisconceptions, referenceExplanation, evidenceIds, List.of());
+        this(question, expectedKeyPoints, commonMisconceptions, referenceExplanation, evidenceIds, List.of(), null);
     }
 
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -39,7 +40,7 @@ record TrainingQuestionCandidate(
         try {
             JsonNode root = JSON.readTree(raw);
             if (!root.isObject()
-                    || root.size() != (version == 2 ? 7 : 6)
+                    || root.size() != (version == 2 ? 7 : 6) + (root.has("claims") ? 1 : 0)
                     || !root.path("schemaVersion").isIntegralNumber()
                     || !root.path("schemaVersion").canConvertToInt()
                     || root.path("schemaVersion").intValue() != version) throw invalid();
@@ -49,7 +50,8 @@ record TrainingQuestionCandidate(
                     list(root.path("commonMisconceptions"), 0, 6, 240, true),
                     text(root.path("referenceExplanation"), 1600),
                     list(root.path("evidenceIds"), 0, 8, 64, false),
-                    version == 2 ? list(root.path("verificationTargetRefs"), 0, 8, 64, false) : List.of());
+                    version == 2 ? list(root.path("verificationTargetRefs"), 0, 8, 64, false) : List.of(),
+                    root.get("claims"));
         } catch (JacksonException | IllegalArgumentException failure) {
             throw invalid();
         }
@@ -74,6 +76,19 @@ record TrainingQuestionCandidate(
 
     void requireEvidence(TrainingLocalContext.Context sources) {
         // 来源引用属于业务资格，非法引用直接拒绝，无结构修复机会。
+        if (claims != null) {
+            var grounding = JSON.createObjectNode().put("basis", sources == null ? "GENERAL" : "LOCAL_EVIDENCE");
+            grounding.set("evidenceIds", JSON.valueToTree(evidenceIds));
+            grounding.set("claims", claims);
+            TrainingGrounding.require(
+                    grounding,
+                    sources == null
+                            ? List.of()
+                            : sources.evidence().stream()
+                                    .map(TrainingLocalContext.Evidence::id)
+                                    .toList(),
+                    sources == null);
+        }
         if (sources == null
                 ? !evidenceIds.isEmpty()
                 : evidenceIds.isEmpty()

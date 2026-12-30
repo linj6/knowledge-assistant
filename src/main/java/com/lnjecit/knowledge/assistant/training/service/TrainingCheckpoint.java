@@ -153,6 +153,14 @@ public class TrainingCheckpoint {
         }
         executions.commitStep(
                 generation, updated.stateVersion(), result.nextStep(), patch, result.finished(), assistance);
+        if (patch != null) {
+            var delivery = JSON.readTree(patch);
+            if (delivery.has("explanation")) executions.recordInteraction(generation, "EXPLANATION", false);
+            if (delivery.path("intentRecognition").has("clarificationQuestion"))
+                executions.recordInteraction(generation, "CLARIFICATION", false);
+            if (delivery.has("clarification")) executions.recordInteraction(generation, "CLARIFICATION", false);
+            if (delivery.has("challengeReview")) executions.recordInteraction(generation, "CHALLENGE_REVIEW", false);
+        }
         return executions.findExecution(task.ownerUserId(), generation.id());
     }
 

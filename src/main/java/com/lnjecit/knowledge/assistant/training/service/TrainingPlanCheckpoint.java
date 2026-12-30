@@ -37,7 +37,8 @@ public class TrainingPlanCheckpoint {
             TrainingDraftContent candidate,
             TrainingPlanService.Basis basis,
             TrainingLocalContext.Context sources,
-            TrainingLocalContext local) {
+            TrainingLocalContext local,
+            TrainingContextBuilder.Prepared prepared) {
         boolean revision = "REPLAN".equals(row.action());
         int version = revision
                 ? Math.incrementExact(basis.latestVersion())
@@ -54,7 +55,11 @@ public class TrainingPlanCheckpoint {
             TrainingTask task =
                     tasks.findTask(row.ownerUserId(), row.taskId()).orElseThrow(TrainingPlanService::ineligible);
             List<TrainingLocalContext.Evidence> inherited =
-                    planService.requireBasisSource(task, basis, revision, false);
+                    new java.util.ArrayList<>(planService.requireBasisSource(task, basis, revision, false));
+            inherited.addAll(prepared.sources());
+            inherited = TrainingLocalContext.distinctDependencies(inherited);
+            prepared.record(audit);
+            audit.set("matchedEvidence", JSON.valueToTree(sources.matched()));
             List<TrainingLocalContext.Evidence> actual = TrainingLocalContext.distinctDependencies(sources.evidence());
             audit.set(
                     "derivedDependencies",

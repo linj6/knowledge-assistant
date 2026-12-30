@@ -99,7 +99,8 @@ public class TrainingCallBudget {
                             .readTree(row.result())
                             .path("decisionContinuation")
                             .hasNonNull("sourceRevisionId");
-            if ((assessment || continuation)
+            if (call.node() != TrainingBudget.Node.COMPACTION
+                    && (assessment || continuation)
                     && call.attempt() == Attempt.NORMAL
                     && (call.resource() == Resource.CHAT ? call.sequence() == 0 : call.sequence() < 100)) {
                 chain.data

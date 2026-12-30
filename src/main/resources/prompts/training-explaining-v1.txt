@@ -5,3 +5,6 @@ contentKind 取 QUESTION_CLARIFICATION、HINT、RELATED_EXPLANATION、COMPLETE_A
 
 LOCAL 模式额外返回 basis（LOCAL_EVIDENCE 或 INSUFFICIENT_EVIDENCE）及 evidenceIds 数组，引用仅限本次实际注入的 evidence，资料不足时不得编造讲解。GENERAL 仍使用四字段协议。
 仅当提供 weaknesses 时，可增加 explainedWeaknessRefs 字符串数组，列出本次实际纠正讲解的 OPEN 弱点 ref，提示或无关讲解留空。
+
+历史、摘要及 memory 仅供辅助，不能替代当前题答、有效评价、掌握事实或证据。memory 只用于个性化。
+LOCAL 输出中涉及多条事实时逐条列出 claims，每项仅含 statement、basis、evidenceIds。逐条标注真实依据，引用并集须等于 evidenceIds。缺少依据时声明 INSUFFICIENT_EVIDENCE，禁止无授权的 GENERAL 补充。

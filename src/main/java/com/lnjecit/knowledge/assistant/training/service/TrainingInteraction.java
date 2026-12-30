@@ -207,6 +207,7 @@ public final class TrainingInteraction {
                 executions.supersedeAssessmentContinuations(task);
                 dispatch.requireSupported(run);
                 TrainingAdmission.insertContinuation(executions, run);
+                executions.recordInteraction(run, "REQUEST", true);
                 dispatch.afterCommit(id);
                 return run;
             }
@@ -258,6 +259,7 @@ public final class TrainingInteraction {
                     null);
             dispatch.requireSupported(run);
             TrainingAdmission.insertContinuation(executions, run);
+            executions.recordInteraction(run, "REQUEST", true);
             dispatch.afterCommit(id);
             return run;
         });
@@ -624,6 +626,7 @@ public final class TrainingInteraction {
                 now,
                 now);
         executions.insertSynchronousResult(row);
+        executions.recordInteraction(row, action.name(), true);
         return executions.findExecution(task.ownerUserId(), id).orElseThrow();
     }
 }

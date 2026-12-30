@@ -4,10 +4,12 @@ import com.lnjecit.knowledge.assistant.knowledge.repository.KnowledgeBaseReposit
 import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecutionStatus;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingPlan;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingPlanStatus;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTaskStatus;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingExecutionRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingPlanRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingPlanRepository.Aggregate;
@@ -340,6 +342,16 @@ public class TrainingPlanService {
             plans.replaceMembers(draft, resolved.modules(), resolved.points());
         }
         return resolved;
+    }
+
+    boolean sameScope(TrainingTask task, TrainingTurn turn, TrainingKnowledgePoint point) {
+        var original = plans.findKnowledgePoint(task.ownerUserId(), turn.pointId())
+                .orElseThrow(TrainingPlanService::ineligible);
+        return task.id().equals(original.taskId())
+                && original.planVersion().equals(turn.planVersion())
+                && original.pointKey().equals(point.pointKey())
+                && original.title().equals(point.title())
+                && original.objective().equals(point.objective());
     }
 
     List<TrainingLocalContext.Evidence> requirePlanSource(TrainingTask task, int version, boolean lock) {

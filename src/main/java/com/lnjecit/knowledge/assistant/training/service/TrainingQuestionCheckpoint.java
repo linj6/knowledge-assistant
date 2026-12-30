@@ -546,7 +546,8 @@ public class TrainingQuestionCheckpoint {
             TrainingExecution generation,
             Position expected,
             TrainingQuestionCandidate candidate,
-            TrainingLocalContext.Context sources) {
+            TrainingLocalContext.Context sources,
+            TrainingContextBuilder.Prepared prepared) {
         long id = tasks.nextId();
         String patch = JSON.createObjectNode().put("deliveredTurnId", id).toString();
         return new TrainingWorker.StepResult("FINISHED", patch, true, task -> {
@@ -557,7 +558,9 @@ public class TrainingQuestionCheckpoint {
                     || !task.sourceMode().equals(generation.actualSourceMode())
                     || ("LOCAL".equals(task.sourceMode()) != (sources != null))) throw TrainingPlanService.ineligible();
             List<TrainingLocalContext.Evidence> inherited =
-                    planService.requirePlanSource(task, task.activePlanVersion(), true);
+                    new java.util.ArrayList<>(planService.requirePlanSource(task, task.activePlanVersion(), true));
+            inherited.addAll(prepared.sources());
+            inherited = TrainingLocalContext.distinctDependencies(inherited);
             candidate.requireEvidence(sources);
             ObjectNode evidence = JSON.createObjectNode().put("schemaVersion", 1);
             if (sources != null) {
@@ -572,6 +575,10 @@ public class TrainingQuestionCheckpoint {
                                 .toList()));
             }
             evidence.set("actualEvidence", JSON.valueToTree(sources == null ? List.of() : sources.evidence()));
+            evidence.set("citedEvidenceIds", JSON.valueToTree(candidate.evidenceIds()));
+            if (sources != null) evidence.set("matchedEvidence", JSON.valueToTree(sources.matched()));
+            prepared.record(evidence);
+            if (candidate.claims() != null) evidence.set("claims", candidate.claims());
             ObjectNode question = JSON.createObjectNode()
                     .put("schemaVersion", 1)
                     .put("question", candidate.question())
@@ -657,6 +664,86 @@ public class TrainingQuestionCheckpoint {
         assessmentAllowance.require(task, question.pointKey());
         turns.insertQuestion(task.ownerUserId(), question);
         tasks.moveToQuestion(task, question.id());
+    }
+
+    public record EvidenceView(
+            Source source, String content, String headingPath, Integer sourceStart, Integer sourceEnd) {}
+
+    /** 短引用仅在指定题目或评价修订的交付快照内有效。 */
+    @Transactional
+    public Optional<EvidenceView> turnEvidence(
+            long owner, long taskId, long turnId, String revisionId, String citation) {
+        TrainingLocalAccess.Locked locked =
+                localAccess.lock(owner, taskId).orElseThrow(TrainingPlanService::ineligible);
+        TrainingTurn turn = turns.lockOwned(owner, taskId, turnId).orElseThrow(TrainingPlanService::ineligible);
+        if (!locked.sourceAvailable() || !"LOCAL".equals(turn.actualSourceMode())) return Optional.empty();
+        try {
+            TrainingTask task = locked.task();
+            planService.requireHistoricalPlanSource(task, turn.planVersion());
+            local.orElseThrow().verifyQuestionHistory(task, turn.evidence());
+            if (revisionId == null)
+                return cited(
+                        task,
+                        JSON.readTree(turn.evidence()),
+                        JSON.readTree(turn.question()).path("evidenceIds"),
+                        citation);
+            if (turn.assessment() == null) return Optional.empty();
+            for (JsonNode revision : JSON.readTree(turn.assessment()).path("revisions")) {
+                if (!revisionId.equals(revision.path("revisionId").asText())) continue;
+                local.orElseThrow().historicalRevisionDependencies(task, revision);
+                return cited(
+                        task,
+                        revision.path("evidenceAudit"),
+                        revision.path("grounding").path("evidenceIds"),
+                        citation);
+            }
+        } catch (TrainingAdmission.Rejected failure) {
+            if (failure.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) throw failure;
+        }
+        return Optional.empty();
+    }
+
+    @Transactional
+    public Optional<EvidenceView> explanationEvidence(long owner, long taskId, long executionId, String citation) {
+        TrainingLocalAccess.Locked locked =
+                localAccess.lock(owner, taskId).orElseThrow(TrainingPlanService::ineligible);
+        TrainingExecution execution =
+                executions.lockOwned(owner, taskId, executionId).orElseThrow(TrainingPlanService::ineligible);
+        if (!locked.sourceAvailable()
+                || !"LOCAL".equals(execution.actualSourceMode())
+                || execution.status() != TrainingExecutionStatus.SUCCESS
+                || execution.result() == null) return Optional.empty();
+        JsonNode result = JSON.readTree(execution.result());
+        JsonNode audit = result.path("explanationEvidence");
+        if (!result.has("explanation") && result.path("events").isEmpty()) return Optional.empty();
+        try {
+            return cited(locked.task(), audit, audit.path("citedEvidenceIds"), citation);
+        } catch (TrainingAdmission.Rejected failure) {
+            if (failure.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) throw failure;
+            return Optional.empty();
+        }
+    }
+
+    private Optional<EvidenceView> cited(TrainingTask task, JsonNode audit, JsonNode refs, String citation) {
+        if (citation == null || !refs.isArray() || !audit.isObject()) return Optional.empty();
+        List<TrainingLocalContext.Evidence> actual = local.orElseThrow().verifyQuestionHistory(task, audit.toString());
+        if (audit.has("citedEvidenceIds") && !audit.path("citedEvidenceIds").equals(refs)) return Optional.empty();
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (JsonNode ref : refs) {
+            if (!ref.isTextual()
+                    || !ids.add(ref.asText())
+                    || actual.stream().filter(e -> e.id().equals(ref.asText())).count() != 1) return Optional.empty();
+        }
+        if (!ids.contains(citation)) return Optional.empty();
+        return actual.stream()
+                .filter(e -> e.id().equals(citation))
+                .findFirst()
+                .map(e -> new EvidenceView(
+                        new Source(e.id(), e.knowledgeBaseId(), e.documentId(), e.indexVersionId(), e.chunkId()),
+                        e.content(),
+                        e.headingPath(),
+                        e.sourceStart(),
+                        e.sourceEnd()));
     }
 
     /** 历史成果仍保留；只有授权来源可访问时才投影模型生成正文。 */

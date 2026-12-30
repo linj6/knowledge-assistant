@@ -3,6 +3,7 @@ package com.lnjecit.knowledge.assistant.training.service;
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
 import java.time.Duration;
 import java.util.EnumSet;
 import java.util.List;
@@ -39,6 +40,23 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
 
     public final class ExecutionContext {
         private TrainingExecution generation;
+        private TrainingContextBuilder.Prepared prepared;
+
+        TrainingContextBuilder.Prepared prepare(
+                TrainingBudget.Node node,
+                String system,
+                tools.jackson.databind.node.ObjectNode input,
+                java.util.UUID pointKey,
+                TrainingTurn current) {
+            prepared = builder == null
+                    ? TrainingContextBuilder.Prepared.empty()
+                    : builder.prepare(this, node, system, input, pointKey, current);
+            return prepared;
+        }
+
+        void verifyContext() {
+            if (prepared != null) prepared.verify().run();
+        }
 
         private ExecutionContext(TrainingExecution generation) {
             this.generation = generation;
@@ -93,6 +111,7 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
     private final TrainingLocalDependency dependencies;
     private final TrainingExecutionPolicy policy;
     private final boolean dynamicChain;
+    private final TrainingContextBuilder builder;
 
     @Autowired
     TrainingWorker(
@@ -102,7 +121,9 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
             ObjectProvider<Node> nodes,
             TrainingBudgetedCall calls,
             TrainingLocalDependency dependencies,
-            TrainingExecutionPolicy policy) {
+            TrainingExecutionPolicy policy,
+            ObjectProvider<TrainingContextBuilder> builders) {
+        this.builder = builders.getIfAvailable();
         this.checkpoint = checkpoint;
         this.cancellation = cancellation;
         this.signals = signals;
@@ -133,6 +154,7 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
         this.dependencies = null;
         this.policy = null;
         this.dynamicChain = false;
+        this.builder = null;
     }
 
     @Override
@@ -181,7 +203,8 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
         while (true) {
             StepResult result;
             try {
-                result = executeStep(context);
+                context.prepared = null;
+                result = guarded(context, executeStep(context));
                 if (step == null
                         && !result.finished()
                         && (!TrainingActionMatrix.next(
@@ -235,6 +258,21 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
             }
             context.generation = next;
         }
+    }
+
+    private static StepResult guarded(ExecutionContext context, StepResult result) {
+        if (context.prepared == null) return result;
+        return new StepResult(
+                result.nextStep(),
+                result.patch(),
+                result.finished(),
+                task -> {
+                    context.verifyContext();
+                    result.write().accept(task);
+                },
+                result.contentKind(),
+                result.impact(),
+                result.content());
     }
 
     private StepResult executeStep(ExecutionContext context) {

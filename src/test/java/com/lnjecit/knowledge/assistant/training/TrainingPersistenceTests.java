@@ -277,7 +277,11 @@ class TrainingPersistenceTests {
                     .isZero();
             assertThat(jdbc.queryForObject(
                             "SELECT last_interaction_sequence FROM training_task WHERE id=11", Long.class))
-                    .isOne();
+                    .isEqualTo(pending.inputInteractionSequence());
+            assertThat(pending.inputInteractionSequence()).isEqualTo(2L);
+            assertThat(jdbc.queryForObject(
+                            "SELECT answer_interaction_sequence FROM training_turn WHERE id=51", Long.class))
+                    .isNull();
             context.getBean(TrainingCancellation.class).cancel(1, 11, generation.id());
             context.getBean(TrainingCancellation.class).acknowledge(generation);
             assertThat(answer.acceptRecognizedAnswer(generation)).isEmpty();
@@ -4339,7 +4343,7 @@ class TrainingPersistenceTests {
                 app.registerBean(org.springframework.ai.chat.model.ChatModel.class, () -> new ModelConfiguration()
                         .chatModel(settings));
             }
-            app.registerBean(JdbcTemplate.class, () -> jdbc);
+            if (!formal) app.registerBean(JdbcTemplate.class, () -> jdbc);
             app.registerBean(RetrievalService.class, () -> {
                 RetrievalService service = org.mockito.Mockito.mock(RetrievalService.class);
                 org.mockito.Mockito.when(service.searchWithSnapshot(
@@ -10033,7 +10037,13 @@ class TrainingPersistenceTests {
                 .addFirst(new org.springframework.core.env.MapPropertySource(
                         "formal-training-test",
                         java.util.Map.of("assistant.training.dynamic-enabled", Boolean.toString(enabled))));
-        app.register(TrainingExecutionPolicy.class, TrainingDynamicConfiguration.class, TrainingModelGateway.class);
+        app.register(
+                TrainingExecutionPolicy.class,
+                TrainingDynamicConfiguration.class,
+                TrainingModelGateway.class,
+                com.lnjecit.knowledge.assistant.training.service.TrainingContextBuilder.class);
+        if (!app.containsBeanDefinition("jdbcTemplate"))
+            app.registerBean("jdbcTemplate", JdbcTemplate.class, () -> jdbc);
         if (stub != null) {
             ModelProperties settings = new ModelProperties();
             settings.setEnabled(true);
@@ -11051,7 +11061,15 @@ class TrainingPersistenceTests {
                         "[" + assessmentTarget(turns.findTurn(1, 51L).orElseThrow(), "V1") + "]",
                         false);
             jdbc.update(
-                    "UPDATE training_task SET context_summary='{\"schemaVersion\":1,\"summaryVersion\":2}' WHERE id=11");
+                    """
+                    UPDATE training_task SET context_summary=jsonb_build_object(
+                      'schemaVersion',1,'summaryVersion',2,'summaryThroughInteractionSequence',last_interaction_sequence,
+                      'summary','previous','recentTrainingFocus','snapshot','knowledgeObservations','[]'::jsonb,
+                      'dependenciesComplete',true,'sourceDependencies','[]'::jsonb,
+                      'assessmentDependencies',jsonb_build_array(jsonb_build_object('turnId','51','revisionId',
+                        (SELECT assessment->>'effectiveRevisionId' FROM training_turn WHERE id=51))))
+                    WHERE id=11
+                    """);
             TrainingTask before = tasks.findTask(1, 11L).orElseThrow();
             TrainingTurn original = turns.findTurn(1, 51L).orElseThrow();
             TrainingMasteryRepository mastery = context.getBean(TrainingMasteryRepository.class);
@@ -11171,6 +11189,7 @@ class TrainingPersistenceTests {
             }
             if (rollback || unchanged || budget || invalidVersion) {
                 assertThat(after.outcomeVersion()).isEqualTo(before.outcomeVersion());
+                assertThat(after.contextSummary()).isEqualTo(before.contextSummary());
                 assertThat(current).isEqualTo(original);
                 return;
             }
@@ -11874,6 +11893,249 @@ class TrainingPersistenceTests {
         jdbc.update("UPDATE training_plan SET status='CONFIRMED',confirmed_at=now() WHERE task_id=11");
         jdbc.update("UPDATE training_knowledge_point SET recommended_difficulty='D2' WHERE id=31");
         assessmentQuestion(51, "Explain snapshot isolation", null, false);
+    }
+
+    @Test
+    void generalAuthorizationDoesNotTransferToAnotherPointWithTheSameTitle() throws Exception {
+        seedTraining();
+        prepareR1LocalTask();
+        r1Document(9001, List.of("fact"));
+        r1PlanSource(r1Audit(9001, List.of("fact")));
+        jdbc.update(
+                """
+                INSERT INTO training_knowledge_point(id,task_id,plan_version,module_id,point_key,title,objective,
+                    recommended_difficulty,sort_order)
+                SELECT 32,task_id,plan_version,module_id,?,title,objective,recommended_difficulty,2
+                FROM training_knowledge_point WHERE id=31
+                """,
+                UUID.randomUUID());
+        assessmentQuestion(51, "Explain snapshot isolation", null, true);
+        jdbc.update("UPDATE training_task SET current_turn_id=NULL,current_point_id=32 WHERE id=11");
+        jdbc.update(
+                "UPDATE training_turn SET point_id=32,point_key=(SELECT point_key FROM training_knowledge_point WHERE id=32) WHERE id=51");
+        jdbc.update("UPDATE training_task SET current_turn_id=51 WHERE id=11");
+        com.sun.net.httpserver.HttpServer stub =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stub.start();
+        try (AnnotationConfigApplicationContext context = r1Context(stub, List.of(), true, row -> {}, true)) {
+            context.getBean(TrainingInteraction.class)
+                    .accept(
+                            1,
+                            UUID.randomUUID(),
+                            new TrainingInteraction.Command(
+                                    11, 0, TrainingInteraction.Action.AUTHORIZE_GENERAL, 31L, null, null, null));
+            TrainingAdmission admission = context.getBean(TrainingAdmission.class);
+            assertThatThrownBy(() -> admission.accept(
+                            1,
+                            UUID.randomUUID(),
+                            new TrainingAdmission.Command(
+                                    TrainingAdmission.Action.ANSWER, 11, 51L, 1, "answer", null, true, null, null)))
+                    .hasMessage("INELIGIBLE");
+            assertThat(context.getBean(TrainingTurnRepository.class)
+                            .findTurn(1, 51L)
+                            .orElseThrow()
+                            .status())
+                    .isEqualTo(TrainingTurnStatus.WAITING_ANSWER);
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM training_execution WHERE task_id=11 AND action='ANSWER'", Long.class))
+                    .isZero();
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"COMPACT", "BAD_SUMMARY", "LIMIT", "MEMORY", "OFF", "LOCAL_DELETE", "CANCEL", "LOCAL_REVOKE"})
+    void contextUsesStablePrefixAndCountsActualCalls(String mode) throws Exception {
+        boolean local = mode.startsWith("LOCAL_");
+        boolean cancel = "CANCEL".equals(mode);
+        boolean memory = "MEMORY".equals(mode) || "OFF".equals(mode);
+        boolean limited = "LIMIT".equals(mode);
+        if (local) {
+            seedTraining();
+            prepareR1LocalTask();
+            r1Document(9001, List.of("fact"));
+            r1Document(9011, List.of("old"));
+            r1PlanSource(r1Audit(9001, List.of("fact")));
+            assessmentQuestion(51, "Explain snapshot isolation", null, true);
+        } else seedFormalTraining();
+        jdbc.update("UPDATE training_turn SET status='CLOSED',completed_at=now() WHERE id=51");
+        for (int index = 1; index <= 6; index++) {
+            if (index > 1) addTurn(50 + index, index);
+            jdbc.update(
+                    """
+                    UPDATE training_turn SET status='CLOSED',completed_at=now(),actual_source_mode=?,
+                    question=jsonb_build_object('schemaVersion',1,'question',?),evidence=CAST(? AS jsonb)
+                    WHERE id=?
+                    """,
+                    local ? "LOCAL" : "GENERAL",
+                    "old-" + index + "x".repeat(1020),
+                    local ? r1Audit(9011, List.of("old")) : null,
+                    50 + index);
+        }
+        jdbc.update("UPDATE training_task SET last_interaction_sequence=6 WHERE id=11");
+        assessmentQuestion(57, "Explain snapshot isolation", null, local);
+        if (limited) jdbc.update("UPDATE training_task SET budget=jsonb_set(budget,'{known,CHAT}','298') WHERE id=11");
+        String vector = "[1," + "0,".repeat(1022) + "0]";
+        if (memory) {
+            jdbc.update("UPDATE app_user SET memory_enabled=? WHERE id=1", "MEMORY".equals(mode));
+            jdbc.update(
+                    """
+                    INSERT INTO user_memory(id,user_id,type,content,source_type,embedding_status,embedding,
+                        embedding_model,embedding_updated_at)
+                    VALUES (81,1,'LEARNING_GOAL','personal preference','MANUAL','READY',?::vector,'text-embedding-v4',now()),
+                           (82,2,'BACKGROUND','other account','MANUAL','NOT_REQUIRED',NULL,NULL,NULL)
+                    """,
+                    vector);
+        }
+        java.util.concurrent.atomic.AtomicInteger embeddings = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.ConcurrentLinkedQueue<tools.jackson.databind.JsonNode> calls =
+                new java.util.concurrent.ConcurrentLinkedQueue<>();
+        com.sun.net.httpserver.HttpServer stub =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/v1/embeddings", exchange -> {
+            embeddings.incrementAndGet();
+            exchange.getRequestBody().readAllBytes();
+            respondLocal(
+                    exchange,
+                    "{\"object\":\"list\",\"model\":\"text-embedding-v4\",\"data\":["
+                            + "{\"object\":\"embedding\",\"index\":0,\"embedding\":" + vector + "}],"
+                            + "\"usage\":{\"prompt_tokens\":5,\"total_tokens\":5}}");
+        });
+        stub.createContext("/v1/chat/completions", exchange -> {
+            var body = r1Json(
+                    new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            var input = r1Json(body.path("messages").get(1).path("content").asText());
+            calls.add(input);
+            boolean compact = input.has("history");
+            if (compact && "LOCAL_DELETE".equals(mode))
+                jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9011");
+            if (compact && cancel)
+                jdbc.update(
+                        "UPDATE training_execution SET status='CANCEL_REQUESTED', cancel_requested_at=now() WHERE task_id=11 AND status='RUNNING'");
+            String response = compact
+                    ? "BAD_SUMMARY".equals(mode)
+                            ? "{}"
+                            : """
+                            {"schemaVersion":1,"summary":"prior facts","recentTrainingFocus":"snapshot","knowledgeObservations":[]}
+                            """
+                    : assessmentCandidate(
+                            "CORRECT",
+                            "GOOD",
+                            "[]",
+                            local
+                                    ? "{\"basis\":\"LOCAL_EVIDENCE\",\"evidenceIds\":[\"E1\"]}"
+                                    : "{\"basis\":\"GENERAL\",\"evidenceIds\":[]}");
+            respondLocal(exchange, chatReply(response, "stop"));
+        });
+        stub.start();
+        try (AnnotationConfigApplicationContext context = local
+                ? r1Context(stub, List.of(), true, row -> {}, true)
+                : repositoryContext(null, null, null, app -> {
+                    formalTraining(app, true, stub);
+                    app.register(
+                            com.lnjecit.knowledge.assistant.auth.repository.UserRepository.class,
+                            com.lnjecit.knowledge.assistant.memory.repository.UserMemoryRepository.class,
+                            com.lnjecit.knowledge.assistant.memory.service.MemoryRecallProperties.class);
+                    ModelProperties settings = new ModelProperties();
+                    settings.setEnabled(true);
+                    settings.setApiKey("offline-memory-fixture");
+                    settings.setDimensions(1024);
+                    settings.setEmbeddingModel("text-embedding-v4");
+                    settings.setBaseUrl("http://127.0.0.1:" + stub.getAddress().getPort() + "/v1");
+                    app.registerBean(
+                            com.lnjecit.knowledge.assistant.memory.service.MemoryRecallService.class,
+                            () -> new com.lnjecit.knowledge.assistant.memory.service.MemoryRecallService(
+                                    app.getBean(
+                                            com.lnjecit.knowledge.assistant.memory.repository.UserMemoryRepository
+                                                    .class),
+                                    app.getBean(com.lnjecit.knowledge.assistant.auth.repository.UserRepository.class),
+                                    app.getBean(
+                                            com.lnjecit.knowledge.assistant.memory.service.MemoryRecallProperties
+                                                    .class),
+                                    java.util.Optional.of(new SharedEmbeddingService(
+                                            new ModelConfiguration().embeddingModel(settings)))));
+                })) {
+            TrainingExecution execution = context.getBean(TrainingAdmission.class)
+                    .accept(1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.ANSWER, 57, 0))
+                    .execution();
+            TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+            awaitExecutionStatus(
+                    executions,
+                    execution.id(),
+                    cancel ? TrainingExecutionStatus.CANCELLED : TrainingExecutionStatus.SUCCESS);
+            TrainingTask task = context.getBean(TrainingTaskRepository.class)
+                    .findTask(1, 11L)
+                    .orElseThrow();
+            if (cancel) {
+                assertThat(calls).hasSize(1);
+                assertThat(task.contextSummary()).isNull();
+                assertThat(context.getBean(TrainingTurnRepository.class)
+                                .findTurn(1, 57L)
+                                .orElseThrow()
+                                .status())
+                        .isEqualTo(TrainingTurnStatus.ANSWERED);
+                return;
+            }
+            var ledger = r1Json(
+                    executions.findExecution(1, execution.id()).orElseThrow().budget());
+            assertThat(calls).hasSize(limited ? 1 : 2);
+            assertThat(ledger.path("known").path("CHAT").asInt()).isEqualTo(calls.size());
+            assertThat(ledger.path("known").path("EMBEDDING").asInt()).isEqualTo(embeddings.get());
+            assertThat(embeddings.get()).isEqualTo("MEMORY".equals(mode) ? 1 : 0);
+            if (!limited) assertThat(calls.remove().path("history").size()).isEqualTo(6);
+            var sent = calls.remove();
+            assertThat(sent.path("answer").asText()).isEqualTo("answer");
+            assertThat(sent.toString()).doesNotContain("other account");
+            assertThat(sent.has("memory")).isEqualTo("MEMORY".equals(mode));
+            if (sent.has("memory"))
+                assertThat(sent.path("memory").get(0).size()).isEqualTo(2);
+            if (limited || "LOCAL_DELETE".equals(mode) || "BAD_SUMMARY".equals(mode)) {
+                assertThat(task.contextSummary()).isNull();
+                assertThat(sent.has("contextSummary")).isFalse();
+                if (local) assertThat(sent.toString()).doesNotContain("old-");
+            } else {
+                assertThat(r1Json(task.contextSummary())
+                                .path("summaryThroughInteractionSequence")
+                                .asLong())
+                        .isEqualTo(6L);
+                assertThat(sent.path("contextSummary").path("summary").asText()).isEqualTo("prior facts");
+                assertThat(sent.path("relatedHistory").size()).isEqualTo(5);
+            }
+            var history = context.getBean(com.lnjecit.knowledge.assistant.training.service.TrainingContextBuilder.class)
+                    .history(1, 11);
+            assertThat(history).extracting(item -> item.sequence()).isSorted();
+            assertThat(history).filteredOn(item -> "ANSWER".equals(item.type())).hasSize(1);
+            if (local) {
+                var view = context.getBean(TrainingQuestionCheckpoint.class);
+                String revision = r1Json(context.getBean(TrainingTurnRepository.class)
+                                .findTurn(1, 57L)
+                                .orElseThrow()
+                                .assessment())
+                        .path("effectiveRevisionId")
+                        .asText();
+                assertThat(view.turnEvidence(1, 11, 57, revision, "E1")).isPresent();
+                assertThat(view.turnEvidence(1, 11, 57, revision, "E9")).isEmpty();
+                if ("LOCAL_REVOKE".equals(mode)) {
+                    assertThat(r1Json(task.contextSummary())
+                                    .path("sourceDependencies")
+                                    .size())
+                            .isOne();
+                    jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9011");
+                    assertThat(view.turnEvidence(1, 11, 57, revision, "E1")).isEmpty();
+                    assertThat(context.getBean(
+                                            com.lnjecit.knowledge.assistant.training.service.TrainingContextBuilder
+                                                    .class)
+                                    .history(1, 11))
+                            .noneMatch(item -> item.content().startsWith("old-"));
+                }
+                jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9001");
+                assertThat(view.turnEvidence(1, 11, 57, revision, "E1")).isEmpty();
+            }
+        } finally {
+            stub.stop(0);
+        }
     }
 
     @Test
@@ -14103,6 +14365,8 @@ class TrainingPersistenceTests {
     private SqlSessionFactory factory(org.apache.ibatis.transaction.TransactionFactory transactions) throws Exception {
         Configuration configuration = new MybatisConfiguration();
         configuration.setEnvironment(new Environment("training", transactions, source));
+        configuration.addMapper(com.lnjecit.knowledge.assistant.auth.mapper.UserMapper.class);
+        configuration.addMapper(com.lnjecit.knowledge.assistant.memory.mapper.UserMemoryMapper.class);
         for (String resource : List.of(
                 "mapper/training/TrainingTaskMapper.xml",
                 "mapper/training/TrainingPlanMapper.xml",
@@ -14113,6 +14377,7 @@ class TrainingPersistenceTests {
                 "mapper/training/TrainingMasteryMapper.xml",
                 "mapper/training/TrainingReportMapper.xml",
                 "mapper/knowledge/KnowledgeBaseMapper.xml",
+                "mapper/memory/UserMemoryEmbeddingMapper.xml",
                 "mapper/retrieval/snapshot/PublishedVersionSnapshotMapper.xml",
                 "mapper/retrieval/vector/VectorSearchMapper.xml",
                 "mapper/retrieval/keyword/KeywordChunkMapper.xml")) {

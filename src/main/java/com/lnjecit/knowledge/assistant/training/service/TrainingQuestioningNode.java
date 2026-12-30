@@ -57,7 +57,10 @@ public class TrainingQuestioningNode implements TrainingWorker.Node {
         if (!supports(row) || !task.sourceMode().equals(row.actualSourceMode())) throw TrainingPlanService.ineligible();
         TrainingQuestionCheckpoint.Position position = questions.position(task);
         plans.requirePlanSource(task, position.plan().version(), false);
-        String input = input(task, position).toString();
+        ObjectNode payload = input(task, position);
+        TrainingContextBuilder.Prepared prepared =
+                context.prepare(NODE, CONTRACT, payload, position.point().pointKey(), null);
+        String input = payload.toString();
         TrainingLocalContext.Context sources = "LOCAL".equals(task.sourceMode())
                 ? local.orElseThrow()
                         .questioning(
@@ -100,7 +103,7 @@ public class TrainingQuestioningNode implements TrainingWorker.Node {
             }
         }
         candidate.requireEvidence(sources);
-        return questions.result(context.generation(), position, candidate, sources);
+        return questions.result(context.generation(), position, candidate, sources, prepared);
     }
 
     static long minimumRequestTokens(TrainingTask task, TrainingQuestionCheckpoint.Position position) {
