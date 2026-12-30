@@ -12130,6 +12130,175 @@ class TrainingPersistenceTests {
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void navigationRespectsResolutionAfterSourceRevocationOrCorrection(boolean corrected) throws Exception {
+        seedTraining();
+        prepareR1LocalTask();
+        r1Document(9001, List.of("fact"));
+        r1Document(9011, List.of("supplement"));
+        r1PlanSource(r1Audit(9001, List.of("fact")));
+        assessmentQuestion(51, "first question", null, true);
+        String grounding = "{\"basis\":\"LOCAL_EVIDENCE\",\"evidenceIds\":[\"E1\"]}";
+        List<JsonNode> requests = new java.util.concurrent.CopyOnWriteArrayList<>();
+        var stub = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/v1/chat/completions", exchange -> {
+            JsonNode wire = r1Json(
+                    new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            JsonNode input = r1Json(wire.path("messages").get(1).path("content").asText());
+            requests.add(input);
+            String reply;
+            if (input.has("previousQuestions")) {
+                String refs = input.path("verificationTargets").isEmpty() ? "[]" : "[\"V1\"]";
+                reply = citedQuestion(
+                        """
+                        {"schemaVersion":2,"question":"question %d","expectedKeyPoints":["snapshot"],
+                        "commonMisconceptions":[],"referenceExplanation":"consistent reads","evidenceIds":["E1"],
+                        "verificationTargetRefs":%s}
+                        """
+                                .formatted(requests.size(), refs));
+            } else if (input.has("challenge")) {
+                reply = upheld(assessmentCandidate("UNKNOWN", "WEAK", "[]", grounding));
+            } else if ("RECHECK".equals(input.path("purpose").asText())) {
+                reply = "{\"schemaVersion\":1,\"verdict\":\"INVALID\",\"reason\":\"affected\"}";
+            } else if ("REBUILD".equals(input.path("purpose").asText())) {
+                reply = "{\"schemaVersion\":1,\"proposedLevel\":\"WEAK\",\"reason\":\"gap\"}";
+            } else if (requests.size() == 1) {
+                reply = assessmentCandidate("UNKNOWN", "WEAK", "[]", grounding).replace("WAIT_USER", "NEW_QUESTION");
+            } else if (requests.size() == 3) {
+                reply = assessmentCandidate(
+                        "INSUFFICIENT", "GOOD", "[]", "{\"basis\":\"INSUFFICIENT_EVIDENCE\",\"evidenceIds\":[]}");
+            } else {
+                String refs = input.path("verificationTargets").isEmpty() ? "[]" : "[\"V1\"]";
+                reply = assessmentCandidate(
+                        "CORRECT", "GOOD", refs, requests.size() == 4 ? grounding.replace("E1", "E2") : grounding);
+            }
+            respondLocal(exchange, chatReply(reply, "stop"));
+        });
+        stub.start();
+        try (var app = r1Context(stub, List.of(r1Chunk(9011, 0, "supplement")), true, row -> {}, true)) {
+            var executions = app.getBean(TrainingExecutionRepository.class);
+            var tasks = app.getBean(TrainingTaskRepository.class);
+            var turns = app.getBean(TrainingTurnRepository.class);
+            var admission = app.getBean(TrainingAdmission.class);
+            var first = admission
+                    .accept(1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.ANSWER, 51, 0))
+                    .execution();
+            awaitExecutionStatus(executions, first.id(), TrainingExecutionStatus.SUCCESS);
+            var originating = turns.findTurn(1, 51L).orElseThrow();
+            String revision =
+                    r1Json(originating.assessment()).path("effectiveRevisionId").asText();
+            var task = tasks.findTask(1, 11L).orElseThrow();
+            long verificationId = task.currentTurnId();
+            assertThat(requests.get(1).path("verificationTargets").size()).isOne();
+            assertThat(r1Json(turns.findTurn(1, verificationId).orElseThrow().question())
+                            .path("verificationTargets")
+                            .get(0)
+                            .path("sourceRevisionId")
+                            .asText())
+                    .isEqualTo(revision);
+            var second = admission
+                    .accept(
+                            1,
+                            UUID.randomUUID(),
+                            answerCommand(TrainingAdmission.Action.ANSWER, verificationId, task.stateVersion()))
+                    .execution();
+            awaitExecutionStatus(executions, second.id(), TrainingExecutionStatus.SUCCESS);
+            var verified = turns.findTurn(1, verificationId).orElseThrow();
+            JsonNode resolution =
+                    r1Json(verified.assessment()).path("revisions").get(0);
+            assertThat(resolution.path("independentPositiveEvidence").asBoolean())
+                    .isTrue();
+            assertThat(resolution.path("resolvedBlockingFindings").size()).isOne();
+            assertThat(resolution
+                            .path("resolvedBlockingFindings")
+                            .get(0)
+                            .path("sourceRevisionId")
+                            .asText())
+                    .isEqualTo(revision);
+            assertThat(r1ChunkIds(resolution.path("sourceDependencies"))).containsExactlyInAnyOrder(9003L, 9013L);
+            assertThat(r1ChunkIds(r1Json(originating.assessment())
+                            .path("revisions")
+                            .get(0)
+                            .path("sourceDependencies")))
+                    .containsExactly(9003L);
+            task = tasks.findTask(1, 11L).orElseThrow();
+            if (corrected) {
+                // 纠正阻塞来源并复核依赖它的验证轮次。只有新修订的阻塞才可重新绑定。
+                var correction = review(app, challenge(app, task, originating), task);
+                awaitExecutionStatus(executions, correction.id(), TrainingExecutionStatus.SUCCESS);
+                var replacement = r1Json(turns.findTurn(1, 51L).orElseThrow().assessment());
+                assertThat(replacement.path("revisions").get(0).path("valid").asBoolean())
+                        .isFalse();
+                String replacementId = replacement.path("effectiveRevisionId").asText();
+                assertThat(replacementId).isNotBlank().isNotEqualTo(revision);
+                revision = replacementId;
+                var invalidated =
+                        r1Json(turns.findTurn(1, verificationId).orElseThrow().assessment());
+                assertThat(invalidated.hasNonNull("effectiveRevisionId")).isFalse();
+                assertThat(invalidated.path("revisions").get(0).path("valid").asBoolean())
+                        .isFalse();
+            } else {
+                jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9011");
+            }
+            task = tasks.findTask(1, 11L).orElseThrow();
+            var nav = app.getBean(TrainingInteraction.class)
+                    .accept(
+                            1,
+                            UUID.randomUUID(),
+                            new TrainingInteraction.Command(
+                                    11,
+                                    task.stateVersion(),
+                                    TrainingInteraction.Action.NAVIGATE,
+                                    31L,
+                                    null,
+                                    null,
+                                    null));
+            awaitExecutionStatus(executions, nav.id(), TrainingExecutionStatus.SUCCESS);
+            JsonNode input = requests.getLast();
+            assertThat(input.path("verificationTargets").size()).isEqualTo(corrected ? 1 : 0);
+            assertThat(input.path("evidence").get(0).path("content").asText()).isEqualTo("fact");
+            task = tasks.findTask(1, 11L).orElseThrow();
+            var next = turns.findTurn(1, task.currentTurnId()).orElseThrow();
+            JsonNode frozen = r1Json(next.question()).path("verificationTargets");
+            assertThat(frozen.size()).isEqualTo(corrected ? 1 : 0);
+            if (corrected) {
+                assertThat(frozen.get(0).path("sourceRevisionId").asText()).isEqualTo(revision);
+            } else {
+                assertThat(input.toString()).doesNotContain("supplement");
+                assertThat(r1ChunkIds(r1Json(next.evidence()).path("derivedDependencies")))
+                        .containsExactly(9003L);
+                assertThat(turns.findTurn(1, verificationId).orElseThrow()).isEqualTo(verified);
+            }
+            var third = admission
+                    .accept(
+                            1,
+                            UUID.randomUUID(),
+                            answerCommand(TrainingAdmission.Action.ANSWER, next.id(), task.stateVersion()))
+                    .execution();
+            awaitExecutionStatus(executions, third.id(), TrainingExecutionStatus.SUCCESS);
+            assertThat(requests.getLast().path("verificationTargets").size()).isEqualTo(corrected ? 1 : 0);
+            var assessed = turns.findTurn(1, next.id()).orElseThrow();
+            assertThat(assessed.status()).isEqualTo(TrainingTurnStatus.ASSESSED);
+            assertThat(assessed.userAnswer()).isEqualTo("answer");
+            var outcome = r1Json(assessed.assessment()).path("revisions").get(0);
+            assertThat(outcome.path("valid").asBoolean()).isTrue();
+            assertThat(outcome.path("resolvedBlockingFindings").size()).isEqualTo(corrected ? 1 : 0);
+            if (corrected) {
+                assertThat(outcome.path("resolvedBlockingFindings")
+                                .get(0)
+                                .path("sourceRevisionId")
+                                .asText())
+                        .isEqualTo(revision);
+            } else {
+                assertThat(turns.findTurn(1, 51L).orElseThrow()).isEqualTo(originating);
+                assertThat(turns.findTurn(1, verificationId).orElseThrow()).isEqualTo(verified);
+            }
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"SAME", "TITLE", "OBJECTIVE", "OLD_PLAN_REVOKED", "QUESTION_REVOKED", "REPUBLISHED"})
     void navigationChecksHistoricalScopeAndSourcesBeforeReusingTargets(String mode) throws Exception {
         seedTraining();

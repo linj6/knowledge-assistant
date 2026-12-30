@@ -104,8 +104,11 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                         .max(java.util.Comparator.comparing(TrainingTurn::lastInteractionSequence))
                         .orElse(null)
                 : original;
+        // 解除事实按完整有效历史计算。来源或语义变化只限制模型消费，不能重新激活已解除的阻塞。
         List<TrainingVerificationTargets.Target> targets =
-                basis == null ? List.of() : TrainingVerificationTargets.active(eligible, basis, basis.assessment());
+                basis == null ? List.of() : TrainingVerificationTargets.active(history, basis, basis.assessment());
+        java.util.Set<Long> eligibleTurnIds =
+                eligible.stream().map(TrainingTurn::id).collect(java.util.stream.Collectors.toSet());
         ObjectNode input = JSON.createObjectNode()
                 .put("point", position.point().title())
                 .put("objective", position.point().objective())
@@ -148,6 +151,7 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
         }
         List<TrainingVerificationTargets.Target> candidates = new ArrayList<>();
         for (TrainingVerificationTargets.Target target : targets) {
+            if (!eligibleTurnIds.contains(target.sourceTurnId())) continue;
             if (candidates.size() == 8) break;
             if (grounded) dependencies.addAll(related.get(target.sourceTurnId()));
             candidates.add(new TrainingVerificationTargets.Target(
