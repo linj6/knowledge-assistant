@@ -1442,3 +1442,11 @@ TR-05A 已关闭，人工批准 Design §13 的 K1～K6、D01-A、D02-B 及 ET-0
 - `target/M3Fix03c.java` 按 JUnit Platform 唯一 ID 定向验证动态出题、续步、解除和 LOCAL_CHANGED，见 `target/m3-fix03-c.log`。两组共 30 项通过，0 失败、0 错误、0 跳过。Spotless、Git 空白检查及 OpenSpec Strict Validate 通过。Gold 沿用 M3-FIX-02 的 112 个唯一 ID 离线通过证据。
 - 独立限制。整改前直接复核已解除目标的第二轮评价时，`TrainingVerificationTargets.read` 把待复核轮次自身纳入先前验证检查，Chat 发送前返回 INELIGIBLE。见 `target/m3-fix03-a.log` 和 `target/m3-fix03-history.log:75`。此路径属既有历史复核问题，需单独裁决。F10 的纠正验证采用正式首轮纠正及后继复核链路。
 - Checklist 7/15，6.1、6.2 待验收，G1～G3 APPROVED，G4 NOT STARTED，`dynamic-enabled=false`，原始 L1/L2 逐条追溯 UNVERIFIED。未执行完整 Maven verify、M3 集中回归、在线模型、MCP、TR-07、推送或合并。READY FOR F10 CLOSEOUT REVIEW YES。
+
+### M3-FIX-04 · Task 6.1、6.2 整改交接（2026-12-30）
+
+- 人工授权限于 F11 核实、局部整改、定向验证和本地候选提交。分支 `feature/p6-knowledge-training`，M3 Base `dbe67e917b250b2d1f66f764b0d7600c80f7c01c`，父候选 `4e2669a4396014faadc945d8c2a5d99e92ea5be0`。F01～F09 和可靠性缺口沿用已关闭结论，F10、F11 实施侧 FIXED，待独立复审。
+- `TrainingHistoricalAssessmentNode` 复核已评估轮次时，`TrainingVerificationTargets.read` 原先以当前题目序号作为含端点的查询上界，误将本轮解除事实视为先前验证。原始证据见 `target/m3-fix03-history.log:74`。修正为仅查询出题前轮次，保留真实先前解除、冻结目标身份、来源和有效修订校验。完整历史阻塞计算及纠正后的派生成果重建沿用既有实现。
+- `target/m3-fix04-b.log` 使用真实 PostgreSQL 及本地 HTTP Stub，选择器 `TrainingWeaknessTests#effectiveBlockingFactsFollowBothEndsOfTheVerification,TrainingPersistenceTests#navigationRespectsResolutionAfterSourceRevocationOrCorrection+localContinuationRecoveryPreservesSourceDependencies`，9 项通过。确认原评价、替代和纯失效三个复核场景均核对实际请求、原答、成果版本、掌握和后续冻结目标。非法重复目标在发送 Chat 前以 INELIGIBLE 拒绝，仅原答受理递增成果版本。前序 `target/m3-fix04-a.log` 保留受理版本断言修正记录。
+- `target/M3Fix04c.java` 按 JUnit Platform 唯一 ID 验证历史纠正、依赖复核、辅助资格、伪造目标、替代修订和恢复，见 `target/m3-fix04-c.log`。两组共 24 项通过，0 失败、0 错误、0 跳过。复用 M3-FIX-03 的 30 项中仍适用的证据，重新执行 F10 撤权及纠正路径。Spotless、Git 空白检查及 OpenSpec Strict Validate 通过。Gold 沿用 112 个唯一 ID 离线通过证据。
+- 工程候选按 TR-06B 口径 38 路径，新增纳入 `TrainingVerificationTargets.java`，汇总 SHA-256 `20f53fc78db7f519572821a68f9a681db10ce30a63aced45f4122dc1a7ecf292`，以包含本交接的提交定位。Checklist 7/15，6.1、6.2 待验收，G1～G3 APPROVED，G4 NOT STARTED，`dynamic-enabled=false`，原始 L1/L2 逐条追溯 UNVERIFIED。未执行完整 Maven verify、M3 集中回归、FULL Review、在线模型、MCP、TR-07、推送或合并。READY FOR F10/F11 CLOSEOUT REVIEW YES。

@@ -12130,8 +12130,10 @@ class TrainingPersistenceTests {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void navigationRespectsResolutionAfterSourceRevocationOrCorrection(boolean corrected) throws Exception {
+    @ValueSource(strings = {"REVOKE", "CORRECT_ORIGIN", "REJECTED", "REPLACE", "INVALIDATE", "DUPLICATE"})
+    void navigationRespectsResolutionAfterSourceRevocationOrCorrection(String mode) throws Exception {
+        boolean corrected = "CORRECT_ORIGIN".equals(mode);
+        boolean active = corrected || "INVALIDATE".equals(mode);
         seedTraining();
         prepareR1LocalTask();
         r1Document(9001, List.of("fact"));
@@ -12157,11 +12159,17 @@ class TrainingPersistenceTests {
                         """
                                 .formatted(requests.size(), refs));
             } else if (input.has("challenge")) {
-                reply = upheld(assessmentCandidate("UNKNOWN", "WEAK", "[]", grounding));
+                reply = switch (mode) {
+                    case "REJECTED" -> "{\"schemaVersion\":1,\"verdict\":\"REJECTED\",\"reason\":\"verified\",\"replacement\":null}";
+                    case "REPLACE" -> upheld(assessmentCandidate("CORRECT", "GOOD", "[\"V1\"]", grounding));
+                    case "INVALIDATE" -> upheld("null");
+                    default -> upheld(assessmentCandidate("UNKNOWN", "WEAK", "[]", grounding));
+                };
             } else if ("RECHECK".equals(input.path("purpose").asText())) {
                 reply = "{\"schemaVersion\":1,\"verdict\":\"INVALID\",\"reason\":\"affected\"}";
             } else if ("REBUILD".equals(input.path("purpose").asText())) {
-                reply = "{\"schemaVersion\":1,\"proposedLevel\":\"WEAK\",\"reason\":\"gap\"}";
+                reply = "{\"schemaVersion\":1,\"proposedLevel\":\"" + (active ? "WEAK" : "GOOD")
+                        + "\",\"reason\":\"reviewed\"}";
             } else if (requests.size() == 1) {
                 reply = assessmentCandidate("UNKNOWN", "WEAK", "[]", grounding).replace("WAIT_USER", "NEW_QUESTION");
             } else if (requests.size() == 3) {
@@ -12237,8 +12245,67 @@ class TrainingPersistenceTests {
                 assertThat(invalidated.hasNonNull("effectiveRevisionId")).isFalse();
                 assertThat(invalidated.path("revisions").get(0).path("valid").asBoolean())
                         .isFalse();
-            } else {
+            } else if ("REVOKE".equals(mode)) {
                 jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9011");
+            } else if (!"DUPLICATE".equals(mode)) {
+                var mastery = app.getBean(TrainingMasteryRepository.class);
+                var before = mastery.findMastery(1, 11L, verified.pointKey()).orElseThrow();
+                var receipt = challenge(app, task, verified);
+                var reviews = app.getBean(TrainingChallengeReview.class);
+                UUID requestId = UUID.randomUUID();
+                var request = new TrainingChallengeReview.Request(receipt.id(), task.stateVersion());
+                var review = reviews.admit(1, 11, requestId, request);
+                awaitExecutionStatus(executions, review.id(), TrainingExecutionStatus.SUCCESS);
+                assertThat(reviews.admit(1, 11, requestId, request).id()).isEqualTo(review.id());
+                JsonNode reviewInput = requests.get(4);
+                assertThat(reviewInput.path("purpose").asText()).isEqualTo("REVIEW");
+                assertThat(reviewInput.path("verificationTargets").size()).isOne();
+                assertThat(reviewInput
+                                .path("verificationTargets")
+                                .get(0)
+                                .path("ref")
+                                .asText())
+                        .isEqualTo("V1");
+                assertThat(reviewInput.path("assessment")).isEqualTo(resolution.path("assessment"));
+                var after = turns.findTurn(1, verificationId).orElseThrow();
+                var rebuilt = mastery.findMastery(1, 11L, verified.pointKey()).orElseThrow();
+                assertThat(after.answerSnapshot()).isEqualTo(verified.answerSnapshot());
+                assertThat(after.question()).isEqualTo(verified.question());
+                assertThat(after.userAnswer()).isEqualTo(verified.userAnswer());
+                assertThat(tasks.findTask(1, 11L).orElseThrow().outcomeVersion())
+                        .isEqualTo(task.outcomeVersion() + ("REJECTED".equals(mode) ? 0 : 1));
+                if ("REJECTED".equals(mode)) {
+                    assertThat(requests).hasSize(5);
+                    assertThat(after).isEqualTo(verified);
+                    assertThat(rebuilt).isEqualTo(before);
+                } else {
+                    assertThat(requests).hasSize(6);
+                    JsonNode document = r1Json(after.assessment());
+                    assertThat(document.path("revisions").get(0).path("valid").asBoolean())
+                            .isFalse();
+                    assertThat(rebuilt.effectiveBasis())
+                            .doesNotContain(resolution.path("revisionId").asText());
+                    assertThat(rebuilt.assessmentCount()).isEqualTo(active ? 1L : 2L);
+                    assertThat(rebuilt.masteryLevel()).isEqualTo(active ? "WEAK" : "GOOD");
+                    if (active) {
+                        assertThat(document.hasNonNull("effectiveRevisionId")).isFalse();
+                        assertThat(rebuilt.effectiveBasis()).contains(revision);
+                    } else {
+                        JsonNode replacement = document.path("revisions").get(1);
+                        assertThat(replacement.path("revisionId")).isEqualTo(document.path("effectiveRevisionId"));
+                        assertThat(replacement.path("replacesRevisionId")).isEqualTo(resolution.path("revisionId"));
+                        assertThat(replacement
+                                        .path("resolvedBlockingFindings")
+                                        .get(0)
+                                        .path("sourceRevisionId")
+                                        .asText())
+                                .isEqualTo(revision);
+                        assertThat(r1ChunkIds(replacement.path("sourceDependencies")))
+                                .containsExactlyInAnyOrder(9003L, 9013L);
+                        assertThat(rebuilt.effectiveBasis())
+                                .contains(replacement.path("revisionId").asText());
+                    }
+                }
             }
             task = tasks.findTask(1, 11L).orElseThrow();
             var nav = app.getBean(TrainingInteraction.class)
@@ -12255,35 +12322,64 @@ class TrainingPersistenceTests {
                                     null));
             awaitExecutionStatus(executions, nav.id(), TrainingExecutionStatus.SUCCESS);
             JsonNode input = requests.getLast();
-            assertThat(input.path("verificationTargets").size()).isEqualTo(corrected ? 1 : 0);
+            assertThat(input.path("verificationTargets").size()).isEqualTo(active ? 1 : 0);
             assertThat(input.path("evidence").get(0).path("content").asText()).isEqualTo("fact");
             task = tasks.findTask(1, 11L).orElseThrow();
             var next = turns.findTurn(1, task.currentTurnId()).orElseThrow();
             JsonNode frozen = r1Json(next.question()).path("verificationTargets");
-            assertThat(frozen.size()).isEqualTo(corrected ? 1 : 0);
-            if (corrected) {
+            assertThat(frozen.size()).isEqualTo(active ? 1 : 0);
+            if (active) {
                 assertThat(frozen.get(0).path("sourceRevisionId").asText()).isEqualTo(revision);
-            } else {
+            } else if ("REVOKE".equals(mode)) {
                 assertThat(input.toString()).doesNotContain("supplement");
                 assertThat(r1ChunkIds(r1Json(next.evidence()).path("derivedDependencies")))
                         .containsExactly(9003L);
                 assertThat(turns.findTurn(1, verificationId).orElseThrow()).isEqualTo(verified);
             }
+            if ("DUPLICATE".equals(mode)) {
+                // 模拟非法冻结绑定，保留独立验证轮次的真实解除事实。
+                jdbc.update(
+                        "UPDATE training_turn SET question=jsonb_set(question,'{verificationTargets}',CAST(? AS jsonb)) WHERE id=?",
+                        "[" + assessmentTarget(originating, "V1") + "]",
+                        next.id());
+            }
+            int beforeAnswer = requests.size();
             var third = admission
                     .accept(
                             1,
                             UUID.randomUUID(),
                             answerCommand(TrainingAdmission.Action.ANSWER, next.id(), task.stateVersion()))
                     .execution();
+            if ("DUPLICATE".equals(mode)) {
+                awaitExecutionStatus(executions, third.id(), TrainingExecutionStatus.FAILED);
+                assertThat(executions.findExecution(1, third.id()).orElseThrow().errorCode())
+                        .isEqualTo("INELIGIBLE");
+                assertThat(requests).hasSize(beforeAnswer);
+                var pending = turns.findTurn(1, next.id()).orElseThrow();
+                assertThat(pending.status()).isEqualTo(TrainingTurnStatus.ANSWERED);
+                assertThat(pending.userAnswer()).isEqualTo("answer");
+                assertThat(pending.assessment()).isNull();
+                // 原答受理推进一次成果版本，非法目标不得再提交评价或掌握。
+                assertThat(tasks.findTask(1, 11L).orElseThrow().outcomeVersion())
+                        .isEqualTo(task.outcomeVersion() + 1);
+                assertThat(app.getBean(TrainingMasteryRepository.class)
+                                .findMastery(1, 11L, verified.pointKey())
+                                .orElseThrow()
+                                .assessmentCount())
+                        .isEqualTo(2L);
+                assertThat(turns.findTurn(1, verificationId).orElseThrow()).isEqualTo(verified);
+                return;
+            }
             awaitExecutionStatus(executions, third.id(), TrainingExecutionStatus.SUCCESS);
-            assertThat(requests.getLast().path("verificationTargets").size()).isEqualTo(corrected ? 1 : 0);
+            assertThat(requests).hasSize(beforeAnswer + 1);
+            assertThat(requests.getLast().path("verificationTargets").size()).isEqualTo(active ? 1 : 0);
             var assessed = turns.findTurn(1, next.id()).orElseThrow();
             assertThat(assessed.status()).isEqualTo(TrainingTurnStatus.ASSESSED);
             assertThat(assessed.userAnswer()).isEqualTo("answer");
             var outcome = r1Json(assessed.assessment()).path("revisions").get(0);
             assertThat(outcome.path("valid").asBoolean()).isTrue();
-            assertThat(outcome.path("resolvedBlockingFindings").size()).isEqualTo(corrected ? 1 : 0);
-            if (corrected) {
+            assertThat(outcome.path("resolvedBlockingFindings").size()).isEqualTo(active ? 1 : 0);
+            if (active) {
                 assertThat(outcome.path("resolvedBlockingFindings")
                                 .get(0)
                                 .path("sourceRevisionId")
@@ -12291,7 +12387,8 @@ class TrainingPersistenceTests {
                         .isEqualTo(revision);
             } else {
                 assertThat(turns.findTurn(1, 51L).orElseThrow()).isEqualTo(originating);
-                assertThat(turns.findTurn(1, verificationId).orElseThrow()).isEqualTo(verified);
+                if (!"REPLACE".equals(mode))
+                    assertThat(turns.findTurn(1, verificationId).orElseThrow()).isEqualTo(verified);
             }
         } finally {
             stub.stop(0);

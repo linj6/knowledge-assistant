@@ -166,9 +166,12 @@ final class TrainingVerificationTargets {
             if (!effective) continue;
             Target resolved = result.getLast();
             if (!identities.add(resolved.identity())) throw TrainingPlanService.ineligible();
-            // 已有合法验证事实保持不可变，不能把同一阻塞重复当作新的验证成果。
+            // 查询上界为闭区间。复核已评估题时，只检查出题前的轮次，排除本轮自身的解除事实。
             for (TrainingTurn intervening : turns.findTurnCandidates(
-                    owner, answer.taskId(), source.lastInteractionSequence(), answer.questionInteractionSequence())) {
+                    owner,
+                    answer.taskId(),
+                    source.lastInteractionSequence(),
+                    answer.questionInteractionSequence() - 1)) {
                 if (!answer.pointKey().equals(intervening.pointKey()) || intervening.assessment() == null) continue;
                 JsonNode history = JSON.readTree(intervening.assessment());
                 for (JsonNode revision : history.path("revisions")) {
