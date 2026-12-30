@@ -134,6 +134,7 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
         boolean grounded = "LOCAL".equals(task.sourceMode());
         java.util.List<TrainingLocalContext.Evidence> dependencies = new java.util.ArrayList<>();
         java.util.List<TrainingLocalContext.Evidence> reuse = new java.util.ArrayList<>();
+        JsonNode targetRevision = null;
         if (grounded) {
             dependencies.addAll(local.orElseThrow().intentDependencies(task, row));
             dependencies.addAll(planService.requirePlanSource(task, task.activePlanVersion(), false));
@@ -145,10 +146,10 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
                 dependencies.addAll(local.orElseThrow().questionDependencies(task, targetTurn));
                 reuse.addAll(local.orElseThrow().verifyQuestionSource(task, targetTurn.evidence()));
                 if (targetTurn.assessment() != null) {
-                    JsonNode revision = TrainingLocalContext.effectiveRevision(targetTurn);
-                    dependencies.addAll(local.orElseThrow().revisionDependencies(task, revision));
-                    reuse.addAll(local.orElseThrow().revisionEvidence(task, revision));
-                    input.set("assessment", revision.path("assessment"));
+                    targetRevision = TrainingLocalContext.effectiveRevision(targetTurn);
+                    dependencies.addAll(local.orElseThrow().revisionDependencies(task, targetRevision));
+                    reuse.addAll(local.orElseThrow().revisionEvidence(task, targetRevision));
+                    input.set("assessment", targetRevision.path("assessment"));
                 }
             }
         }
@@ -255,6 +256,22 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
                 throw TrainingPlanService.ineligible();
             ObjectNode audit = TrainingLocalContext.audit(sources, dependencies, cited);
             if (candidate.has("claims")) audit.set("claims", candidate.path("claims"));
+            // 显式讲解直接读取目标评价，当前轮次不会再次进入相关历史。
+            java.util.Set<JsonNode> revisions = new java.util.LinkedHashSet<>(prepared.revisions());
+            if (continuation.hasNonNull("sourceRevisionId"))
+                revisions.add(JSON.createObjectNode()
+                        .put("turnId", continuation.path("sourceTurnId").asText())
+                        .put("revisionId", continuation.path("sourceRevisionId").asText()));
+            if (includesTurn)
+                JSON.readTree(targetTurn.evidence()).path("contextRevisions").forEach(revisions::add);
+            if (targetRevision != null && targetRevision.path("valid").asBoolean()) {
+                revisions.add(JSON.createObjectNode()
+                        .put("turnId", targetTurn.id().toString())
+                        .put("revisionId", targetRevision.path("revisionId").asText()));
+                targetRevision.path("assessmentDependencies").path("content").forEach(revisions::add);
+            }
+            prepared = new TrainingContextBuilder.Prepared(
+                    prepared.sources(), java.util.List.copyOf(revisions), prepared.summaryVersion(), prepared.verify());
             prepared.record(audit);
             patch.set("explanationEvidence", audit);
         }

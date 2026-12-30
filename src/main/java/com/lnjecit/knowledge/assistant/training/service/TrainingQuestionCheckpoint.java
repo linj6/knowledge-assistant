@@ -715,13 +715,24 @@ public class TrainingQuestionCheckpoint {
                 || execution.result() == null) return Optional.empty();
         JsonNode result = JSON.readTree(execution.result());
         JsonNode audit = result.path("explanationEvidence");
-        if (!result.has("explanation") && result.path("events").isEmpty()) return Optional.empty();
+        if ((!result.has("explanation") && result.path("events").isEmpty())
+                || !currentExplanation(locked.task(), audit)) return Optional.empty();
         try {
             return cited(locked.task(), audit, audit.path("citedEvidenceIds"), citation);
         } catch (TrainingAdmission.Rejected failure) {
             if (failure.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) throw failure;
             return Optional.empty();
         }
+    }
+
+    private boolean currentExplanation(TrainingTask task, JsonNode audit) {
+        return TrainingHistory.currentRevisions(
+                audit, (turnId, revisionId) -> turns.lockOwned(task.ownerUserId(), task.id(), turnId)
+                        .filter(turn -> turn.assessment() != null)
+                        .map(turn -> TrainingAssessmentOutcome.effective(JSON.readTree(turn.assessment())))
+                        .filter(revision ->
+                                revisionId.equals(revision.path("revisionId").asText()))
+                        .isPresent());
     }
 
     private Optional<EvidenceView> cited(TrainingTask task, JsonNode audit, JsonNode refs, String citation) {
@@ -785,7 +796,8 @@ public class TrainingQuestionCheckpoint {
         JsonNode result = JSON.readTree(execution.result());
         List<JsonNode> content = new java.util.ArrayList<>();
         for (JsonNode event : result.path("events")) {
-            if (!"ASSISTANCE".equals(event.path("type").asText())) continue;
+            if (!"ASSISTANCE".equals(event.path("type").asText())
+                    || !currentExplanation(task, event.path("evidenceAudit"))) continue;
             if ("LOCAL".equals(task.sourceMode())) {
                 try {
                     local.orElseThrow()
@@ -800,7 +812,7 @@ public class TrainingQuestionCheckpoint {
             item.remove("evidenceAudit");
             content.add(item);
         }
-        if (result.path("explanation").isObject()) {
+        if (result.path("explanation").isObject() && currentExplanation(task, result.path("explanationEvidence"))) {
             try {
                 if ("LOCAL".equals(task.sourceMode()))
                     local.orElseThrow()

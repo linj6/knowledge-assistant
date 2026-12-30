@@ -80,23 +80,38 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
         JsonNode originalRevision = original == null ? null : questionRevision(original, continuation);
         List<TrainingTurn> history =
                 turns.findTurnCandidates(task.ownerUserId(), task.id(), 0, task.lastInteractionSequence());
+        boolean grounded = "LOCAL".equals(task.sourceMode());
+        List<TrainingTurn> scoped = history.stream()
+                .filter(turn -> turn.pointKey().equals(position.point().pointKey())
+                        && plans.sameScope(task, turn, position.point())
+                        && (turn.assessment() == null
+                                || TrainingAssessmentOutcome.effective(JSON.readTree(turn.assessment())) != null))
+                .toList();
+        java.util.Map<Long, List<TrainingLocalContext.Evidence>> related =
+                grounded ? local.orElseThrow().relatedSources(generation, task, scoped, plans) : java.util.Map.of();
+        List<TrainingTurn> eligible = scoped.stream()
+                .filter(turn -> grounded ? related.containsKey(turn.id()) : "GENERAL".equals(turn.actualSourceMode()))
+                .toList();
+        // 续步绑定的当前轮次必须仍适用。无效评价的新题续步仅承接原题和裁决。
+        if (!advance && !plans.sameScope(task, original, position.point())) throw TrainingPlanService.ineligible();
+        if (!advance && originalRevision != null && !eligible.contains(original)) {
+            if (grounded) throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
+            throw TrainingPlanService.ineligible();
+        }
         TrainingTurn basis = advance
-                ? history.stream()
-                        .filter(turn -> turn.pointKey().equals(position.point().pointKey())
-                                && turn.assessment() != null
-                                && TrainingAssessmentOutcome.effective(JSON.readTree(turn.assessment())) != null)
+                ? eligible.stream()
+                        .filter(turn -> turn.assessment() != null)
                         .max(java.util.Comparator.comparing(TrainingTurn::lastInteractionSequence))
                         .orElse(null)
                 : original;
         List<TrainingVerificationTargets.Target> targets =
-                basis == null ? List.of() : TrainingVerificationTargets.active(history, basis, basis.assessment());
+                basis == null ? List.of() : TrainingVerificationTargets.active(eligible, basis, basis.assessment());
         ObjectNode input = JSON.createObjectNode()
                 .put("point", position.point().title())
                 .put("objective", position.point().objective())
                 .put("difficulty", continuation.path("difficulty").asText())
                 .put("focus", continuation.path("focus").asText())
                 .put("mode", continuation.path("action").asText());
-        boolean grounded = "LOCAL".equals(task.sourceMode());
         List<TrainingLocalContext.Evidence> dependencies = new ArrayList<>();
         List<TrainingLocalContext.Evidence> reuse = new ArrayList<>();
         if (grounded) {
@@ -109,20 +124,19 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                 if (originalRevision != null)
                     dependencies.addAll(local.orElseThrow().revisionDependencies(task, originalRevision));
             }
-            if (basis != null && basis.pointKey().equals(position.point().pointKey())) {
-                reuse.addAll(local.orElseThrow().reusableQuestion(task, basis));
-                JsonNode basisRevision = advance ? TrainingLocalContext.effectiveRevision(basis) : originalRevision;
-                if (basisRevision != null) {
-                    try {
-                        reuse.addAll(local.orElseThrow().revisionEvidence(task, basisRevision));
-                    } catch (TrainingAdmission.Rejected unavailable) {
-                        if (!advance || unavailable.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE)
-                            throw unavailable;
-                    }
-                }
+            TrainingTurn source = basis == null
+                    ? eligible.stream()
+                            .max(java.util.Comparator.comparing(TrainingTurn::lastInteractionSequence))
+                            .orElse(null)
+                    : basis;
+            if (source != null) {
+                if (advance) dependencies.addAll(related.get(source.id()));
+                reuse.addAll(local.orElseThrow().verifyQuestionSource(task, source.evidence()));
+                JsonNode revision = advance && source.assessment() != null
+                        ? TrainingLocalContext.effectiveRevision(source)
+                        : originalRevision;
+                if (revision != null) reuse.addAll(local.orElseThrow().revisionEvidence(task, revision));
             }
-            if (reuse.isEmpty())
-                reuse.addAll(local.orElseThrow().relatedEvidence(generation, task, position.point(), history, plans));
         }
         input.put("sourceMode", generation.actualSourceMode()).put("goal", task.trainingGoal());
         if (!advance && original != null) {
@@ -135,20 +149,7 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
         List<TrainingVerificationTargets.Target> candidates = new ArrayList<>();
         for (TrainingVerificationTargets.Target target : targets) {
             if (candidates.size() == 8) break;
-            TrainingTurn source = history.stream()
-                    .filter(item -> item.id() == target.sourceTurnId())
-                    .findFirst()
-                    .orElseThrow(TrainingPlanService::ineligible);
-            if (!grounded && !"GENERAL".equals(source.actualSourceMode())) continue;
-            if (grounded) {
-                try {
-                    dependencies.addAll(local.orElseThrow()
-                            .revisionDependencies(task, TrainingLocalContext.effectiveRevision(source)));
-                } catch (TrainingAdmission.Rejected unavailable) {
-                    if (unavailable.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) throw unavailable;
-                    continue;
-                }
-            }
+            if (grounded) dependencies.addAll(related.get(target.sourceTurnId()));
             candidates.add(new TrainingVerificationTargets.Target(
                     "V" + (candidates.size() + 1),
                     target.pointKey(),

@@ -10,7 +10,6 @@ import com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStrategy;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot;
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshotService;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
-import com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
 import java.util.ArrayList;
@@ -153,8 +152,7 @@ public class TrainingLocalContext {
             }
         }
         ObjectNode payload = (ObjectNode) JSON.readTree(input);
-        List<Evidence> injected = fitEvidence(
-                payload, selectEvidence(matched, reuse, supplement), reuse, supplement, model, node, system);
+        List<Evidence> injected = fitEvidence(payload, matched, reuse, supplement, model, node, system);
         verify(row, snapshot, injected, basisCheck);
         return new Context(
                 snapshot,
@@ -163,41 +161,29 @@ public class TrainingLocalContext {
                 retrievalMatches.stream().distinct().toList());
     }
 
-    // 仅复用同一稳定点且目标仍匹配的已交付片段。版本变化后先核对原始语义和现行发布资格。
-    List<Evidence> relatedEvidence(
-            TrainingExecution generation,
-            TrainingTask task,
-            TrainingKnowledgePoint point,
-            List<TrainingTurn> history,
-            TrainingPlanService plans) {
+    // 动态出题先核验同点历史的完整来源，再从合格轮次选择基准和验证目标。
+    java.util.Map<Long, List<Evidence>> relatedSources(
+            TrainingExecution generation, TrainingTask task, List<TrainingTurn> history, TrainingPlanService plans) {
         return transaction.execute(status -> {
             requireLocal(generation);
-            for (TrainingTurn turn : history.stream()
-                    .filter(row -> point.pointKey().equals(row.pointKey()) && "LOCAL".equals(row.actualSourceMode()))
-                    .sorted(java.util.Comparator.comparing(TrainingTurn::lastInteractionSequence)
-                            .reversed())
-                    .limit(5)
-                    .toList()) {
-                if (!plans.sameScope(task, turn, point)) continue;
+            java.util.Map<Long, List<Evidence>> eligible = new java.util.HashMap<>();
+            for (TrainingTurn turn : history) {
+                if (!"LOCAL".equals(turn.actualSourceMode())) continue;
                 try {
-                    plans.requirePlanSource(task, turn.planVersion(), true);
-                    List<Evidence> evidence = reusableQuestion(task, turn);
-                    if (!evidence.isEmpty()) return evidence;
+                    List<Evidence> sources = new ArrayList<>(plans.requirePlanSource(task, turn.planVersion(), true));
+                    sources.addAll(questionDependencies(task, turn));
+                    if (turn.assessment() != null) {
+                        JsonNode revision = effectiveRevision(turn);
+                        sources.addAll(revisionDependencies(task, revision));
+                        sources.addAll(revisionEvidence(task, revision));
+                    }
+                    eligible.put(turn.id(), distinctDependencies(sources));
                 } catch (TrainingAdmission.Rejected unavailable) {
                     if (unavailable.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) throw unavailable;
                 }
             }
-            return List.of();
+            return eligible;
         });
-    }
-
-    List<Evidence> reusableQuestion(TrainingTask task, TrainingTurn turn) {
-        try {
-            return verifyQuestionSource(task, turn.evidence());
-        } catch (TrainingAdmission.Rejected unavailable) {
-            if (unavailable.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) throw unavailable;
-            return List.of();
-        }
     }
 
     List<Evidence> questionDependencies(TrainingTask task, TrainingTurn turn) {
@@ -523,17 +509,19 @@ public class TrainingLocalContext {
 
     static List<Evidence> fitEvidence(
             ObjectNode payload,
-            List<Evidence> selected,
+            List<Evidence> matched,
             List<Evidence> reuse,
             boolean supplement,
             TrainingModelGateway model,
             TrainingBudget.Node node,
             String system) {
+        List<Evidence> selected = distinctDependencies(matched);
         if (selected.isEmpty()) throw rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE);
         java.util.Set<Matched> prior =
                 reuse.stream().map(TrainingLocalContext::identity).collect(java.util.stream.Collectors.toSet());
         List<Evidence> injected = new ArrayList<>();
         for (Evidence item : selected) {
+            if (injected.size() == 8) break;
             injected.add(item);
             if (!fitsEvidence(payload, injected, model, node, system)) injected.removeLast();
         }
@@ -542,6 +530,8 @@ public class TrainingLocalContext {
             List<Evidence> fresh = selected.stream()
                     .filter(item -> !prior.contains(identity(item)))
                     .toList();
+            if (fresh.isEmpty()) throw rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE);
+            if (injected.size() == 8) injected.removeLast();
             while (true) {
                 for (Evidence item : fresh) {
                     injected.add(item);
@@ -570,25 +560,6 @@ public class TrainingLocalContext {
             evidence.addObject().put("id", item.id()).put("content", item.content());
         }
         return model.fits(node, system, payload.toString());
-    }
-
-    static List<Evidence> selectEvidence(List<Evidence> matched, List<Evidence> reuse, boolean supplement) {
-        List<Evidence> ordered = distinctDependencies(matched);
-        List<Evidence> selected = new ArrayList<>(ordered.stream().limit(8).toList());
-        if (supplement) {
-            java.util.Set<Matched> prior =
-                    reuse.stream().map(TrainingLocalContext::identity).collect(java.util.stream.Collectors.toSet());
-            // 前八片已有新增证据则保留原顺序，只有完全被旧证据占满时才替换最后一片。
-            if (selected.stream().allMatch(item -> prior.contains(identity(item)))) {
-                Evidence fresh = ordered.stream()
-                        .filter(item -> !prior.contains(identity(item)))
-                        .findFirst()
-                        .orElseThrow(() -> rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE));
-                if (selected.size() == 8) selected.set(7, fresh);
-                else selected.add(fresh);
-            }
-        }
-        return List.copyOf(selected);
     }
 
     // FREE_TEXT 后继实际承接本链已提交的意图裁决。依赖参与来源保护，不进入 Evidence 引用集合。

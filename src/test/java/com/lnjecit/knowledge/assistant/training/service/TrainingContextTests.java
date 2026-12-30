@@ -74,6 +74,39 @@ class TrainingContextTests {
     }
 
     @Test
+    void supplementChecksAllDistinctCandidatesBeforeDisplacingMoreOldEvidence() {
+        var model = new TrainingModelGateway(null);
+        var node = TrainingBudget.Node.QUESTIONING;
+        List<TrainingLocalContext.Evidence> old = java.util.stream.IntStream.rangeClosed(1, 8)
+                .mapToObj(i -> new TrainingLocalContext.Evidence("E" + i, 1, 2, 3, i, "old"))
+                .toList();
+        var large = new TrainingLocalContext.Evidence("", 1, 2, 3, 9, "x".repeat(1200));
+        var small = new TrainingLocalContext.Evidence("", 1, 2, 3, 10, "new");
+        var payload = JSON.createObjectNode().put("core", "x".repeat(5000));
+        for (var item : old)
+            payload.withArray("evidence").addObject().put("id", item.id()).put("content", item.content());
+        while (model.fits(node, "", payload.toString()))
+            payload.put("core", payload.path("core").asText() + "x");
+        String core = payload.path("core").asText();
+        payload.put("core", core.substring(1));
+        for (var candidates : List.of(List.of(large, large, small), List.of(small, large))) {
+            var matched = new java.util.ArrayList<>(old);
+            matched.addAll(candidates);
+            var injected = TrainingLocalContext.fitEvidence(payload, matched, old, true, model, node, "");
+            assertThat(injected).hasSize(8);
+            assertThat(injected.subList(0, 7)).containsExactlyElementsOf(old.subList(0, 7));
+            assertThat(injected.getLast()).isEqualTo(small.withId("E8"));
+            assertThat(payload.path("evidence").get(7).toString()).isEqualTo("{\"id\":\"E8\",\"content\":\"new\"}");
+            assertThat(model.fits(node, "", payload.toString())).isTrue();
+        }
+        var matched = new java.util.ArrayList<>(old);
+        matched.addAll(List.of(large, small));
+        payload.put("core", core + "x".repeat(300));
+        assertThatThrownBy(() -> TrainingLocalContext.fitEvidence(payload, matched, old, true, model, node, ""))
+                .hasMessage("BUDGET_EXCEEDED");
+    }
+
+    @Test
     void localQuestionRequiresEveryStatementAndExactUnionWhileLegacyReadsRemainValid() {
         var sources = new TrainingLocalContext.Context(
                 null,

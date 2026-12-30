@@ -212,13 +212,9 @@ final class TrainingHistory {
         for (Entry entry : ordered.values()) {
             if (entry.text() == null) continue;
             boolean invalid = entry.revision() != null && !effective.containsKey(entry.revision());
-            if (entry.source() != null) {
-                for (JsonNode ref : entry.source().path("contextRevisions"))
-                    if (!Objects.equals(
-                            effective.get(ref.path("revisionId").asText()),
-                            ref.path("turnId").asLong())) invalid = true;
-            }
-            if (invalid)
+            if (invalid
+                    || !currentRevisions(
+                            entry.source(), (turnId, revisionId) -> Objects.equals(effective.get(revisionId), turnId)))
                 ordered.put(
                         entry.sequence(),
                         new Entry(
@@ -232,6 +228,15 @@ final class TrainingHistory {
                                 null));
         }
         return List.copyOf(ordered.values());
+    }
+
+    // 历史注入与直接回查使用同一修订身份，原始交互和答卷仍保留。
+    static boolean currentRevisions(JsonNode source, java.util.function.BiPredicate<Long, String> effective) {
+        if (source == null) return true;
+        for (JsonNode ref : source.path("contextRevisions"))
+            if (!effective.test(
+                    ref.path("turnId").asLong(), ref.path("revisionId").asText())) return false;
+        return true;
     }
 
     private static void put(Map<Long, Entry> entries, Entry item) {
