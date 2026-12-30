@@ -347,11 +347,44 @@ public class TrainingPlanService {
     boolean sameScope(TrainingTask task, TrainingTurn turn, TrainingKnowledgePoint point) {
         var original = plans.findKnowledgePoint(task.ownerUserId(), turn.pointId())
                 .orElseThrow(TrainingPlanService::ineligible);
+        return original.planVersion().equals(turn.planVersion()) && sameScope(task, original, point);
+    }
+
+    boolean sameScope(TrainingTask task, TrainingKnowledgePoint original, TrainingKnowledgePoint point) {
         return task.id().equals(original.taskId())
-                && original.planVersion().equals(turn.planVersion())
                 && original.pointKey().equals(point.pointKey())
                 && original.title().equals(point.title())
                 && original.objective().equals(point.objective());
+    }
+
+    TrainingKnowledgePoint activePoint(TrainingTask task, UUID pointKey) {
+        return plans
+                .aggregate(task.ownerUserId(), task.id(), task.activePlanVersion())
+                .orElseThrow(TrainingPlanService::ineligible)
+                .points()
+                .stream()
+                .filter(point -> pointKey.equals(point.pointKey()))
+                .findFirst()
+                .orElseThrow(TrainingPlanService::ineligible);
+    }
+
+    TrainingKnowledgePoint explanationTarget(TrainingTask task, JsonNode explanation, TrainingTurn targetTurn) {
+        String type = explanation.path("targetType").asText();
+        if (!"KNOWLEDGE_POINT".equals(type) && !"TURN".equals(type)) return null;
+        if ("TURN".equals(type) && targetTurn == null) return null;
+        long id = "TURN".equals(type)
+                ? targetTurn.pointId()
+                : explanation.path("targetId").asLong();
+        return plans.findKnowledgePoint(task.ownerUserId(), id)
+                .filter(point -> task.id().equals(point.taskId())
+                        && (targetTurn == null || targetTurn.planVersion().equals(point.planVersion()))
+                        && (!explanation.has("planVersion")
+                                || explanation.path("planVersion").asInt() == point.planVersion())
+                        && (!explanation.has("pointKey")
+                                || point.pointKey()
+                                        .toString()
+                                        .equals(explanation.path("pointKey").asText())))
+                .orElse(null);
     }
 
     List<TrainingLocalContext.Evidence> requirePlanSource(TrainingTask task, int version, boolean lock) {

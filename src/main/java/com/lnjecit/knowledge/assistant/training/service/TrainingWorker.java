@@ -1,6 +1,7 @@
 package com.lnjecit.knowledge.assistant.training.service;
 
 import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
+import com.lnjecit.knowledge.assistant.memory.dto.RecalledMemory;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
@@ -12,6 +13,7 @@ import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -41,16 +43,27 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
     public final class ExecutionContext {
         private TrainingExecution generation;
         private TrainingContextBuilder.Prepared prepared;
+        private List<RecalledMemory> recalled;
+
+        List<RecalledMemory> recall(Supplier<List<RecalledMemory>> load) {
+            if (recalled == null) recalled = load.get();
+            return recalled;
+        }
+
+        void addMastery(tools.jackson.databind.node.ObjectNode input, java.util.UUID point) {
+            if (builder != null) builder.addMastery(generation, input, point);
+        }
 
         TrainingContextBuilder.Prepared prepare(
                 TrainingBudget.Node node,
                 String system,
                 tools.jackson.databind.node.ObjectNode input,
                 java.util.UUID pointKey,
-                TrainingTurn current) {
+                TrainingTurn current,
+                java.util.List<TrainingLocalContext.Evidence> coreSources) {
             prepared = builder == null
                     ? TrainingContextBuilder.Prepared.empty()
-                    : builder.prepare(this, node, system, input, pointKey, current);
+                    : builder.prepare(this, node, system, input, pointKey, current, coreSources);
             return prepared;
         }
 
@@ -257,6 +270,7 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
                 return;
             }
             context.generation = next;
+            context.recalled = null;
         }
     }
 

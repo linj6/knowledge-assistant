@@ -167,32 +167,7 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
         }
         if (candidates.isEmpty()) input.putArray("verificationTargets");
         input.putArray("previousQuestions");
-        for (TrainingTurn row : history.stream()
-                .filter(item -> item.pointKey().equals(position.point().pointKey()))
-                .filter(item -> advance || original == null || !item.id().equals(original.id()))
-                .sorted(java.util.Comparator.comparing(TrainingTurn::questionInteractionSequence)
-                        .reversed())
-                .limit(5)
-                .toList()) {
-            if ("LOCAL".equals(row.actualSourceMode())) {
-                if (!grounded) continue;
-                try {
-                    dependencies.addAll(local.orElseThrow().questionDependencies(task, row));
-                } catch (TrainingAdmission.Rejected unavailable) {
-                    if (unavailable.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) throw unavailable;
-                    continue;
-                }
-            } else if (!"GENERAL".equals(row.actualSourceMode())) continue;
-            input.withArray("previousQuestions")
-                    .add(JSON.readTree(row.question()).path("question").asText());
-        }
-        TrainingContextBuilder.Prepared prepared = context.prepare(
-                TrainingBudget.Node.QUESTIONING,
-                CONTRACT,
-                input,
-                position.point().pointKey(),
-                advance ? null : original);
-        dependencies.addAll(prepared.sources());
+        context.addMastery(input, position.point().pointKey());
         Runnable verifyBasis = () -> {
             TrainingTask current = tasks.findTask(task.ownerUserId(), task.id()).orElseThrow();
             if (!Objects.equals(current.stateVersion(), task.stateVersion())
@@ -217,9 +192,17 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                                 false,
                                 current -> verifyBasis.run())
                 : null;
+        ObjectNode payload = grounded ? (ObjectNode) JSON.readTree(sources.input()) : input;
+        TrainingContextBuilder.Prepared prepared = context.prepare(
+                TrainingBudget.Node.QUESTIONING,
+                CONTRACT,
+                payload,
+                position.point().pointKey(),
+                advance ? null : original,
+                List.copyOf(dependencies));
+
         Runnable verify = verification(generation, sources, dependencies, verifyBasis);
-        TrainingQuestionCandidate candidate =
-                generate(context, grounded ? (ObjectNode) JSON.readTree(sources.input()) : input, verify, false);
+        TrainingQuestionCandidate candidate = generate(context, payload, verify, false);
         if (grounded && candidate.evidenceIds().isEmpty()) {
             verify.run();
             dependencies.addAll(sources.evidence());
@@ -237,9 +220,19 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                                     + continuation.path("focus").asText(),
                             true,
                             current -> verifyBasis.run());
+            payload = (ObjectNode) JSON.readTree(sources.input());
+            prepared = context.prepare(
+                    TrainingBudget.Node.QUESTIONING,
+                    CONTRACT,
+                    payload,
+                    position.point().pointKey(),
+                    advance ? null : original,
+                    List.copyOf(dependencies));
+
             verify = verification(generation, sources, dependencies, verifyBasis);
-            candidate = generate(context, (ObjectNode) JSON.readTree(sources.input()), verify, true);
+            candidate = generate(context, payload, verify, true);
         }
+        dependencies.addAll(prepared.sources());
         Runnable finalVerify = verify;
         if (grounded && candidate.evidenceIds().isEmpty())
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE);
@@ -282,12 +275,24 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
         if (!grounded) audit.putArray("actualEvidence");
         prepared.record(audit);
         if (candidate.claims() != null) audit.set("claims", candidate.claims());
+        for (TrainingVerificationTargets.Target target : candidates) {
+            ObjectNode ref = JSON.createObjectNode()
+                    .put("turnId", Long.toString(target.sourceTurnId()))
+                    .put("revisionId", target.sourceRevisionId());
+            if (!audit.withArray("contextRevisions").values().contains(ref))
+                audit.withArray("contextRevisions").add(ref);
+        }
         if (originalRevision != null && originalRevision.path("valid").asBoolean()) {
             ObjectNode ref = JSON.createObjectNode()
                     .put("turnId", original.id().toString())
                     .put("revisionId", originalRevision.path("revisionId").asText());
             if (!audit.withArray("contextRevisions").values().contains(ref))
                 audit.withArray("contextRevisions").add(ref);
+        }
+        if (!advance && original != null && original.evidence() != null) {
+            for (JsonNode ref : JSON.readTree(original.evidence()).path("contextRevisions"))
+                if (!audit.withArray("contextRevisions").values().contains(ref))
+                    audit.withArray("contextRevisions").add(ref);
         }
         long id = tasks.nextId();
         TrainingTurn turn = new TrainingTurn(

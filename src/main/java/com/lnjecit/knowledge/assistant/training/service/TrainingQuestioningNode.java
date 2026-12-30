@@ -56,10 +56,10 @@ public class TrainingQuestioningNode implements TrainingWorker.Node {
                 tasks.findTask(row.ownerUserId(), row.taskId()).orElseThrow(TrainingPlanService::ineligible);
         if (!supports(row) || !task.sourceMode().equals(row.actualSourceMode())) throw TrainingPlanService.ineligible();
         TrainingQuestionCheckpoint.Position position = questions.position(task);
-        plans.requirePlanSource(task, position.plan().version(), false);
+        java.util.List<TrainingLocalContext.Evidence> planSources =
+                plans.requirePlanSource(task, position.plan().version(), false);
         ObjectNode payload = input(task, position);
-        TrainingContextBuilder.Prepared prepared =
-                context.prepare(NODE, CONTRACT, payload, position.point().pointKey(), null);
+        context.addMastery(payload, position.point().pointKey());
         String input = payload.toString();
         TrainingLocalContext.Context sources = "LOCAL".equals(task.sourceMode())
                 ? local.orElseThrow()
@@ -78,7 +78,11 @@ public class TrainingQuestioningNode implements TrainingWorker.Node {
                                             current, position.plan().version(), true);
                                 })
                 : null;
-        if (sources != null) input = sources.input();
+        if (sources != null) payload = (ObjectNode) JSON.readTree(sources.input());
+        TrainingContextBuilder.Prepared prepared =
+                context.prepare(NODE, CONTRACT, payload, position.point().pointKey(), null, planSources);
+        input = payload.toString();
+
         TrainingModelGateway.Reply reply = call(context, task, CONTRACT, input, TrainingBudget.Attempt.NORMAL, sources);
         if (reply.transientFailure())
             reply = call(context, task, CONTRACT, input, TrainingBudget.Attempt.TRANSIENT_RETRY, sources);
@@ -108,7 +112,8 @@ public class TrainingQuestioningNode implements TrainingWorker.Node {
 
     static long minimumRequestTokens(TrainingTask task, TrainingQuestionCheckpoint.Position position) {
         ObjectNode input = input(task, position);
-        // LOCAL 至少需要一个非空资料片段；真实注入仍按实际正文预占。
+        // 首题的掌握状态与必要证据都计入最小请求，实际正文按发送内容预占。
+        input.put("previousLevel", "UNASSESSED");
         if ("LOCAL".equals(task.sourceMode()))
             input.putArray("evidence").addObject().put("id", "E1").put("content", "x");
         return TrainingModelGateway.inputTokens(CONTRACT, input.toString()) + NODE.output;

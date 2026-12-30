@@ -1,6 +1,8 @@
 package com.lnjecit.knowledge.assistant.training.service;
 
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurnStatus;
 import java.util.HashMap;
@@ -25,13 +27,30 @@ final class TrainingHistory {
             String text,
             String revision,
             boolean stable,
-            JsonNode source) {
+            JsonNode source,
+            TrainingKnowledgePoint target) {
+        Entry(
+                long sequence,
+                String type,
+                UUID point,
+                Long turnId,
+                String text,
+                String revision,
+                boolean stable,
+                JsonNode source) {
+            this(sequence, type, point, turnId, text, revision, stable, source, null);
+        }
+
         ObjectNode prompt() {
             return JSON.createObjectNode().put("type", type).put("content", text);
         }
     }
 
-    static List<Entry> merge(List<TrainingTurn> turns, List<TrainingExecution> executions) {
+    static List<Entry> merge(
+            TrainingTask task,
+            TrainingPlanService plans,
+            List<TrainingTurn> turns,
+            List<TrainingExecution> executions) {
         Map<Long, TrainingTurn> byTurn = new HashMap<>();
         java.util.Set<Long> answers = new java.util.HashSet<>();
         Map<Long, Entry> ordered = new TreeMap<>();
@@ -114,7 +133,7 @@ final class TrainingHistory {
             if (execution.result() == null) continue;
             JsonNode result = JSON.readTree(execution.result());
             TrainingTurn turn = byTurn.get(execution.turnId());
-            UUID point = turn == null ? null : turn.pointKey();
+            UUID boundPoint = turn == null ? null : turn.pointKey();
             boolean terminal =
                     switch (execution.status()) {
                         case SUCCESS, FAILED, CANCELLED -> true;
@@ -124,6 +143,8 @@ final class TrainingHistory {
                 long sequence = event.path("interactionSequence").asLong();
                 String type = event.path("type").asText();
                 boolean input = Long.valueOf(sequence).equals(execution.inputInteractionSequence());
+                UUID point = boundPoint;
+                TrainingKnowledgePoint target = null;
                 String text = null;
                 JsonNode source = null;
                 String revision = null;
@@ -133,7 +154,21 @@ final class TrainingHistory {
                             .path("text")
                             .asText(null);
                 } else if ("ASSISTANCE".equals(type) || "EXPLANATION".equals(type)) {
-                    text = ("ASSISTANCE".equals(type) ? event : result.path("explanation"))
+                    JsonNode explanation = result.path("explanation");
+                    if ("EXPLANATION".equals(type)) {
+                        // 讲解的业务目标与执行绑定的当前轮次可以不同。旧记录按原目标 ID 恢复。
+                        TrainingTurn targetTurn = "TURN"
+                                        .equals(explanation.path("targetType").asText())
+                                ? byTurn.get(explanation.path("targetId").asLong())
+                                : null;
+                        target = plans.explanationTarget(task, explanation, targetTurn);
+                        point = target == null ? null : target.pointKey();
+                        if (target == null
+                                && java.util.Set.of("TURN", "KNOWLEDGE_POINT")
+                                        .contains(explanation.path("targetType").asText()))
+                            explanation = JSON.createObjectNode();
+                    }
+                    text = ("ASSISTANCE".equals(type) ? event : explanation)
                             .path("content")
                             .asText(null);
                     source = "ASSISTANCE".equals(type)
@@ -169,7 +204,8 @@ final class TrainingHistory {
                                 text,
                                 revision,
                                 !input || terminal || answers.contains(execution.id()),
-                                source));
+                                source,
+                                target));
             }
         }
         // 失效修订的派生讲解和旧题不再进入上下文。保留序号和原答，避免水位跨过未知事件。

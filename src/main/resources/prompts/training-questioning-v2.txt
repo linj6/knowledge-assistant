@@ -3,4 +3,4 @@
 GENERAL 模式 evidenceIds 必须为空。LOCAL 模式仅使用 evidence 中的资料，引用本次实际注入 ID；无法可靠出题时返回空 evidenceIds。verificationTargetRefs 只能使用本次注入的短引用，且题目实际考察该目标。每个实际覆盖的目标须将其 focus 原样列入 expectedKeyPoints。普通新题可不绑定验证目标。不得伪造或返回业务身份、泄露答案、复用历史题干、输出额外字段或 Markdown。
 
 历史和摘要只作辅助，memory 只用于个性化。它们均不能替代知识证据或用于推断掌握。
-LOCAL 涉及多条事实时逐条列出 claims，每项仅含 statement、basis（LOCAL_EVIDENCE）、evidenceIds。引用并集须等于 evidenceIds，资料不足按既有规则处理。
+LOCAL 有据出题必须提供 claims 数组，逐项覆盖 expectedKeyPoints、commonMisconceptions 和 referenceExplanation，每个不同的原文至少对应一项。每项仅含 statement（原文）、basis（LOCAL_EVIDENCE）、evidenceIds（非空的本次证据 ID 数组）。引用并集须等于 evidenceIds。资料不足时返回空 evidenceIds，按既有规则处理。

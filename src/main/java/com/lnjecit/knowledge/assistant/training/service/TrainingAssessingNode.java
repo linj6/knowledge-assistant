@@ -165,6 +165,8 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                     qualifications.resolve(task.ownerUserId(), turn),
                     turns.findTurnCandidates(task.ownerUserId(), task.id(), 0, task.lastInteractionSequence()).stream()
                             .filter(old -> old.pointKey().equals(turn.pointKey())
+                                    && (old.planVersion().equals(point.planVersion())
+                                            || planService.sameScope(task, old, point))
                                     && !old.id().equals(turn.id())
                                     && old.assessment() != null
                                     && TrainingAssessmentOutcome.effective(JSON.readTree(old.assessment())) != null)
@@ -229,6 +231,7 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                             basis.previous(), basis.task(), turns, local.orElseThrow(), weaknessSources));
         else if ("GENERAL".equals(basis.task().sourceMode()))
             input.set("weaknesses", TrainingWeakness.candidates(basis.previous()));
+        ObjectNode core = input.deepCopy();
         List<TrainingTurn> selected = new ArrayList<>();
         List<List<TrainingLocalContext.Evidence>> historySources = new ArrayList<>();
         for (TrainingTurn old : basis.history()) {
@@ -244,6 +247,7 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                     try {
                         sources = transaction.execute(status -> {
                             fence.lock(generation).orElseThrow(TrainingPlanService::ineligible);
+                            planService.requirePlanSource(basis.task(), old.planVersion(), true);
                             return local.orElseThrow().revisionDependencies(basis.task(), revision);
                         });
                     } catch (TrainingAdmission.Rejected unavailable) {
@@ -264,20 +268,19 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                     summary.set("blockingFindings", revision.path("blockingFindings"));
             }
         }
-        while (!model.fits(NODE, CONTRACT, input.toString())
-                && !input.path("recentAssessments").isEmpty())
-            input.withArray("recentAssessments")
-                    .remove(input.path("recentAssessments").size() - 1);
+        trimRecentAssessments(input);
+        List<TrainingLocalContext.Evidence> recentSources = new ArrayList<>();
         for (int index = 0; index < input.path("recentAssessments").size(); index++)
-            weaknessSources.addAll(historySources.get(index));
+            recentSources.addAll(historySources.get(index));
         TrainingContextBuilder.Prepared prepared =
-                context.prepare(NODE, CONTRACT, input, basis.point().pointKey(), basis.turn());
+                context.prepare(NODE, CONTRACT, input, basis.point().pointKey(), basis.turn(), basis.dependencies());
         com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshot snapshot =
                 "LOCAL".equals(basis.task().sourceMode()) ? local.orElseThrow().snapshot(generation) : null;
         Runnable verify = () -> {
             if (snapshot != null) {
                 local.orElseThrow().verify(generation, snapshot, basis.dependencies());
                 local.orElseThrow().verify(generation, snapshot, weaknessSources);
+                local.orElseThrow().verify(generation, snapshot, recentSources);
             }
             Basis current = read(generation);
             if (!Objects.equals(basis.turn(), current.turn())
@@ -294,7 +297,6 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
         List<TrainingLocalContext.Evidence> injected = basis.evidence();
         List<TrainingLocalContext.Evidence> dependencies = new ArrayList<>(basis.dependencies());
         dependencies.addAll(weaknessSources);
-        dependencies.addAll(prepared.sources());
         Runnable commitVerify = verify;
         TrainingLocalContext.Context actualSources =
                 snapshot == null ? null : new TrainingLocalContext.Context(snapshot, injected, input.toString());
@@ -310,7 +312,7 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                     context,
                     basis.task(),
                     CONTRACT,
-                    input.toString(),
+                    core.toString(),
                     model,
                     NODE,
                     basis.evidence(),
@@ -326,12 +328,22 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                 verify.run();
                 service.verify(context.generation(), supplemented.snapshot(), supplemented.evidence());
             };
-            candidate = assessCandidate(
-                    context, (ObjectNode) JSON.readTree(supplemented.input()), basis, commitVerify, true);
+            ObjectNode payload = (ObjectNode) JSON.readTree(supplemented.input());
+            payload.set("recentAssessments", input.path("recentAssessments").deepCopy());
+            trimRecentAssessments(payload);
+            recentSources.clear();
+            for (int index = 0; index < payload.path("recentAssessments").size(); index++)
+                recentSources.addAll(historySources.get(index));
+            input.set("recentAssessments", payload.path("recentAssessments"));
+            prepared = context.prepare(
+                    NODE, CONTRACT, payload, basis.point().pointKey(), basis.turn(), basis.dependencies());
+            candidate = assessCandidate(context, payload, basis, commitVerify, true);
             actualSources = supplemented;
             injected = supplemented.evidence();
             dependencies.addAll(injected);
         }
+        dependencies.addAll(recentSources);
+        dependencies.addAll(prepared.sources());
         requireGrounding(candidate, injected);
         Runnable finalVerify = commitVerify;
         TrainingAssessmentOutcome.Result result = TrainingAssessmentOutcome.decide(
@@ -405,6 +417,13 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
                 candidate.document().path("grounding"),
                 evidence.stream().map(TrainingLocalContext.Evidence::id).toList(),
                 evidence.isEmpty());
+    }
+
+    private void trimRecentAssessments(ObjectNode input) {
+        while (!model.fits(NODE, CONTRACT, input.toString())
+                && !input.path("recentAssessments").isEmpty())
+            input.withArray("recentAssessments")
+                    .remove(input.path("recentAssessments").size() - 1);
     }
 
     private TrainingAssessmentCandidate assessCandidate(

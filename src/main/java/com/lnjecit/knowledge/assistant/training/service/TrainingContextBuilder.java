@@ -5,6 +5,7 @@ import com.lnjecit.knowledge.assistant.infrastructure.ai.ModelCallCancellation;
 import com.lnjecit.knowledge.assistant.memory.dto.RecalledMemory;
 import com.lnjecit.knowledge.assistant.memory.service.MemoryRecallService;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingExecutionRepository;
@@ -102,12 +103,18 @@ public final class TrainingContextBuilder {
             List<TrainingTurn> rows = turns.findTurnCandidates(owner, taskId, 0, task.lastInteractionSequence());
             List<Interaction> result = new ArrayList<>();
             for (TrainingHistory.Entry item : TrainingHistory.merge(
-                    rows, executions.findExecutionCandidates(owner, taskId, 0, task.lastInteractionSequence()))) {
+                    task,
+                    plans,
+                    rows,
+                    executions.findExecutionCandidates(owner, taskId, 0, task.lastInteractionSequence()))) {
                 if (item.text() == null) continue;
                 if (item.source() != null && "LOCAL".equals(task.sourceMode())) {
                     if (!locked.sourceAvailable()) continue;
                     try {
-                        if (item.turnId() != null) {
+                        if (item.target() != null)
+                            plans.requireHistoricalPlanSource(
+                                    task, item.target().planVersion());
+                        else if (item.turnId() != null) {
                             TrainingTurn turn = turns.lockOwned(owner, taskId, item.turnId())
                                     .orElseThrow(TrainingPlanService::ineligible);
                             plans.requireHistoricalPlanSource(task, turn.planVersion());
@@ -138,6 +145,8 @@ public final class TrainingContextBuilder {
                     : List.of();
             List<TrainingHistory.Entry> events = history
                     ? TrainingHistory.merge(
+                            task,
+                            plans,
                             rows,
                             executions.findExecutionCandidates(
                                     task.ownerUserId(), task.id(), 0, task.lastInteractionSequence()))
@@ -201,18 +210,28 @@ public final class TrainingContextBuilder {
 
     private List<Evidence> sources(TrainingTask task, TrainingHistory.Entry entry) {
         if (!"LOCAL".equals(task.sourceMode()) || entry.source() == null) return List.of();
-        if (entry.turnId() != null) {
+        List<Evidence> inherited = new ArrayList<>();
+        Integer version = entry.target() == null ? null : entry.target().planVersion();
+        if (version == null && entry.turnId() != null) {
             TrainingTurn turn = turns.lockOwned(task.ownerUserId(), task.id(), entry.turnId())
                     .orElseThrow(TrainingPlanService::ineligible);
-            plans.requirePlanSource(task, turn.planVersion(), true);
+            version = turn.planVersion();
+        }
+        if (version != null) {
+            List<Evidence> planSources = plans.requirePlanSource(task, version, true);
+            // 当前计划由核心请求守卫覆盖。跨版本历史还要继承旧计划来源。
+            if (!version.equals(task.activePlanVersion())) inherited.addAll(planSources);
         }
         JsonNode source = entry.source();
-        if (source.has("sourceDependencies")) return local.orElseThrow().revisionDependencies(task, source);
+        if (source.has("sourceDependencies")) {
+            inherited.addAll(local.orElseThrow().revisionDependencies(task, source));
+            return inherited;
+        }
         if (source.has("actualEvidence")) {
-            List<Evidence> items = new ArrayList<>(local.orElseThrow().verifyQuestionSource(task, source.toString()));
-            for (JsonNode inherited : source.path("derivedDependencies"))
-                items.add(JSON.treeToValue(inherited, Evidence.class));
-            return items;
+            inherited.addAll(local.orElseThrow().verifyQuestionSource(task, source.toString()));
+            for (JsonNode item : source.path("derivedDependencies"))
+                inherited.add(JSON.treeToValue(item, Evidence.class));
+            return inherited;
         }
         throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
     }
@@ -223,28 +242,43 @@ public final class TrainingContextBuilder {
                 .put("revisionId", item.revision());
     }
 
+    void addMastery(TrainingExecution generation, ObjectNode input, UUID point) {
+        if (point != null && !input.has("previousLevel")) {
+            input.put(
+                    "previousLevel",
+                    mastery.findMastery(generation.ownerUserId(), generation.taskId(), point)
+                            .map(item -> item.masteryLevel())
+                            .orElse("UNASSESSED"));
+        }
+    }
+
     Prepared prepare(
             TrainingWorker.ExecutionContext context,
             Node node,
             String system,
             ObjectNode input,
             UUID point,
-            TrainingTurn current) {
+            TrainingTurn current,
+            List<Evidence> coreSources) {
         if (node == Node.INTENT_RECOGNITION) return Prepared.empty();
         TrainingExecution generation = context.generation();
         boolean history = node != Node.PLANNING;
         Basis basis = read(generation, history);
-        if (history && compact(context, basis, node)) basis = read(generation, true);
-        TrainingTask task = basis.task();
+
         List<Evidence> dependencies = new ArrayList<>();
         List<JsonNode> revisions = new ArrayList<>();
-        if (point != null && !input.has("previousLevel")) {
-            input.put(
-                    "previousLevel",
-                    mastery.findMastery(task.ownerUserId(), task.id(), point)
-                            .map(item -> item.masteryLevel())
-                            .orElse("UNASSESSED"));
-        }
+        if (current != null
+                && input.has("question")
+                && node != Node.ASSESSING
+                && basis.history().stream()
+                        .anyMatch(entry -> "QUESTION".equals(entry.type())
+                                && current.id().equals(entry.turnId())
+                                && entry.text() == null)) throw TrainingPlanService.ineligible();
+        if (!model.fits(node, system, input.toString()))
+            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.BUDGET_EXCEEDED);
+        if (history && compact(context, basis, node)) basis = read(generation, true);
+        TrainingTask task = basis.task();
+        TrainingKnowledgePoint active = point == null ? null : plans.activePoint(task, point);
         if (current != null) {
             Long parent = current.parentTurnId();
             int depth = 0;
@@ -255,16 +289,46 @@ public final class TrainingContextBuilder {
                         .filter(row -> row.id().equals(id) && row.pointKey().equals(current.pointKey()))
                         .findFirst()
                         .orElseThrow(TrainingPlanService::ineligible);
+                if (!plans.sameScope(task, previous, active)) break;
                 for (TrainingHistory.Entry entry : basis.history()) {
-                    if (id.equals(entry.turnId()) && entry.text() != null)
+                    if (id.equals(entry.turnId()) && entry.text() != null && point.equals(entry.point()))
                         include(input, "followUpHistory", entry, task, dependencies, revisions, node, system);
                 }
                 if (previous.sequence() >= current.sequence()) throw TrainingPlanService.ineligible();
                 parent = previous.parentTurnId();
             }
         }
+        if (point != null) {
+            int assessments = 0;
+            int questions = 0;
+            for (TrainingHistory.Entry item : basis.history().reversed()) {
+                if (!related(basis, item, active)
+                        || item.text() == null
+                        || !item.stable()
+                        || (current != null && current.id().equals(item.turnId()))) continue;
+                if ("ASSESSMENT".equals(item.type()) && assessments < 5 && node != Node.ASSESSING) {
+                    if (include(input, "relatedHistory", item, task, dependencies, revisions, node, system))
+                        assessments++;
+                } else if ("QUESTION".equals(item.type()) && questions < 5) {
+                    String group = input.has("previousQuestions") ? "previousQuestions" : "relatedHistory";
+                    if (include(input, group, item, task, dependencies, revisions, node, system)) questions++;
+                } else if (("ASSISTANCE".equals(item.type()) || "EXPLANATION".equals(item.type()))
+                        && input.path("relatedHistory").size() < 12) {
+                    include(input, "relatedHistory", item, task, dependencies, revisions, node, system);
+                }
+            }
+        }
         Long summaryVersion = null;
-        if (basis.summary() != null) {
+        long summaryThrough = basis.summary() == null
+                ? 0
+                : basis.summary().path("summaryThroughInteractionSequence").asLong();
+        // 混合摘要无法拆分时，正式评估只消费当前点的历史。
+        Basis selectedBasis = basis;
+        if (basis.summary() != null
+                && (node != Node.ASSESSING
+                        || basis.history().stream()
+                                .filter(entry -> entry.sequence() <= summaryThrough)
+                                .allMatch(entry -> entry.text() == null || related(selectedBasis, entry, active)))) {
             ObjectNode summary = basis.summary();
             ObjectNode content = JSON.createObjectNode();
             for (String key : List.of("summary", "knowledgeObservations", "recentTrainingFocus"))
@@ -277,42 +341,17 @@ public final class TrainingContextBuilder {
                     dependencies.add(JSON.treeToValue(source, Evidence.class));
             } else input.remove("contextSummary");
         }
-        if (point != null) {
-            int assessments = 0;
-            int questions = 0;
-            for (TrainingHistory.Entry item : basis.history().reversed()) {
-                if (!point.equals(item.point())
-                        || item.text() == null
-                        || !item.stable()
-                        || (current != null && current.id().equals(item.turnId()))) continue;
-                if ("ASSESSMENT".equals(item.type()) && assessments < 5 && node != Node.ASSESSING) {
-                    if (include(input, "relatedHistory", item, task, dependencies, revisions, node, system))
-                        assessments++;
-                } else if ("QUESTION".equals(item.type()) && questions < 5 && !input.has("previousQuestions")) {
-                    if (include(input, "relatedHistory", item, task, dependencies, revisions, node, system))
-                        questions++;
-                } else if ("ASSISTANCE".equals(item.type())
-                        && input.path("relatedHistory").size() < 12) {
-                    include(input, "relatedHistory", item, task, dependencies, revisions, node, system);
-                }
-            }
-        }
-        Runnable verify =
-                () -> verify(context.generation(), task, TrainingLocalContext.distinctDependencies(dependencies));
-        if (memory.isPresent() && model.fits(node, system, input.toString())) {
+        Runnable verify = () -> verify(
+                context.generation(),
+                task,
+                java.util.stream.Stream.concat(coreSources.stream(), dependencies.stream())
+                        .toList());
+        ObjectNode minimum = input.deepCopy();
+        minimum.putArray("memory").addObject().put("type", "BACKGROUND").put("content", "x");
+        if (memory.isPresent() && model.fits(node, system, minimum.toString())) {
             String query = input.path("point").asText(input.path("target").asText(task.topic()));
             if (!query.isBlank()) {
-                TrainingRetrievalControl control = new TrainingRetrievalControl(
-                        Duration.ofSeconds(30), context, transaction, jdbc, 1000, node, verify);
-                List<RecalledMemory> recalled;
-                try {
-                    recalled = AiCallControl.Scope.run(
-                            control, () -> memory.orElseThrow().recall(task.ownerUserId(), query));
-                } catch (AiCallControl.Stopped stopped) {
-                    if (!"BUDGET_EXCEEDED".equals(stopped.getMessage())) throw stopped;
-                    // 可选记忆没有额度时直接省略，不能借关键词降级绕过预算。
-                    recalled = List.of();
-                }
+                List<RecalledMemory> recalled = context.recall(() -> recall(context, task, query, node, verify));
                 if (!recalled.isEmpty()) {
                     input.set("memory", JSON.valueToTree(recalled));
                     while (!model.fits(node, system, input.toString())
@@ -324,7 +363,7 @@ public final class TrainingContextBuilder {
         }
         int global = 0;
         for (TrainingHistory.Entry item : basis.history().reversed()) {
-            if (global == 3) break;
+            if (node == Node.ASSESSING || global == 3) break;
             if (!item.stable()
                     || item.text() == null
                     || Objects.equals(point, item.point())
@@ -336,6 +375,27 @@ public final class TrainingContextBuilder {
                 revisions.stream().distinct().toList(),
                 summaryVersion,
                 verify);
+    }
+
+    private List<RecalledMemory> recall(
+            TrainingWorker.ExecutionContext context, TrainingTask task, String query, Node node, Runnable verify) {
+        TrainingRetrievalControl control =
+                new TrainingRetrievalControl(Duration.ofSeconds(30), context, transaction, jdbc, 1000, node, verify);
+
+        try {
+            return AiCallControl.Scope.run(control, () -> memory.orElseThrow().recall(task.ownerUserId(), query));
+        } catch (MemoryRecallService.StorageUnavailableException unavailable) {
+            // 仅启用条目查询故障可以降级。共享召回服务已记录异常类型。
+            ModelCallCancellation.checkpoint();
+            verify.run();
+            return List.of();
+        } catch (AiCallControl.Stopped stopped) {
+            if ("LOCAL_SOURCE_UNAVAILABLE".equals(stopped.getMessage()))
+                throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
+            if (!"BUDGET_EXCEEDED".equals(stopped.getMessage())) throw stopped;
+            // 可选记忆没有额度时直接省略，不能借关键词降级绕过预算。
+            return List.of();
+        }
     }
 
     private static final String COMPACT =
@@ -445,6 +505,17 @@ public final class TrainingContextBuilder {
         return (ObjectNode) value;
     }
 
+    private boolean related(Basis basis, TrainingHistory.Entry entry, TrainingKnowledgePoint active) {
+        if (active == null || !active.pointKey().equals(entry.point())) return false;
+        if (entry.target() != null) return plans.sameScope(basis.task(), entry.target(), active);
+        if (entry.turnId() == null) return false;
+        TrainingTurn turn = basis.turns().stream()
+                .filter(row -> row.id().equals(entry.turnId()))
+                .findFirst()
+                .orElseThrow(TrainingPlanService::ineligible);
+        return active.planVersion().equals(turn.planVersion()) || plans.sameScope(basis.task(), turn, active);
+    }
+
     private boolean include(
             ObjectNode input,
             String key,
@@ -462,15 +533,19 @@ public final class TrainingContextBuilder {
             return false;
         }
         ArrayNode group = input.withArray(key);
-        group.add(item.prompt());
+        if ("previousQuestions".equals(key)) group.add(item.text());
+        else group.add(item.prompt());
         if (!model.fits(node, system, input.toString())) {
             group.remove(group.size() - 1);
-            if (group.isEmpty()) input.remove(key);
+            if (group.isEmpty() && !"previousQuestions".equals(key)) input.remove(key);
             return false;
         }
         dependencies.addAll(sources);
         if (item.revision() != null) revisions.add(reference(item));
-        if (item.source() != null) item.source().path("contextRevisions").forEach(revisions::add);
+        if (item.source() != null) {
+            item.source().path("contextRevisions").forEach(revisions::add);
+            item.source().path("assessmentDependencies").path("content").forEach(revisions::add);
+        }
         return true;
     }
 

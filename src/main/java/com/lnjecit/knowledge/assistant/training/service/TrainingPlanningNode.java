@@ -75,7 +75,8 @@ public class TrainingPlanningNode implements TrainingWorker.Node {
         boolean replan = basis.version() != null && !basis.rejected();
         TrainingBudget.Node node = replan ? TrainingBudget.Node.REPLANNING : TrainingBudget.Node.PLANNING;
         TrainingPlanRepository.Aggregate baseline = replan ? planService.loadBasis(task, basis, revision) : null;
-        planService.requireBasisSource(task, basis, revision, false);
+        java.util.List<TrainingLocalContext.Evidence> planSources =
+                planService.requireBasisSource(task, basis, revision, false);
         TrainingExecution original = executions.findRequest(task.ownerUserId(), task.id(), task.createRequestId());
         if (original == null) throw TrainingPlanService.ineligible();
         Request request = request(task, original, basis, baseline);
@@ -83,8 +84,6 @@ public class TrainingPlanningNode implements TrainingWorker.Node {
         String input = request.input();
         String system = request.system();
         var payload = (tools.jackson.databind.node.ObjectNode) JSON.readTree(input);
-        TrainingContextBuilder.Prepared prepared = context.prepare(node, system, payload, null, null);
-        input = payload.toString();
         boolean usesLocal = "LOCAL".equals(task.sourceMode());
         TrainingLocalContext.Context sources = usesLocal
                 ? local.orElseThrow()
@@ -98,7 +97,10 @@ public class TrainingPlanningNode implements TrainingWorker.Node {
                                 basis.adjustment(),
                                 current -> planService.requireBasisSource(current, basis, revision, true))
                 : null;
-        if (sources != null) input = sources.input();
+        if (sources != null) payload = (tools.jackson.databind.node.ObjectNode) JSON.readTree(sources.input());
+        TrainingContextBuilder.Prepared prepared = context.prepare(node, system, payload, null, null, planSources);
+        input = payload.toString();
+
         TrainingModelGateway.Reply reply = call(context, node, system, input, TrainingBudget.Attempt.NORMAL, sources);
         if (reply.transientFailure()) {
             reply = call(context, node, system, input, TrainingBudget.Attempt.TRANSIENT_RETRY, sources);

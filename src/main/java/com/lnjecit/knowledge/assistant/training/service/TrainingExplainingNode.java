@@ -86,12 +86,14 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
                         .orElseThrow(TrainingPlanService::ineligible)
                 : turn;
         boolean related;
+        com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint targetPoint = null;
         if ("TURN".equals(targetType)) {
             com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint point = plans.findKnowledgePoint(
                             task.ownerUserId(), targetTurn.pointId())
                     .filter(item -> task.id().equals(item.taskId())
                             && targetTurn.planVersion().equals(item.planVersion()))
                     .orElseThrow(TrainingPlanService::ineligible);
+            targetPoint = point;
             input.put("target", point.title()).put("objective", point.objective());
             related = targetTurn.equals(turn);
         } else if ("KNOWLEDGE_POINT".equals(targetType)) {
@@ -100,6 +102,7 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
                     .filter(item -> task.id().equals(item.taskId())
                             && task.activePlanVersion().equals(item.planVersion()))
                     .orElseThrow(TrainingPlanService::ineligible);
+            targetPoint = point;
             input.put("target", point.title()).put("objective", point.objective());
             related = turn != null && point.pointKey().equals(turn.pointKey());
         } else if ("MODULE".equals(targetType)) {
@@ -116,6 +119,7 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
                     .filter(item -> task.id().equals(item.taskId())
                             && task.activePlanVersion().equals(item.planVersion()))
                     .orElseThrow(TrainingPlanService::ineligible);
+            targetPoint = point;
             input.put("target", point.title()).put("objective", point.objective());
             related = turn != null;
         }
@@ -160,13 +164,8 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
                             ? TrainingWeakness.authorized(previous, task, turns, local.orElseThrow(), dependencies)
                             : TrainingWeakness.candidates(previous));
         input.put("sourceMode", row.actualSourceMode()).put("goal", task.trainingGoal());
-        TrainingContextBuilder.Prepared prepared = context.prepare(
-                TrainingBudget.Node.EXPLAINING,
-                CONTRACT,
-                input,
-                includesTurn ? targetTurn.pointKey() : null,
-                includesTurn ? targetTurn : null);
-        dependencies.addAll(prepared.sources());
+        java.util.UUID pointKey = targetPoint == null ? null : targetPoint.pointKey();
+        context.addMastery(input, pointKey);
         Runnable verifyBasis = () -> {
             if ((turn != null
                             && !turn.equals(
@@ -194,9 +193,17 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
                                 false,
                                 current -> verifyBasis.run())
                 : null;
+        ObjectNode payload = grounded ? (ObjectNode) JSON.readTree(sources.input()) : input;
+        TrainingContextBuilder.Prepared prepared = context.prepare(
+                TrainingBudget.Node.EXPLAINING,
+                CONTRACT,
+                payload,
+                pointKey,
+                includesTurn ? targetTurn : null,
+                java.util.List.copyOf(dependencies));
+
         Runnable verify = verification(row, sources, dependencies, verifyBasis);
-        JsonNode candidate = generate(
-                context, grounded ? (ObjectNode) JSON.readTree(sources.input()) : input, verify, grounded, false);
+        JsonNode candidate = generate(context, payload, verify, grounded, false);
         if (grounded && "INSUFFICIENT_EVIDENCE".equals(candidate.path("basis").asText())) {
             verify.run();
             dependencies.addAll(sources.evidence());
@@ -213,9 +220,19 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
                             scope,
                             true,
                             current -> verifyBasis.run());
+            payload = (ObjectNode) JSON.readTree(sources.input());
+            prepared = context.prepare(
+                    TrainingBudget.Node.EXPLAINING,
+                    CONTRACT,
+                    payload,
+                    pointKey,
+                    includesTurn ? targetTurn : null,
+                    java.util.List.copyOf(dependencies));
+
             verify = verification(row, sources, dependencies, verifyBasis);
-            candidate = generate(context, (ObjectNode) JSON.readTree(sources.input()), verify, grounded, true);
+            candidate = generate(context, payload, verify, grounded, true);
         }
+        dependencies.addAll(prepared.sources());
         Runnable finalVerify = verify;
         ObjectNode patch = JSON.createObjectNode();
         if (grounded) {
@@ -270,11 +287,15 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
             }
         };
         if (!related) {
-            patch.putObject("explanation")
+            ObjectNode explanation = patch.putObject("explanation")
                     .put("schemaVersion", 1)
                     .put("content", candidate.path("content").asText())
                     .put("targetType", targetType)
                     .put("targetId", targetId);
+            if (targetPoint != null)
+                explanation
+                        .put("pointKey", targetPoint.pointKey().toString())
+                        .put("planVersion", targetPoint.planVersion());
             return new TrainingWorker.StepResult("FINISHED", patch.toString(), true, write);
         }
         TrainingAnswerQualification.DeliveredContent contentKind = TrainingAnswerQualification.DeliveredContent.valueOf(

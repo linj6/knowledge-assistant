@@ -17,14 +17,15 @@ record TrainingQuestionCandidate(
         String referenceExplanation,
         List<String> evidenceIds,
         List<String> verificationTargetRefs,
-        JsonNode claims) {
+        JsonNode claims,
+        int schemaVersion) {
     TrainingQuestionCandidate(
             String question,
             List<String> expectedKeyPoints,
             List<String> commonMisconceptions,
             String referenceExplanation,
             List<String> evidenceIds) {
-        this(question, expectedKeyPoints, commonMisconceptions, referenceExplanation, evidenceIds, List.of(), null);
+        this(question, expectedKeyPoints, commonMisconceptions, referenceExplanation, evidenceIds, List.of(), null, 1);
     }
 
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -51,7 +52,8 @@ record TrainingQuestionCandidate(
                     text(root.path("referenceExplanation"), 1600),
                     list(root.path("evidenceIds"), 0, 8, 64, false),
                     version == 2 ? list(root.path("verificationTargetRefs"), 0, 8, 64, false) : List.of(),
-                    root.get("claims"));
+                    root.get("claims"),
+                    version);
         } catch (JacksonException | IllegalArgumentException failure) {
             throw invalid();
         }
@@ -76,18 +78,28 @@ record TrainingQuestionCandidate(
 
     void requireEvidence(TrainingLocalContext.Context sources) {
         // 来源引用属于业务资格，非法引用直接拒绝，无结构修复机会。
+        if (schemaVersion == 2 && sources != null && claims == null)
+            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INVALID_QUESTION_EVIDENCE);
         if (claims != null) {
             var grounding = JSON.createObjectNode().put("basis", sources == null ? "GENERAL" : "LOCAL_EVIDENCE");
             grounding.set("evidenceIds", JSON.valueToTree(evidenceIds));
             grounding.set("claims", claims);
-            TrainingGrounding.require(
+            Set<String> statements = TrainingGrounding.require(
                     grounding,
                     sources == null
                             ? List.of()
                             : sources.evidence().stream()
                                     .map(TrainingLocalContext.Evidence::id)
                                     .toList(),
-                    sources == null);
+                    sources == null,
+                    schemaVersion == 2 ? 1600 : 800);
+            // 新版按原文核对每个评估要点、误区和参考解释，语义支持由离线评审判断。
+            if (schemaVersion == 2
+                    && sources != null
+                    && (!statements.containsAll(expectedKeyPoints)
+                            || !statements.containsAll(commonMisconceptions)
+                            || !statements.contains(referenceExplanation)))
+                throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INVALID_QUESTION_EVIDENCE);
         }
         if (sources == null
                 ? !evidenceIds.isEmpty()

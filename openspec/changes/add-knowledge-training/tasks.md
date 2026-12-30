@@ -1414,3 +1414,13 @@ TR-05A 已关闭，人工批准 Design §13 的 K1～K6、D01-A、D02-B 及 ET-0
 | LOCAL 普通回答评估 | 8～20 秒内为目标 |
 | 复杂讲解或证据核查 | 30 秒内为目标 |
 | 最终训练报告生成 | 30～90 秒内为目标 |
+
+### M3-FIX-01 · Task 6.1、6.2 整改交接（2026-12-30）
+
+- 人工授权本轮统一整改、定向验证及本地候选提交。分支 `feature/p6-knowledge-training`，M3 Base `dbe67e917b250b2d1f66f764b0d7600c80f7c01c`，原 Candidate `6ae149ce0dc10e5fa4069f1cc1e3a5a7ed59fcfe`。原 FULL Review FAIL，F01 为 P1，F02～F07 为 P2。独立工作树原始失败记录见 `target/m3-dependency.log`。整改候选以含本交接的修复提交定位。
+- F01、F06 在 Memory 发送前核验核心来源及选中历史，按原账本释放未发送预占，仅对启用条目查询存储故障复核资格后降级。F02、F03、F07 统一历史筛选，正式评估排除无关反馈与混合摘要，按实际消费继承修订和来源，讲解按冻结目标及计划版本归属。F04、F05 严格校验新版 LOCAL 出题陈述引用，必要证据先于可选历史和记忆，补查为新增片段留出空间。
+- 定向验证使用 `mvn.cmd -B -DskipFrontend`、以下选择器及 `test -l`。使用隔离 PostgreSQL 和本地 HTTP Stub。原始失败及修正记录保留于 `target/m3-fix-a*.log`、`target/m3-fix-b.log`、`target/m3-fix-c.log`、`target/m3-fix-d.log`。首题测试补齐节点装配，压缩后重新读取摘要快照，账本按资源分别核对检索与释放的 Embedding。
+- `target/m3-fix-e.log` 通过 92 项，含 49 项 PostgreSQL 集成。复验 CARRY、MASTERY、LAST_CHAT、LOCAL_REVOKED，覆盖首题撤权零发送、降级和取消、真实跨点纠正及后续出题、讲解换版重启、增量摘要、旧计划来源和语义、证据补查与预算边界。选择器 `TrainingContextTests,TrainingGoldTests,TrainingQuestionCandidateTests,TrainingPlanningBudgetTests,TrainingRetrievalTimeoutTests,TrainingPersistenceTests#contextUsesStablePrefixAndCountsActualCalls+firstLocalQuestionProtectsMemoryQueryAndDistinguishesStorageFailures+crossPointExplanationSurvivesRevisionAndRestartWithItsActualTarget+correctedCrossPointQuestionIsHiddenAndLaterQuestionsCarryOnlyEffectiveDependencies+historicalReviewProtectsUnrelatedContinuationAndRechecksDependencies+supplementalEvidenceIdentityAndSharedAttempts+formalLocalAssessmentUsesActualSourceGuard+localContinuationRecoveryPreservesSourceDependencies+localPlanningUsesRealEmbeddingAndRerankPermitsAndFencesRevokedEvidence+questioningDeliversFirstQuestionAfterRetryAndRestartsOnlyExhaustedRevision`。
+- `target/m3-fix-f.log` 选择器 `TrainingPersistenceTests#assessingProtectsExistingFacts[27:30]+assessingProtectsExistingFacts[33:34]+intentSuccessorsInheritActualSourceDependencies+invalidAssessmentContinuesWithIndependentQuestion+realFormalAssemblyClosesDynamicAndRecoveryPaths`。通过 28 项，参数区间未入选，另以 `TrainingPersistenceTests#assessingProtectsExistingFacts` 补跑。原始 `target/m3-fix-g.log` 35 项中 34 通过，LOCAL_FOLLOW_UP_FORGED 首次在首轮评估前未见 Chat 发送，状态为 ANSWERED。JUnit Platform 单独复验第 28 项和第 27～28 项连跑均通过，见 `target/m3-fix-h.log`、`target/m3-fix-i.log`。未复现，具体触发原因未确定。去重 155 项均有通过记录，0 跳过。
+- P6 七份 Gold 原始字节摘要与 README 一致，112 个唯一 ID，离线校验通过。工程候选按 TR-06B 口径 37 路径，汇总 SHA-256 `8d1f062b3d6c2ebe774d782f3fa688e618b859cd4f31b7ad130e77b037868df6`。规划稿留在实施工作树。
+- 实施侧完成整改，七项均待独立复审。Checklist 7/15，6.1、6.2 待验收，G1～G3 APPROVED，G4 NOT STARTED，`dynamic-enabled=false`，原始 L1/L2 逐条追溯 UNVERIFIED。真实模型语义支持率及冻结归 TR-09。本轮未执行完整 verify、集中回归、独立复审、在线模型、MCP 或 TR-07。

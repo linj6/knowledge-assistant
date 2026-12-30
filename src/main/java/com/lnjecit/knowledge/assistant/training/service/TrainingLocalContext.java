@@ -152,29 +152,9 @@ public class TrainingLocalContext {
                 if (!body.isBlank()) matched.add(Evidence.from(chunk, body));
             }
         }
-        List<Evidence> injected = new ArrayList<>();
         ObjectNode payload = (ObjectNode) JSON.readTree(input);
-        List<Evidence> selected = selectEvidence(matched, reuse, supplement);
-        if (selected.isEmpty()) throw rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE);
-        // 补查至少保留一片新证据，裁剪后再分配本次调用的引用。
-        java.util.Set<Matched> prior =
-                reuse.stream().map(TrainingLocalContext::identity).collect(java.util.stream.Collectors.toSet());
-        for (Evidence item : selected) {
-            injected.add(item.withId("E" + (injected.size() + 1)));
-            payload.set(
-                    "evidence",
-                    JSON.valueToTree(injected.stream()
-                            .map(slice -> new PromptEvidence(slice.id(), slice.content()))
-                            .toList()));
-            if (!model.fits(node, system, payload.toString())) injected.removeLast();
-        }
-        if (injected.isEmpty() || (supplement && injected.stream().allMatch(item -> prior.contains(identity(item)))))
-            throw rejected(TrainingAdmission.Rejection.BUDGET_EXCEEDED);
-        payload.set(
-                "evidence",
-                JSON.valueToTree(injected.stream()
-                        .map(slice -> new PromptEvidence(slice.id(), slice.content()))
-                        .toList()));
+        List<Evidence> injected = fitEvidence(
+                payload, selectEvidence(matched, reuse, supplement), reuse, supplement, model, node, system);
         verify(row, snapshot, injected, basisCheck);
         return new Context(
                 snapshot,
@@ -539,6 +519,57 @@ public class TrainingLocalContext {
 
     private static Matched identity(Evidence item) {
         return new Matched(item.knowledgeBaseId(), item.documentId(), item.indexVersionId(), item.chunkId());
+    }
+
+    static List<Evidence> fitEvidence(
+            ObjectNode payload,
+            List<Evidence> selected,
+            List<Evidence> reuse,
+            boolean supplement,
+            TrainingModelGateway model,
+            TrainingBudget.Node node,
+            String system) {
+        if (selected.isEmpty()) throw rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE);
+        java.util.Set<Matched> prior =
+                reuse.stream().map(TrainingLocalContext::identity).collect(java.util.stream.Collectors.toSet());
+        List<Evidence> injected = new ArrayList<>();
+        for (Evidence item : selected) {
+            injected.add(item);
+            if (!fitsEvidence(payload, injected, model, node, system)) injected.removeLast();
+        }
+        // 保留原排序。旧片占满预算时，从末尾逐片让出空间，直到新片能完整注入。
+        if (supplement && injected.stream().allMatch(item -> prior.contains(identity(item)))) {
+            List<Evidence> fresh = selected.stream()
+                    .filter(item -> !prior.contains(identity(item)))
+                    .toList();
+            while (true) {
+                for (Evidence item : fresh) {
+                    injected.add(item);
+                    if (fitsEvidence(payload, injected, model, node, system)) return List.copyOf(injected);
+                    injected.removeLast();
+                }
+                if (injected.isEmpty()) throw rejected(TrainingAdmission.Rejection.BUDGET_EXCEEDED);
+                injected.removeLast();
+            }
+        }
+        if (injected.isEmpty()) throw rejected(TrainingAdmission.Rejection.BUDGET_EXCEEDED);
+        fitsEvidence(payload, injected, model, node, system);
+        return List.copyOf(injected);
+    }
+
+    private static boolean fitsEvidence(
+            ObjectNode payload,
+            List<Evidence> injected,
+            TrainingModelGateway model,
+            TrainingBudget.Node node,
+            String system) {
+        var evidence = payload.putArray("evidence");
+        for (int index = 0; index < injected.size(); index++) {
+            Evidence item = injected.get(index).withId("E" + (index + 1));
+            injected.set(index, item);
+            evidence.addObject().put("id", item.id()).put("content", item.content());
+        }
+        return model.fits(node, system, payload.toString());
     }
 
     static List<Evidence> selectEvidence(List<Evidence> matched, List<Evidence> reuse, boolean supplement) {
