@@ -1302,8 +1302,8 @@ TR-05A 已关闭，人工批准 Design §13 的 K1～K6、D01-A、D02-B 及 ET-0
 
 ## 6. M3 · TR-06 Context Engineering、LOCAL 与 Memory V2
 
-- [ ] 6.1 依赖 TR-02～05。实现稳定历史、压缩、Evidence 复用和回查、删除协调及只读 Memory。验证权限和删除竞态、检索失败、显式降级跨点、换版、重启及撤销，压缩后删除或纠正引起的摘要失效、长历史预算及禁止虚假掌握。准备 Grounding Gold。承接 AC-08/09/11/20、REL-07、E2E-02/03/06。
-- [ ] 6.2 M3 FULL Review 与集中回归，包括 Ingestion、Conversation、Study 删除兼容性与 Memory 回归。
+- [x] 6.1 依赖 TR-02～05。实现稳定历史、压缩、Evidence 复用和回查、删除协调及只读 Memory。验证权限和删除竞态、检索失败、显式降级跨点、换版、重启及撤销，压缩后删除或纠正引起的摘要失效、长历史预算及禁止虚假掌握。准备 Grounding Gold。承接 AC-08/09/11/20、REL-07、E2E-02/03/06。
+- [x] 6.2 M3 FULL Review 与集中回归，包括 Ingestion、Conversation、Study 删除兼容性与 Memory 回归。
 
 ### TR-06B · Task 6.1 实施交接（2026-12-30）
 
@@ -1317,6 +1317,12 @@ TR-05A 已关闭，人工批准 Design §13 的 K1～K6、D01-A、D02-B 及 ET-0
 - Grounding 10 条，累计 112 个唯一 ID，七份 JSONL 与 `evaluation/p6/README.md` 摘要一致。Spotless、Git 空白检查和 OpenSpec Strict Validate 通过。真实模型语义、成本和正式冻结归 TR-09。M3 FULL Review 与集中回归待授权。
 - 未提交工程候选 37 个路径，含 32 个已跟踪修改与 5 个新增文件。范围为 Training 生产 Java、Task Mapper XML、六份训练 Prompt、四个测试文件及 P6 README 和 Grounding JSONL。按 Git 相对路径 UTF-8 升序拼接路径、NUL 和文件原始字节 SHA-256 二进制摘要，汇总 SHA-256 为 `f7f2319b51a73bd58cc331976a78dfb4deab0d3c1eb83456a9b888f4fb9770c0`。交接正文与用户规划稿 `docs/tr-05a.2-planning-review.md` 排除在工程候选外。暂存区为空。
 - READY FOR M3 FULL REVIEW YES。待授权形成候选 Commit，并在独立干净工作树中按 Base 与 Candidate SHA 审查。未执行 Git 提交、推送、合并、真实在线模型、MCP、完整 Maven verify 或 TR-07。
+
+### M3-CLOSEOUT · 联合工程验收
+
+- 2026-12-31 用户正式认可 F10/F11 联合关闭复核结论，授权 Task 6.1、6.2 收尾、阶段归档、提交及功能分支推送。M3 工程验收 PASS，Evaluation OFFLINE PASS，F01～F11 和 LOCAL_FOLLOW_UP_FORGED 可靠性验证缺口均为 CLOSED。完整审查链、原始失败、复验及去重口径见 [M3 阶段验收](../../../docs/archive/p6-m3-acceptance.md)。
+- 最终验收 Candidate 为 `fcefb756481d6ae001b14e4df0115760c0b96a99`。相对 M3 Base 共 39 文件、+3303/-221，38 个工程路径汇总 SHA-256 为 `20f53fc78db7f519572821a68f9a681db10ce30a63aced45f4122dc1a7ecf292`。收尾仅更新 Tasks、阶段归档及索引，复用已验收工程证据及七份 JSONL、112 个唯一 ID 的离线结果。
+- Task 6.1、6.2 正式关闭，进度 9/15。G1～G3 APPROVED，G4 NOT STARTED，`dynamic-enabled=false`。原始 L1/L2 逐条追溯 UNVERIFIED。首次评估失败根因仍未确定，可靠性风险已通过确定性故障注入补证。真实语义、AI 质量、性能成本及 116 条冻结归 TR-09。READY FOR TR-07 YES，待独立授权。
 
 ## 7. M4 · TR-07 训练统计与报告
 
