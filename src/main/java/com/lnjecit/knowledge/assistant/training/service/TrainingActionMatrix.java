@@ -5,7 +5,7 @@ import java.util.Set;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** D8 持久 Action/Step 契约，报告仍属于 M1 的持久化基础，TR-07 才接入处理器。 */
+/** 持久 Action/Step 契约。 */
 final class TrainingActionMatrix {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Set<String> ASSESSMENT_CHAINS =
@@ -85,15 +85,21 @@ final class TrainingActionMatrix {
                 || explaining(action, step);
     }
 
+    static boolean reporting(String action, String step) {
+        return "REPORTING".equals(step)
+                && Set.of("FINISH_TRAINING", "REGENERATE_REPORT", "SUPPLEMENT_REPORT", "UPDATE_REPORT")
+                        .contains(action);
+    }
+
     static boolean worker(String action, String step) {
-        return planning(action, step) || firstQuestion(action, step) || dynamic(action, step);
+        return planning(action, step)
+                || firstQuestion(action, step)
+                || dynamic(action, step)
+                || reporting(action, step);
     }
 
     static boolean business(String action, String step) {
-        return worker(action, step)
-                || "REPORTING".equals(step)
-                        && Set.of("FINISH_TRAINING", "REGENERATE_REPORT", "SUPPLEMENT_REPORT", "UPDATE_REPORT")
-                                .contains(action);
+        return worker(action, step);
     }
 
     static boolean next(String action, String step, String next) {

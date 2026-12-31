@@ -6,10 +6,12 @@ import com.lnjecit.knowledge.assistant.memory.dto.RecalledMemory;
 import com.lnjecit.knowledge.assistant.memory.service.MemoryRecallService;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingKnowledgePoint;
+import com.lnjecit.knowledge.assistant.training.entity.TrainingModule;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTask;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingTurn;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingExecutionRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingMasteryRepository;
+import com.lnjecit.knowledge.assistant.training.repository.TrainingPlanRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepository;
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTurnRepository;
 import com.lnjecit.knowledge.assistant.training.service.TrainingBudget.Node;
@@ -47,6 +49,7 @@ public final class TrainingContextBuilder {
     private final JdbcTemplate jdbc;
     private final TrainingLocalAccess access;
     private final TrainingPlanService plans;
+    private final TrainingPlanRepository planRepository;
 
     TrainingContextBuilder(
             TrainingCheckpoint checkpoint,
@@ -60,7 +63,9 @@ public final class TrainingContextBuilder {
             PlatformTransactionManager manager,
             JdbcTemplate jdbc,
             TrainingLocalAccess access,
-            TrainingPlanService plans) {
+            TrainingPlanService plans,
+            TrainingPlanRepository planRepository) {
+        this.planRepository = planRepository;
         this.access = access;
         this.plans = plans;
         this.checkpoint = checkpoint;
@@ -250,6 +255,119 @@ public final class TrainingContextBuilder {
                             .map(item -> item.masteryLevel())
                             .orElse("UNASSESSED"));
         }
+    }
+
+    // 报告只选择当前计划内、仍有效且可重新注入的材料。统计快照在受理事务中已固定。
+    Prepared prepareReport(TrainingExecution generation, String system, ObjectNode input) {
+        return transaction.execute(status -> {
+            Basis basis = read(generation, true);
+            TrainingTask task = basis.task();
+            int version = task.activePlanVersion();
+            TrainingPlanRepository.Aggregate plan = planRepository
+                    .aggregate(task.ownerUserId(), task.id(), version)
+                    .orElseThrow(TrainingPlanService::ineligible);
+            List<Evidence> dependencies = new ArrayList<>(plans.requirePlanSource(task, version, true));
+            input.put("topic", task.topic())
+                    .put("trainingGoal", task.trainingGoal())
+                    .put("objective", plan.plan().objective())
+                    .put("sourceMode", task.sourceMode());
+            ArrayNode modules = input.putArray("modules");
+            for (TrainingModule module : plan.modules()) {
+                modules.addObject()
+                        .put("moduleKey", module.moduleKey().toString())
+                        .put("title", module.title())
+                        .put("description", module.description());
+            }
+            ArrayNode points = input.putArray("points");
+            for (TrainingKnowledgePoint point : plan.points()) {
+                points.addObject()
+                        .put("pointKey", point.pointKey().toString())
+                        .put("title", point.title())
+                        .put("objective", point.objective());
+            }
+            // 基础输入超限由 Gateway 拒绝，仍保留已准备材料的提交复核。
+            if (!model.fits(Node.REPORTING, system, input.toString())) {
+                return new Prepared(dependencies, List.of(), null, () -> verify(generation, task, dependencies));
+            }
+            List<JsonNode> revisions = new ArrayList<>();
+            java.util.Set<UUID> selected = new java.util.HashSet<>();
+            ArrayNode evaluations = input.putArray("evaluations");
+            // 当前薄弱点可能来自更早的评价，按归因单独授权并继承其来源。
+            for (int index = 0; index < plan.points().size(); index++) {
+                TrainingKnowledgePoint point = plan.points().get(index);
+                var current = mastery.findMastery(task.ownerUserId(), task.id(), point.pointKey())
+                        .orElse(null);
+                if (current == null) continue;
+                List<Evidence> inherited = new ArrayList<>();
+                ArrayNode weaknesses;
+                try {
+                    weaknesses = "LOCAL".equals(task.sourceMode())
+                            ? TrainingWeakness.authorized(current, task, turns, local.orElseThrow(), inherited)
+                            : TrainingWeakness.candidates(current);
+                } catch (TrainingAdmission.Rejected unavailable) {
+                    if (unavailable.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) throw unavailable;
+                    continue;
+                }
+                if (weaknesses.isEmpty()) continue;
+                ObjectNode item = (ObjectNode) points.get(index);
+                item.set("weaknesses", weaknesses);
+                if (!model.fits(Node.REPORTING, system, input.toString())) {
+                    item.remove("weaknesses");
+                    continue;
+                }
+                dependencies.addAll(inherited);
+                for (JsonNode weakness : TrainingWeakness.projection(current).path("weaknesses")) {
+                    revisions.add(JSON.createObjectNode()
+                            .put("turnId", weakness.path("lastEvidenceTurnId").asText())
+                            .put("revisionId", weakness.path("revisionId").asText()));
+                }
+            }
+            for (TrainingHistory.Entry item : basis.history().reversed()) {
+                if (!"ASSESSMENT".equals(item.type())
+                        || item.revision() == null
+                        || selected.contains(item.point())
+                        || plan.points().stream()
+                                .noneMatch(point -> point.pointKey().equals(item.point()))) continue;
+                List<Evidence> inherited;
+                try {
+                    inherited = sources(task, item);
+                } catch (TrainingAdmission.Rejected unavailable) {
+                    if (unavailable.reason() != TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE) throw unavailable;
+                    continue;
+                }
+                ObjectNode evaluation = evaluations
+                        .addObject()
+                        .put("pointKey", item.point().toString())
+                        .put("revisionId", item.revision())
+                        .put("result", item.source().path("result").asText());
+                evaluation.set("assessment", item.source().path("assessment"));
+                if (!model.fits(Node.REPORTING, system, input.toString())) {
+                    evaluations.remove(evaluations.size() - 1);
+                    continue;
+                }
+                selected.add(item.point());
+                dependencies.addAll(inherited);
+                revisions.add(reference(item));
+                item.source().path("assessmentDependencies").path("content").forEach(revisions::add);
+            }
+            Long summaryVersion = null;
+            if (basis.summary() != null) {
+                JsonNode summary = basis.summary();
+                input.set("contextSummary", summary.path("summary"));
+                if (model.fits(Node.REPORTING, system, input.toString())) {
+                    summaryVersion = summary.path("summaryVersion").asLong();
+                    for (JsonNode ref : summary.path("assessmentDependencies")) revisions.add(ref);
+                    for (JsonNode source : summary.path("sourceDependencies"))
+                        dependencies.add(JSON.treeToValue(source, Evidence.class));
+                } else input.remove("contextSummary");
+            }
+            List<Evidence> actual = TrainingLocalContext.distinctDependencies(dependencies);
+            return new Prepared(
+                    actual,
+                    revisions.stream().distinct().toList(),
+                    summaryVersion,
+                    () -> verify(generation, task, actual));
+        });
     }
 
     Prepared prepare(

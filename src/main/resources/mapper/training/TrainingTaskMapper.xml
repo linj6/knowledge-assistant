@@ -255,10 +255,12 @@
     </update>
     <update id="beginReport">
         UPDATE training_task SET status = 'FINISHING', completion_reason = #{reason},
-            state_version = state_version + 1, updated_at = clock_timestamp()
+            state_version = state_version + 1, outcome_version = outcome_version + 1, updated_at = clock_timestamp()
         WHERE id = #{row.id} AND owner_user_id = #{row.ownerUserId}
           AND status IN ('TRAINING', 'PAUSED') AND state_version = #{row.stateVersion}
-          AND active_plan_version IS NOT NULL AND current_point_id IS NOT NULL
+          AND outcome_version = #{row.outcomeVersion} AND completion_reason IS NULL
+          AND active_plan_version = #{row.activePlanVersion} AND current_point_id = #{row.currentPointId}
+          AND current_module_id = #{row.currentModuleId}
           AND NOT EXISTS (SELECT 1 FROM training_execution e WHERE e.task_id = #{row.id}
               AND e.status IN ('PENDING', 'RUNNING', 'CANCEL_REQUESTED'))
     </update>

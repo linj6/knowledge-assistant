@@ -1326,7 +1326,13 @@ TR-05A 已关闭，人工批准 Design §13 的 K1～K6、D01-A、D02-B 及 ET-0
 
 ## 7. M4 · TR-07 训练统计与报告
 
-- [ ] 7.1 依赖 TR-05/06。实现确定性统计、完成报告及 D3 三路径；验证降级、重试、并行纠正拒绝旧报告、旧报告明确过时、纠正结果持久、不采用失效评估派生结果、统计一致及报告来源权限。准备 Report Gold。承接 AC-15/16/18、REL-14/15、INV-10。
+- [x] 7.1 依赖 TR-05/06。实现确定性统计、完成报告及 D3 三路径；验证降级、重试、并行纠正拒绝旧报告、旧报告明确过时、纠正结果持久、不采用失效评估派生结果、统计一致及报告来源权限。准备 Report Gold。承接 AC-15/16/18、REL-14/15、INV-10。
+
+### TR-07C · Task 7.1 正式验收（2026-12-31）
+
+- 用户授权阶段归档、进度更新、提交及功能分支推送。TR-07 工程验收 PASS，F01、F03、F04 经 R2 关闭，F02 经 R3 关闭，无新增 Findings。详见 [TR-07 验收归档](../../../docs/archive/p6-tr07-acceptance.md)。
+- 基线 `be3b8e985f0a8a476b45a2d627559cc3dcaf4158`，17 个工程文件 SHA-256 `8328b8fae279613eeda7f603fe563c27dbfae0af2cdd8844b478eb36acc614f9` 与 R3 一致。沿用定向验证，Report Gold 4/4 离线通过，8 份 JSONL 共 116 个唯一 ID，摘要一致。
+- 进度 10/15。G1～G3 APPROVED，G4 NOT STARTED，`dynamic-enabled=false`。原始 L1/L2 逐条追溯 UNVERIFIED。Task 8.1 承接公开接口、工作台、复制与 Markdown 导出，8.2 承接 M4 FULL Review 和集中回归，TR-09 承接真实语义、性能成本及最终冻结。READY FOR TR-08 YES，待独立授权。
 
 ## 8. M4 · TR-08 API 与训练工作台产品化
 

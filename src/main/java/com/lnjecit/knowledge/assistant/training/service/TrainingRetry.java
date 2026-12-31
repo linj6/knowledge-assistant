@@ -34,6 +34,7 @@ public class TrainingRetry {
     private final TrainingPlanService plans;
     private final TrainingTurnRepository turns;
     private final TrainingPlanRepository planRepository;
+    private final TrainingReportCheckpoint reports;
     private final Optional<TrainingLocalContext> local;
 
     TrainingRetry(
@@ -46,7 +47,9 @@ public class TrainingRetry {
             TrainingPlanService plans,
             TrainingTurnRepository turns,
             TrainingPlanRepository planRepository,
+            TrainingReportCheckpoint reports,
             Optional<TrainingLocalContext> local) {
+        this.reports = reports;
         this.tasks = tasks;
         this.localAccess = localAccess;
         this.executions = executions;
@@ -629,6 +632,7 @@ public class TrainingRetry {
                 throw rejected;
             }
         }
+        if (TrainingActionMatrix.reporting(source.action(), source.currentStep())) reports.scope(task, source);
         String result = retryResult(source);
         if (requestedMode != null) {
             ObjectNode retained = result == null

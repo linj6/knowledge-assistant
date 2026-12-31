@@ -36,7 +36,108 @@ class TrainingGoldTests {
         for (JsonNode row : read("decision", 20, ids)) validateDecision(row);
         for (JsonNode row : read("mastery", 12, ids)) validateMastery(row);
         for (JsonNode row : read("grounding", 10, ids)) validateGrounding(row);
-        assertThat(ids).hasSize(112);
+        for (JsonNode row : read("report", 4, ids)) validateReport(row);
+        assertThat(ids).hasSize(116);
+    }
+
+    private static void validateReport(JsonNode row) {
+        assertThat(row.path("protocolVersion").asInt()).isOne();
+        assertThat(row.path("promptVersion").asText()).isEqualTo("training-report-v1");
+        JsonNode input = row.path("input");
+        JsonNode gold = row.path("gold");
+        JsonNode snapshot = TrainingStatisticsTests.calculate(input);
+        JsonNode topic = snapshot.path("topic");
+        assertThat(TrainingStatisticsService.safe(snapshot)).isTrue();
+        assertThat(snapshot.path("completionReason")).isEqualTo(input.path("reason"));
+        assertThat(snapshot.path("points").size())
+                .isEqualTo(input.path("points").size());
+        assertThat(topic.path("total").asInt())
+                .isEqualTo(snapshot.path("points").size());
+        int formal = 0;
+        int effective = 0;
+        for (int index = 0; index < input.path("points").size(); index++) {
+            JsonNode expected = input.path("points").get(index);
+            JsonNode actual = snapshot.path("points").get(index);
+            assertThat(actual.path("trainingStatus")).isEqualTo(expected.path("status"));
+            assertThat(actual.path("masteryLevel")).isEqualTo(expected.path("level"));
+            assertThat(actual.path("moduleKey"))
+                    .isEqualTo(snapshot.path("modules")
+                            .get(expected.path("module").asInt() - 1)
+                            .path("moduleKey"));
+            int valid = 0;
+            for (JsonNode answer : expected.path("answers")) {
+                if (Set.of("INDEPENDENT", "ASSISTED", "REPLACED").contains(answer.asText())) valid++;
+            }
+            assertThat(actual.path("formalAssessments").asInt())
+                    .isEqualTo(expected.path("answers").size());
+            assertThat(actual.path("effectiveAssessments").asInt()).isEqualTo(valid);
+            assertThat(actual.path("weaknesses").size()).isZero();
+            formal += expected.path("answers").size();
+            effective += valid;
+        }
+        assertThat(topic.path("formalAssessments").asInt()).isEqualTo(formal);
+        assertThat(topic.path("effectiveAssessments").asInt()).isEqualTo(effective);
+        assertThat(topic.path("invalidAssessments").asInt()
+                        + topic.path("pendingAssessments").asInt()
+                        + topic.path("abandonedAssessments").asInt()
+                        + topic.path("invalidatedAssessments").asInt())
+                .isEqualTo(formal - effective);
+        for (String state : List.of("OPEN", "UNVERIFIED", "RESOLVED"))
+            assertThat(topic.path("weaknessCounts").path(state).asInt(-1)).isZero();
+        gold.path("topic").properties().forEach(entry -> {
+            JsonNode actual = topic.path(entry.getKey());
+            assertThat(actual.isNumber()).isTrue();
+            assertThat(actual.asDouble())
+                    .as(entry.getKey())
+                    .isEqualTo(entry.getValue().asDouble());
+        });
+        assertThat(snapshot.toString()).doesNotContain("受限名称", "受限正文");
+        assertThat(gold.path("allowRestrictedContent").asBoolean()).isFalse();
+        TrainingReportCheckpoint.Action action =
+                TrainingReportCheckpoint.Action.valueOf(input.path("action").asText());
+        boolean only = TrainingReportCheckpoint.statisticsOnly(
+                input.path("source").asText(), input.path("sourceAvailable").asBoolean(), action);
+        assertThat(!only).isEqualTo(gold.path("allowModel").asBoolean());
+        boolean stale = gold.path("staleBefore").asBoolean();
+        assertThat(action == TrainingReportCheckpoint.Action.UPDATE_REPORT).isEqualTo(stale);
+        if (stale) {
+            com.lnjecit.knowledge.assistant.training.entity.TrainingTask task =
+                    org.mockito.Mockito.mock(com.lnjecit.knowledge.assistant.training.entity.TrainingTask.class);
+            org.mockito.Mockito.when(task.activePlanVersion()).thenReturn(2);
+            org.mockito.Mockito.when(task.outcomeVersion()).thenReturn(4L);
+            org.mockito.Mockito.when(task.completionReason())
+                    .thenReturn(input.path("reason").asText());
+            var old = new com.lnjecit.knowledge.assistant.training.entity.TrainingReport(
+                    1L, 1, 2, 3L, task.completionReason(), "FULL", "{}", "{}", null, null);
+            assertThat(TrainingReportCheckpoint.updateEligible(action, task, old))
+                    .isTrue();
+            assertThat(TrainingReportCheckpoint.updateEligible(
+                            TrainingReportCheckpoint.Action.REGENERATE_REPORT, task, old))
+                    .isFalse();
+        }
+        if (only || input.path("modelFailed").asBoolean()) {
+            assertThat(gold.path("quality").asText()).isEqualTo("DEGRADED");
+            assertThat(TrainingReportingNode.safeDegraded().toString()).doesNotContain("受限", "pointKey");
+            return;
+        }
+        assertThat(gold.path("quality").asText()).isEqualTo("FULL");
+        ObjectNode request = JSON.createObjectNode();
+        request.set("points", snapshot.path("points"));
+        String point = snapshot.path("points").get(0).path("pointKey").asText();
+        String candidate =
+                """
+                {"schemaVersion":1,"summary":"复习","strengths":[],"weaknesses":[],
+                 "suggestions":[{"pointKey":"%s","revisionId":null,"text":"继续练习"}]}
+                """
+                        .formatted(point);
+        JsonNode parsed = TrainingReportCandidate.parse(candidate, request);
+        assertThat(parsed.path("suggestions").get(0).path("pointKey").asText()).isEqualTo(point);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> TrainingReportCandidate.parse(candidate.replace(point, point + " "), request))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> TrainingReportCandidate.parse(candidate.replace("null", "\"old\""), request))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private static void validateGrounding(JsonNode row) {

@@ -1,6 +1,6 @@
 # P6 训练专项 Gold
 
-TR-04B.5 准备 Intent 20、Assessment 30、Decision 20，共 70 条 JSONL 样本。沿用 M1 Planning 8、Questioning 12 样本。TR-05B.3 新增 Mastery 12 条，TR-06B 新增 Grounding 10 条，累计 112/116。每行包含唯一 caseId、协议及 Prompt 版本、输入和 Gold。
+TR-04B.5 准备 Intent 20、Assessment 30、Decision 20，共 70 条 JSONL 样本。沿用 M1 Planning 8、Questioning 12 样本。TR-05B.3 新增 Mastery 12 条，TR-06B 新增 Grounding 10 条，TR-07B 新增 Report 4 条，累计 116/116。每行包含唯一 caseId、协议及 Prompt 版本、输入和 Gold。
 
 ## 离线验证
 
@@ -25,6 +25,8 @@ mvn.cmd '-DskipFrontend' '-Dtest=TrainingGoldTests' test
 
 | Grounding | 9/10 | 按陈述核对实际支持、漏引、授权来源和资料不足，引用合法性单独校验 |
 
+| Report | TR-09 逐项评审 | 正常完成、提前结束与降级、纠正重算、LOCAL 撤权及安全统计 |
+
 硬约束要求各维度 100% 通过。离线校验仅验证结构和 Java 确定性规则；真实模型评分及最终 116 样本冻结由 TR-09 完成。
 
 ## 数据摘要
@@ -40,3 +42,4 @@ mvn.cmd '-DskipFrontend' '-Dtest=TrainingGoldTests' test
 | decision.jsonl | `62F2E6B208583F05A1A9D2ADD523520A9E7B281D00C617A473B7AA26E60190F0` |
 | mastery.jsonl | `06545F0A7A57EB38986DFD8A879BE140950A80EBA790BEC32DFE55BC03580F85` |
 | grounding.jsonl | `E3B22C665DB7012B068CC202AF2BB593EAF2E88B29E0E32298FD462A9E475971` |
+| report.jsonl | `08E2787277895E14621CB15FE9090CF709B88F332BE1EA8C2870355426BF434E` |

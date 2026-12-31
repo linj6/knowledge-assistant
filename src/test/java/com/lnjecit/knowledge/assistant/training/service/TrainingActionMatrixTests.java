@@ -33,7 +33,7 @@ class TrainingActionMatrixTests {
                 .isFalse();
         assertThat(TrainingActionMatrix.worker("REANSWER", "GENERATING_QUESTION"))
                 .isFalse();
-        assertThat(TrainingActionMatrix.worker("FINISH_TRAINING", "REPORTING")).isFalse();
+        assertThat(TrainingActionMatrix.worker("FINISH_TRAINING", "REPORTING")).isTrue();
         assertThat(TrainingActionMatrix.business("FINISH_TRAINING", "REPORTING"))
                 .isTrue();
         assertThat(TrainingActionMatrix.worker("CONFIRM_PLAN", "GENERATING_FIRST_QUESTION"))

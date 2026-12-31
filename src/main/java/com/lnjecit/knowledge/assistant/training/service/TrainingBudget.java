@@ -280,7 +280,7 @@ public final class TrainingBudget {
     }
 
     boolean hasReportCallBudget() {
-        return remaining(Resource.CHAT) > 0 && remaining(Resource.TOKENS) > 0;
+        return remaining(Resource.CHAT) > 0 && remaining(Resource.TOKENS) > Node.REPORTING.output;
     }
 
     boolean hasPendingCalls() {

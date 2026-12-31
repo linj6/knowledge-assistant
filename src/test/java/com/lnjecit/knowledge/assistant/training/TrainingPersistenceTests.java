@@ -4673,6 +4673,994 @@ class TrainingPersistenceTests {
         }
     }
 
+    private com.sun.net.httpserver.HttpServer reportStub(java.util.function.Function<String, String> respond)
+            throws Exception {
+        com.sun.net.httpserver.HttpServer stub =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/v1/chat/completions", exchange -> {
+            String body = new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            String input = r1Json(body).path("messages").get(1).path("content").asText();
+            String reply = respond.apply(input);
+            respondLocal(exchange, chatReply(reply == null ? "{}" : reply, reply == null ? "length" : "stop"));
+        });
+        stub.start();
+        return stub;
+    }
+
+    private static String reportAnswer(String point) {
+        return """
+                {"schemaVersion":1,"summary":"训练总结","strengths":[],"weaknesses":[],
+                 "suggestions":[{"pointKey":"%s","revisionId":null,"text":"继续练习"}]}
+                """
+                .formatted(point);
+    }
+
+    private TrainingExecution reportAction(
+            AnnotationConfigApplicationContext context,
+            TrainingReportCheckpoint.Action action,
+            String reason,
+            TrainingExecutionStatus expected) {
+        TrainingTask task =
+                context.getBean(TrainingTaskRepository.class).findTask(1, 11L).orElseThrow();
+        TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
+        TrainingExecution execution = reports.admit(
+                1, 11, UUID.randomUUID(), new TrainingReportCheckpoint.Request(action, task.stateVersion(), reason));
+        TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+        awaitExecutionStatus(executions, execution.id(), expected);
+        return executions.findExecution(1, execution.id()).orElseThrow();
+    }
+
+    @Test
+    void reportingNormalCompletionRechecksCandidateAndDeliversFixedStatistics() throws Exception {
+        seedFormalTraining();
+        String point =
+                jdbc.queryForObject("SELECT point_key::text FROM training_knowledge_point WHERE id=31", String.class);
+        java.util.List<String> inputs = new java.util.concurrent.CopyOnWriteArrayList<>();
+        com.sun.net.httpserver.HttpServer stub = reportStub(input -> {
+            inputs.add(input);
+            if (inputs.size() == 1)
+                return assessmentCandidate("CORRECT", "GOOD", "[]", "{\"basis\":\"GENERAL\",\"evidenceIds\":[]}")
+                        .replace("WAIT_USER", "COMPLETE");
+            String revision =
+                    r1Json(input).path("evaluations").get(0).path("revisionId").asText();
+            return reportAnswer(point)
+                    .replace(
+                            "\"strengths\":[]",
+                            "\"strengths\":[{\"pointKey\":\"" + point + "\",\"revisionId\":\"" + revision
+                                    + "\",\"text\":\"有效评价\"}]");
+        });
+        try (AnnotationConfigApplicationContext context =
+                repositoryContext(null, null, null, app -> formalTraining(app, true, stub))) {
+            TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+            TrainingExecution answer = context.getBean(TrainingAdmission.class)
+                    .accept(1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.ANSWER, 51, 0))
+                    .execution();
+            awaitExecutionStatus(executions, answer.id(), TrainingExecutionStatus.SUCCESS);
+            TrainingTaskRepository tasks = context.getBean(TrainingTaskRepository.class);
+            TrainingTask before = tasks.findTask(1, 11L).orElseThrow();
+            TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
+            assertThatThrownBy(() -> reports.admit(
+                            1,
+                            11,
+                            UUID.randomUUID(),
+                            new TrainingReportCheckpoint.Request(
+                                    TrainingReportCheckpoint.Action.FINISH_TRAINING,
+                                    before.stateVersion(),
+                                    "NORMAL",
+                                    UUID.randomUUID())))
+                    .hasMessage("INELIGIBLE");
+            jdbc.update("UPDATE training_mastery SET training_status='IN_PROGRESS' WHERE task_id=11");
+            assertThatThrownBy(() -> reports.admit(
+                            1,
+                            11,
+                            UUID.randomUUID(),
+                            new TrainingReportCheckpoint.Request(
+                                    TrainingReportCheckpoint.Action.FINISH_TRAINING, before.stateVersion(), "NORMAL")))
+                    .hasMessage("INELIGIBLE");
+            jdbc.update("UPDATE training_mastery SET training_status='COMPLETED' WHERE task_id=11");
+            TrainingExecution delivered = reportAction(
+                    context,
+                    TrainingReportCheckpoint.Action.FINISH_TRAINING,
+                    "NORMAL",
+                    TrainingExecutionStatus.SUCCESS);
+            TrainingTask completed = tasks.findTask(1, 11L).orElseThrow();
+            assertThat(completed.status()).isEqualTo(TrainingTaskStatus.COMPLETED);
+            assertThat(completed.outcomeVersion()).isEqualTo(before.outcomeVersion() + 1);
+            TrainingReportCheckpoint.View view = reports.read(1, 11).orElseThrow();
+            assertThat(view.quality()).isEqualTo("FULL");
+            assertThat(view.stale()).isFalse();
+            assertThat(inputs).hasSize(2);
+            var input = r1Json(inputs.getLast());
+            assertThat(input.path("evaluations").size()).isOne();
+            var reference = r1Json(view.content()).path("strengths").get(0);
+            TrainingTurn assessed = context.getBean(TrainingTurnRepository.class)
+                    .findTurn(1, 51L)
+                    .orElseThrow();
+            assertThat(reference.path("pointKey").asText())
+                    .isEqualTo(assessed.pointKey().toString());
+            assertThat(reference.path("revisionId"))
+                    .isEqualTo(r1Json(assessed.assessment()).path("effectiveRevisionId"));
+            assertThat(input.path("statistics")).isEqualTo(r1Json(view.statistics()));
+            assertThat(input.path("statistics").path("topic").path("covered").asInt())
+                    .isOne();
+            assertThat(r1Json(delivered.result()).path("reportStatistics")).isEqualTo(input.path("statistics"));
+            assertThat(budgetValue("training_execution", delivered.id(), "known", "TOKENS"))
+                    .isEqualTo(40);
+            assertThat(budgetValue("training_task", 11, "known", "CHAT")).isEqualTo(2);
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    @Test
+    void reportingDegradesRepairsAndPreservesStatisticsAcrossD3Updates() throws Exception {
+        seedFormalTraining();
+        String point =
+                jdbc.queryForObject("SELECT point_key::text FROM training_knowledge_point WHERE id=31", String.class);
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        com.sun.net.httpserver.HttpServer stub = reportStub(input -> switch (calls.incrementAndGet()) {
+            case 1, 5 -> reportAnswer(point + " ");
+            case 2, 3, 4 -> reportAnswer(UUID.randomUUID().toString());
+            default -> reportAnswer(point);
+        });
+        try (AnnotationConfigApplicationContext context =
+                repositoryContext(null, null, null, app -> formalTraining(app, false, stub))) {
+            TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
+            TrainingExecution first = reportAction(
+                    context,
+                    TrainingReportCheckpoint.Action.FINISH_TRAINING,
+                    "EARLY_FINISH",
+                    TrainingExecutionStatus.SUCCESS);
+            assertThat(calls.get()).isEqualTo(2);
+            assertThat(budgetValue("training_execution", first.id(), "known", "CHAT"))
+                    .isEqualTo(2);
+            TrainingReportCheckpoint.View degraded = reports.read(1, 11).orElseThrow();
+            assertThat(degraded.quality()).isEqualTo("DEGRADED");
+            assertThat(degraded.degradationReason()).isEqualTo("MODEL_FAILED");
+            assertThat(r1Json(degraded.statistics()).path("topic").path("total").asInt())
+                    .isOne();
+            assertThat(jdbc.queryForObject("SELECT status FROM training_turn WHERE id=51", String.class))
+                    .isEqualTo("CLOSED");
+            reportAction(
+                    context, TrainingReportCheckpoint.Action.SUPPLEMENT_REPORT, null, TrainingExecutionStatus.FAILED);
+            assertThat(reports.read(1, 11)).contains(degraded);
+            reportAction(
+                    context, TrainingReportCheckpoint.Action.SUPPLEMENT_REPORT, null, TrainingExecutionStatus.SUCCESS);
+            assertThat(reports.read(1, 11).orElseThrow().quality()).isEqualTo("FULL");
+            reportAction(
+                    context, TrainingReportCheckpoint.Action.REGENERATE_REPORT, null, TrainingExecutionStatus.SUCCESS);
+            assertThat(reports.read(1, 11).orElseThrow().statistics()).isEqualTo(degraded.statistics());
+            assertThat(calls.get()).isEqualTo(7);
+            assertThat(jdbc.queryForObject("SELECT outcome_version FROM training_task WHERE id=11", Long.class))
+                    .isOne();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM training_mastery WHERE task_id=11", Long.class))
+                    .isZero();
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BEFORE", "DURING", "AFTER", "FAILURE_REVOKED", "FAILURE_ALLOWED"})
+    void reportingLocalRevocationPreservesOnlySafeStatistics(String timing) throws Exception {
+        seedTraining();
+        prepareR1LocalTask();
+        r1Document(9001, List.of("fact"));
+        r1PlanSource(r1Audit(9001, List.of("fact")));
+        jdbc.update("UPDATE training_knowledge_point SET title='sensitive-title' WHERE id=31");
+        String point =
+                jdbc.queryForObject("SELECT point_key::text FROM training_knowledge_point WHERE id=31", String.class);
+        List<String> inputs = new java.util.concurrent.CopyOnWriteArrayList<>();
+        com.sun.net.httpserver.HttpServer stub = reportStub(input -> {
+            inputs.add(input);
+            if ("DURING".equals(timing) || "FAILURE_REVOKED".equals(timing))
+                jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9001");
+            if (timing.startsWith("FAILURE")) return null;
+            return reportAnswer(point);
+        });
+        try (AnnotationConfigApplicationContext context = r1Context(stub, List.of(), true, row -> {}, true)) {
+            TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
+            if ("BEFORE".equals(timing)) jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9001");
+            TrainingExecution first = reportAction(
+                    context,
+                    TrainingReportCheckpoint.Action.FINISH_TRAINING,
+                    "EARLY_FINISH",
+                    "DURING".equals(timing) || "FAILURE_REVOKED".equals(timing)
+                            ? TrainingExecutionStatus.FAILED
+                            : TrainingExecutionStatus.SUCCESS);
+            assertThat(first.actualSourceMode()).isEqualTo("LOCAL");
+            assertThat(r1Json(first.result()).path("requiresLocalAccess").asBoolean())
+                    .isEqualTo(!"BEFORE".equals(timing));
+            assertThat(inputs).hasSize("BEFORE".equals(timing) ? 0 : 1);
+            if ("DURING".equals(timing) || "FAILURE_REVOKED".equals(timing)) {
+                assertThat(jdbc.queryForObject("SELECT status FROM training_task WHERE id=11", String.class))
+                        .isEqualTo("FINISHING");
+                assertThat(reports.read(1, 11)).isEmpty();
+                assertThat(first.errorCode()).isEqualTo("LOCAL_SOURCE_UNAVAILABLE");
+                return;
+            }
+            if ("AFTER".equals(timing)) {
+                assertThat(inputs.getFirst()).contains("sensitive-title");
+                assertThat(reports.read(1, 11).orElseThrow().quality()).isEqualTo("FULL");
+                jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9001");
+            }
+            TrainingReportCheckpoint.View view = reports.read(1, 11).orElseThrow();
+            assertThat(view.statistics()).doesNotContain("sensitive-title", "fact");
+            assertThat(view.stale()).isFalse();
+            if ("AFTER".equals(timing)) assertThat(view.content()).isNull();
+            else {
+                assertThat(view.quality()).isEqualTo("DEGRADED");
+                assertThat(view.degradationReason())
+                        .isEqualTo("BEFORE".equals(timing) ? "LOCAL_SOURCE_UNAVAILABLE" : "MODEL_FAILED");
+            }
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    @Test
+    void reportingUsesEarlierLocalWeaknessAndHidesDerivedContentAfterRevocation() throws Exception {
+        seedTraining();
+        prepareR1LocalTask();
+        r1Document(9001, List.of("fact"));
+        r1Document(9011, List.of("fact"));
+        r1PlanSource(r1Audit(9001, List.of("fact")));
+        assessmentQuestion(51, "Explain snapshot isolation", null, true);
+        jdbc.update("UPDATE training_turn SET evidence=CAST(? AS jsonb) WHERE id=51", historyEvidence(9011));
+        String point =
+                jdbc.queryForObject("SELECT point_key::text FROM training_knowledge_point WHERE id=31", String.class);
+        String grounding = "{\"basis\":\"LOCAL_EVIDENCE\",\"evidenceIds\":[\"E1\"]}";
+        List<String> inputs = new java.util.concurrent.CopyOnWriteArrayList<>();
+        com.sun.net.httpserver.HttpServer stub = reportStub(input -> {
+            inputs.add(input);
+            return switch (inputs.size()) {
+                case 1 -> assessmentCandidate("UNKNOWN", "WEAK", "[]", grounding)
+                        .replace(
+                                "\"weaknessSuggestions\":[]",
+                                "\"weaknessSuggestions\":[{\"type\":\"KNOWLEDGE_GAP\",\"description\":\"private-gap\",\"action\":\"OPEN\",\"existingWeaknessKey\":null}]");
+                case 2 -> assessmentCandidate("CORRECT", "GOOD", "[]", grounding)
+                        .replace("\"weaknessSuggestions\"", "\"contentRefs\":[],\"weaknessSuggestions\"");
+                default -> reportAnswer(point).replace("训练总结", "private-gap");
+            };
+        });
+        try (AnnotationConfigApplicationContext context = r1Context(stub, List.of(), true, row -> {}, true)) {
+            TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+            for (long id : List.of(51L, 52L)) {
+                if (id == 52) assessmentQuestion(id, "Explain visibility", null, true);
+                long version = context.getBean(TrainingTaskRepository.class)
+                        .findTask(1, 11L)
+                        .orElseThrow()
+                        .stateVersion();
+                TrainingExecution answer = context.getBean(TrainingAdmission.class)
+                        .accept(1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.ANSWER, id, version))
+                        .execution();
+                awaitExecutionStatus(executions, answer.id(), TrainingExecutionStatus.SUCCESS);
+            }
+            reportAction(
+                    context,
+                    TrainingReportCheckpoint.Action.FINISH_TRAINING,
+                    "EARLY_FINISH",
+                    TrainingExecutionStatus.SUCCESS);
+            var input = r1Json(inputs.getLast());
+            assertThat(input.path("evaluations").size()).isOne();
+            assertThat(input.path("evaluations").toString()).doesNotContain("private-gap");
+            JsonNode weakness = input.path("points").get(0).path("weaknesses").get(0);
+            assertThat(weakness.path("description").asText()).isEqualTo("private-gap");
+            TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
+            var view = reports.read(1, 11).orElseThrow();
+            assertThat(view.content()).contains("private-gap");
+            JsonNode snapshot = r1Json(view.statistics());
+            assertThat(snapshot.path("points").get(0).path("weaknesses").get(0).path("weaknessKey"))
+                    .isEqualTo(weakness.path("ref"));
+            assertThat(snapshot.path("topic")
+                            .path("weaknessCounts")
+                            .path("OPEN")
+                            .asInt())
+                    .isOne();
+            jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9011");
+            var hidden = reports.read(1, 11).orElseThrow();
+            assertThat(hidden.content()).isNull();
+            assertThat(hidden.statistics()).isEqualTo(view.statistics()).doesNotContain("private-gap", "fact");
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    @Test
+    void reportingCorrectionMakesOldReportStaleAndBlocksLateDelivery() throws Exception {
+        seedFormalTraining();
+        String point =
+                jdbc.queryForObject("SELECT point_key::text FROM training_knowledge_point WHERE id=31", String.class);
+        List<String> inputs = new java.util.concurrent.CopyOnWriteArrayList<>();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        com.sun.net.httpserver.HttpServer stub = reportStub(input -> {
+            inputs.add(input);
+            return switch (inputs.size()) {
+                case 1 -> assessmentCandidate("CORRECT", "GOOD", "[]", "{\"basis\":\"GENERAL\",\"evidenceIds\":[]}")
+                        .replace("\"feedback\":\"feedback\"", "\"feedback\":\"withdrawn-source\"")
+                        .replace(
+                                "\"weaknessSuggestions\":[]",
+                                "\"weaknessSuggestions\":[{\"type\":\"UNVERIFIED_KNOWLEDGE\",\"description\":\"withdrawn-gap\",\"action\":\"OPEN\",\"existingWeaknessKey\":null}]");
+                case 3 -> {
+                    entered.countDown();
+                    try {
+                        release.await(15, TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                    yield "{}";
+                }
+                case 4, 6, 7 -> "{}";
+                case 5 -> "{\"schemaVersion\":1,\"verdict\":\"UPHELD\",\"reason\":\"verified\",\"replacement\":null}";
+                default -> reportAnswer(point);
+            };
+        });
+        try (AnnotationConfigApplicationContext context =
+                repositoryContext(null, null, null, app -> formalTraining(app, true, stub))) {
+            TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+            TrainingExecution answer = context.getBean(TrainingAdmission.class)
+                    .accept(1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.ANSWER, 51, 0))
+                    .execution();
+            awaitExecutionStatus(executions, answer.id(), TrainingExecutionStatus.SUCCESS);
+            TrainingExecution first = reportAction(
+                    context,
+                    TrainingReportCheckpoint.Action.FINISH_TRAINING,
+                    "EARLY_FINISH",
+                    TrainingExecutionStatus.SUCCESS);
+            TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
+            TrainingReport old = context.getBean(TrainingReportRepository.class)
+                    .findReport(1, 11L)
+                    .orElseThrow();
+            assertThat(r1Json(old.statistics())
+                            .path("topic")
+                            .path("weaknessCounts")
+                            .path("OPEN")
+                            .asInt())
+                    .isOne();
+            assertThat(inputs.get(1)).contains("withdrawn-gap");
+            TrainingTaskRepository tasks = context.getBean(TrainingTaskRepository.class);
+            TrainingTask before = tasks.findTask(1, 11L).orElseThrow();
+            TrainingTurn turn = context.getBean(TrainingTurnRepository.class)
+                    .findTurn(1, 51L)
+                    .orElseThrow();
+            TrainingExecution receipt = challenge(context, before, turn);
+            var service =
+                    context.getBean(com.lnjecit.knowledge.assistant.training.service.TrainingChallengeReview.class);
+            var request = new com.lnjecit.knowledge.assistant.training.service.TrainingChallengeReview.Request(
+                    receipt.id(), before.stateVersion());
+            // 用任务锁内已受理的报告占住唯一活跃名额，验证纠正无法并行写入。
+            TrainingExecution blocked = reports.admit(
+                    1,
+                    11,
+                    UUID.randomUUID(),
+                    new TrainingReportCheckpoint.Request(
+                            TrainingReportCheckpoint.Action.REGENERATE_REPORT, before.stateVersion(), null));
+            assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(() -> service.admit(1, 11, UUID.randomUUID(), request))
+                    .hasMessage("INELIGIBLE");
+            release.countDown();
+            awaitExecutionStatus(executions, blocked.id(), TrainingExecutionStatus.FAILED);
+            assertThat(context.getBean(TrainingReportRepository.class).findReport(1, 11L))
+                    .contains(old);
+            TrainingExecution review = service.admit(1, 11, UUID.randomUUID(), request);
+            awaitExecutionStatus(executions, review.id(), TrainingExecutionStatus.SUCCESS);
+            TrainingTask corrected = tasks.findTask(1, 11L).orElseThrow();
+            assertThat(corrected.outcomeVersion()).isEqualTo(before.outcomeVersion() + 1);
+            assertThat(reports.read(1, 11).orElseThrow().stale()).isTrue();
+            assertThat(context.getBean(TrainingCheckpoint.class).commit(first, reports.result(first, old)))
+                    .isEmpty();
+            assertThatThrownBy(() -> reports.admit(
+                            1,
+                            11,
+                            UUID.randomUUID(),
+                            new TrainingReportCheckpoint.Request(
+                                    TrainingReportCheckpoint.Action.REGENERATE_REPORT, corrected.stateVersion(), null)))
+                    .hasMessage("INELIGIBLE");
+            reportAction(context, TrainingReportCheckpoint.Action.UPDATE_REPORT, null, TrainingExecutionStatus.FAILED);
+            assertThat(context.getBean(TrainingReportRepository.class).findReport(1, 11L))
+                    .contains(old);
+            assertThat(reports.read(1, 11).orElseThrow().stale()).isTrue();
+            reportAction(context, TrainingReportCheckpoint.Action.UPDATE_REPORT, null, TrainingExecutionStatus.SUCCESS);
+            TrainingReportCheckpoint.View view = reports.read(1, 11).orElseThrow();
+            assertThat(view.stale()).isFalse();
+            assertThat(view.quality()).isEqualTo("FULL");
+            assertThat(inputs.getLast()).doesNotContain("withdrawn-source", "withdrawn-gap");
+            assertThat(r1Json(inputs.getLast()).path("evaluations").size()).isZero();
+            var topic = r1Json(view.statistics()).path("topic");
+            assertThat(topic.path("formalAssessments").asInt()).isOne();
+            assertThat(topic.path("invalidatedAssessments").asInt()).isOne();
+            assertThat(topic.path("weaknessCounts").path("OPEN").asInt()).isZero();
+            assertThat(r1Json(view.statistics())
+                            .path("points")
+                            .get(0)
+                            .path("weaknesses")
+                            .size())
+                    .isZero();
+            assertThat(topic.path("covered").asInt()).isZero();
+            assertThat(topic.path("levelDistribution").path("UNASSESSED").asInt())
+                    .isOne();
+            assertThat(tasks.findTask(1, 11L).orElseThrow().outcomeVersion()).isEqualTo(corrected.outcomeVersion());
+        } finally {
+            release.countDown();
+            stub.stop(0);
+        }
+    }
+
+    @Test
+    void reportingRollsBackAdmissionAndDeliveryThenRetriesSameScope() throws Exception {
+        seedFormalTraining();
+        String point =
+                jdbc.queryForObject("SELECT point_key::text FROM training_knowledge_point WHERE id=31", String.class);
+        com.sun.net.httpserver.HttpServer stub = reportStub(input -> reportAnswer(point));
+        try (AnnotationConfigApplicationContext context =
+                repositoryContext(null, null, null, app -> formalTraining(app, false, stub))) {
+            TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
+            TrainingTaskRepository tasks = context.getBean(TrainingTaskRepository.class);
+            TrainingTask before = tasks.findTask(1, 11L).orElseThrow();
+            jdbc.update(
+                    "ALTER TABLE training_execution ADD CONSTRAINT block_reporting CHECK (current_step <> 'REPORTING')");
+            assertThatThrownBy(() -> reports.admit(
+                            1,
+                            11,
+                            UUID.randomUUID(),
+                            new TrainingReportCheckpoint.Request(
+                                    TrainingReportCheckpoint.Action.FINISH_TRAINING,
+                                    before.stateVersion(),
+                                    "EARLY_FINISH")))
+                    .isInstanceOf(RuntimeException.class);
+            assertThat(tasks.findTask(1, 11L)).contains(before);
+            assertThat(jdbc.queryForObject("SELECT status FROM training_turn WHERE id=51", String.class))
+                    .isEqualTo("WAITING_ANSWER");
+            jdbc.update("ALTER TABLE training_execution DROP CONSTRAINT block_reporting");
+            jdbc.update("ALTER TABLE training_execution ADD CONSTRAINT block_success CHECK (status <> 'SUCCESS')");
+            TrainingExecution failed = reportAction(
+                    context,
+                    TrainingReportCheckpoint.Action.FINISH_TRAINING,
+                    "EARLY_FINISH",
+                    TrainingExecutionStatus.FAILED);
+            assertThat(reports.read(1, 11)).isEmpty();
+            assertThat(tasks.findTask(1, 11L).orElseThrow().status()).isEqualTo(TrainingTaskStatus.FINISHING);
+            jdbc.update("ALTER TABLE training_execution DROP CONSTRAINT block_success");
+            TrainingExecution retry = context.getBean(TrainingRetry.class)
+                    .retry(
+                            1,
+                            11,
+                            UUID.randomUUID(),
+                            new TrainingRetry.Request(failed.id(), failed.expectedStateVersion()));
+            awaitExecutionStatus(
+                    context.getBean(TrainingExecutionRepository.class), retry.id(), TrainingExecutionStatus.SUCCESS);
+            assertThat(retry.deadlineAt()).isEqualTo(failed.deadlineAt());
+            assertThat(r1Json(retry.result()).path("reportStatistics"))
+                    .isEqualTo(r1Json(failed.result()).path("reportStatistics"));
+            assertThat(budgetValue("training_execution", retry.id(), "known", "CHAT"))
+                    .isEqualTo(2L);
+            assertThat(budgetValue("training_task", 11, "known", "CHAT")).isEqualTo(2L);
+            assertThat(reports.read(1, 11).orElseThrow().quality()).isEqualTo("FULL");
+            assertThat(tasks.findTask(1, 11L).orElseThrow().outcomeVersion()).isEqualTo(before.outcomeVersion() + 1);
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    @Test
+    void reportingExhaustedTaskBudgetDoesNotSendOrInventEvaluation() throws Exception {
+        seedFormalTraining();
+        jdbc.update("UPDATE training_task SET budget=jsonb_set(budget,'{known,CHAT}','300') WHERE id=11");
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        com.sun.net.httpserver.HttpServer stub = reportStub(input -> {
+            calls.incrementAndGet();
+            return "{}";
+        });
+        try (AnnotationConfigApplicationContext context =
+                repositoryContext(null, null, null, app -> formalTraining(app, false, stub))) {
+            TrainingExecution first = reportAction(
+                    context,
+                    TrainingReportCheckpoint.Action.FINISH_TRAINING,
+                    "EARLY_FINISH",
+                    TrainingExecutionStatus.SUCCESS);
+            assertThat(calls.get()).isZero();
+            assertThat(budgetValue("training_execution", first.id(), "known", "CHAT"))
+                    .isZero();
+            var view =
+                    context.getBean(TrainingReportCheckpoint.class).read(1, 11).orElseThrow();
+            assertThat(view.quality()).isEqualTo("DEGRADED");
+            assertThat(view.degradationReason()).isEqualTo("BUDGET_EXCEEDED");
+            assertThat(r1Json(view.statistics())
+                            .path("topic")
+                            .path("effectiveAssessments")
+                            .asInt())
+                    .isZero();
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CANCEL", "RECOVER", "EXPIRE"})
+    void reportingFencesInFlightGenerationAndKeepsFixedScope(String mode) throws Exception {
+        seedFormalTraining();
+        String point =
+                jdbc.queryForObject("SELECT point_key::text FROM training_knowledge_point WHERE id=31", String.class);
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        com.sun.net.httpserver.HttpServer stub = reportStub(input -> {
+            if (calls.incrementAndGet() == 1) {
+                entered.countDown();
+                try {
+                    release.await(15, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                return reportAnswer(point).replace("训练总结", "迟到结果");
+            }
+            return reportAnswer(point);
+        });
+        try (AnnotationConfigApplicationContext context =
+                repositoryContext(null, null, null, app -> formalTraining(app, false, stub))) {
+            TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
+            TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+            TrainingExecution first = reports.admit(
+                    1,
+                    11,
+                    UUID.randomUUID(),
+                    new TrainingReportCheckpoint.Request(
+                            TrainingReportCheckpoint.Action.FINISH_TRAINING, 0, "EARLY_FINISH"));
+            assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+            TrainingExecution running = executions.findExecution(1, first.id()).orElseThrow();
+            assertThat(budgetValue("training_task", 11, "pending", "CHAT")).isOne();
+            assertThat(budgetValue("training_execution", first.id(), "pending", "CHAT"))
+                    .isOne();
+            if ("CANCEL".equals(mode)) {
+                context.getBean(TrainingCancellation.class).cancel(1, 11, first.id());
+                release.countDown();
+                awaitExecutionStatus(executions, first.id(), TrainingExecutionStatus.CANCELLED);
+                assertThat(reports.read(1, 11)).isEmpty();
+                return;
+            }
+            if ("EXPIRE".equals(mode)) {
+                jdbc.update(
+                        "UPDATE training_execution SET deadline_at=clock_timestamp()-interval '1 second',"
+                                + "run_deadline_at=clock_timestamp()-interval '2 seconds' WHERE id=?",
+                        first.id());
+                context.getBean(TrainingRecovery.class).maintain(first.id());
+                release.countDown();
+                awaitExecutionStatus(executions, first.id(), TrainingExecutionStatus.FAILED);
+                assertThat(reports.read(1, 11)).isEmpty();
+                TrainingExecution restart = reportAction(
+                        context,
+                        TrainingReportCheckpoint.Action.RESTART_FIRST_REPORT,
+                        null,
+                        TrainingExecutionStatus.SUCCESS);
+                assertThat(restart.deadlineAt()).isAfter(first.deadlineAt());
+                assertThat(r1Json(restart.result()).path("reportStatistics"))
+                        .isEqualTo(r1Json(first.result()).path("reportStatistics"));
+            } else {
+                jdbc.update(
+                        "UPDATE training_execution SET run_deadline_at=clock_timestamp()-interval '1 second' WHERE id=?",
+                        first.id());
+                TrainingWorker worker = context.getBean(TrainingWorker.class);
+                TrainingExecution replacement = context.getBean(TrainingRecovery.class)
+                        .recover(first.id(), worker::supports)
+                        .orElseThrow();
+                assertThat(replacement.runVersion()).isGreaterThan(running.runVersion());
+                assertThat(replacement.deadlineAt()).isEqualTo(first.deadlineAt());
+                release.countDown();
+                worker.execute(replacement);
+                awaitExecutionStatus(executions, first.id(), TrainingExecutionStatus.SUCCESS);
+            }
+            assertThat(calls.get()).isEqualTo(2);
+            assertThat(reports.read(1, 11).orElseThrow().content())
+                    .contains("训练总结")
+                    .doesNotContain("迟到结果");
+            assertThat(budgetValue("training_task", 11, "unknown", "CHAT")).isOne();
+            assertThat(budgetValue("training_task", 11, "known", "CHAT")).isOne();
+            assertThat(jdbc.queryForObject("SELECT outcome_version FROM training_task WHERE id=11", Long.class))
+                    .isOne();
+        } finally {
+            release.countDown();
+            stub.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PENDING", "ABANDONED", "MOVED", "REMOVED"})
+    void reportingCountsOnlyCurrentPlanAndUsesTrustedDisposition(String mode) throws Exception {
+        seedFormalTraining();
+        try (AnnotationConfigApplicationContext context = repositoryContext()) {
+            TrainingExecution running = claimAssessment(context, 51);
+            context.getBean(TrainingCheckpoint.class).fail(running, "MODEL_TIMEOUT");
+            TrainingTaskRepository tasks = context.getBean(TrainingTaskRepository.class);
+            if ("ABANDONED".equals(mode)) {
+                jdbc.update("UPDATE training_task SET budget=jsonb_set(budget,'{known,CHAT}','300') WHERE id=11");
+                context.getBean(TrainingAssessmentDisposition.class)
+                        .abandonAssessment(
+                                1,
+                                11,
+                                UUID.randomUUID(),
+                                new TrainingAssessmentDisposition.Request(
+                                        running.id(), 51L, running.expectedStateVersion(), true));
+            }
+            if ("MOVED".equals(mode) || "REMOVED".equals(mode)) {
+                // 换版夹具保留旧轮次，当前成员仅按稳定身份关联。
+                addRevisionDraft(2, "MOVED".equals(mode));
+                jdbc.update(
+                        "UPDATE training_plan SET status='CONFIRMED',confirmed_at=now() WHERE task_id=11 AND version=2");
+                jdbc.update("UPDATE training_module SET module_key=? WHERE id=102", UUID.randomUUID());
+                jdbc.update(
+                        "UPDATE training_task SET active_plan_version=2,current_module_id=102,current_point_id=202,"
+                                + "current_turn_id=NULL,state_version=state_version+1,outcome_version=outcome_version+1 WHERE id=11");
+            }
+            TrainingTask task = tasks.findTask(1, 11L).orElseThrow();
+            TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
+            UUID requestId = UUID.randomUUID();
+            var request = new TrainingReportCheckpoint.Request(
+                    TrainingReportCheckpoint.Action.FINISH_TRAINING, task.stateVersion(), "EARLY_FINISH");
+            TrainingExecution first = reports.admit(1, 11, requestId, request);
+            assertThat(reports.admit(1, 11, requestId, request).id()).isEqualTo(first.id());
+            var scope = r1Json(first.result()).path("reportStatistics");
+            var topic = scope.path("topic");
+            assertThat(topic.path("total").asInt()).isOne();
+            assertThat(topic.path("formalAssessments").asInt()).isEqualTo("REMOVED".equals(mode) ? 0 : 1);
+            assertThat(topic.path("pendingAssessments").asInt())
+                    .isEqualTo(java.util.Set.of("PENDING", "MOVED").contains(mode) ? 1 : 0);
+            assertThat(topic.path("abandonedAssessments").asInt()).isEqualTo("ABANDONED".equals(mode) ? 1 : 0);
+            assertThat(tasks.findTask(1, 11L).orElseThrow().outcomeVersion()).isEqualTo(task.outcomeVersion() + 1);
+            assertThat(jdbc.queryForObject("SELECT status FROM training_turn WHERE id=51", String.class))
+                    .isEqualTo("ANSWERED");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DIRECT", "RETRY", "RESTART", "WRONG_OUTCOME", "INVALID_REQUEST"})
+    void reportingRestoresLegacyContinuationWithOriginalOutcome(String mode) throws Exception {
+        seedFormalTraining();
+        // HEAD 的旧版受理事务只推进业务版本。直接构造旧版持久事实，保留原成果版本 7。
+        jdbc.update("UPDATE training_turn SET status='CLOSED',completed_at=now() WHERE id=51");
+        jdbc.update(
+                """
+                UPDATE training_task SET status='FINISHING',completion_reason='EARLY_FINISH',
+                    state_version=4,outcome_version=7 WHERE id=11
+                """);
+        String input =
+                """
+                {"kind":"REPORT","request":{"action":"FINISH_TRAINING","completionReason":"EARLY_FINISH","stateVersion":3},"schemaVersion":1}""";
+        String fingerprint = "v1:"
+                + java.util.HexFormat.of()
+                        .formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                                .digest(input.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        UUID legacyKey = UUID.randomUUID();
+        jdbc.update(
+                """
+                INSERT INTO training_execution(id,task_id,owner_user_id,turn_id,request_id,request_fingerprint,
+                    action,status,expected_state_version,current_step,actual_source_mode,input,result,budget,deadline_at)
+                VALUES(71,11,1,51,?,?,'FINISH_TRAINING','PENDING',4,'REPORTING','GENERAL',CAST(? AS jsonb),
+                    '{"schemaVersion":1,"requiresLocalAccess":false,"continuation":{"planVersion":1,"moduleId":21,"pointId":31,"turnId":51,"sourceOutcomeVersion":7}}',
+                    '{"schemaVersion":1,"chainId":71,"calls":{},"limit":{"CHAT":4,"TOKENS":64000,"RETRIEVAL":3,"EMBEDDING":12,"RERANK":6},
+                    "known":{"CHAT":0,"TOKENS":0,"RETRIEVAL":0,"EMBEDDING":0,"RERANK":0},
+                    "added":{"CHAT":0,"TOKENS":0,"RETRIEVAL":0,"EMBEDDING":0,"RERANK":0},
+                    "unknown":{"CHAT":0,"TOKENS":0,"RETRIEVAL":0,"EMBEDDING":0,"RERANK":0},
+                    "pending":{"CHAT":0,"TOKENS":0,"RETRIEVAL":0,"EMBEDDING":0,"RERANK":0}}',now()+interval '15 minutes')
+                """,
+                legacyKey,
+                fingerprint,
+                input);
+        if ("WRONG_OUTCOME".equals(mode) || "INVALID_REQUEST".equals(mode)) {
+            if ("WRONG_OUTCOME".equals(mode)) {
+                jdbc.update("UPDATE training_task SET outcome_version=8 WHERE id=11");
+            } else {
+                jdbc.update(
+                        "UPDATE training_execution SET input=jsonb_set(input,'{request,stateVersion}','2') WHERE id=71");
+            }
+            try (AnnotationConfigApplicationContext context = repositoryContext()) {
+                context.getBean(TrainingCancellation.class).cancel(1, 11, 71);
+                assertThatThrownBy(() -> context.getBean(TrainingRetry.class)
+                                .retry(1, 11, UUID.randomUUID(), new TrainingRetry.Request(71, 4)))
+                        .hasMessage("INELIGIBLE");
+                jdbc.update("UPDATE training_execution SET deadline_at=now()-interval '1 second' WHERE id=71");
+                assertThatThrownBy(() -> context.getBean(TrainingReportCheckpoint.class)
+                                .admit(
+                                        1,
+                                        11,
+                                        UUID.randomUUID(),
+                                        new TrainingReportCheckpoint.Request(
+                                                TrainingReportCheckpoint.Action.RESTART_FIRST_REPORT, 4, null)))
+                        .hasMessage("INELIGIBLE");
+                assertThat(context.getBean(TrainingReportCheckpoint.class).read(1, 11))
+                        .isEmpty();
+            }
+            return;
+        }
+        long executionId = 71;
+        try (AnnotationConfigApplicationContext context = repositoryContext()) {
+            TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
+            assertThat(reports.admit(
+                                    1,
+                                    11,
+                                    legacyKey,
+                                    new TrainingReportCheckpoint.Request(
+                                            TrainingReportCheckpoint.Action.FINISH_TRAINING, 3, "EARLY_FINISH"))
+                            .id())
+                    .isEqualTo(71L);
+            assertThatThrownBy(() -> reports.admit(
+                            1,
+                            11,
+                            legacyKey,
+                            new TrainingReportCheckpoint.Request(
+                                    TrainingReportCheckpoint.Action.FINISH_TRAINING, 4, "EARLY_FINISH")))
+                    .hasMessage("REQUEST_CONFLICT");
+        }
+        if (!"DIRECT".equals(mode)) {
+            try (AnnotationConfigApplicationContext context = repositoryContext()) {
+                context.getBean(TrainingCancellation.class).cancel(1, 11, 71);
+                if ("RESTART".equals(mode)) {
+                    jdbc.update("UPDATE training_execution SET deadline_at=now()-interval '1 second' WHERE id=71");
+                    executionId = context.getBean(TrainingReportCheckpoint.class)
+                            .admit(
+                                    1,
+                                    11,
+                                    UUID.randomUUID(),
+                                    new TrainingReportCheckpoint.Request(
+                                            TrainingReportCheckpoint.Action.RESTART_FIRST_REPORT, 4, null))
+                            .id();
+                } else {
+                    executionId = context.getBean(TrainingRetry.class)
+                            .retry(1, 11, UUID.randomUUID(), new TrainingRetry.Request(71, 4))
+                            .id();
+                }
+            }
+        }
+        try (AnnotationConfigApplicationContext context =
+                repositoryContext(null, null, null, app -> formalTraining(app, false, null))) {
+            TrainingWorker worker = context.getBean(TrainingWorker.class);
+            worker.execute(context.getBean(TrainingPendingQueue.class)
+                    .claim(executionId, worker::supports)
+                    .orElseThrow());
+            var view =
+                    context.getBean(TrainingReportCheckpoint.class).read(1, 11).orElseThrow();
+            assertThat(view.quality()).isEqualTo("DEGRADED");
+            assertThat(view.stale()).isFalse();
+            assertThat(r1Json(view.statistics()).path("outcomeVersion").asLong())
+                    .isEqualTo(7L);
+            assertThat(context.getBean(TrainingReportRepository.class)
+                            .findReport(1, 11L)
+                            .orElseThrow()
+                            .sourceOutcomeVersion())
+                    .isEqualTo(7L);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "ALL_MISSING",
+                "NO_VERSION",
+                "NO_FLAG",
+                "MISSING",
+                "PARTIAL",
+                "UNKNOWN",
+                "REQUEST_VERSION",
+                "FINGERPRINT",
+                "TOTAL",
+                "DETAIL",
+                "MODULE",
+                "VERSION"
+            })
+    void reportingRejectsDamagedProtocolAndStatistics(String mode) throws Exception {
+        seedFormalTraining();
+        TrainingExecution first;
+        try (AnnotationConfigApplicationContext context = repositoryContext()) {
+            TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
+            first = reports.admit(
+                    1,
+                    11,
+                    UUID.randomUUID(),
+                    new TrainingReportCheckpoint.Request(
+                            TrainingReportCheckpoint.Action.FINISH_TRAINING, 0, "EARLY_FINISH"));
+            ObjectNode result = (ObjectNode) r1Json(first.result());
+            JsonNode snapshot = result.path("reportStatistics");
+            switch (mode) {
+                case "ALL_MISSING" -> result.remove(
+                        List.of("reportStatistics", "reportProtocolVersion", "statisticsOnly"));
+                case "NO_VERSION" -> result.remove("reportProtocolVersion");
+                case "NO_FLAG" -> result.remove("statisticsOnly");
+                case "REQUEST_VERSION" -> jdbc.update(
+                        "UPDATE training_execution SET input=input #- '{request,reportProtocolVersion}' WHERE id=?",
+                        first.id());
+                case "FINGERPRINT" -> jdbc.update(
+                        "UPDATE training_execution SET request_fingerprint='v1:invalid' WHERE id=?", first.id());
+                case "MISSING" -> result.remove("reportStatistics");
+                case "PARTIAL" -> result.remove(List.of("reportStatistics", "reportProtocolVersion"));
+                case "UNKNOWN" -> result.put("reportProtocolVersion", 99);
+                case "TOTAL" -> ((ObjectNode) snapshot.path("topic"))
+                        .put("total", 99)
+                        .put("coverage", 2);
+                case "DETAIL" -> ((ObjectNode) snapshot.path("points").get(0)).put("pendingAssessments", 1);
+                case "MODULE" -> ((ObjectNode) snapshot.path("modules").get(0))
+                        .put("moduleKey", UUID.randomUUID().toString());
+                case "VERSION" -> ((ObjectNode) snapshot).put("outcomeVersion", 0);
+            }
+            jdbc.update(
+                    "UPDATE training_execution SET result=CAST(? AS jsonb) WHERE id=?", result.toString(), first.id());
+        }
+        try (AnnotationConfigApplicationContext context =
+                repositoryContext(null, null, null, app -> formalTraining(app, false, null))) {
+            TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
+            TrainingWorker worker = context.getBean(TrainingWorker.class);
+            worker.execute(context.getBean(TrainingPendingQueue.class)
+                    .claim(first.id(), worker::supports)
+                    .orElseThrow());
+            assertThat(reports.read(1, 11)).isEmpty();
+            assertThat(context.getBean(TrainingExecutionRepository.class)
+                            .findExecution(1, first.id())
+                            .orElseThrow()
+                            .errorCode())
+                    .isEqualTo("INELIGIBLE");
+            assertThatThrownBy(() -> context.getBean(TrainingRetry.class)
+                            .retry(1, 11, UUID.randomUUID(), new TrainingRetry.Request(first.id(), 1)))
+                    .hasMessage("INELIGIBLE");
+            jdbc.update(
+                    "UPDATE training_execution SET run_deadline_at=NULL,deadline_at=now()-interval '1 second' WHERE id=?",
+                    first.id());
+            assertThatThrownBy(() -> reports.admit(
+                            1,
+                            11,
+                            UUID.randomUUID(),
+                            new TrainingReportCheckpoint.Request(
+                                    TrainingReportCheckpoint.Action.RESTART_FIRST_REPORT, 1, null)))
+                    .hasMessage("INELIGIBLE");
+        }
+    }
+
+    @Test
+    void reportingRejectsMissingProtocolAtCommitWithoutChangingRun() throws Exception {
+        seedFormalTraining();
+        try (AnnotationConfigApplicationContext context = repositoryContext()) {
+            TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
+            TrainingExecution first = reports.admit(
+                    1,
+                    11,
+                    UUID.randomUUID(),
+                    new TrainingReportCheckpoint.Request(
+                            TrainingReportCheckpoint.Action.FINISH_TRAINING, 0, "EARLY_FINISH"));
+            TrainingExecution run = context.getBean(TrainingPendingQueue.class)
+                    .claim(first.id(), TEST_NODE_SUPPORT)
+                    .orElseThrow();
+            TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+            TrainingReport report = new TrainingReport(
+                    11L,
+                    1,
+                    1,
+                    1L,
+                    "EARLY_FINISH",
+                    "FULL",
+                    r1Json(run.result()).path("reportStatistics").toString(),
+                    "{\"schemaVersion\":1}",
+                    null,
+                    executions.databaseTime());
+            jdbc.update(
+                    """
+                    UPDATE training_execution SET result=result-'reportProtocolVersion'-'reportStatistics'-'statisticsOnly'
+                    WHERE id=?
+                    """,
+                    run.id());
+            TrainingExecution damaged = executions.findExecution(1, run.id()).orElseThrow();
+            TrainingCheckpoint checkpoint = context.getBean(TrainingCheckpoint.class);
+            assertThatThrownBy(() -> checkpoint.commit(run, reports.result(run, report)))
+                    .hasMessage("INELIGIBLE");
+            // 即使调用方和数据库读到同一份损坏快照，也必须根据原请求拒绝提交。
+            assertThatThrownBy(() -> checkpoint.commit(damaged, reports.result(damaged, report)))
+                    .hasMessage("INELIGIBLE");
+            assertThat(reports.read(1, 11)).isEmpty();
+            assertThat(executions.findExecution(1, run.id())).contains(damaged);
+            assertThat(damaged.status()).isEqualTo(TrainingExecutionStatus.RUNNING);
+            assertThat(context.getBean(TrainingTaskRepository.class)
+                            .findTask(1, 11L)
+                            .orElseThrow()
+                            .status())
+                    .isEqualTo(TrainingTaskStatus.FINISHING);
+        }
+    }
+
+    @Test
+    void reportingVerifiesRequestIdentityAcrossRetryChain() throws Exception {
+        seedFormalTraining();
+        try (AnnotationConfigApplicationContext context = repositoryContext()) {
+            TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
+            TrainingReportCheckpoint.Request finish = new TrainingReportCheckpoint.Request(
+                    TrainingReportCheckpoint.Action.FINISH_TRAINING, 0, "EARLY_FINISH");
+            UUID key = UUID.randomUUID();
+            TrainingExecution first = reports.admit(1, 11, key, finish);
+            String canonical =
+                    """
+                    {"kind":"REPORT","request":{"action":"FINISH_TRAINING","completionReason":"EARLY_FINISH","reportProtocolVersion":1,"stateVersion":0},"schemaVersion":1}""";
+            assertThat(r1Json(first.input())).isEqualTo(r1Json(canonical));
+            assertThat(first.requestFingerprint()).isEqualTo(v1Fingerprint(canonical));
+            assertThat(reports.admit(1, 11, key, finish).id()).isEqualTo(first.id());
+            assertThatThrownBy(() -> reports.admit(
+                            1,
+                            11,
+                            key,
+                            new TrainingReportCheckpoint.Request(
+                                    TrainingReportCheckpoint.Action.FINISH_TRAINING, 0, "NORMAL")))
+                    .hasMessage("REQUEST_CONFLICT");
+            TrainingCancellation cancellation = context.getBean(TrainingCancellation.class);
+            cancellation.cancel(1, 11, first.id());
+            TrainingRetry retry = context.getBean(TrainingRetry.class);
+            UUID retryKey = UUID.randomUUID();
+            TrainingRetry.Request request = new TrainingRetry.Request(first.id(), 1);
+            TrainingExecution child = retry.retry(1, 11, retryKey, request);
+            assertThat(child.retryOfExecutionId()).isEqualTo(first.id());
+            assertThat(r1Json(child.input()).path("kind").asText()).isEqualTo("RETRY");
+            assertThat(retry.retry(1, 11, retryKey, request).id()).isEqualTo(child.id());
+            assertThatThrownBy(() -> retry.retry(1, 11, retryKey, new TrainingRetry.Request(first.id(), 2)))
+                    .hasMessage("REQUEST_CONFLICT");
+            cancellation.cancel(1, 11, child.id());
+            TrainingExecution leaf = retry.retry(1, 11, UUID.randomUUID(), new TrainingRetry.Request(child.id(), 1));
+            assertThat(leaf.retryOfExecutionId()).isEqualTo(child.id());
+            cancellation.cancel(1, 11, leaf.id());
+            jdbc.update(
+                    """
+                    UPDATE training_execution SET result=result-'reportProtocolVersion'-'reportStatistics'-'statisticsOnly'
+                    WHERE task_id=11
+                    """);
+            assertThatThrownBy(() -> retry.retry(1, 11, UUID.randomUUID(), new TrainingRetry.Request(leaf.id(), 1)))
+                    .hasMessage("INELIGIBLE");
+            jdbc.update("UPDATE training_execution SET result=CAST(? AS jsonb) WHERE task_id=11", first.result());
+            jdbc.update("UPDATE training_execution SET request_fingerprint='v1:invalid' WHERE id=?", child.id());
+            assertThatThrownBy(() -> retry.retry(1, 11, UUID.randomUUID(), new TrainingRetry.Request(leaf.id(), 1)))
+                    .hasMessage("INELIGIBLE");
+            assertThat(reports.read(1, 11)).isEmpty();
+        }
+    }
+
+    @Test
+    void reportingRejectsChangedFactsAtCommitAndCorruptD3Statistics() throws Exception {
+        seedFormalTraining();
+        try (AnnotationConfigApplicationContext context = repositoryContext()) {
+            TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
+            TrainingPendingQueue queue = context.getBean(TrainingPendingQueue.class);
+            TrainingCheckpoint checkpoint = context.getBean(TrainingCheckpoint.class);
+            TrainingExecution first = reports.admit(
+                    1,
+                    11,
+                    UUID.randomUUID(),
+                    new TrainingReportCheckpoint.Request(
+                            TrainingReportCheckpoint.Action.FINISH_TRAINING, 0, "EARLY_FINISH"));
+            TrainingExecution run = queue.claim(first.id(), TEST_NODE_SUPPORT).orElseThrow();
+            TrainingReport report = new TrainingReport(
+                    11L,
+                    1,
+                    1,
+                    1L,
+                    "EARLY_FINISH",
+                    "FULL",
+                    r1Json(first.result()).path("reportStatistics").toString(),
+                    "{\"schemaVersion\":1}",
+                    null,
+                    context.getBean(TrainingExecutionRepository.class).databaseTime());
+            jdbc.update("UPDATE training_task SET target_mastery_level='PROFICIENT' WHERE id=11");
+            assertThatThrownBy(() -> checkpoint.commit(run, reports.result(run, report)))
+                    .hasMessage("INELIGIBLE");
+            assertThat(reports.read(1, 11)).isEmpty();
+            jdbc.update("UPDATE training_task SET target_mastery_level='GOOD' WHERE id=11");
+            assertThat(checkpoint.commit(run, reports.result(run, report))).isPresent();
+            jdbc.update(
+                    "UPDATE training_report SET statistics=jsonb_set(statistics,'{topic,covered}','99') WHERE task_id=11");
+            assertThat(reports.read(1, 11).orElseThrow().statistics()).isNull();
+            assertThatThrownBy(() -> reports.admit(
+                            1,
+                            11,
+                            UUID.randomUUID(),
+                            new TrainingReportCheckpoint.Request(
+                                    TrainingReportCheckpoint.Action.REGENERATE_REPORT, 2, null)))
+                    .hasMessage("INELIGIBLE");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM training_execution WHERE task_id=11", Integer.class))
+                    .isOne();
+        }
+    }
+
     @Test
     void reportCheckpointCompletesTaskAndRetainsOldReportOnFailure() throws Exception {
         seedTraining();
@@ -4695,9 +5683,12 @@ class TrainingPersistenceTests {
                     UUID.randomUUID(),
                     new TrainingReportCheckpoint.Request(
                             TrainingReportCheckpoint.Action.FINISH_TRAINING, 0, "EARLY_FINISH"));
-            String document = "{\"schemaVersion\":1}";
+            String document = new tools.jackson.databind.json.JsonMapper()
+                    .readTree(first.result())
+                    .path("reportStatistics")
+                    .toString();
             TrainingReport report = new TrainingReport(
-                    11L, 1, 1, 0L, "EARLY_FINISH", "FULL", document, document, null, executions.databaseTime());
+                    11L, 1, 1, 1L, "EARLY_FINISH", "FULL", document, document, null, executions.databaseTime());
             worker(context, row -> {
                         throw new IllegalStateException("first report failed");
                     })
@@ -4735,7 +5726,7 @@ class TrainingPersistenceTests {
                     11L,
                     1,
                     1,
-                    0L,
+                    1L,
                     "EARLY_FINISH",
                     "FULL",
                     document,
@@ -5832,6 +6823,7 @@ class TrainingPersistenceTests {
                 TrainingQuestionCheckpoint.class,
                 com.lnjecit.knowledge.assistant.training.service.TrainingPlanService.class,
                 TrainingReportCheckpoint.class,
+                com.lnjecit.knowledge.assistant.training.service.TrainingStatisticsService.class,
                 TrainingAssessmentCheckpoint.class,
                 TrainingAssessmentDisposition.class,
                 TrainingRetry.class,
@@ -10284,6 +11276,7 @@ class TrainingPersistenceTests {
         app.register(
                 TrainingExecutionPolicy.class,
                 TrainingDynamicConfiguration.class,
+                com.lnjecit.knowledge.assistant.training.service.TrainingReportingNode.class,
                 TrainingModelGateway.class,
                 com.lnjecit.knowledge.assistant.training.service.TrainingContextBuilder.class);
         if (!app.containsBeanDefinition("jdbcTemplate"))
@@ -13308,7 +14301,7 @@ class TrainingPersistenceTests {
         try (AnnotationConfigApplicationContext context =
                 repositoryContext(null, null, null, app -> formalTraining(app, true, null))) {
             assertThat(context.getBeansOfType(TrainingInteraction.class)).hasSize(1);
-            assertThat(context.getBeansOfType(TrainingWorker.Node.class)).hasSize(5);
+            assertThat(context.getBeansOfType(TrainingWorker.Node.class)).hasSize(6);
             assertThatThrownBy(() -> context.getBean(TrainingAdmission.class)
                             .accept(1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.ANSWER, 51, 0)))
                     .hasMessage("INELIGIBLE");
@@ -14967,9 +15960,9 @@ class TrainingPersistenceTests {
                     .isEqualTo(cancel ? TrainingExecutionStatus.CANCELLED : TrainingExecutionStatus.FAILED);
             assertThatThrownBy(() -> retry.retry(1, 11, UUID.randomUUID(), new TrainingRetry.Request(first.id(), 1)))
                     .hasMessage("INELIGIBLE");
-            jdbc.update("UPDATE training_task SET outcome_version=4 WHERE id=11");
+            jdbc.update("UPDATE training_task SET outcome_version=5 WHERE id=11");
             assertThatThrownBy(() -> reports.admit(1, 11, requestId, restart)).hasMessage("INELIGIBLE");
-            jdbc.update("UPDATE training_task SET outcome_version=3 WHERE id=11");
+            jdbc.update("UPDATE training_task SET outcome_version=4 WHERE id=11");
             TrainingExecution other = budgetRun(context);
             assertThatThrownBy(() -> reports.admit(1, 11, requestId, restart)).hasMessage("OWNER_BUSY");
             cancellation.cancel(1, other.taskId(), other.id());
@@ -15014,10 +16007,13 @@ class TrainingPersistenceTests {
                     11L,
                     1,
                     1,
-                    3L,
+                    4L,
                     "EARLY_FINISH",
                     "FULL",
-                    "{\"schemaVersion\":1}",
+                    new tools.jackson.databind.json.JsonMapper()
+                            .readTree(next.result())
+                            .path("reportStatistics")
+                            .toString(),
                     "{\"schemaVersion\":1}",
                     null,
                     executions.databaseTime());
@@ -15030,7 +16026,7 @@ class TrainingPersistenceTests {
             worker(context, row -> reports.result(row, report)).execute(run);
             assertThat(context.getBean(TrainingReportRepository.class).findReport(1, 11L))
                     .hasValueSatisfying(
-                            saved -> assertThat(saved.sourceOutcomeVersion()).isEqualTo(3L));
+                            saved -> assertThat(saved.sourceOutcomeVersion()).isEqualTo(4L));
             assertThat(context.getBean(TrainingTaskRepository.class).findTask(1, 11L))
                     .hasValueSatisfying(task -> assertThat(task.status()).isEqualTo(TrainingTaskStatus.COMPLETED));
             assertThat(executions.findExecution(1, next.id()))
