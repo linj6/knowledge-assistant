@@ -32,6 +32,10 @@ public class TrainingBudgetedCall {
     }
 
     public <T> Optional<T> invoke(TrainingExecution generation, Call call, Function<Duration, Result<T>> send) {
+        return invoke(generation, call, send, null);
+    }
+
+    <T> Optional<T> invoke(TrainingExecution generation, Call call, Function<Duration, Result<T>> send, String model) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Training calls require an unbound thread");
         }
@@ -58,13 +62,25 @@ public class TrainingBudgetedCall {
             result = Objects.requireNonNull(send.apply(timeout));
         } catch (RuntimeException ex) {
             try {
-                budget.settle(generation, permit, Outcome.UNKNOWN, null);
+                budget.settle(
+                        generation,
+                        permit,
+                        Outcome.UNKNOWN,
+                        null,
+                        Duration.ofNanos(System.nanoTime() - started).toMillis(),
+                        model);
             } catch (RuntimeException settlementFailure) {
                 ex.addSuppressed(settlementFailure);
             }
             throw ex;
         }
-        return budget.settle(generation, permit, result.outcome(), result.usage())
+        return budget.settle(
+                        generation,
+                        permit,
+                        result.outcome(),
+                        result.usage(),
+                        Duration.ofNanos(System.nanoTime() - started).toMillis(),
+                        model)
                 ? Optional.of(result.value())
                 : Optional.empty();
     }

@@ -84,6 +84,11 @@ public final class TrainingWorker implements TrainingDispatch.Worker {
             return calls.invoke(generation, request, send);
         }
 
+        <T> Optional<T> modelCall(
+                TrainingBudget.Call request, Function<Duration, TrainingBudgetedCall.Result<T>> send, String model) {
+            return calls.invoke(generation, request, send, model);
+        }
+
         public void updateLocalDependency(TrainingLocalDependency.RemainingWork work) {
             generation = dependencies.update(generation, work).orElseThrow(CancellationException::new);
         }

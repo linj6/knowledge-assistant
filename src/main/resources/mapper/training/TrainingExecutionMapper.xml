@@ -160,6 +160,14 @@
           AND last_interaction_sequence &gt; #{after} AND first_interaction_sequence &lt;= #{upper}
     </select>
 
+    <select id="findHistoryExecutions" resultMap="execution">
+        SELECT * FROM training_execution WHERE task_id = #{taskId} AND owner_user_id = #{owner}
+          AND ((last_interaction_sequence &gt; 0 AND first_interaction_sequence &lt;= #{upper})
+            OR result-&gt;&gt;'assessmentRevisionId' IS NOT NULL
+            OR result-&gt;'challengeReview'-&gt;&gt;'replacementRevisionId' IS NOT NULL
+          )
+    </select>
+
     <select id="lockOwned" resultMap="execution" useCache="false" flushCache="true">
         SELECT * FROM training_execution
         WHERE id = #{id} AND task_id = #{taskId} AND owner_user_id = #{owner} FOR UPDATE
@@ -404,13 +412,13 @@
     </select>
     <select id="findPlanSource" resultMap="execution">
         SELECT * FROM training_execution WHERE owner_user_id=#{owner} AND task_id=#{taskId}
-          AND status='SUCCESS' AND action IN ('GENERATE_PLAN','REGENERATE_PLAN','REPLAN')
+          AND status='SUCCESS' AND action IN ('GENERATE_PLAN','REGENERATE_PLAN','REPLAN','REUSE_PLAN')
           AND result->>'draftPlanVersion'=CAST(#{version} AS text)
         ORDER BY id DESC LIMIT 1
     </select>
     <select id="findDraftIdentity" resultMap="execution">
         SELECT * FROM training_execution WHERE owner_user_id=#{owner} AND task_id=#{taskId}
-          AND status='SUCCESS' AND ((action IN ('GENERATE_PLAN','REGENERATE_PLAN','REPLAN')
+          AND status='SUCCESS' AND ((action IN ('GENERATE_PLAN','REGENERATE_PLAN','REPLAN','REUSE_PLAN')
             AND result->>'draftPlanVersion'=CAST(#{version} AS text))
             OR (action='EDIT_PLAN_DRAFT' AND result->>'planVersion'=CAST(#{version} AS text)))
           AND result->>'draftRevision'=CAST(#{revision} AS text)

@@ -21,7 +21,8 @@ import org.springframework.web.servlet.resource.ResourceHttpRequestHandler;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class WebUiConfiguration {
     private static final Pattern PAGE = Pattern.compile(
-            "/(?:index\\.html|chat(?:/[^/.]+)?|study(?:/[^/.]+)?|libraries(?:/[^/.]+(?:/documents/[^/.]+)?)?|retrieval|memory|login|register)?/?");
+            "/(?:index\\.html|chat(?:/[^/.]+)?|study(?:/[^/.]+)?|training(?:/new|/[0-9]+(?:/plan|/report)?)?"
+                    + "|libraries(?:/[^/.]+(?:/documents/[^/.]+)?)?|retrieval|memory|login|register)?/?");
 
     static boolean isPublicRequest(HttpServletRequest request) {
         // 使用完整应用路径，避免把 /api 内的 Servlet 相对路径当作页面放行。

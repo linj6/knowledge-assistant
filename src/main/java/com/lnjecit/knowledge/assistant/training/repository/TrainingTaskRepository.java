@@ -96,6 +96,15 @@ public class TrainingTaskRepository {
         return Optional.ofNullable(taskMapper.findTask(owner, id));
     }
 
+    public java.util.List<TrainingTask> list(
+            long owner, String keyword, TrainingTaskStatus status, String source, long offset, int size) {
+        return taskMapper.listTasks(owner, keyword, status, source, offset, size);
+    }
+
+    public long count(long owner, String keyword, TrainingTaskStatus status, String source) {
+        return taskMapper.countTasks(owner, keyword, status, source);
+    }
+
     public int deleteTask(long owner, long taskId) {
         return taskMapper.deleteTask(owner, taskId);
     }

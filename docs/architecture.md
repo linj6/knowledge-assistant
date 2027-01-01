@@ -10,6 +10,7 @@
 | `conversation` | 会话归属、消息持久化、历史选择、轮次调度与取消 |
 | `memory` | 账号级记忆管理、按问题召回、注入快照协议 |
 | `study` | 专题学习 Workflow、受控动态探索、证据汇聚、结构化大纲和报告、引用校验 |
+| `training` | 知识训练计划、异步交互、历史评价与纠正、掌握记录和报告 |
 | `evaluation`、`infrastructure` | 评估数据与运行归档，以及数据库、对象存储、模型和 Web 基础设施适配 |
 
 [Java 源码](../src/main/java/com/lnjecit/knowledge/assistant) · [Flyway 迁移](../src/main/resources/db/migration)
@@ -172,6 +173,12 @@ WEB 响应为 `{"source":"WEB","evidenceId":"E1","content":"网页快照正文",
 | 503 | 50302 | WEB/HYBRID 提交时本地网页工具装配不完整，创建被拒绝 |
 
 50302 的装配检查只判断本地工具是否可用，发生在写任务前，也早于库归属查询。执行期工具不可用或调用失败应通过已创建任务的状态和 Trace 处理。例如执行环节发现工具不可用时可得到 `FAILED`、`errorCode: "STUDY_WEB_UNAVAILABLE"`，详情查询仍返回 HTTP 200。
+
+## 知识训练工作台
+
+Vue 工作台通过 `/api/v1/training/tasks` 访问训练任务。服务端从 Session 确定账号，写请求校验 CSRF 和状态版本，异步操作按请求标识去重。训练任务、计划、轮次、执行、掌握记录和报告保存在 PostgreSQL。Worker 处理持久化执行，页面轮询当前状态，服务重启后按已提交进度恢复。
+
+LOCAL 模式按当前权限读取知识库证据，资料不足时可对当前知识点显式授权使用通用知识。历史评价按轮次和修订定位实际交付执行，来源失权后隐藏受限内容。报告复制和 Markdown 导出重新校验来源与版本。动态训练开关 `assistant.training.dynamic-enabled` 默认关闭。[M4 工程验收](archive/p6-m4-acceptance.md)
 
 ## 长期记忆
 

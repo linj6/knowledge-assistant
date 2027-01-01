@@ -133,4 +133,7 @@ public interface TrainingExecutionMapper {
             @Param("taskId") long taskId,
             @Param("after") long after,
             @Param("upper") long upper);
+
+    List<TrainingExecution> findHistoryExecutions(
+            @Param("owner") long owner, @Param("taskId") long taskId, @Param("upper") long upper);
 }

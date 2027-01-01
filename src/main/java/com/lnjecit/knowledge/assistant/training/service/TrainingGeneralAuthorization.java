@@ -40,6 +40,16 @@ final class TrainingGeneralAuthorization {
                 || !scope(point).equals(authorization.path("scope").asText())) throw TrainingPlanService.ineligible();
     }
 
+    static boolean authorized(TrainingExecutionRepository executions, TrainingTask task, TrainingKnowledgePoint point) {
+        if (!"LOCAL".equals(task.sourceMode())) return false;
+        try {
+            require(executions, task, point);
+            return true;
+        } catch (TrainingAdmission.Rejected absent) {
+            return false;
+        }
+    }
+
     static void requireAssessmentScope(
             TrainingExecutionRepository executions,
             TrainingTask task,
@@ -66,7 +76,9 @@ final class TrainingGeneralAuthorization {
                 .orElseThrow(TrainingPlanService::ineligible);
         if (general) require(executions, task, current);
         // 授权适用于原题语义及当前稳定点，而非仅仅相同的 pointKey。
-        if ((general && !scope(current).equals(scope(original))) || !"LOCAL".equals(turn.actualSourceMode()))
+        if ((general && !scope(current).equals(scope(original)))
+                || (!"LOCAL".equals(turn.actualSourceMode())
+                        && !(general && "GENERAL".equals(turn.actualSourceMode()))))
             throw TrainingPlanService.ineligible();
         JsonNode question = JSON.readTree(turn.question());
         if (!question.isObject()

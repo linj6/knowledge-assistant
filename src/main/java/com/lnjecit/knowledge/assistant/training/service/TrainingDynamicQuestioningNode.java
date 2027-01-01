@@ -80,7 +80,9 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
         JsonNode originalRevision = original == null ? null : questionRevision(original, continuation);
         List<TrainingTurn> history =
                 turns.findTurnCandidates(task.ownerUserId(), task.id(), 0, task.lastInteractionSequence());
-        boolean grounded = "LOCAL".equals(task.sourceMode());
+        boolean localTask = "LOCAL".equals(task.sourceMode());
+        boolean general = questions.general(task, position.point());
+        boolean grounded = localTask && !general;
         List<TrainingTurn> scoped = history.stream()
                 .filter(turn -> turn.pointKey().equals(position.point().pointKey())
                         && plans.sameScope(task, turn, position.point())
@@ -88,9 +90,9 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                                 || TrainingAssessmentOutcome.effective(JSON.readTree(turn.assessment())) != null))
                 .toList();
         java.util.Map<Long, List<TrainingLocalContext.Evidence>> related =
-                grounded ? local.orElseThrow().relatedSources(generation, task, scoped, plans) : java.util.Map.of();
+                localTask ? local.orElseThrow().relatedSources(generation, task, scoped, plans) : java.util.Map.of();
         List<TrainingTurn> eligible = scoped.stream()
-                .filter(turn -> grounded ? related.containsKey(turn.id()) : "GENERAL".equals(turn.actualSourceMode()))
+                .filter(turn -> localTask ? related.containsKey(turn.id()) : "GENERAL".equals(turn.actualSourceMode()))
                 .toList();
         // 续步绑定的当前轮次必须仍适用。无效评价的新题续步仅承接原题和裁决。
         if (!advance && !plans.sameScope(task, original, position.point())) throw TrainingPlanService.ineligible();
@@ -117,7 +119,7 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                 .put("mode", continuation.path("action").asText());
         List<TrainingLocalContext.Evidence> dependencies = new ArrayList<>();
         List<TrainingLocalContext.Evidence> reuse = new ArrayList<>();
-        if (grounded) {
+        if (localTask) {
             dependencies.addAll(local.orElseThrow().intentDependencies(task, generation));
             dependencies.addAll(plans.requirePlanSource(task, task.activePlanVersion(), false));
             if (continuation.has("sourceDependencies"))
@@ -134,14 +136,16 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                     : basis;
             if (source != null) {
                 if (advance) dependencies.addAll(related.get(source.id()));
-                reuse.addAll(local.orElseThrow().verifyQuestionSource(task, source.evidence()));
+                if (grounded && "LOCAL".equals(source.actualSourceMode()))
+                    reuse.addAll(local.orElseThrow().verifyQuestionSource(task, source.evidence()));
                 JsonNode revision = advance && source.assessment() != null
                         ? TrainingLocalContext.effectiveRevision(source)
                         : originalRevision;
                 if (revision != null) reuse.addAll(local.orElseThrow().revisionEvidence(task, revision));
             }
         }
-        input.put("sourceMode", generation.actualSourceMode()).put("goal", task.trainingGoal());
+        input.put("sourceMode", general ? "GENERAL" : generation.actualSourceMode())
+                .put("goal", task.trainingGoal());
         if (!advance && original != null) {
             ObjectNode promptQuestion = (ObjectNode) JSON.readTree(original.question());
             promptQuestion.remove(java.util.List.of("evidenceIds", "verificationTargets"));
@@ -153,7 +157,7 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
         for (TrainingVerificationTargets.Target target : targets) {
             if (!eligibleTurnIds.contains(target.sourceTurnId())) continue;
             if (candidates.size() == 8) break;
-            if (grounded) dependencies.addAll(related.get(target.sourceTurnId()));
+            if (localTask) dependencies.addAll(related.get(target.sourceTurnId()));
             candidates.add(new TrainingVerificationTargets.Target(
                     "V" + (candidates.size() + 1),
                     target.pointKey(),
@@ -174,6 +178,7 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
         input.putArray("previousQuestions");
         context.addMastery(input, position.point().pointKey());
         Runnable verifyBasis = () -> {
+            if (general && !questions.general(task, position.point())) throw TrainingPlanService.ineligible();
             TrainingTask current = tasks.findTask(task.ownerUserId(), task.id()).orElseThrow();
             if (!Objects.equals(current.stateVersion(), task.stateVersion())
                     || !history.equals(turns.findTurnCandidates(
@@ -278,6 +283,10 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                 ? TrainingLocalContext.audit(sources, dependencies, candidate.evidenceIds())
                 : JSON.createObjectNode().put("schemaVersion", 1);
         if (!grounded) audit.putArray("actualEvidence");
+        if (general) {
+            audit.put("actualSourceMode", "GENERAL");
+            audit.set("sourceDependencies", JSON.valueToTree(TrainingLocalContext.distinctDependencies(dependencies)));
+        }
         prepared.record(audit);
         if (candidate.claims() != null) audit.set("claims", candidate.claims());
         for (TrainingVerificationTargets.Target target : candidates) {
@@ -312,7 +321,7 @@ final class TrainingDynamicQuestioningNode implements TrainingWorker.Node {
                 null,
                 TrainingTurnStatus.WAITING_ANSWER,
                 2,
-                generation.actualSourceMode(),
+                general ? "GENERAL" : generation.actualSourceMode(),
                 question.toString(),
                 null,
                 null,

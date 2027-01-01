@@ -147,7 +147,7 @@ public class TrainingPlanService {
         return task;
     }
 
-    private View project(TrainingTask task, Aggregate aggregate) {
+    View project(TrainingTask task, Aggregate aggregate) {
         requirePlanSource(
                 task, aggregate.plan().version(), false, aggregate.plan().status() == TrainingPlanStatus.DRAFT);
         if (aggregate.plan().status() != TrainingPlanStatus.DRAFT) {
@@ -385,6 +385,10 @@ public class TrainingPlanService {
                                         .toString()
                                         .equals(explanation.path("pointKey").asText())))
                 .orElse(null);
+    }
+
+    boolean general(TrainingTask task, TrainingKnowledgePoint point) {
+        return TrainingGeneralAuthorization.authorized(executions, task, point);
     }
 
     List<TrainingLocalContext.Evidence> requirePlanSource(TrainingTask task, int version, boolean lock) {
@@ -645,7 +649,7 @@ public class TrainingPlanService {
                 || "REPLAN".equals(row.action());
     }
 
-    private boolean exhausted(TrainingExecution row, TrainingTask task, OffsetDateTime now) {
+    boolean exhausted(TrainingExecution row, TrainingTask task, OffsetDateTime now) {
         return row.expectedStateVersion().equals(task.stateVersion()) && chainEnded(row, task, now);
     }
 

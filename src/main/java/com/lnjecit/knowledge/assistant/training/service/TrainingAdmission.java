@@ -24,9 +24,11 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class TrainingAdmission {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     public enum Action {
         GENERATE_PLAN,
@@ -61,7 +63,7 @@ public class TrainingAdmission {
     public static final class Rejected extends RuntimeException {
         private final Rejection reason;
 
-        Rejected(Rejection reason) {
+        public Rejected(Rejection reason) {
             super(reason.name());
             this.reason = reason;
         }
@@ -93,6 +95,10 @@ public class TrainingAdmission {
             JsonNode parameters) {}
 
     public record Accepted(TrainingTask task, TrainingExecution execution) {}
+
+    public record Reuse(long taskId, int planVersion, long stateVersion) {}
+
+    record ReusedInput(Reuse source, Create create) {}
 
     private final TrainingTaskRepository tasks;
     private final TrainingLocalAccess localAccess;
@@ -163,57 +169,16 @@ public class TrainingAdmission {
                 if (planning.minimumTokens() > planning.node().total) {
                     throw new Rejected(Rejection.BUDGET_EXCEEDED);
                 }
-                String source = request.sourceMode();
-                Long kbId = request.knowledgeBaseId();
-                if (!("LOCAL".equals(source) && kbId != null || "GENERAL".equals(source) && kbId == null)) {
-                    throw new Rejected(Rejection.INELIGIBLE);
+                if (request.knowledgeBaseId() != null
+                        && !knowledgeBases.lockOwnedActive(request.knowledgeBaseId(), owner)) {
+                    Accepted concurrent = replayCreate(owner, key, identity);
+                    if (concurrent != null) return concurrent;
+                    throw new Rejected(Rejection.NOT_FOUND);
                 }
-                String name = null;
-                if (kbId != null) {
-                    if (!knowledgeBases.lockOwnedActive(kbId, owner)) {
-                        Accepted concurrent = replayCreate(owner, key, identity);
-                        if (concurrent != null) {
-                            return concurrent;
-                        }
-                        throw new Rejected(Rejection.NOT_FOUND);
-                    }
-                    KnowledgeBase kb = knowledgeBases.findByIdAndOwner(kbId, owner);
-                    name = kb.getName();
-                }
-                long taskId = tasks.nextId();
-                TrainingTask task = new TrainingTask(
-                        taskId,
-                        owner,
-                        request.topic(),
-                        request.goal(),
-                        request.knowledgeLevel(),
-                        request.requirements(),
-                        request.difficulty(),
-                        source,
-                        kbId,
-                        name,
-                        TrainingTaskStatus.PLANNING,
-                        null,
-                        null,
-                        null,
-                        null,
-                        0L,
-                        key,
-                        identity.fingerprint(),
-                        request.targetMastery(),
-                        null,
-                        0L,
-                        0L,
-                        null,
-                        TrainingBudget.initialTask(),
-                        null,
-                        null,
-                        null);
-                tasks.insertTask(task);
+                TrainingTask task = newTask(owner, key, request, identity, TrainingTaskStatus.PLANNING);
                 TrainingRequestIdentity.Canonical initial = TrainingRequestIdentity.canonical(
-                        "initial-execution", new InitialExecution(taskId, Action.GENERATE_PLAN, 0L, request));
-                return persist(
-                        tasks.findTask(owner, taskId).orElseThrow(), key, Action.GENERATE_PLAN, null, initial, source);
+                        "initial-execution", new InitialExecution(task.id(), Action.GENERATE_PLAN, 0L, request));
+                return persist(task, key, Action.GENERATE_PLAN, null, initial, request.sourceMode());
             });
         } catch (RuntimeException ex) {
             return switch (constraint(ex)) {
@@ -223,6 +188,166 @@ public class TrainingAdmission {
                 default -> throw ex;
             };
         }
+    }
+
+    private TrainingTask newTask(
+            long owner,
+            UUID key,
+            Create request,
+            TrainingRequestIdentity.Canonical identity,
+            TrainingTaskStatus status) {
+        String source = request.sourceMode();
+        Long kbId = request.knowledgeBaseId();
+        if (!("LOCAL".equals(source) && kbId != null || "GENERAL".equals(source) && kbId == null)) {
+            throw new Rejected(Rejection.INELIGIBLE);
+        }
+        String name = null;
+        if (kbId != null) {
+            KnowledgeBase kb = knowledgeBases.findByIdAndOwner(kbId, owner);
+            name = kb.getName();
+        }
+        long taskId = tasks.nextId();
+        TrainingTask task = new TrainingTask(
+                taskId,
+                owner,
+                request.topic(),
+                request.goal(),
+                request.knowledgeLevel(),
+                request.requirements(),
+                request.difficulty(),
+                source,
+                kbId,
+                name,
+                status,
+                null,
+                null,
+                null,
+                null,
+                0L,
+                key,
+                identity.fingerprint(),
+                request.targetMastery(),
+                null,
+                0L,
+                0L,
+                null,
+                TrainingBudget.initialTask(),
+                null,
+                null,
+                null);
+        tasks.insertTask(task);
+        return tasks.findTask(owner, taskId).orElseThrow();
+    }
+
+    public Accepted reuse(long owner, UUID key, Reuse request, TrainingPlanService planService) {
+        requireIdentity(owner, key);
+        TrainingRequestIdentity.Canonical identity = TrainingRequestIdentity.canonical("reuse", request);
+        try {
+            return transaction.execute(status -> {
+                Accepted prior = replayReuse(owner, key, identity);
+                if (prior != null) return prior;
+                TrainingLocalAccess.Locked source =
+                        localAccess.lock(owner, request.taskId()).orElseThrow();
+                prior = replayReuse(owner, key, identity);
+                if (prior != null) return prior;
+                TrainingTask original = source.task();
+                if (!source.sourceAvailable()
+                        || original.status() != TrainingTaskStatus.COMPLETED
+                        || executions.findActive(owner, original.id()).isPresent()
+                        || original.stateVersion() != request.stateVersion()
+                        || !Objects.equals(original.activePlanVersion(), request.planVersion()))
+                    throw TrainingPlanService.ineligible();
+                TrainingPlanRepository.Aggregate plan = plans.aggregate(owner, original.id(), request.planVersion())
+                        .filter(item -> item.plan().status()
+                                == com.lnjecit.knowledge.assistant.training.entity.TrainingPlanStatus.CONFIRMED)
+                        .orElseThrow(TrainingPlanService::ineligible);
+                // 新任务只复制计划内容。来源快照随新回执保存，之后不依赖原任务存活。
+                java.util.List<TrainingLocalContext.Evidence> dependencies =
+                        planService.requirePlanSource(original, request.planVersion(), true);
+                Create input = TrainingInput.normalize(TrainingInput.fromTask(original));
+                TrainingTask task = newTask(owner, key, input, identity, TrainingTaskStatus.PLAN_REVIEW);
+                TrainingDraftContent.Members tree = TrainingDraftContent.initial(
+                                TrainingQuestionCheckpoint.candidate(plan))
+                        .materialize(tasks, task.id(), 1, null, false, planService.identity(task, null));
+                OffsetDateTime now = executions.databaseTime();
+                plans.insertPlan(new com.lnjecit.knowledge.assistant.training.entity.TrainingPlan(
+                        task.id(),
+                        1,
+                        1,
+                        com.lnjecit.knowledge.assistant.training.entity.TrainingPlanStatus.DRAFT,
+                        0L,
+                        plan.plan().objective(),
+                        null,
+                        now,
+                        null));
+                tree.modules().forEach(plans::insertModule);
+                tree.points().forEach(plans::insertPoint);
+                tools.jackson.databind.node.ObjectNode result =
+                        (tools.jackson.databind.node.ObjectNode) JSON.readTree(TrainingLocalAccess.initial(task));
+                result.put("draftPlanVersion", 1).put("draftRevision", 0);
+                TrainingPlanService.recordIdentityReview(result, tree.review());
+                if (!dependencies.isEmpty()) {
+                    JsonNode audit = JSON.readTree(executions
+                                    .findPlanSource(owner, original.id(), request.planVersion())
+                                    .orElseThrow()
+                                    .result())
+                            .path("planningEvidence");
+                    result.putObject("planningEvidence")
+                            .put("schemaVersion", 1)
+                            .put("snapshotHash", audit.path("snapshotHash").asText())
+                            .set("actualEvidence", JSON.valueToTree(dependencies));
+                }
+                long id = tasks.nextId();
+                TrainingRequestIdentity.Canonical receipt =
+                        TrainingRequestIdentity.canonical("REUSE_PLAN", new ReusedInput(request, input));
+                TrainingExecution row = new TrainingExecution(
+                        id,
+                        task.id(),
+                        owner,
+                        null,
+                        key,
+                        receipt.fingerprint(),
+                        "REUSE_PLAN",
+                        TrainingExecutionStatus.SUCCESS,
+                        0L,
+                        "FINISHED",
+                        0L,
+                        null,
+                        task.sourceMode(),
+                        receipt.input(),
+                        result.toString(),
+                        null,
+                        TrainingBudget.initialExecution(id),
+                        0,
+                        0,
+                        now,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        now,
+                        now,
+                        now,
+                        now);
+                executions.insertSynchronousResult(row);
+                return new Accepted(task, row);
+            });
+        } catch (RuntimeException ex) {
+            if (!"training_task_owner_user_id_create_request_id_key".equals(constraint(ex))) throw ex;
+            return transaction.execute(status -> requireReplay(replayReuse(owner, key, identity), ex));
+        }
+    }
+
+    private Accepted replayReuse(long owner, UUID key, TrainingRequestIdentity.Canonical identity) {
+        TrainingTask prior = tasks.findCreateRequest(owner, key);
+        if (prior == null) return null;
+        verify(prior.createRequestFingerprint(), identity);
+        TrainingExecution row = executions.findRequest(owner, prior.id(), key);
+        TrainingInput.persisted(prior, row);
+        return new Accepted(prior, row);
     }
 
     private record InitialExecution(long taskId, Action action, long expectedStateVersion, Create request) {}
@@ -262,6 +387,8 @@ public class TrainingAdmission {
                     throw new Rejected(Rejection.INELIGIBLE);
                 }
                 String actualMode = task.sourceMode();
+                if (request.allowGeneral() && !"LOCAL".equals(task.sourceMode()))
+                    throw new Rejected(Rejection.INELIGIBLE);
                 if (request.allowGeneral() && "LOCAL".equals(task.sourceMode())) {
                     if (request.action() != Action.ANSWER) throw new Rejected(Rejection.INELIGIBLE);
                     TrainingKnowledgePoint point = plans.findKnowledgePoint(owner, task.currentPointId())

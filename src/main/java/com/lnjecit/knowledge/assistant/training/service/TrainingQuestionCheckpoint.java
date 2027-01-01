@@ -166,6 +166,10 @@ public class TrainingQuestionCheckpoint {
         return position(task, plan, module, point);
     }
 
+    boolean general(TrainingTask task, TrainingKnowledgePoint point) {
+        return planService.general(task, point);
+    }
+
     private static Position position(
             TrainingTask task, TrainingPlan plan, TrainingModule module, TrainingKnowledgePoint point) {
         String difficulty = TrainingInput.difficulty(
@@ -199,9 +203,7 @@ public class TrainingQuestionCheckpoint {
         Position position = position(task);
         long minimumTokens = TrainingQuestioningNode.minimumRequestTokens(task, position);
         // 原链仍有固定期限及必要调用额度时，必须继续使用原链。
-        if (now.isBefore(prior.deadlineAt())
-                && permitsQuestionBudget(task, prior.budget(), false, minimumTokens, prior.budget()))
-            throw TrainingPlanService.ineligible();
+        if (canRetryFirst(task, prior, now, minimumTokens)) throw TrainingPlanService.ineligible();
         assessmentAllowance.require(task, position.point().pointKey());
         planService.requirePlanSource(task, task.activePlanVersion(), true);
         requireQuestionBudget(task, minimumTokens);
@@ -373,9 +375,9 @@ public class TrainingQuestionCheckpoint {
         }
         Long priorBinding =
                 turns.currentBinding(task).map(TrainingExecution::id).orElse(null);
-        if (retained != null && "LOCAL".equals(retained.actualSourceMode())) {
+        if (retained != null && "LOCAL".equals(task.sourceMode())) {
             planService.requirePlanSource(task, retained.planVersion(), true);
-            local.orElseThrow(TrainingPlanService::ineligible).verifyQuestionSource(task, retained.evidence());
+            local.orElseThrow(TrainingPlanService::ineligible).questionDependencies(task, retained);
         }
         if (waiting && retained == null) turns.finishUnanswered(owner, taskId, turn.id(), TrainingTurnStatus.CLOSED);
         plans.confirm(owner, taskId, request.planVersion(), request.draftRevision());
@@ -385,7 +387,11 @@ public class TrainingQuestionCheckpoint {
     }
 
     private static void validate(TrainingPlanRepository.Aggregate draft) {
-        TrainingPlanCandidate.validate(new TrainingPlanCandidate(
+        candidate(draft);
+    }
+
+    static TrainingPlanCandidate candidate(TrainingPlanRepository.Aggregate draft) {
+        return TrainingPlanCandidate.validate(new TrainingPlanCandidate(
                 draft.plan().schemaVersion(),
                 draft.plan().objective(),
                 draft.modules().stream()
@@ -415,6 +421,11 @@ public class TrainingQuestionCheckpoint {
                         : assessmentAllowance.canAssess(task, point.pointKey()))
                 .findFirst()
                 .orElseThrow(() -> new TrainingAdmission.Rejected(TrainingAdmission.Rejection.ASSESSMENT_LIMIT));
+    }
+
+    boolean canRetryFirst(TrainingTask task, TrainingExecution prior, OffsetDateTime now, long minimumTokens) {
+        return now.isBefore(prior.deadlineAt())
+                && permitsQuestionBudget(task, prior.budget(), false, minimumTokens, prior.budget());
     }
 
     private boolean permitsQuestionBudget(
@@ -536,8 +547,10 @@ public class TrainingQuestionCheckpoint {
     }
 
     public TrainingWorker.StepResult result(TrainingExecution generation, TrainingTurn question) {
-        String patch =
-                JSON.createObjectNode().put("deliveredTurnId", question.id()).toString();
+        String patch = JSON.createObjectNode()
+                .put("deliveredTurnId", question.id())
+                .put("deliveredSourceMode", question.actualSourceMode())
+                .toString();
         return new TrainingWorker.StepResult(
                 "FINISHED", patch, true, task -> writeQuestion(generation, task, question));
     }
@@ -549,14 +562,18 @@ public class TrainingQuestionCheckpoint {
             TrainingLocalContext.Context sources,
             TrainingContextBuilder.Prepared prepared) {
         long id = tasks.nextId();
-        String patch = JSON.createObjectNode().put("deliveredTurnId", id).toString();
+        String patch = JSON.createObjectNode()
+                .put("deliveredTurnId", id)
+                .put("deliveredSourceMode", sources == null ? "GENERAL" : "LOCAL")
+                .toString();
         return new TrainingWorker.StepResult("FINISHED", patch, true, task -> {
             Position current = position(task);
             if (!isFirstQuestion(generation)
                     || !current.equals(expected)
                     || !TrainingContinuation.matches(task, generation, turns.currentTurnId(task))
                     || !task.sourceMode().equals(generation.actualSourceMode())
-                    || ("LOCAL".equals(task.sourceMode()) != (sources != null))) throw TrainingPlanService.ineligible();
+                    || ("LOCAL".equals(task.sourceMode()) && sources == null && !general(task, current.point()))
+                    || ("GENERAL".equals(task.sourceMode()) && sources != null)) throw TrainingPlanService.ineligible();
             List<TrainingLocalContext.Evidence> inherited =
                     new java.util.ArrayList<>(planService.requirePlanSource(task, task.activePlanVersion(), true));
             inherited.addAll(prepared.sources());
@@ -575,6 +592,10 @@ public class TrainingQuestionCheckpoint {
                                 .toList()));
             }
             evidence.set("actualEvidence", JSON.valueToTree(sources == null ? List.of() : sources.evidence()));
+            if (sources == null && "LOCAL".equals(task.sourceMode())) {
+                evidence.put("actualSourceMode", "GENERAL");
+                evidence.set("sourceDependencies", JSON.valueToTree(inherited));
+            }
             evidence.set("citedEvidenceIds", JSON.valueToTree(candidate.evidenceIds()));
             if (sources != null) evidence.set("matchedEvidence", JSON.valueToTree(sources.matched()));
             prepared.record(evidence);
@@ -601,7 +622,7 @@ public class TrainingQuestionCheckpoint {
                     null,
                     TrainingTurnStatus.WAITING_ANSWER,
                     1,
-                    task.sourceMode(),
+                    sources == null ? "GENERAL" : "LOCAL",
                     question.toString(),
                     null,
                     null,
@@ -620,6 +641,11 @@ public class TrainingQuestionCheckpoint {
     }
 
     private void writeQuestion(TrainingExecution generation, TrainingTask task, TrainingTurn question) {
+        if ("LOCAL".equals(task.sourceMode()) && "GENERAL".equals(question.actualSourceMode())) {
+            TrainingGeneralAuthorization.require(
+                    executions, task, position(task).point());
+            local.orElseThrow().questionDependencies(task, question);
+        }
         boolean parentMatches =
                 switch (generation.currentStep()) {
                     case "GENERATING_FIRST_QUESTION" -> turns.currentTurnId(task) == null
@@ -840,6 +866,8 @@ public class TrainingQuestionCheckpoint {
                         && turn.status() != TrainingTurnStatus.ANSWERED
                         && turn.status() != TrainingTurnStatus.ASSESSED)) throw TrainingPlanService.ineligible();
         JsonNode question = JSON.readTree(turn.question());
+        if (turn.evidence() != null && !currentExplanation(task, JSON.readTree(turn.evidence())))
+            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
         if (!question.path("schemaVersion").isIntegralNumber()
                 || !question.path("schemaVersion").canConvertToInt()
                 || !java.util.Set.of(1, 2)
@@ -877,6 +905,9 @@ public class TrainingQuestionCheckpoint {
         } else if (!"GENERAL".equals(turn.actualSourceMode())
                 || !question.path("evidenceIds").isEmpty()) {
             throw TrainingPlanService.ineligible();
+        } else if ("LOCAL".equals(task.sourceMode())) {
+            planService.requireHistoricalPlanSource(task, turn.planVersion());
+            local.orElseThrow().verifyQuestionHistory(task, turn.evidence());
         }
         // 用户题目只投影公开字段及经过复核的来源标识。
         return Optional.of(new QuestionView(

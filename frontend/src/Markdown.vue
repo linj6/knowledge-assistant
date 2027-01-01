@@ -12,7 +12,7 @@ import { copy } from './feedback';
 hljs.registerLanguage('java', java);
 hljs.registerLanguage('yaml', yaml);
 hljs.registerLanguage('json', json);
-const props = defineProps<{ text: string; citationIds?: string[] }>();
+const props = defineProps<{ text: string; citationIds?: string[]; training?: boolean }>();
 const emit = defineEmits<{ citation: [id: string] }>();
 const md = new MarkdownIt({ html: false, linkify: true });
 md.renderer.rules.fence = (tokens, index) => {
@@ -37,7 +37,12 @@ md.renderer.rules.text = (tokens, index, _options, env) => {
             : marker,
     );
 };
-const rendered = computed(() => DOMPurify.sanitize(md.render(props.text, { citationIds: props.citationIds })));
+const rendered = computed(() => {
+    const html = md.render(props.text, { citationIds: props.citationIds });
+    return props.training
+        ? DOMPurify.sanitize(html, { FORBID_TAGS: ['img', 'a'], FORBID_ATTR: ['data-copy-code'] })
+        : DOMPurify.sanitize(html);
+});
 function click(event: MouseEvent) {
     const target = event.target as HTMLElement;
     const citation = target.closest<HTMLElement>('button[data-citation]')?.dataset.citation;

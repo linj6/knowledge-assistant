@@ -2,6 +2,12 @@ package com.lnjecit.knowledge.assistant.training;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
@@ -23,6 +29,9 @@ import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapsh
 import com.lnjecit.knowledge.assistant.retrieval.snapshot.PublishedVersionSnapshotService;
 import com.lnjecit.knowledge.assistant.retrieval.vector.VectorRetriever;
 import com.lnjecit.knowledge.assistant.retrieval.vector.VectorSearchRepository;
+import com.lnjecit.knowledge.assistant.training.controller.TrainingApiErrors;
+import com.lnjecit.knowledge.assistant.training.controller.TrainingTaskController;
+import com.lnjecit.knowledge.assistant.training.dto.TrainingViews;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecution;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingExecutionStatus;
 import com.lnjecit.knowledge.assistant.training.entity.TrainingMastery;
@@ -48,11 +57,13 @@ import com.lnjecit.knowledge.assistant.training.repository.TrainingTaskRepositor
 import com.lnjecit.knowledge.assistant.training.repository.TrainingTurnRepository;
 import com.lnjecit.knowledge.assistant.training.service.*;
 import com.lnjecit.knowledge.assistant.training.service.TrainingChallengeReview;
+import com.lnjecit.knowledge.assistant.training.service.TrainingCommands;
 import com.lnjecit.knowledge.assistant.training.service.TrainingLocalContext;
 import com.lnjecit.knowledge.assistant.training.service.TrainingModelGateway;
 import com.lnjecit.knowledge.assistant.training.service.TrainingPlanCheckpoint;
 import com.lnjecit.knowledge.assistant.training.service.TrainingPlanService;
 import com.lnjecit.knowledge.assistant.training.service.TrainingPlanningNode;
+import com.lnjecit.knowledge.assistant.training.service.TrainingQueryService;
 import com.lnjecit.knowledge.assistant.training.service.TrainingQuestioningNode;
 import java.io.InputStream;
 import java.util.List;
@@ -189,8 +200,11 @@ class TrainingPersistenceTests {
                             false))
                     .isInstanceOf(IllegalStateException.class);
             TrainingExecution run = queue.claim(pending.id(), TEST_NODE_SUPPORT).orElseThrow();
+            // 受理时已保存自由文本，只阻断本次辅助交付，验证事件和序号一起回滚。
+            assertThat(r1Json(run.result()).path("events").get(0).path("type").asText())
+                    .isEqualTo("FREE_TEXT");
             jdbc.execute("ALTER TABLE training_execution ADD CONSTRAINT reject_delivery CHECK (id != " + run.id()
-                    + " OR NOT (result ? 'events'))");
+                    + " OR NOT (result->'events' @> '[{\"type\":\"ASSISTANCE\"}]'::jsonb))");
             assertThatThrownBy(() -> TrainingInternalAssembly.deliver(
                             checkpoint,
                             run,
@@ -198,6 +212,12 @@ class TrainingPersistenceTests {
                             TrainingAnswerQualification.DeliveredContent.COMPLETE_ANSWER))
                     .isInstanceOf(DataIntegrityViolationException.class);
             jdbc.execute("ALTER TABLE training_execution DROP CONSTRAINT reject_delivery");
+            assertThat(executions.findExecution(1, run.id()).orElseThrow()).isEqualTo(run);
+            assertThat(context.getBean(TrainingTaskRepository.class)
+                            .findTask(1, 11L)
+                            .orElseThrow()
+                            .lastInteractionSequence())
+                    .isEqualTo(8L);
             checkpoint.fail(run, "TEST_FAILURE");
             assertThat(executions.findExecution(1, run.id()).orElseThrow().result())
                     .doesNotContain("ASSISTANCE");
@@ -205,7 +225,12 @@ class TrainingPersistenceTests {
                     admission, 1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.ANSWER, 51, 0));
             TrainingTurn answer = turns.findTurn(1, 51L).orElseThrow();
             assertThat(accepted.task().outcomeVersion()).isOne();
-            assertThat(answer.answerInteractionSequence()).isEqualTo(5);
+            // 首题占 1，四次输入占 2、4、6、8，只有前三次交付产生辅助事实。
+            assertThat(answer.answerInteractionSequence()).isEqualTo(9L);
+            assertThat(r1Json(answer.answerSnapshot())
+                            .path("auxiliaryEventSequences")
+                            .toString())
+                    .isEqualTo("[3,5,7]");
             assertThatThrownBy(() -> qualification.resolve(2, answer))
                     .hasMessage("INVALID_TRAINING_ANSWER_QUALIFICATION");
             assertThat(qualification.resolve(1, answer))
@@ -4408,7 +4433,11 @@ class TrainingPersistenceTests {
                                             strategies.getFirst(),
                                             strategies.getFirst(),
                                             false,
-                                            com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus.SUCCESS,
+                                            chunks.isEmpty()
+                                                    ? com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus
+                                                            .EMPTY_RESULT
+                                                    : com.lnjecit.knowledge.assistant.retrieval.model.RetrievalStatus
+                                                            .SUCCESS,
                                             snapshot.snapshotHash(),
                                             invocation.getArgument(3),
                                             List.of(),
@@ -4803,8 +4832,10 @@ class TrainingPersistenceTests {
             case 2, 3, 4 -> reportAnswer(UUID.randomUUID().toString());
             default -> reportAnswer(point);
         });
-        try (AnnotationConfigApplicationContext context =
-                repositoryContext(null, null, null, app -> formalTraining(app, false, stub))) {
+        try (AnnotationConfigApplicationContext context = repositoryContext(null, null, null, app -> {
+            formalTraining(app, false, stub);
+            product(app);
+        })) {
             TrainingReportCheckpoint reports = context.getBean(TrainingReportCheckpoint.class);
             TrainingExecution first = reportAction(
                     context,
@@ -4817,6 +4848,13 @@ class TrainingPersistenceTests {
             TrainingReportCheckpoint.View degraded = reports.read(1, 11).orElseThrow();
             assertThat(degraded.quality()).isEqualTo("DEGRADED");
             assertThat(degraded.degradationReason()).isEqualTo("MODEL_FAILED");
+            TrainingQueryService query = context.getBean(TrainingQueryService.class);
+            TrainingViews.Report partial = query.report(1, 11);
+            assertThat(partial.content().path("summary").asText()).isNotBlank();
+            assertThat(partial.content().has("strengths")).isFalse();
+            assertThat(partial.content().has("weaknesses")).isFalse();
+            assertThat(partial.content().has("suggestions")).isFalse();
+            assertThat(partial.maintenance()).contains("SUPPLEMENT_REPORT");
             assertThat(r1Json(degraded.statistics()).path("topic").path("total").asInt())
                     .isOne();
             assertThat(jdbc.queryForObject("SELECT status FROM training_turn WHERE id=51", String.class))
@@ -4824,9 +4862,13 @@ class TrainingPersistenceTests {
             reportAction(
                     context, TrainingReportCheckpoint.Action.SUPPLEMENT_REPORT, null, TrainingExecutionStatus.FAILED);
             assertThat(reports.read(1, 11)).contains(degraded);
+            assertThat(query.report(1, 11)).isEqualTo(partial);
             reportAction(
                     context, TrainingReportCheckpoint.Action.SUPPLEMENT_REPORT, null, TrainingExecutionStatus.SUCCESS);
             assertThat(reports.read(1, 11).orElseThrow().quality()).isEqualTo("FULL");
+            assertThat(query.report(1, 11).statistics()).isEqualTo(partial.statistics());
+            assertThat(query.report(1, 11).content().path("suggestions").isArray())
+                    .isTrue();
             reportAction(
                     context, TrainingReportCheckpoint.Action.REGENERATE_REPORT, null, TrainingExecutionStatus.SUCCESS);
             assertThat(reports.read(1, 11).orElseThrow().statistics()).isEqualTo(degraded.statistics());
@@ -4923,7 +4965,8 @@ class TrainingPersistenceTests {
                 default -> reportAnswer(point).replace("训练总结", "private-gap");
             };
         });
-        try (AnnotationConfigApplicationContext context = r1Context(stub, List.of(), true, row -> {}, true)) {
+        try (AnnotationConfigApplicationContext context =
+                r1Context(stub, List.of(), true, row -> {}, true, this::product)) {
             TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
             for (long id : List.of(51L, 52L)) {
                 if (id == 52) assessmentQuestion(id, "Explain visibility", null, true);
@@ -4961,6 +5004,13 @@ class TrainingPersistenceTests {
             var hidden = reports.read(1, 11).orElseThrow();
             assertThat(hidden.content()).isNull();
             assertThat(hidden.statistics()).isEqualTo(view.statistics()).doesNotContain("private-gap", "fact");
+            TrainingQueryService query = context.getBean(TrainingQueryService.class);
+            TrainingViews.Report report = query.report(1, 11);
+            assertThat(report.content()).isNull();
+            assertThat(query.history(1, 11, null, 20, null).toString()).doesNotContain("private-gap", "feedback");
+            assertThat(query.export(1, 11, report.generatedAt(), Long.parseLong(report.sourceOutcomeVersion()))
+                            .content())
+                    .doesNotContain("private-gap", "feedback");
         } finally {
             stub.stop(0);
         }
@@ -4996,8 +5046,10 @@ class TrainingPersistenceTests {
                 default -> reportAnswer(point);
             };
         });
-        try (AnnotationConfigApplicationContext context =
-                repositoryContext(null, null, null, app -> formalTraining(app, true, stub))) {
+        try (AnnotationConfigApplicationContext context = repositoryContext(null, null, null, app -> {
+            formalTraining(app, true, stub);
+            product(app);
+        })) {
             TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
             TrainingExecution answer = context.getBean(TrainingAdmission.class)
                     .accept(1, UUID.randomUUID(), answerCommand(TrainingAdmission.Action.ANSWER, 51, 0))
@@ -5048,6 +5100,14 @@ class TrainingPersistenceTests {
             TrainingTask corrected = tasks.findTask(1, 11L).orElseThrow();
             assertThat(corrected.outcomeVersion()).isEqualTo(before.outcomeVersion() + 1);
             assertThat(reports.read(1, 11).orElseThrow().stale()).isTrue();
+            TrainingQueryService query = context.getBean(TrainingQueryService.class);
+            TrainingViews.Report stale = query.report(1, 11);
+            assertThat(stale.stale()).isTrue();
+            assertThat(stale.content()).isNull();
+            assertThat(stale.maintenance()).containsExactly("UPDATE_REPORT");
+            assertThat(query.export(1, 11, stale.generatedAt(), Long.parseLong(stale.sourceOutcomeVersion()))
+                            .content())
+                    .doesNotContain("withdrawn-source", "withdrawn-gap");
             assertThat(context.getBean(TrainingCheckpoint.class).commit(first, reports.result(first, old)))
                     .isEmpty();
             assertThatThrownBy(() -> reports.admit(
@@ -5066,6 +5126,10 @@ class TrainingPersistenceTests {
             assertThat(view.stale()).isFalse();
             assertThat(view.quality()).isEqualTo("FULL");
             assertThat(inputs.getLast()).doesNotContain("withdrawn-source", "withdrawn-gap");
+            assertThat(query.report(1, 11).stale()).isFalse();
+            assertThatThrownBy(() ->
+                            query.export(1, 11, stale.generatedAt(), Long.parseLong(stale.sourceOutcomeVersion())))
+                    .hasMessage("STALE_STATE");
             assertThat(r1Json(inputs.getLast()).path("evaluations").size()).isZero();
             var topic = r1Json(view.statistics()).path("topic");
             assertThat(topic.path("formalAssessments").asInt()).isOne();
@@ -5870,7 +5934,22 @@ class TrainingPersistenceTests {
             cancellation.pause(1, 11, 1);
             assertThat(executions.findExecution(1, pending.id()).orElseThrow().status())
                     .isEqualTo(TrainingExecutionStatus.CANCEL_REQUESTED);
-            assertThatThrownBy(() -> cancellation.resume(1, 11, 2)).isInstanceOf(IllegalStateException.class);
+            TrainingTurn accepted = context.getBean(TrainingTurnRepository.class)
+                    .findTurn(1, 51L)
+                    .orElseThrow();
+            assertThatThrownBy(() -> cancellation.resume(1, 11, 2))
+                    .isInstanceOfSatisfying(TrainingAdmission.Rejected.class, failure -> assertThat(failure.reason())
+                            .isEqualTo(TrainingAdmission.Rejection.INELIGIBLE));
+            TrainingTask paused = context.getBean(TrainingTaskRepository.class)
+                    .findTask(1, 11L)
+                    .orElseThrow();
+            assertThat(paused.status()).isEqualTo(TrainingTaskStatus.PAUSED);
+            assertThat(paused.stateVersion()).isEqualTo(2L);
+            assertThat(executions.findActive(1, 11).orElseThrow().id()).isEqualTo(pending.id());
+            assertThat(context.getBean(TrainingTurnRepository.class)
+                            .findTurn(1, 51L)
+                            .orElseThrow())
+                    .isEqualTo(accepted);
             worker(context, row -> {
                         throw new AssertionError("Cancelled before registration");
                     })
@@ -11331,7 +11410,8 @@ class TrainingPersistenceTests {
                             "stop"));
         });
         stub.start();
-        try (AnnotationConfigApplicationContext context = r1Context(stub, List.of(), true, row -> {}, true)) {
+        try (AnnotationConfigApplicationContext context =
+                r1Context(stub, List.of(), true, row -> {}, true, this::product)) {
             TrainingAdmission.Command command = answerCommand(TrainingAdmission.Action.ANSWER, 51, 0);
             if (general) {
                 context.getBean(TrainingInteraction.class)
@@ -11367,6 +11447,10 @@ class TrainingPersistenceTests {
             } else {
                 assertThat(turn.assessment()).contains(general ? "GENERAL" : "LOCAL_EVIDENCE");
                 assertThat(execution.actualSourceMode()).isEqualTo(general ? "GENERAL" : "LOCAL");
+                assertAssessmentDeliveries(context, execution.id());
+                TrainingQueryService query = context.getBean(TrainingQueryService.class);
+                if ("LOCAL".equals(mode))
+                    assertThat(query.trace(1, 11, execution.id()).citations()).containsExactly("E1");
                 if ("REVIEW_REVOKED".equals(mode)) {
                     TrainingTask task = context.getBean(TrainingTaskRepository.class)
                             .findTask(1, 11L)
@@ -11401,6 +11485,10 @@ class TrainingPersistenceTests {
                                     .outcomeVersion())
                             .isEqualTo(task.outcomeVersion());
                     assertThat(calls.get()).isEqualTo(2);
+                    TrainingViews.Trace hidden = query.trace(1, 11, execution.id());
+                    assertThat(hidden.citations()).isEmpty();
+                    assertThat(hidden.decision().isEmpty()).isTrue();
+                    assertThat(query.history(1, 11, null, 20, null).toString()).doesNotContain("feedback");
                 }
             }
         } finally {
@@ -11688,7 +11776,8 @@ class TrainingPersistenceTests {
             respondLocal(exchange, chatReply(answer, "stop"));
         });
         stub.start();
-        try (AnnotationConfigApplicationContext context = r1Context(stub, List.of(), true, row -> {}, true)) {
+        try (AnnotationConfigApplicationContext context =
+                r1Context(stub, List.of(), true, row -> {}, true, this::product)) {
             TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
             TrainingTurnRepository turns = context.getBean(TrainingTurnRepository.class);
             TrainingTaskRepository tasks = context.getBean(TrainingTaskRepository.class);
@@ -11815,6 +11904,7 @@ class TrainingPersistenceTests {
             assertThat(actual.answerExecutionId()).isEqualTo(answer.answerExecutionId());
             assertThat(actual.actualSourceMode()).isEqualTo("LOCAL");
             assertThat(turns.countFormalAssessments(1, 11, actual.pointKey())).isOne();
+            if (!"DURING".equals(mode)) assertAssessmentDeliveries(context, recovered.id());
             if ("DURING".equals(mode)) {
                 assertThat(actual).isEqualTo(answer);
                 assertThat(executions
@@ -12272,8 +12362,10 @@ class TrainingPersistenceTests {
             respondLocal(exchange, chatReply(reply, "stop"));
         });
         stub.start();
-        try (AnnotationConfigApplicationContext context =
-                repositoryContext(null, null, null, app -> formalTraining(app, true, stub))) {
+        try (AnnotationConfigApplicationContext context = repositoryContext(null, null, null, app -> {
+            formalTraining(app, true, stub);
+            product(app);
+        })) {
             TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
             TrainingTaskRepository tasks = context.getBean(TrainingTaskRepository.class);
             TrainingTurnRepository turns = context.getBean(TrainingTurnRepository.class);
@@ -12413,6 +12505,8 @@ class TrainingPersistenceTests {
             assertThat(current.userAnswer()).isEqualTo(original.userAnswer());
             assertThat(turns.countFormalAssessments(1, 11, current.pointKey())).isOne();
             assertThat(calls.get()).isEqualTo(recover ? 5 : budget ? 1 : replace ? 3 : 2);
+            if (replace && !invalidVersion) assertAssessmentDeliveries(context, answer.id(), review.id());
+            else assertAssessmentDeliveries(context, answer.id());
             if (invalidVersion) {
                 assertThat(mastery.findMastery(1, 11L, original.pointKey())).contains(prior);
                 assertThat(budgetValue("training_task", 11, "known", "CHAT")).isEqualTo(calls.get());
@@ -13698,6 +13792,536 @@ class TrainingPersistenceTests {
         }
     }
 
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
+    @org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
+    @org.springframework.web.servlet.config.annotation.EnableWebMvc
+    static class TrainingWebFixture {
+        @org.springframework.context.annotation.Bean
+        org.springframework.security.web.SecurityFilterChain security(
+                org.springframework.security.config.annotation.web.builders.HttpSecurity http) throws Exception {
+            return new com.lnjecit.knowledge.assistant.infrastructure.web.SecurityConfiguration()
+                    .securityFilterChain(
+                            http,
+                            tools.jackson.databind.json.JsonMapper.builder().build());
+        }
+    }
+
+    private void assertAssessmentDeliveries(AnnotationConfigApplicationContext context, Long... expected) {
+        TrainingQueryService query = context.getBean(TrainingQueryService.class);
+        assertThat(query.history(1, 11, null, 20, null).items())
+                .filteredOn(event -> "ASSESSMENT".equals(event.type()))
+                .extracting(TrainingViews.Event::executionId)
+                .containsExactly(
+                        java.util.Arrays.stream(expected).map(String::valueOf).toArray(String[]::new));
+        for (Long id : expected) assertThat(query.trace(1, 11, id).calls()).isNotEmpty();
+    }
+
+    private void product(AnnotationConfigApplicationContext app) {
+        app.register(TrainingQueryService.class, TrainingCommands.class);
+    }
+
+    private org.springframework.test.web.servlet.MockMvc productMvc(
+            AnnotationConfigApplicationContext context,
+            org.springframework.web.context.support.AnnotationConfigWebApplicationContext web) {
+        web.setParent(context);
+        web.setServletContext(new org.springframework.mock.web.MockServletContext());
+        web.register(
+                TrainingWebFixture.class,
+                com.lnjecit.knowledge.assistant.infrastructure.web.ApiExceptionHandler.class,
+                TrainingApiErrors.class,
+                TrainingTaskController.class);
+        web.refresh();
+        return org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(web)
+                .addFilters(new com.lnjecit.knowledge.assistant.infrastructure.web.RequestIdFilter())
+                .apply(org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity())
+                .build();
+    }
+
+    private org.springframework.security.core.Authentication identity(long owner) {
+        return org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(
+                new com.lnjecit.knowledge.assistant.auth.service.AuthPrincipal(owner, "fixture"), null, List.of());
+    }
+
+    @Test
+    void productHttpProtectsSessionCsrfOwnershipAndReplay() throws Exception {
+        seedFormalTraining();
+        jdbc.update(
+                "UPDATE training_turn SET question=question || '{\"questionType\":\"OPEN_ENDED\",\"generationMode\":\"INITIAL\",\"evidenceIds\":[]}'::jsonb WHERE id=51");
+        try (AnnotationConfigApplicationContext context = repositoryContext(null, null, null, app -> {
+                    formalTraining(app, false, null);
+                    product(app);
+                });
+                org.springframework.web.context.support.AnnotationConfigWebApplicationContext web =
+                        new org.springframework.web.context.support.AnnotationConfigWebApplicationContext()) {
+            org.springframework.test.web.servlet.MockMvc mvc = productMvc(context, web);
+            String path = "/api/v1/training/tasks";
+            mvc.perform(get(path + "/11/workspace").servletPath("/api"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.requestId").isNotEmpty());
+            mvc.perform(get(path + "/11/workspace").servletPath("/api").with(authentication(identity(2))))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value(40400))
+                    .andExpect(jsonPath("$.requestId").isNotEmpty());
+            mvc.perform(get(path + "/11/workspace").servletPath("/api").with(authentication(identity(1))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.task.id").value("11"))
+                    .andExpect(jsonPath("$.data.state.dynamicEnabled").value(false))
+                    .andExpect(jsonPath("$.data.currentTurn.id").value("51"))
+                    .andExpect(
+                            jsonPath("$.data.currentTurn.referenceExplanation").doesNotExist());
+            postTraining(
+                    mvc,
+                    path + "/11/interactions",
+                    "{\"clientRequestId\":\"" + UUID.randomUUID()
+                            + "\",\"expectedStateVersion\":\"0\",\"interactionType\":\"ANSWER\",\"turnId\":\"51\",\"content\":\"answer\"}",
+                    409);
+            mvc.perform(post(path + "/11/pause")
+                            .servletPath("/api")
+                            .with(authentication(identity(1)))
+                            .contentType("application/json")
+                            .content("{\"expectedStateVersion\":\"0\"}"))
+                    .andExpect(status().isForbidden());
+            String create =
+                    "{\"clientRequestId\":\"" + UUID.randomUUID() + "\",\"topic\":\"HTTP\",\"sourceMode\":\"GENERAL\"}";
+            String response = mvc.perform(post(path)
+                            .servletPath("/api")
+                            .with(authentication(identity(1)))
+                            .with(csrf())
+                            .contentType("application/json")
+                            .content(create))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value(0))
+                    .andExpect(jsonPath("$.requestId").isNotEmpty())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString();
+            String id = r1Json(response).path("data").path("taskId").asText();
+            mvc.perform(post(path)
+                            .servletPath("/api")
+                            .with(authentication(identity(1)))
+                            .with(csrf())
+                            .contentType("application/json")
+                            .content(create))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.taskId").value(id));
+            mvc.perform(post(path)
+                            .servletPath("/api")
+                            .with(authentication(identity(1)))
+                            .with(csrf())
+                            .contentType("application/json")
+                            .content(create.replace("HTTP", "altered")))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value(40921))
+                    .andExpect(jsonPath("$.requestId").isNotEmpty());
+            String run = r1Json(response).path("data").path("executionId").asText();
+            mvc.perform(get(path + "/11/executions/" + run + "/trace")
+                            .servletPath("/api")
+                            .with(authentication(identity(1))))
+                    .andExpect(status().isNotFound());
+            mvc.perform(get(path + "?keyword=HTTP&sourceMode=GENERAL")
+                            .servletPath("/api")
+                            .with(authentication(identity(1))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.total").value(1));
+        }
+    }
+
+    @Test
+    void productReportExportReuseAndDeleteKeepIndependentFacts() throws Exception {
+        seedFormalTraining();
+        jdbc.update("UPDATE training_module SET priority='HIGH',target_depth='CONCEPT' WHERE id=21");
+        String point =
+                jdbc.queryForObject("SELECT point_key::text FROM training_knowledge_point WHERE id=31", String.class);
+        com.sun.net.httpserver.HttpServer stub = reportStub(input -> reportAnswer(point));
+        try (AnnotationConfigApplicationContext context = repositoryContext(null, null, null, app -> {
+            formalTraining(app, true, stub);
+            product(app);
+        })) {
+            TrainingQueryService query = context.getBean(TrainingQueryService.class);
+            TrainingCommands commands = context.getBean(TrainingCommands.class);
+            TrainingAdmission admission = context.getBean(TrainingAdmission.class);
+            TrainingPlanService plans = context.getBean(TrainingPlanService.class);
+            reportAction(
+                    context,
+                    TrainingReportCheckpoint.Action.FINISH_TRAINING,
+                    "EARLY_FINISH",
+                    TrainingExecutionStatus.SUCCESS);
+            TrainingViews.Report report = query.report(1, 11);
+            assertThat(report.quality()).isEqualTo("FULL");
+            assertThat(query.export(1, 11, report.generatedAt(), Long.parseLong(report.sourceOutcomeVersion()))
+                            .content())
+                    .contains("训练总结", "继续练习")
+                    .doesNotContain("referenceExplanation");
+            assertThatThrownBy(() -> query.report(2, 11)).isInstanceOf(java.util.NoSuchElementException.class);
+            long version = Long.parseLong(query.state(1, 11).stateVersion());
+            UUID key = UUID.randomUUID();
+            TrainingExecution update = commands.maintain(
+                    1,
+                    11,
+                    key,
+                    version,
+                    TrainingReportCheckpoint.Action.REGENERATE_REPORT,
+                    Long.parseLong(report.sourceOutcomeVersion()),
+                    report.generatedAt());
+            awaitExecutionStatus(
+                    context.getBean(TrainingExecutionRepository.class), update.id(), TrainingExecutionStatus.SUCCESS);
+            assertThat(commands.maintain(
+                                    1,
+                                    11,
+                                    key,
+                                    version,
+                                    TrainingReportCheckpoint.Action.REGENERATE_REPORT,
+                                    Long.parseLong(report.sourceOutcomeVersion()),
+                                    report.generatedAt())
+                            .id())
+                    .isEqualTo(update.id());
+            assertThatThrownBy(() ->
+                            query.export(1, 11, report.generatedAt(), Long.parseLong(report.sourceOutcomeVersion())))
+                    .hasMessage("STALE_STATE");
+            long current = Long.parseLong(query.state(1, 11).stateVersion());
+            TrainingAdmission.Reuse reuse = new TrainingAdmission.Reuse(11, 1, current);
+            UUID reuseKey = UUID.randomUUID();
+            long id = admission.reuse(1, reuseKey, reuse, plans).task().id();
+            assertThat(admission.reuse(1, reuseKey, reuse, plans).task().id()).isEqualTo(id);
+            assertThat(query.plan(1, id, 1)
+                            .modules()
+                            .getFirst()
+                            .points()
+                            .getFirst()
+                            .pointKey()
+                            .toString())
+                    .isNotEqualTo(point);
+            assertThat(query.state(1, id).outcomeVersion()).isEqualTo("0");
+            assertThat(query.history(1, id, null, 20, null).items()).isEmpty();
+            assertThatThrownBy(() -> query.delete(1, id, 0)).hasMessage("INELIGIBLE");
+            query.delete(1, 11, current);
+            assertThatThrownBy(() -> query.report(1, 11)).isInstanceOf(java.util.NoSuchElementException.class);
+            assertThat(query.plan(1, id, 1).objective()).isEqualTo("goal");
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    @Test
+    void productLocalInsufficiencyRequiresExplicitPointAuthorizationAndSurvivesRefresh() throws Exception {
+        seedTraining();
+        jdbc.update(
+                "UPDATE training_task SET status='PLAN_REVIEW',initial_difficulty='D1',budget=CAST(? AS jsonb) WHERE id=11",
+                TrainingInternalAssembly.budget());
+        jdbc.update("UPDATE training_module SET priority='HIGH',target_depth='CONCEPT' WHERE id=21");
+        jdbc.update("UPDATE training_knowledge_point SET recommended_difficulty='D1' WHERE id=31");
+        r1Document(9001, List.of("fact"));
+        r1PlanSource(r1Audit(9001, List.of("fact")));
+        AtomicInteger calls = new AtomicInteger();
+        com.sun.net.httpserver.HttpServer stub = reportStub(input -> switch (calls.incrementAndGet()) {
+            case 1 -> """
+                {"schemaVersion":1,"question":"Explain the concept","expectedKeyPoints":["snapshot"],
+                "commonMisconceptions":[],"referenceExplanation":"private rubric","evidenceIds":[]}
+                """;
+            case 2 -> """
+                {"schemaVersion":1,"content":"Consider the mechanism.","contentKind":"HINT","impact":"PARTIAL"}
+                """;
+            case 3 -> """
+                {"schemaVersion":1,"content":"Explain visibility.","contentKind":"RELATED_EXPLANATION","impact":"PARTIAL"}
+                """;
+            case 4 -> assessmentCandidate("UNKNOWN", "WEAK", "[]", "{\"basis\":\"GENERAL\",\"evidenceIds\":[]}");
+            case 5 -> """
+                {"schemaVersion":2,"question":"How does a snapshot avoid inconsistent reads?","expectedKeyPoints":["snapshot"],
+                "commonMisconceptions":[],"referenceExplanation":"consistent visibility","evidenceIds":[],"verificationTargetRefs":["V1"]}
+                """;
+            default -> reportAnswer(jdbc.queryForObject(
+                    "SELECT point_key::text FROM training_knowledge_point WHERE id=31", String.class));
+        });
+        try (AnnotationConfigApplicationContext context = r1Context(stub, List.of(), true, row -> {}, true, app -> {
+            app.register(TrainingQuestioningNode.class);
+            product(app);
+        })) {
+            TrainingQueryService query = context.getBean(TrainingQueryService.class);
+            TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+            TrainingQuestionCheckpoint questions = context.getBean(TrainingQuestionCheckpoint.class);
+            TrainingInteraction interactions = context.getBean(TrainingInteraction.class);
+            TrainingExecution first =
+                    questions.confirm(1, 11, UUID.randomUUID(), new TrainingQuestionCheckpoint.Confirmation(0, 1, 0));
+            awaitPlanningFailure(executions, first.id(), "LOCAL_INSUFFICIENT_EVIDENCE");
+            assertThat(calls.get()).isZero();
+            TrainingViews.State state = query.state(1, 11);
+            assertThat(state.availableActions()).contains("AUTHORIZE_GENERAL", "PAUSE");
+            assertThat(state.currentTurnId()).isNull();
+            TrainingCommands commands = context.getBean(TrainingCommands.class);
+            TrainingCommands.Interaction consent = new TrainingCommands.Interaction(
+                    UUID.randomUUID(),
+                    Long.parseLong(state.stateVersion()),
+                    "AUTHORIZE_GENERAL",
+                    null,
+                    1,
+                    state.currentPointKey(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    true,
+                    null,
+                    null,
+                    null);
+            TrainingExecution receipt = commands.interact(1, 11, consent);
+            assertThat(commands.interact(1, 11, consent).id()).isEqualTo(receipt.id());
+            state = query.state(1, 11);
+            assertThat(state.generalAuthorized()).isTrue();
+            assertThat(state.latestExecution().id()).isEqualTo(first.id().toString());
+            TrainingExecution next = context.getBean(TrainingRetry.class)
+                    .retry(
+                            1,
+                            11,
+                            UUID.randomUUID(),
+                            new TrainingRetry.Request(first.id(), Long.parseLong(state.stateVersion())));
+            awaitExecutionStatus(executions, next.id(), TrainingExecutionStatus.SUCCESS);
+            TrainingViews.Workspace workspace = query.workspace(1, 11);
+            assertThat(workspace.currentTurn().actualSourceMode()).isEqualTo("GENERAL");
+            assertThat(workspace.currentTurn().sources()).isEmpty();
+            assertThat(query.history(1, 11, null, 20, null).items())
+                    .anyMatch(event -> "QUESTION".equals(event.type()) && "GENERAL".equals(event.actualSourceMode()));
+            assertThat(workspace.task().sourceMode()).isEqualTo("LOCAL");
+            assertThat(workspace.toString()).doesNotContain("private rubric");
+            long turn = Long.parseLong(workspace.currentTurn().id());
+            TrainingExecution hint = interactions.accept(
+                    1,
+                    UUID.randomUUID(),
+                    new TrainingInteraction.Command(
+                            11,
+                            Long.parseLong(workspace.state().stateVersion()),
+                            TrainingInteraction.Action.HINT,
+                            null,
+                            turn,
+                            null,
+                            "hint"));
+            awaitExecutionStatus(executions, hint.id(), TrainingExecutionStatus.SUCCESS);
+            TrainingExecution explain = interactions.accept(
+                    1,
+                    UUID.randomUUID(),
+                    new TrainingInteraction.Command(
+                            11,
+                            Long.parseLong(query.state(1, 11).stateVersion()),
+                            TrainingInteraction.Action.EXPLAIN,
+                            null,
+                            turn,
+                            null,
+                            "explain"));
+            awaitExecutionStatus(executions, explain.id(), TrainingExecutionStatus.SUCCESS);
+            assertThat(query.trace(1, 11, explain.id()).execution().actualSourceMode())
+                    .isEqualTo("GENERAL");
+            assertThat(query.history(1, 11, null, 20, null).items())
+                    .anyMatch(event -> "Explain visibility.".equals(event.content())
+                            && "GENERAL".equals(event.actualSourceMode()));
+            TrainingExecution answer = commands.interact(
+                    1,
+                    11,
+                    new TrainingCommands.Interaction(
+                            UUID.randomUUID(),
+                            Long.parseLong(query.state(1, 11).stateVersion()),
+                            "ANSWER",
+                            turn,
+                            null,
+                            null,
+                            null,
+                            "不知道",
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            "GENERAL"));
+            awaitExecutionStatus(executions, answer.id(), TrainingExecutionStatus.SUCCESS);
+            TrainingExecution followup = interactions.accept(
+                    1,
+                    UUID.randomUUID(),
+                    new TrainingInteraction.Command(
+                            11,
+                            Long.parseLong(query.state(1, 11).stateVersion()),
+                            TrainingInteraction.Action.CONTINUE,
+                            null,
+                            null,
+                            null,
+                            null));
+            awaitExecutionStatus(executions, followup.id(), TrainingExecutionStatus.SUCCESS);
+            assertThat(query.workspace(1, 11).currentTurn().actualSourceMode()).isEqualTo("GENERAL");
+            assertThat(query.history(1, 11, null, 20, null).items()).anyMatch(item -> "ASSESSMENT".equals(item.type()));
+            reportAction(
+                    context,
+                    TrainingReportCheckpoint.Action.FINISH_TRAINING,
+                    "EARLY_FINISH",
+                    TrainingExecutionStatus.SUCCESS);
+            assertThat(query.report(1, 11).actualSources()).contains("GENERAL");
+            jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9001");
+            assertThat(query.report(1, 11).content()).isNull();
+            assertThat(query.history(1, 11, null, 20, null).items())
+                    .noneMatch(item -> "Explain the concept".equals(item.content())
+                            || "Explain visibility.".equals(item.content()));
+            assertThat(query.trace(1, 11, explain.id()).citations()).isEmpty();
+            assertThat(query.history(1, 11, null, 20, null).items()).anyMatch(item -> "不知道".equals(item.content()));
+        } finally {
+            stub.stop(0);
+        }
+    }
+
+    private tools.jackson.databind.JsonNode postTraining(
+            org.springframework.test.web.servlet.MockMvc mvc, String path, String body, int code) throws Exception {
+        String response = mvc.perform(post(path)
+                        .servletPath("/api")
+                        .with(authentication(identity(1)))
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content(body))
+                .andExpect(status().is(code))
+                .andExpect(jsonPath("$.requestId").isNotEmpty())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return r1Json(response).path("data");
+    }
+
+    @Test
+    void productHttpCompletesTrainingAndRejectsStaleCommands() throws Exception {
+        seedTraining();
+        AtomicInteger calls = new AtomicInteger();
+        com.sun.net.httpserver.HttpServer stub = reportStub(input -> switch (calls.incrementAndGet()) {
+            case 1 -> """
+                {"schemaVersion":2,"objective":"Goal","modules":[{"title":"Module","description":"Content",
+                "priority":"HIGH","targetDepth":"CONCEPT","points":[{"title":"Point","objective":"Goal",
+                "recommendedDifficulty":"D1","isKeyPoint":false}]}]}
+                """;
+            case 2 -> """
+                {"schemaVersion":1,"question":"Explain the concept","expectedKeyPoints":["snapshot"],
+                "commonMisconceptions":[],"referenceExplanation":"private rubric","evidenceIds":[]}
+                """;
+            case 3 -> assessmentCandidate("UNKNOWN", "WEAK", "[]", "{\"basis\":\"GENERAL\",\"evidenceIds\":[]}");
+            default -> reportAnswer(
+                    r1Json(input).path("points").get(0).path("pointKey").asText());
+        });
+        try (AnnotationConfigApplicationContext context = repositoryContext(null, null, null, app -> {
+                    formalTraining(app, true, stub);
+                    product(app);
+                    app.register(
+                            TrainingPlanningNode.class, TrainingPlanCheckpoint.class, TrainingQuestioningNode.class);
+                });
+                org.springframework.web.context.support.AnnotationConfigWebApplicationContext web =
+                        new org.springframework.web.context.support.AnnotationConfigWebApplicationContext()) {
+            org.springframework.test.web.servlet.MockMvc mvc = productMvc(context, web);
+            TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
+            TrainingQueryService query = context.getBean(TrainingQueryService.class);
+            String root = "/api/v1/training/tasks";
+            tools.jackson.databind.JsonNode created = postTraining(
+                    mvc,
+                    root,
+                    "{\"clientRequestId\":\"" + UUID.randomUUID()
+                            + "\",\"topic\":\"Training\",\"sourceMode\":\"GENERAL\"}",
+                    201);
+            long id = created.path("taskId").asLong();
+            String task = root + "/" + id;
+            awaitExecutionStatus(executions, created.path("executionId").asLong(), TrainingExecutionStatus.SUCCESS);
+            TrainingViews.State state = query.state(1, id);
+            assertThat(state.pendingPlanVersion()).isEqualTo(1);
+            TrainingViews.Module module = query.plan(1, id, 1).modules().getFirst();
+            String draft =
+                    """
+                {"clientRequestId":"%s","expectedStateVersion":"%s","draftRevision":"0",
+                "candidate":{"schemaVersion":2,"objective":"Goal","modules":[{"title":"Module","description":"Content",
+                "priority":"HIGH","targetDepth":"CONCEPT","existingModuleKey":"%s","points":[{"title":"Point","objective":"Goal",
+                "recommendedDifficulty":"D1","isKeyPoint":false,"existingPointKey":"%s"}]}]}}
+                """
+                            .formatted(
+                                    UUID.randomUUID(),
+                                    state.stateVersion(),
+                                    module.moduleKey(),
+                                    module.points().getFirst().pointKey());
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(task + "/plans/1")
+                            .servletPath("/api")
+                            .with(authentication(identity(1)))
+                            .with(csrf())
+                            .contentType("application/json")
+                            .content(draft))
+                    .andExpect(status().isOk());
+            assertThat(query.plan(1, id, 1).draftRevision()).isEqualTo("1");
+            state = query.state(1, id);
+            String confirm = "{\"clientRequestId\":\"" + UUID.randomUUID() + "\",\"expectedStateVersion\":\""
+                    + state.stateVersion() + "\",\"draftRevision\":\"1\"}";
+            tools.jackson.databind.JsonNode first = postTraining(mvc, task + "/plans/1/confirm", confirm, 202);
+            awaitExecutionStatus(executions, first.path("executionId").asLong(), TrainingExecutionStatus.SUCCESS);
+            state = query.state(1, id);
+            assertThat(state.availableActions()).contains("ANSWER", "FREE_TEXT");
+            postTraining(mvc, task + "/pause", "{\"expectedStateVersion\":\"" + state.stateVersion() + "\"}", 200);
+            TrainingViews.State paused = query.state(1, id);
+            assertThat(paused.availableActions()).contains("RESUME").doesNotContain("ANSWER");
+            postTraining(mvc, task + "/resume", "{\"expectedStateVersion\":\"" + paused.stateVersion() + "\"}", 200);
+            state = query.state(1, id);
+            assertThat(state.currentTurnId()).isEqualTo(paused.currentTurnId());
+            String answer = "{\"clientRequestId\":\"" + UUID.randomUUID() + "\",\"expectedStateVersion\":\""
+                    + state.stateVersion() + "\",\"interactionType\":\"ANSWER\",\"turnId\":\"" + state.currentTurnId()
+                    + "\",\"content\":\"不知道\"}";
+            tools.jackson.databind.JsonNode accepted = postTraining(mvc, task + "/interactions", answer, 202);
+            awaitExecutionStatus(executions, accepted.path("executionId").asLong(), TrainingExecutionStatus.SUCCESS);
+            assertThat(postTraining(mvc, task + "/interactions", answer, 200).path("executionId"))
+                    .isEqualTo(accepted.path("executionId"));
+            postTraining(mvc, task + "/interactions", answer.replace("不知道", "new answer"), 409);
+            postTraining(
+                    mvc,
+                    task + "/interactions",
+                    answer.replaceFirst("[0-9a-f-]{36}", UUID.randomUUID().toString()),
+                    409);
+            mvc.perform(get(task + "/history").servletPath("/api").with(authentication(identity(1))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.items[?(@.type=='ASSESSMENT')].effective")
+                            .value(true));
+            TrainingViews.History last = query.history(1, id, null, 1, null);
+            assertThat(last.hasMore()).isTrue();
+            assertThat(last.items().getFirst().executionId())
+                    .isEqualTo(accepted.path("executionId").asText());
+            assertThat(query.history(1, id, Long.parseLong(last.nextCursor()), 20, null)
+                            .items())
+                    .noneMatch(
+                            event -> event.id().equals(last.items().getFirst().id()));
+            mvc.perform(get(task + "/executions/" + accepted.path("executionId").asText() + "/trace")
+                            .servletPath("/api")
+                            .with(authentication(identity(1))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.calls[0].model").value("stub"))
+                    .andExpect(jsonPath("$.data.calls[0].promptVersion").value("training-assessing-v1"));
+            state = query.state(1, id);
+            tools.jackson.databind.JsonNode finish = postTraining(
+                    mvc,
+                    task + "/finish",
+                    "{\"clientRequestId\":\"" + UUID.randomUUID() + "\",\"expectedStateVersion\":\""
+                            + state.stateVersion() + "\",\"completionReason\":\"EARLY_FINISH\"}",
+                    202);
+            awaitExecutionStatus(executions, finish.path("executionId").asLong(), TrainingExecutionStatus.SUCCESS);
+            assertThat(query.history(1, id, null, 20, null).items())
+                    .filteredOn(event -> "ASSESSMENT".equals(event.type()))
+                    .extracting(TrainingViews.Event::executionId)
+                    .containsExactly(accepted.path("executionId").asText());
+            mvc.perform(get(task + "/report").servletPath("/api").with(authentication(identity(1))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.quality").value("FULL"))
+                    .andExpect(jsonPath("$.data.statistics.topic.formalAssessments")
+                            .value(1));
+            mvc.perform(get(task + "/report").servletPath("/api").with(authentication(identity(2))))
+                    .andExpect(status().isNotFound());
+            assertThat(query.state(1, id).availableActions())
+                    .contains("CHALLENGE")
+                    .doesNotContain("ANSWER", "ADJUST_PLAN");
+            postTraining(
+                    mvc,
+                    task + "/interactions",
+                    answer.replace(
+                                    "\"expectedStateVersion\":\"" + state.stateVersion() + "\"",
+                                    "\"expectedStateVersion\":\""
+                                            + query.state(1, id).stateVersion() + "\"")
+                            .replaceFirst("[0-9a-f-]{36}", UUID.randomUUID().toString()),
+                    409);
+            assertThat(calls.get()).isEqualTo(4);
+        } finally {
+            stub.stop(0);
+        }
+    }
+
     private void seedFormalTraining() {
         seedTraining();
         jdbc.update(
@@ -13846,6 +14470,7 @@ class TrainingPersistenceTests {
         try (var context = r1Context(stub, List.of(r1Chunk(9001, 0, "fact")), true, row -> {}, true, app -> {
             app.register(TrainingQuestioningNode.class);
             registerTrainingMemory(app, stub, mode);
+            product(app);
         })) {
             var first = context.getBean(TrainingQuestionCheckpoint.class)
                     .confirm(1, 11, UUID.randomUUID(), new TrainingQuestionCheckpoint.Confirmation(0, 1, 0));
@@ -13867,6 +14492,24 @@ class TrainingPersistenceTests {
                     .isEqualTo(success ? 1L : 0L);
             for (String field : List.of("known", "pending", "unknown"))
                 assertThat(ledger.path(field).path("EMBEDDING").asInt()).isZero();
+            TrainingQueryService query = context.getBean(TrainingQueryService.class);
+            if (success) {
+                TrainingViews.Workspace workspace = query.workspace(1, 11);
+                long turn = Long.parseLong(workspace.currentTurn().id());
+                assertThat(query.evidence(1, 11, turn, null, "E1", true).content())
+                        .isEqualTo("fact");
+                assertThatThrownBy(() -> query.evidence(2, 11, turn, null, "E1", true))
+                        .isInstanceOf(java.util.NoSuchElementException.class);
+                assertThat(query.trace(1, 11, first.id()).citations()).contains("E1");
+                jdbc.update("UPDATE document SET deleted_at=now() WHERE id=9001");
+                assertThat(query.workspace(1, 11).currentTurn().question()).isNull();
+                assertThat(query.state(1, 11).availableActions()).doesNotContain("ANSWER", "AUTHORIZE_GENERAL");
+                assertThat(query.trace(1, 11, first.id()).citations()).isEmpty();
+                assertThatThrownBy(() -> query.evidence(1, 11, turn, null, "E1", true))
+                        .isInstanceOf(java.util.NoSuchElementException.class);
+            } else {
+                assertThat(query.state(1, 11).availableActions()).doesNotContain("AUTHORIZE_GENERAL");
+            }
             if ("DELETE".equals(mode)) {
                 assertThat(ledger.path("known").path("RETRIEVAL").asInt()).isOne();
                 assertThat(ledger.path("calls").values())
@@ -14349,8 +14992,10 @@ class TrainingPersistenceTests {
             respondLocal(exchange, chatReply(reply, "stop"));
         });
         stub.start();
-        try (AnnotationConfigApplicationContext context =
-                repositoryContext(null, null, null, app -> formalTraining(app, true, stub))) {
+        try (AnnotationConfigApplicationContext context = repositoryContext(null, null, null, app -> {
+            formalTraining(app, true, stub);
+            product(app);
+        })) {
             TrainingAdmission admission = context.getBean(TrainingAdmission.class);
             TrainingExecutionRepository executions = context.getBean(TrainingExecutionRepository.class);
             TrainingTaskRepository tasks = context.getBean(TrainingTaskRepository.class);
@@ -14407,6 +15052,7 @@ class TrainingPersistenceTests {
                         : retry.resumeContinuation(1, 11, UUID.randomUUID(), request);
                 awaitExecutionStatus(executions, resumed.id(), TrainingExecutionStatus.SUCCESS);
                 assertThat(resumed.retryOfExecutionId()).isNull();
+                if ("ASSESS_RESUME".equals(mode)) assertAssessmentDeliveries(context, resumed.id());
                 assertThat(turns.findTurn(1, 51L).orElseThrow().answerSnapshot())
                         .isEqualTo(answer.answerSnapshot());
                 if ("CONT_RESUME".equals(mode))
@@ -14414,6 +15060,7 @@ class TrainingPersistenceTests {
                             .isEqualTo(answer.assessment());
             }
             TrainingTask deliveredTask = tasks.findTask(1, 11L).orElseThrow();
+            if (!"ASSESS_RESUME".equals(mode)) assertAssessmentDeliveries(context, initial.id());
             TrainingTurn assessed = turns.findTurn(1, 51L).orElseThrow();
             assertThat(assessed.status()).isEqualTo(TrainingTurnStatus.ASSESSED);
             assertThat(deliveredTask.outcomeVersion()).isEqualTo(2L);

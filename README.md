@@ -9,6 +9,8 @@ Knowledge Assistant 是一个基于 Java / Spring AI 构建的个人知识库与
 - **长期记忆**：支持账号级手动管理、主题语义召回、关键词降级和实际注入记录。默认关闭，启用后相关数据可能发送给线上模型。
 - **专题学习**：围绕指定知识库与学习主题生成带引用的学习报告，支持固定计划检索（FIXED）和受控动态探索（DYNAMIC），以及异步任务、进度查看、取消、历史报告与执行 Trace。
 
+- **知识训练**：在「知识训练」工作台创建通用知识或本地知识库任务，确认计划、查看历史和导出 Markdown 报告。动态答题、讲解和复核默认关闭，由 `assistant.training.dynamic-enabled` 控制。[M4 工程验收](docs/archive/p6-m4-acceptance.md)
+
 ## 工程实现
 
 项目是单 Maven 模块，使用 Java 21、Spring Boot 4.1.2、Spring AI 2.0.2、Spring Security、MyBatis 和 Flyway。Vue 3 前端由 Maven 构建并打包到同一 Spring Boot JAR，页面与 REST API 同源提供。PostgreSQL / pgvector 保存业务数据和向量，Elasticsearch / IK 提供关键词检索，MinIO 保存原文件，Redis 支持登录会话及专题学习任务协调。版本以 [pom.xml](pom.xml) 和 [Compose 配置](compose.yaml) 为准。

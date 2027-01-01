@@ -40,7 +40,8 @@ record TrainingDraftContinuation(
         if (TrainingQuestionCheckpoint.isFirstQuestion(latest)) {
             return valid(task, latest, executions) ? latest : null;
         }
-        if (!Set.of("REPLAN", "EDIT_PLAN_DRAFT", "REJECT_PLAN_DRAFT").contains(latest.action())
+        if (!Set.of("REPLAN", "EDIT_PLAN_DRAFT", "REJECT_PLAN_DRAFT", "AUTHORIZE_GENERAL", "REVOKE_GENERAL")
+                        .contains(latest.action())
                 || !terminal(latest) && latest.status() != TrainingExecutionStatus.SUCCESS
                 || latest.result() == null) return null;
         try {

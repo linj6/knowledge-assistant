@@ -36,7 +36,14 @@ public class TrainingReportCheckpoint {
             Action action,
             long stateVersion,
             String completionReason,
-            @JsonInclude(JsonInclude.Include.NON_NULL) UUID candidateId) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) UUID candidateId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long previousOutcomeVersion,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String previousGeneratedAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long sourceExecutionId) {
+        public Request(Action action, long stateVersion, String completionReason, UUID candidateId) {
+            this(action, stateVersion, completionReason, candidateId, null, null, null);
+        }
+
         public Request(Action action, long stateVersion, String completionReason) {
             this(action, stateVersion, completionReason, null);
         }
@@ -102,9 +109,16 @@ public class TrainingReportCheckpoint {
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE);
         }
         TrainingReport previous = reports.findReport(owner, taskId).orElse(null);
+        if (request.previousOutcomeVersion() != null
+                && (previous == null
+                        || !request.previousOutcomeVersion().equals(previous.sourceOutcomeVersion())
+                        || !previous.generatedAt().toInstant().toString().equals(request.previousGeneratedAt())))
+            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.STALE_STATE);
         TrainingExecution original = null;
         if (request.action() == Action.RESTART_FIRST_REPORT) {
             original = requireRestart(task, request, previous);
+            if (request.sourceExecutionId() != null && !original.id().equals(request.sourceExecutionId()))
+                throw TrainingPlanService.ineligible();
         } else if (request.action() == Action.FINISH_TRAINING) {
             if (!TrainingStateRules.canTransitionTask(task.status(), TrainingTaskStatus.FINISHING)
                     || previous != null
@@ -213,7 +227,7 @@ public class TrainingReportCheckpoint {
         return row;
     }
 
-    private TrainingExecution requireRestart(TrainingTask task, Request request, TrainingReport previous) {
+    TrainingExecution requireRestart(TrainingTask task, Request request, TrainingReport previous) {
         if (task.status() != TrainingTaskStatus.FINISHING || previous != null || request.completionReason() != null) {
             throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.INELIGIBLE);
         }
@@ -398,6 +412,25 @@ public class TrainingReportCheckpoint {
         long version = generation.expectedStateVersion();
         Action action = Action.valueOf(generation.action());
         Request request = new Request(action, version, null);
+        JsonNode stored = JSON.readTree(generation.input()).path("request");
+        if (stored.has("previousOutcomeVersion") || stored.has("previousGeneratedAt")) {
+            if (action == Action.FINISH_TRAINING
+                    || !stored.path("previousOutcomeVersion").isIntegralNumber()
+                    || !stored.path("previousGeneratedAt").isTextual()) throw TrainingPlanService.ineligible();
+            request = new Request(
+                    action,
+                    version,
+                    null,
+                    null,
+                    stored.path("previousOutcomeVersion").asLong(),
+                    stored.path("previousGeneratedAt").asText(),
+                    null);
+            TrainingReport previous =
+                    reports.findReport(task.ownerUserId(), task.id()).orElseThrow(TrainingPlanService::ineligible);
+            if (!previous.sourceOutcomeVersion().equals(request.previousOutcomeVersion())
+                    || !previous.generatedAt().toInstant().toString().equals(request.previousGeneratedAt()))
+                throw TrainingPlanService.ineligible();
+        }
         if (action == Action.FINISH_TRAINING) {
             JsonNode candidate =
                     JSON.readTree(generation.input()).path("request").path("candidateId");
@@ -413,6 +446,17 @@ public class TrainingReportCheckpoint {
             }
             request = new Request(action, version - 1, task.completionReason(), candidateId);
             Request restart = new Request(Action.RESTART_FIRST_REPORT, version, null);
+            if (stored.has("sourceExecutionId")) {
+                if (!stored.path("sourceExecutionId").isIntegralNumber()) throw TrainingPlanService.ineligible();
+                restart = new Request(
+                        Action.RESTART_FIRST_REPORT,
+                        version,
+                        null,
+                        null,
+                        null,
+                        null,
+                        stored.path("sourceExecutionId").asLong());
+            }
             if (matchesRequest(generation, reportIdentity(restart))) return false;
             if ("EARLY_FINISH".equals(task.completionReason())
                     && (matchesRequest(generation, TrainingRequestIdentity.canonical("REPORT", request))

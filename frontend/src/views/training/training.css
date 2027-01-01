@@ -1,0 +1,114 @@
+.training {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 28px;
+    display: grid;
+    gap: 18px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.training header,
+.training-row,
+.training-actions,
+.training-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.training header,
+.training-row {
+    justify-content: space-between;
+}
+.training .surface {
+    padding: 20px;
+    min-width: 0;
+}
+.training .training-actions .el-button,
+.training-bar .el-button {
+    margin: 0;
+}
+.training-bar .el-input {
+    flex: 1 1 230px;
+}
+.training-bar .el-select {
+    width: 160px;
+}
+.training .training-form {
+    display: grid;
+    gap: 16px;
+    max-width: 780px;
+}
+.training-form label {
+    display: grid;
+    gap: 7px;
+}
+.training .training-form .el-select {
+    width: 100%;
+}
+.training .training-grid {
+    display: grid;
+    grid-template-columns: minmax(200px, 26%) minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+}
+.training .training-stack {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+}
+.training .training-point {
+    display: grid;
+    text-align: left;
+    border: none;
+    padding: 9px 12px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink);
+    gap: 5px;
+}
+.training .training-point.current {
+    background: var(--blue-soft);
+    color: var(--blue);
+}
+.training .training-point:hover {
+    background: var(--canvas);
+}
+.training .training-card {
+    border-left: 3px solid var(--line);
+    padding: 10px 15px;
+}
+.training .training-card.answer {
+    background: var(--blue-soft);
+    border-color: var(--blue);
+}
+.training .training-card h3,
+.training .training-card p {
+    margin-bottom: 8px;
+}
+.training .training-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    margin: 12px 0;
+}
+.training .training-metrics strong {
+    display: block;
+    font-size: 22px;
+}
+.training .training-form .el-input,
+.training .training-form .el-select {
+    min-width: 0;
+}
+.training .training-block {
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+}
+@media (max-width: 860px) {
+    .training {
+        padding: 16px;
+    }
+    .training .training-grid {
+        grid-template-columns: 1fr;
+    }
+}

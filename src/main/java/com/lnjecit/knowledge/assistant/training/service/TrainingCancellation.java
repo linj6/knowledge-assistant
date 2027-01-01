@@ -39,6 +39,15 @@ public class TrainingCancellation {
     }
 
     @Transactional
+    public void cancel(long owner, long taskId, long executionId, long version) {
+        lock(owner, taskId, version);
+        TrainingExecution row = executions.lockOwned(owner, taskId, executionId).orElseThrow();
+        if (row.status() != TrainingExecutionStatus.PENDING && row.status() != TrainingExecutionStatus.RUNNING)
+            throw TrainingPlanService.ineligible();
+        request(row);
+    }
+
+    @Transactional
     public void acknowledge(TrainingExecution generation) {
         long owner = generation.ownerUserId();
         long taskId = generation.taskId();
@@ -88,7 +97,7 @@ public class TrainingCancellation {
         TrainingTask task = lock(owner, taskId, version);
         if (task.status() != TrainingTaskStatus.PAUSED
                 || executions.findActive(owner, taskId).isPresent()) {
-            throw new IllegalStateException("Training task cannot resume");
+            throw TrainingPlanService.ineligible();
         }
         // 保留持久位置、原答及旧执行中的续步。
         tasks.transition(task, TrainingTaskStatus.TRAINING);
@@ -106,7 +115,7 @@ public class TrainingCancellation {
     private TrainingTask lock(long owner, long taskId, long version) {
         TrainingTask task = tasks.lockOwned(owner, taskId).orElseThrow();
         if (task.stateVersion() != version) {
-            throw new IllegalStateException("Training state version changed");
+            throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.STALE_STATE);
         }
         return task;
     }

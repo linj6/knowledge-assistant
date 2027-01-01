@@ -113,18 +113,18 @@ final class TrainingAssessingNode implements TrainingWorker.Node {
             }
             List<TrainingLocalContext.Evidence> evidence = List.of();
             List<TrainingLocalContext.Evidence> dependencies = new ArrayList<>();
-            if ("LOCAL".equals(task.sourceMode()) && "LOCAL".equals(turn.actualSourceMode())) {
+            if ("LOCAL".equals(task.sourceMode())
+                    && ("LOCAL".equals(turn.actualSourceMode()) || "GENERAL".equals(turn.actualSourceMode()))) {
                 dependencies.addAll(local.orElseThrow().intentDependencies(task, locked.execution()));
                 dependencies.addAll(planService.requirePlanSource(task, turn.planVersion(), true));
                 if (!Objects.equals(task.activePlanVersion(), turn.planVersion()))
                     dependencies.addAll(planService.requirePlanSource(task, task.activePlanVersion(), true));
-                evidence =
-                        local.orElseThrow(TrainingPlanService::ineligible).verifyQuestionSource(task, turn.evidence());
-                dependencies.addAll(evidence);
-                tools.jackson.databind.JsonNode inherited =
-                        JSON.readTree(turn.evidence()).path("derivedDependencies");
-                for (tools.jackson.databind.JsonNode item : inherited)
-                    dependencies.add(JSON.treeToValue(item, TrainingLocalContext.Evidence.class));
+                dependencies.addAll(
+                        local.orElseThrow(TrainingPlanService::ineligible).questionDependencies(task, turn));
+                if ("LOCAL".equals(turn.actualSourceMode()))
+                    evidence = local.orElseThrow().verifyQuestionSource(task, turn.evidence());
+                else if (!"GENERAL".equals(generation.actualSourceMode()))
+                    throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE);
             } else if (!"GENERAL".equals(task.sourceMode()) || !"GENERAL".equals(turn.actualSourceMode())) {
                 throw new TrainingAdmission.Rejected(TrainingAdmission.Rejection.LOCAL_INSUFFICIENT_EVIDENCE);
             }

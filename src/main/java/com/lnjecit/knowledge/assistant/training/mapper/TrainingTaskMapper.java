@@ -63,5 +63,19 @@ public interface TrainingTaskMapper {
 
     Long allocateInteraction(@Param("owner") long owner, @Param("taskId") long taskId);
 
+    java.util.List<TrainingTask> listTasks(
+            @Param("owner") long owner,
+            @Param("keyword") String keyword,
+            @Param("status") TrainingTaskStatus status,
+            @Param("source") String source,
+            @Param("offset") long offset,
+            @Param("size") int size);
+
+    long countTasks(
+            @Param("owner") long owner,
+            @Param("keyword") String keyword,
+            @Param("status") TrainingTaskStatus status,
+            @Param("source") String source);
+
     int deleteTask(@Param("owner") long owner, @Param("taskId") long taskId);
 }

@@ -149,6 +149,14 @@ public class TrainingAssessmentDisposition {
         return executions.findExecution(owner, id).orElseThrow();
     }
 
+    boolean canAbandon(TrainingLocalAccess.Locked locked, TrainingExecution source, TrainingTurn turn) {
+        return turn != null
+                && turn.assessment() == null
+                && turn.answerSnapshot() != null
+                && turns.canEvaluatePending(locked.task().ownerUserId(), turn)
+                && blocker(locked, source, turn) != null;
+    }
+
     private Block blocker(TrainingLocalAccess.Locked locked, TrainingExecution source, TrainingTurn turn) {
         TrainingTask task = locked.task();
         if ("LOCAL".equals(task.sourceMode())) {

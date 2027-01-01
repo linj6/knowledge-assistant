@@ -272,7 +272,10 @@ final class TrainingIntentTargets {
         if ("LOCAL".equals(turn.actualSourceMode())) {
             planService.requirePlanSource(task, turn.planVersion(), true);
             local.orElseThrow(TrainingPlanService::ineligible).verifyQuestionSource(task, turn.evidence());
-        } else if (!"GENERAL".equals(turn.actualSourceMode()) || "LOCAL".equals(task.sourceMode())) {
+        } else if ("GENERAL".equals(turn.actualSourceMode()) && "LOCAL".equals(task.sourceMode())) {
+            planService.requirePlanSource(task, turn.planVersion(), true);
+            local.orElseThrow().questionDependencies(task, turn);
+        } else if (!"GENERAL".equals(turn.actualSourceMode())) {
             throw TrainingPlanService.ineligible();
         }
         JsonNode body = JSON.readTree(turn.question()).path("question");

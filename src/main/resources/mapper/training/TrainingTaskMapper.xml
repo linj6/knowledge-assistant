@@ -109,6 +109,20 @@
         RETURNING last_interaction_sequence
     </select>
 
+    <sql id="ownedHistory">
+        FROM training_task WHERE owner_user_id = #{owner}
+        <if test="keyword != null">AND strpos(lower(topic), lower(#{keyword})) &gt; 0</if>
+        <if test="status != null">AND status = #{status}</if>
+        <if test="source != null">AND source_mode = #{source}</if>
+    </sql>
+    <select id="listTasks" resultMap="task">
+        SELECT * <include refid="ownedHistory"/>
+        ORDER BY updated_at DESC, id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="countTasks" resultType="long">
+        SELECT count(*) <include refid="ownedHistory"/>
+    </select>
+
     <delete id="deleteTask">
         DELETE FROM training_task WHERE id = #{taskId} AND owner_user_id = #{owner}
     </delete>

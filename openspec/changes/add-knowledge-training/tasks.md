@@ -1336,8 +1336,23 @@ TR-05A 已关闭，人工批准 Design §13 的 K1～K6、D01-A、D02-B 及 ET-0
 
 ## 8. M4 · TR-08 API 与训练工作台产品化
 
-- [ ] 8.1 依赖 TR-03～07。实现任务列表、工作台、状态和版本、轮询、稳定历史、导出和诊断。验证 Session、CSRF、Result、Request ID、AbortSignal、安全 Markdown、跨用户越权、Feedback、Trace、历史、报告及导出的来源失权行为，COMPLETED 合法纠正及拒绝普通训练，完整产品链路。承接 AC-01～20、E2E-01～08。
-- [ ] 8.2 M4 FULL Review 与集中回归，检查 API 到浏览器的状态表达、来源和纠正后报告。
+- [x] 8.1 依赖 TR-03～07。实现任务列表、工作台、状态和版本、轮询、稳定历史、导出和诊断。验证 Session、CSRF、Result、Request ID、AbortSignal、安全 Markdown、跨用户越权、Feedback、Trace、历史、报告及导出的来源失权行为，COMPLETED 合法纠正及拒绝普通训练，完整产品链路。承接 AC-01～20、E2E-01～08。
+- [x] 8.2 M4 FULL Review 与集中回归，检查 API 到浏览器的状态表达、来源和纠正后报告。
+
+### TR-08B · Task 8.1 实施交接（2026-12-31）
+
+- 人工批准 TR-08A 并授权 B1～B5、定向验证和自检。基线 `feature/p6-knowledge-training`，HEAD `d15e336d699c0939604f6869d5c1f5b1a892889a`。候选为相对 HEAD 的全部工程变更及新增文件，排除本交接及既存未跟踪 `docs/tr-05a.2-planning-review.md`。共 47 个文件，31 个已跟踪修改、16 个新增。沿用 B.3 原始字节汇总规则，SHA-256 `4e292d531068706ba009075f36e19153057317955656bc9666c6ce6f8b660014`。未暂存、未提交。8.1、8.2 待正式验收，10/15，G1～G3 APPROVED，G4 NOT STARTED，默认 `dynamic-enabled=false`。
+- 对照三个 Delta、Design §8、§12 及后续批准细则。AC-01～04、17 对应 TrainingTaskController、TrainingAdmission、TrainingPlanService 与列表、创建、计划页。复训仅复制授权计划为独立草稿，删除限无活跃执行的 COMPLETED、CANCELLED。AC-05～12、20 对应 TrainingCommands、TrainingQueryService、TrainingInteraction、TrainingRetry 和工作台。LOCAL 资料不足时按稳定点及语义显式授权，保留来源依赖，检索故障及失权分开处理。AC-13～16、18～19 对应历史、掌握、复核、报告、诊断及 TrainingReportMarkdownRenderer，复制和导出重新授权。沿用现有迁移和依赖。
+- 原始 L1/L2 逐条追溯 UNVERIFIED。缺少完整原文的动作与状态守卫、异步编号、字段及冻结规则沿用已批准细则。历史证据见 `docs/archive/p6-tr07-acceptance.md` 及 M1～M3 归档，限未改变的持久化、Worker 和离线样本基础。新增公开边界单独验证。
+- 定向测试使用隔离 PostgreSQL、实际 Spring Security 与 MockMvc、确定性 HTTP Stub。 `target/tr08-final.log` 30 项通过，含 TrainingPersistenceTests 的 productHttp、productLocal、productReport、报告纠正与失权、动态装配、计划竞争、旧协议及重试。 `target/tr08-effects.log` 28 项通过，含首题权限、Evidence、Trace、降级恢复、导航与答卷重放。两轮重叠，后者之后仅补充产品测试断言。前端 typecheck、build 通过。Chrome 本地 HTTP Stub 验证创建、确认、答题、轮询、响应中断重放、刷新、跨任务隔离、安全 Markdown、结束及导出。浏览器与后端分别验证。
+- 待独立授权 8.2 M4 FULL Review 及集中回归。重点联验真实公开接口到浏览器的 E2E-01～08、失权和纠正后的各投影、异步取消与恢复及离线硬约束。未执行 M4、完整 Maven verify、在线模型、MCP、TR-09 或 TR-10。真实模型语义、用户实训、成本和样本冻结留待 TR-09。
+
+### M4-CLOSEOUT · Task 8.1、8.2 正式验收（2027-01-01）
+
+- 人工认可 M4-R3，授权阶段归档、任务收尾及功能分支提交推送。[M4 工程验收归档](../../../docs/archive/p6-m4-acceptance.md)记录 TR-08A/B、M4-R1、RECOVERY、DIAG、FIX-01、R2、FIX-02 和 R3 的证据与裁决。
+- 基线 `d15e336d699c0939604f6869d5c1f5b1a892889a`，分支 `feature/p6-knowledge-training`。48 个工程文件按 UTF-8 路径字节升序复算 SHA-256 `e00f21b6f4559773dc9318340397c445af60620b3eee9533a4754930b01ccc3b`，逐项与 R3 一致。M4-F01、M4-R2-F01、M4-R2-F02 已关闭，工程验收及 Evaluation OFFLINE PASS，阻塞 Finding 与必需验证缺口均为 0。
+- R2 集中 verify 在 FIX-01 候选通过，Surefire 1,296 项含 12 跳过，Failsafe 66 项全部通过。最终候选复用未受影响证据，采用 FIX-02 定向测试、前端构建及浏览器复验。R3 核对 8 份 JSONL、116 个唯一 ID。首次 LOCAL 规划 NODE_FAILED 根因及原始 L1/L2 逐条追溯保留 UNVERIFIED。
+- 进度 12/15，G1～G3 APPROVED，G4 NOT STARTED，默认 `dynamic-enabled=false`。Change 保持进行中，TR-09 待单独授权。
 
 ## 9. M5 · TR-09 AI Evaluation 与真实使用验收
 

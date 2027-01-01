@@ -168,7 +168,7 @@ public class TrainingLocalContext {
             requireLocal(generation);
             java.util.Map<Long, List<Evidence>> eligible = new java.util.HashMap<>();
             for (TrainingTurn turn : history) {
-                if (!"LOCAL".equals(turn.actualSourceMode())) continue;
+                if (!"LOCAL".equals(turn.actualSourceMode()) && !"GENERAL".equals(turn.actualSourceMode())) continue;
                 try {
                     List<Evidence> sources = new ArrayList<>(plans.requirePlanSource(task, turn.planVersion(), true));
                     sources.addAll(questionDependencies(task, turn));
@@ -187,6 +187,16 @@ public class TrainingLocalContext {
     }
 
     List<Evidence> questionDependencies(TrainingTask task, TrainingTurn turn) {
+        if ("LOCAL".equals(task.sourceMode()) && "GENERAL".equals(turn.actualSourceMode())) {
+            JsonNode audit = JSON.readTree(turn.evidence());
+            if (!"GENERAL".equals(audit.path("actualSourceMode").asText())
+                    || !audit.path("actualEvidence").isArray()
+                    || !audit.path("actualEvidence").isEmpty()
+                    || !audit.path("sourceDependencies").isArray()
+                    || audit.path("sourceDependencies").isEmpty())
+                throw rejected(TrainingAdmission.Rejection.LOCAL_SOURCE_UNAVAILABLE);
+            return revisionDependencies(task, audit);
+        }
         List<Evidence> result = new ArrayList<>(verifyQuestionSource(task, turn.evidence()));
         for (JsonNode item : JSON.readTree(turn.evidence()).path("derivedDependencies"))
             result.add(JSON.treeToValue(item, Evidence.class));
@@ -583,6 +593,13 @@ public class TrainingLocalContext {
     }
 
     List<Evidence> verifyQuestionHistory(TrainingTask task, String stored) {
+        JsonNode audit = stored == null ? null : JSON.readTree(stored);
+        if (audit != null
+                && "GENERAL".equals(audit.path("actualSourceMode").asText())
+                && audit.path("actualEvidence").isArray()
+                && audit.path("actualEvidence").isEmpty()
+                && audit.path("sourceDependencies").isArray()
+                && !audit.path("sourceDependencies").isEmpty()) return historicalRevisionDependencies(task, audit);
         return verifyQuestionSource(task, stored, false);
     }
 

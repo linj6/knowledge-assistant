@@ -43,11 +43,22 @@ final class TrainingInput {
             if (original == null
                     || !task.id().equals(original.taskId())
                     || !task.ownerUserId().equals(original.ownerUserId())
-                    || !task.createRequestId().equals(original.requestId())
-                    || !"GENERATE_PLAN".equals(original.action())) throw invalid();
+                    || !task.createRequestId().equals(original.requestId())) throw invalid();
             JsonMapper json = JsonMapper.builder().build();
             JsonNode envelope = json.readTree(original.input());
             JsonNode initial = envelope.path("request");
+            if ("REUSE_PLAN".equals(original.action())) {
+                TrainingAdmission.ReusedInput input = json.treeToValue(initial, TrainingAdmission.ReusedInput.class);
+                TrainingRequestIdentity.Canonical receipt = TrainingRequestIdentity.canonical("REUSE_PLAN", input);
+                if (!envelope.equals(json.readTree(receipt.input()))
+                        || !original.requestFingerprint().equals(receipt.fingerprint())
+                        || !task.createRequestFingerprint()
+                                .equals(TrainingRequestIdentity.canonical("reuse", input.source())
+                                        .fingerprint())
+                        || !normalize(fromTask(task)).equals(input.create())) throw invalid();
+                return input.create();
+            }
+            if (!"GENERATE_PLAN".equals(original.action())) throw invalid();
             JsonNode stored = initial.path("request");
             if (!stored.isObject()
                     || !initial.path("taskId").isIntegralNumber()

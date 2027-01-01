@@ -140,12 +140,43 @@ public class TrainingCallBudget {
                 .put("attempt", call.attempt().name())
                 .put("tokens", tokens)
                 .put("outcome", Outcome.PENDING.name());
+        if (call.resource() == Resource.CHAT) {
+            // 节点和步骤决定已部署的模板版本。仅记录标识，不保存 Prompt 正文。
+            String version =
+                    switch (call.node()) {
+                        case PLANNING -> "GENERATE_PLAN".equals(row.currentStep())
+                                ? "training-planning-v2"
+                                : "training-replanning-v2";
+                        case QUESTIONING -> "GENERATING_FIRST_QUESTION".equals(row.currentStep())
+                                ? "training-questioning-v1"
+                                : "training-questioning-v2";
+                        case ASSESSING -> "REVIEWING_HISTORICAL_ASSESSMENT".equals(row.currentStep())
+                                ? "training-historical-assessment-v1"
+                                : "training-assessing-v1";
+                        case EXPLAINING -> "training-explaining-v1";
+                        case INTENT_RECOGNITION -> "training-intent-v1";
+                        case REPORTING -> "training-report-v1";
+                        default -> null;
+                    };
+            if (version != null) TrainingBudget.object(chain.calls.get(key)).put("promptVersion", version);
+        }
         write(locked.task(), row, task, chain);
         return Optional.of(new Permit(chain.chainId, key, timeout));
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean settle(TrainingExecution generation, Permit permit, Outcome outcome, Usage usage) {
+        return settle(generation, permit, outcome, usage, null, null);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean settle(
+            TrainingExecution generation,
+            Permit permit,
+            Outcome outcome,
+            Usage usage,
+            Long elapsedMillis,
+            String model) {
         if (outcome == null || outcome == Outcome.PENDING || (outcome == Outcome.KNOWN) != (usage != null)) {
             throw TrainingBudget.invalid();
         }
@@ -165,6 +196,8 @@ public class TrainingCallBudget {
             return false;
         }
         TrainingBudget task = TrainingBudget.readTask(locked.task().budget());
+        if (elapsedMillis != null) call.put("elapsedMillis", elapsedMillis);
+        if (model != null && model.matches("[a-zA-Z0-9._:/-]{1,100}")) call.put("model", model);
         settle(task, chain, call, outcome, usage);
         write(locked.task(), row, task, chain);
         return true;

@@ -70,7 +70,8 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
                 || !task.sourceMode().equals(row.actualSourceMode())
                 || !java.util.Objects.equals(turns.currentTurnId(task), row.turnId())
                 || (turn != null
-                        && (!task.sourceMode().equals(turn.actualSourceMode())
+                        && (!("LOCAL".equals(task.sourceMode()) && "GENERAL".equals(turn.actualSourceMode()))
+                                        && !task.sourceMode().equals(turn.actualSourceMode())
                                 || !turns.isCurrent(task, turn, turn.status())))
                 || !"PENDING".equals(continuation.path("status").asText())) throw TrainingPlanService.ineligible();
         String action = continuation.path("action").asText();
@@ -82,7 +83,9 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
         TrainingTurn targetTurn = "TURN".equals(targetType)
                 ? turns.findTurn(row.ownerUserId(), targetId)
                         .filter(item -> task.id().equals(item.taskId())
-                                && task.sourceMode().equals(item.actualSourceMode()))
+                                && (task.sourceMode().equals(item.actualSourceMode())
+                                        || "LOCAL".equals(task.sourceMode())
+                                                && "GENERAL".equals(item.actualSourceMode())))
                         .orElseThrow(TrainingPlanService::ineligible)
                 : turn;
         boolean related;
@@ -131,11 +134,17 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
             input.set("question", promptQuestion);
             input.put("answer", targetTurn.userAnswer());
         }
-        boolean grounded = "LOCAL".equals(task.sourceMode());
+        boolean localTask = "LOCAL".equals(task.sourceMode());
+        boolean general = targetPoint != null
+                && targetPoint.id().equals(task.currentPointId())
+                && planService.general(task, targetPoint);
+        boolean grounded = localTask && !general;
+        if (localTask && includesTurn && "GENERAL".equals(targetTurn.actualSourceMode()) && !general)
+            throw TrainingPlanService.ineligible();
         java.util.List<TrainingLocalContext.Evidence> dependencies = new java.util.ArrayList<>();
         java.util.List<TrainingLocalContext.Evidence> reuse = new java.util.ArrayList<>();
         JsonNode targetRevision = null;
-        if (grounded) {
+        if (localTask) {
             dependencies.addAll(local.orElseThrow().intentDependencies(task, row));
             dependencies.addAll(planService.requirePlanSource(task, task.activePlanVersion(), false));
             if (continuation.has("sourceDependencies"))
@@ -144,7 +153,7 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
                 if (!targetTurn.planVersion().equals(task.activePlanVersion()))
                     dependencies.addAll(planService.requirePlanSource(task, targetTurn.planVersion(), false));
                 dependencies.addAll(local.orElseThrow().questionDependencies(task, targetTurn));
-                reuse.addAll(local.orElseThrow().verifyQuestionSource(task, targetTurn.evidence()));
+                if (grounded) reuse.addAll(local.orElseThrow().verifyQuestionSource(task, targetTurn.evidence()));
                 if (targetTurn.assessment() != null) {
                     targetRevision = TrainingLocalContext.effectiveRevision(targetTurn);
                     dependencies.addAll(local.orElseThrow().revisionDependencies(task, targetRevision));
@@ -161,13 +170,18 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
         if (previous != null)
             input.set(
                     "weaknesses",
-                    grounded
+                    localTask
                             ? TrainingWeakness.authorized(previous, task, turns, local.orElseThrow(), dependencies)
                             : TrainingWeakness.candidates(previous));
-        input.put("sourceMode", row.actualSourceMode()).put("goal", task.trainingGoal());
+        input.put("sourceMode", general ? "GENERAL" : row.actualSourceMode()).put("goal", task.trainingGoal());
         java.util.UUID pointKey = targetPoint == null ? null : targetPoint.pointKey();
         context.addMastery(input, pointKey);
         Runnable verifyBasis = () -> {
+            if (general
+                    && !planService.general(
+                            task,
+                            plans.findKnowledgePoint(task.ownerUserId(), task.currentPointId())
+                                    .orElseThrow())) throw TrainingPlanService.ineligible();
             if ((turn != null
                             && !turn.equals(
                                     turns.findTurn(row.ownerUserId(), turn.id()).orElseThrow()))
@@ -275,6 +289,15 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
             prepared.record(audit);
             patch.set("explanationEvidence", audit);
         }
+        if (general) {
+            ObjectNode audit = patch.putObject("explanationEvidence")
+                    .put("schemaVersion", 1)
+                    .put("actualSourceMode", "GENERAL");
+            audit.putArray("actualEvidence");
+            audit.set("sourceDependencies", JSON.valueToTree(TrainingLocalContext.distinctDependencies(dependencies)));
+            prepared.record(audit);
+            patch.put("deliveredSourceMode", "GENERAL");
+        }
         prepared.record(patch);
         patch.set("decisionContinuation", ((ObjectNode) continuation).deepCopy().put("status", "DELIVERED"));
         JsonNode refs = candidate.path("explainedWeaknessRefs");
@@ -295,6 +318,7 @@ final class TrainingExplainingNode implements TrainingWorker.Node {
         String updated = projection;
         java.util.function.Consumer<TrainingTask> write = current -> {
             finalVerify.run();
+            if (general) local.orElseThrow().revisionDependencies(current, patch.path("explanationEvidence"));
             if (updated != null) {
                 if (!mastery.findMastery(current.ownerUserId(), current.id(), previous.pointKey())
                         .filter(previous::equals)

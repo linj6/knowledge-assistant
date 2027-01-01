@@ -11,6 +11,7 @@ import {
     PanelLeftClose,
     PanelLeftOpen,
     Search,
+    ListChecks,
 } from 'lucide-vue-next';
 import { account, logout } from './auth';
 import { errorMessage } from './http';
@@ -23,6 +24,7 @@ const nav = [
     { path: '/libraries', title: '知识库', icon: BookOpen },
     { path: '/retrieval', title: '检索工作台', icon: Search },
     { path: '/study', title: '专题学习', icon: GraduationCap },
+    { path: '/training', title: '知识训练', icon: ListChecks },
     { path: '/memory', title: '长期记忆', icon: Brain },
 ];
 async function signOut() {

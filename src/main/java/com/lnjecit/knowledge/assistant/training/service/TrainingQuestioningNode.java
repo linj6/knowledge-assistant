@@ -60,8 +60,10 @@ public class TrainingQuestioningNode implements TrainingWorker.Node {
                 plans.requirePlanSource(task, position.plan().version(), false);
         ObjectNode payload = input(task, position);
         context.addMastery(payload, position.point().pointKey());
+        boolean general = questions.general(task, position.point());
+        if (general) payload.put("sourceMode", "GENERAL");
         String input = payload.toString();
-        TrainingLocalContext.Context sources = "LOCAL".equals(task.sourceMode())
+        TrainingLocalContext.Context sources = "LOCAL".equals(task.sourceMode()) && !general
                 ? local.orElseThrow()
                         .questioning(
                                 context,
@@ -145,6 +147,11 @@ public class TrainingQuestioningNode implements TrainingWorker.Node {
             TrainingBudget.Attempt attempt,
             TrainingLocalContext.Context sources) {
         return model.call(context, NODE, attempt, system, input, () -> {
+            if (sources == null && "LOCAL".equals(task.sourceMode())) {
+                TrainingQuestionCheckpoint.Position current = questions.position(task);
+                if (!questions.general(task, current.point())) throw TrainingPlanService.ineligible();
+                plans.requirePlanSource(task, task.activePlanVersion(), true);
+            }
             if (sources != null) {
                 local.orElseThrow().verify(context.generation(), sources.snapshot(), sources.evidence(), current -> {
                     if (!java.util.Objects.equals(current.activePlanVersion(), task.activePlanVersion()))

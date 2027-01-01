@@ -350,7 +350,7 @@ public class TrainingRetry {
         return row;
     }
 
-    private static boolean decisionPending(TrainingTask task, TrainingExecution source) {
+    static boolean decisionPending(TrainingTask task, TrainingExecution source) {
         if (source.result() == null) return false;
         tools.jackson.databind.JsonNode result =
                 tools.jackson.databind.json.JsonMapper.builder().build().readTree(source.result());
@@ -508,8 +508,7 @@ public class TrainingRetry {
                 !"LOCAL".equals(requestedMode));
     }
 
-    private static boolean assessmentChainExhausted(
-            TrainingExecution source, OffsetDateTime now, String requestedMode) {
+    static boolean assessmentChainExhausted(TrainingExecution source, OffsetDateTime now, String requestedMode) {
         return !now.isBefore(source.deadlineAt())
                 || (TrainingBudget.hasLedger(source.budget())
                         && !assessmentBudgetAvailable(

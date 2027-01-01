@@ -139,6 +139,7 @@ public class TrainingExecutionRepository {
         if (row.status() != TrainingExecutionStatus.SUCCESS
                 || !java.util.Set.of(
                                 "ADD_ALLOWANCE",
+                                "REUSE_PLAN",
                                 "EDIT_PLAN_DRAFT",
                                 "REJECT_PLAN_DRAFT",
                                 "CONFIRM_PLAN_REVISION",
@@ -221,6 +222,10 @@ public class TrainingExecutionRepository {
 
     public List<TrainingExecution> findExecutionCandidates(long owner, long taskId, long after, long upper) {
         return executionMapper.findExecutionCandidates(owner, taskId, after, upper);
+    }
+
+    public List<TrainingExecution> findHistoryExecutions(TrainingTask task) {
+        return executionMapper.findHistoryExecutions(task.ownerUserId(), task.id(), task.lastInteractionSequence());
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
